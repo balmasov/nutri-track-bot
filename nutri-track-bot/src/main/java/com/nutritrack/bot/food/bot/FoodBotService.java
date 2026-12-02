@@ -42,6 +42,9 @@ public class FoodBotService {
     /** Callback of the card's "Log" button, handled by the diary ({@code log:new:<foodId>}). */
     public static final String LOG_FEATURE = "log";
     public static final String LOG_ACTION = "new";
+    /** Callback of a recipe in the result list, handled by recipes ({@code rcp:card:<recipeId>}). */
+    public static final String RECIPE_FEATURE = "rcp";
+    public static final String RECIPE_CARD = "card";
     static final int RESULT_LIMIT = 8;
     private static final int BUTTON_NAME_MAX = 44;
     private static final String MISSING = "—";
@@ -73,7 +76,9 @@ public class FoodBotService {
         for (FoodSearchResult result : results) {
             InlineKeyboardButton button = new InlineKeyboardButton();
             button.setText(buttonText(result, locale));
-            button.setCallbackData(CallbackData.of(FEATURE, ACTION_CARD, result.id()).encode());
+            button.setCallbackData((result.type() == FoodSearchResult.Type.USER_RECIPE
+                    ? CallbackData.of(RECIPE_FEATURE, RECIPE_CARD, result.id())
+                    : CallbackData.of(FEATURE, ACTION_CARD, result.id())).encode());
             rows.add(List.of(button));
         }
         SendMessage message = text(update, msg(MessageKey.FOOD_RESULTS, locale, query.strip()));
@@ -190,7 +195,7 @@ public class FoodBotService {
 
     /** Text of a search result button: name · kcal per 100 · state tag. */
     public String buttonText(FoodSearchResult result, Locale locale) {
-        String name = result.name();
+        String name = result.type() == FoodSearchResult.Type.USER_RECIPE ? "🍲 " + result.name() : result.name();
         if (result.brand() != null && result.source() == FoodSource.FDC_BRANDED) {
             name = result.brand() + " " + name;
         }

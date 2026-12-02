@@ -17,8 +17,8 @@ import java.util.Optional;
 
 /**
  * The main menu reply keyboard: Today, Log, Recent, Recipes, plus a row of the user's latest foods
- * ({@code ↻ Oatmeal 60 g}) so that logging a food again is one tap. The Recipes keyboard holds the
- * raw→cooked "Preparing"/"Eating" flows until prompt 04.
+ * and recipes ({@code ↻ Oatmeal 60 g}) so that logging them again is one tap. Recipes opens the
+ * recipe list (prompt 04).
  */
 @Component
 public class MainMenuKeyboard {
@@ -53,15 +53,6 @@ public class MainMenuKeyboard {
         ReplyKeyboardMarkup markup = new ReplyKeyboardMarkup(rows);
         markup.setResizeKeyboard(true);
         markup.setIsPersistent(true);
-        return markup;
-    }
-
-    public ReplyKeyboardMarkup recipes(Locale locale) {
-        ReplyKeyboardMarkup markup = new ReplyKeyboardMarkup(List.of(
-                row(t.msg(MessageKey.COOKING, locale), t.msg(MessageKey.EATING, locale)),
-                row(t.msg(MessageKey.MENU_BACK, locale))));
-        markup.setResizeKeyboard(true);
-        markup.setOneTimeKeyboard(true);
         return markup;
     }
 

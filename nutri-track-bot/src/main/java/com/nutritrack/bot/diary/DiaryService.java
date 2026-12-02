@@ -11,6 +11,9 @@ import com.nutritrack.bot.food.FoodRepository;
 import com.nutritrack.bot.food.model.FoodItem;
 import com.nutritrack.bot.food.model.FoodSource;
 import com.nutritrack.bot.food.model.Nutrients;
+import com.nutritrack.bot.recipe.RecipeMath;
+import com.nutritrack.bot.recipe.RecipeRepository;
+import com.nutritrack.bot.recipe.model.RecipeVersion;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -37,14 +40,16 @@ public class DiaryService {
 
     private final DiaryRepository repository;
     private final FoodRepository foods;
+    private final RecipeRepository recipes;
     private final UserProfileService profiles;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    public DiaryService(DiaryRepository repository, FoodRepository foods, UserProfileService profiles,
-                        TransactionTemplate tx, Clock clock) {
+    public DiaryService(DiaryRepository repository, FoodRepository foods, RecipeRepository recipes,
+                        UserProfileService profiles, TransactionTemplate tx, Clock clock) {
         this.repository = repository;
         this.foods = foods;
+        this.recipes = recipes;
         this.profiles = profiles;
         this.tx = tx;
         this.clock = clock;
@@ -76,6 +81,13 @@ public class DiaryService {
         return log(userId, today(userId), List.of(foodEntry(food, grams, meal, null)));
     }
 
+    /**
+     * Logs {@code cookedGrams} of a ready recipe version; the snapshot is that version's share of the pot.
+     */
+    public Logged logRecipe(long userId, RecipeVersion version, double cookedGrams, Meal meal) {
+        return log(userId, today(userId), List.of(recipeEntry(version, cookedGrams, meal, null)));
+    }
+
     public Logged logQuickAdd(long userId, ParsedInput.QuickAdd quickAdd, Meal meal) {
         Nutrients nutrients = new Nutrients(quickAdd.kcal(), quickAdd.protein(), quickAdd.fat(), quickAdd.carbs(),
                 null, null, null);
@@ -86,6 +98,12 @@ public class DiaryService {
     /** Logs the food and amount of an earlier entry again (a quick add: its snapshot). */
     public Optional<Logged> repeat(long userId, long entryId, Meal meal) {
         return repository.find(userId, entryId).map(entry -> {
+            if (entry.recipeVersionId() != null && entry.grams() != null) {
+                Optional<RecipeVersion> latest = latestOf(userId, entry.recipeVersionId());
+                if (latest.isPresent()) {
+                    return log(userId, today(userId), List.of(recipeEntry(latest.get(), entry.grams(), meal, null)));
+                }
+            }
             if (entry.foodId() != null && entry.grams() != null) {
                 Optional<FoodItem> food = foods.findById(entry.foodId());
                 if (food.isPresent()) {
@@ -120,6 +138,9 @@ public class DiaryService {
             if (item.foodId() != null) {
                 foods.findById(item.foodId()).ifPresent(food ->
                         entries.add(foodEntry(food, item.grams(), meal, savedMealId)));
+            } else if (item.recipeVersionId() != null) {
+                latestOf(userId, item.recipeVersionId()).ifPresent(version ->
+                        entries.add(recipeEntry(version, item.grams(), meal, savedMealId)));
             }
         }
         return entries.isEmpty() ? Optional.empty() : Optional.of(log(userId, today(userId), entries));
@@ -128,7 +149,7 @@ public class DiaryService {
     /** Saves the food entries of a day's meal under a name; returns the number of items (0: nothing saved). */
     public int saveMeal(long userId, LocalDate date, Meal meal, String name) {
         List<DiaryRepository.SavedMealItem> items = repository.day(userId, date).stream()
-                .filter(e -> e.meal() == meal && e.foodId() != null && e.grams() != null)
+                .filter(e -> e.meal() == meal && e.repeatable())
                 .map(e -> new DiaryRepository.SavedMealItem(e.foodId(), e.recipeVersionId(), e.grams()))
                 .toList();
         if (items.isEmpty()) {
@@ -196,6 +217,26 @@ public class DiaryService {
             }
             return new Logged(batch, date, repository.batch(userId, batch));
         });
+    }
+
+    /**
+     * The latest ready version of the recipe that {@code versionId} belongs to (a repeat logs this
+     * week's pot, not the one cooked when the entry was made); empty for weight-only or unknown recipes.
+     */
+    private Optional<RecipeVersion> latestOf(long userId, long versionId) {
+        return recipes.version(userId, versionId)
+                .flatMap(v -> recipes.latestReady(userId, v.recipeId()))
+                .filter(RecipeVersion::loggable);
+    }
+
+    /** Diary entry for {@code cookedGrams} of a recipe version (no rounding of the amount). */
+    public static NewEntry recipeEntry(RecipeVersion version, double cookedGrams, Meal meal, Long savedMealId) {
+        if (!version.loggable()) {
+            throw new IllegalArgumentException("Recipe version " + version.id() + " has no calories to log");
+        }
+        Nutrients n = RecipeMath.portion(version.totals(), cookedGrams, version.cookedWeightGrams());
+        return new NewEntry(meal, null, version.id(), savedMealId, version.recipeName(), cookedGrams, n,
+                FoodSource.USER.dbValue());
     }
 
     private static NewEntry foodEntry(FoodItem food, double grams, Meal meal, Long savedMealId) {

@@ -11,6 +11,11 @@ public record DiaryEntry(long id, long userId, LocalDate localDate, Meal meal, L
                          Long savedMealId, String description, Double grams, Double kcal, Double protein, Double fat,
                          Double carbs, String source, long batchId, Instant createdAt) {
 
+    /** A food or recipe with an amount: can be logged again, saved in a meal. */
+    public boolean repeatable() {
+        return (foodId != null || recipeVersionId != null) && grams != null;
+    }
+
     public boolean quickAdd() {
         return foodId == null && recipeVersionId == null;
     }

@@ -35,6 +35,12 @@ public class DialogSteps {
                 || text.startsWith(MainMenuKeyboard.QUICK_PREFIX.strip());
     }
 
+    /** Moves the user to a dialog step (the next text message goes to that step's service). */
+    public void go(User user, UserStep step) {
+        users.setStep(user, step);
+        users.update(user);
+    }
+
     public void finish(User user) {
         users.setStep(user, UserStep.STEEPLES);
         users.update(user);

@@ -23,6 +23,8 @@ import com.nutritrack.bot.food.search.FoodHit;
 import com.nutritrack.bot.food.search.FoodSearchResult;
 import com.nutritrack.bot.food.search.FoodSearchService;
 import com.nutritrack.bot.food.search.SearchQuery;
+import com.nutritrack.bot.recipe.RecipeSearchProvider;
+import com.nutritrack.bot.recipe.bot.RecipeBotService;
 import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
@@ -57,11 +59,12 @@ public class LogBotService {
     private final RawCookedService rawCooked;
     private final FoodBotService foodBot;
     private final UserProfileService profiles;
+    private final RecipeBotService recipes;
     private final DiaryTexts t;
 
     public LogBotService(DiaryService diary, DiaryRepository repository, DiaryBotService screens,
                          FoodSearchService search, FoodRepository foods, RawCookedService rawCooked,
-                         FoodBotService foodBot, UserProfileService profiles, DiaryTexts t) {
+                         FoodBotService foodBot, UserProfileService profiles, RecipeBotService recipes, DiaryTexts t) {
         this.diary = diary;
         this.repository = repository;
         this.screens = screens;
@@ -70,6 +73,7 @@ public class LogBotService {
         this.rawCooked = rawCooked;
         this.foodBot = foodBot;
         this.profiles = profiles;
+        this.recipes = recipes;
         this.t = t;
     }
 
@@ -95,16 +99,23 @@ public class LogBotService {
         }
         repository.setPendingLog(userId, request.query(), request.amount(), request.unit().name());
 
+        // The user's own recipe of exactly this name wins (recipes come first in the results).
+        List<FoodSearchResult> results = search.search(userId, query, locale, RESULT_LIMIT);
+        if (!results.isEmpty() && results.get(0).type() == FoodSearchResult.Type.USER_RECIPE
+                && RecipeSearchProvider.exact(results.get(0).name(), query)) {
+            return recipes.fromSearch(profile, locale, results.get(0).id(), request.amount(), request.unit(),
+                    query.desiredState());
+        }
         Optional<Long> learned = repository.choice(userId, SearchQuery.normalize(request.query()));
         if (learned.isPresent()) {
             return amountScreen(profile, locale, learned.get(), request.amount(), request.unit(), true);
         }
-        List<FoodSearchResult> results = search.search(userId, query, locale, RESULT_LIMIT);
         if (results.isEmpty()) {
             return Screen.text(t.msg(MessageKey.LOG_NOT_FOUND, locale, request.query()));
         }
         Optional<FoodHit> confident = FoodMatchPicker.pick(search.referenceFoods(query, RESULT_LIMIT), query.desiredState());
-        if (confident.isPresent() && confident.get().food().id() == results.get(0).id()) {
+        if (confident.isPresent() && results.get(0).type() == FoodSearchResult.Type.REFERENCE_FOOD
+                && confident.get().food().id() == results.get(0).id()) {
             long foodId = confident.get().food().id();
             if (query.desiredState() == null) {
                 Optional<RawCookedService.Variants> variants = rawCooked.variants(foodId);
@@ -121,7 +132,9 @@ public class LogBotService {
     Screen choices(Locale locale, String query, List<FoodSearchResult> results) {
         Screen.Rows rows = new Screen.Rows();
         for (FoodSearchResult result : results) {
-            rows.row(Screen.button(foodBot.buttonText(result, locale), CallbackData.of(FEATURE, PICK, result.id())));
+            rows.row(Screen.button(foodBot.buttonText(result, locale), result.type() == FoodSearchResult.Type.USER_RECIPE
+                    ? CallbackData.of(RecipeBotService.FEATURE, RecipeBotService.PICK, result.id())
+                    : CallbackData.of(FEATURE, PICK, result.id())));
         }
         return new Screen(t.msg(MessageKey.LOG_CHOOSE, locale, query), rows.build());
     }

@@ -113,7 +113,7 @@ public class DiaryCallbackHandler implements CallbackHandler {
         long userId = update.getTelegramUser().getId();
         Locale locale = update.getLocale();
         long foods = diary.day(userId, dm.date()).stream()
-                .filter(e -> e.meal() == dm.meal() && e.foodId() != null && e.grams() != null)
+                .filter(e -> e.meal() == dm.meal() && e.repeatable())
                 .count();
         if (foods == 0) {
             return Screen.text(t.msg(MessageKey.SAVE_MEAL_EMPTY, locale)).send(update.getChatId());

@@ -123,33 +123,38 @@ public class DiaryRepository {
                 Date.valueOf(toDate), toMeal == null ? null : toMeal.dbValue(), batchId, userId);
     }
 
-    /** Last {@code limit} distinct foods, most recent first, with the last-used amount. */
+    /**
+     * Repeatable items (a food, or a recipe whatever its version) of a user's entries with an amount;
+     * recipes that are archived are left out.
+     */
+    private static final String REPEAT_ITEMS = """
+            WITH items AS (
+                SELECT e.id, e.food_id, v.recipe_id, e.description, e.grams, e.local_date,
+                       CASE WHEN e.food_id IS NOT NULL THEN 'f' || e.food_id ELSE 'r' || v.recipe_id END AS item
+                FROM nutri_bot.diary_entry e
+                LEFT JOIN nutri_bot.recipe_version v ON v.id = e.recipe_version_id
+                LEFT JOIN nutri_bot.recipe r ON r.id = v.recipe_id
+                WHERE e.user_id = ? AND e.deleted_at IS NULL AND e.grams IS NOT NULL
+                  AND (e.food_id IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
+            ), last AS (
+                SELECT DISTINCT ON (item) id, food_id, recipe_id, description, grams, item FROM items ORDER BY item, id DESC
+            )
+            """;
+
+    /** Last {@code limit} distinct foods and recipes, most recent first, with the last-used amount. */
     public List<RepeatCandidate> recentFoods(long userId, int limit) {
-        return jdbc.query("""
-                        SELECT id, food_id, description, grams, 1 AS n FROM (
-                            SELECT DISTINCT ON (food_id) id, food_id, description, grams
-                            FROM nutri_bot.diary_entry
-                            WHERE user_id = ? AND deleted_at IS NULL AND food_id IS NOT NULL AND grams IS NOT NULL
-                            ORDER BY food_id, id DESC
-                        ) last ORDER BY id DESC LIMIT ?""",
+        return jdbc.query(REPEAT_ITEMS + "SELECT id, food_id, recipe_id, description, grams, 1 AS n FROM last ORDER BY id DESC LIMIT ?",
                 (rs, i) -> candidate(rs), userId, limit);
     }
 
-    /** Foods logged most often since {@code since}, with the latest entry and amount of each. */
+    /** Foods and recipes logged most often since {@code since}, with the latest entry and amount of each. */
     public List<RepeatCandidate> frequentFoods(long userId, LocalDate since, int limit) {
-        return jdbc.query("""
-                        SELECT last.id, last.food_id, last.description, last.grams, counts.n FROM (
-                            SELECT food_id, count(*) AS n FROM nutri_bot.diary_entry
-                            WHERE user_id = ? AND deleted_at IS NULL AND food_id IS NOT NULL AND local_date >= ?
-                            GROUP BY food_id
-                        ) counts JOIN (
-                            SELECT DISTINCT ON (food_id) id, food_id, description, grams
-                            FROM nutri_bot.diary_entry
-                            WHERE user_id = ? AND deleted_at IS NULL AND food_id IS NOT NULL AND grams IS NOT NULL
-                            ORDER BY food_id, id DESC
-                        ) last ON last.food_id = counts.food_id
+        return jdbc.query(REPEAT_ITEMS + """
+                        SELECT last.id, last.food_id, last.recipe_id, last.description, last.grams, counts.n
+                        FROM (SELECT item, count(*) AS n FROM items WHERE local_date >= ? GROUP BY item) counts
+                        JOIN last ON last.item = counts.item
                         ORDER BY counts.n DESC, last.id DESC LIMIT ?""",
-                (rs, i) -> candidate(rs), userId, Date.valueOf(since), userId, limit);
+                (rs, i) -> candidate(rs), userId, Date.valueOf(since), limit);
     }
 
     // --- saved meals ---------------------------------------------------------------------------------
@@ -232,8 +237,8 @@ public class DiaryRepository {
     // --- mapping -------------------------------------------------------------------------------------
 
     private static RepeatCandidate candidate(ResultSet rs) throws SQLException {
-        return new RepeatCandidate(rs.getLong("id"), rs.getLong("food_id"), rs.getString("description"),
-                rs.getDouble("grams"), rs.getInt("n"));
+        return new RepeatCandidate(rs.getLong("id"), rs.getObject("food_id", Long.class),
+                rs.getObject("recipe_id", Long.class), rs.getString("description"), rs.getDouble("grams"), rs.getInt("n"));
     }
 
     private static DiaryEntry mapEntry(ResultSet rs, int row) throws SQLException {

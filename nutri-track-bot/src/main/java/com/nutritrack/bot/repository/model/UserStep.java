@@ -3,19 +3,25 @@ package com.nutritrack.bot.repository.model;
 public enum UserStep {
 
     STEEPLES,
-    COOKING,
-    RAW_FOOD_WEIGHING,
-    COOKED_FOOD_WEIGHING,
-    COOKING_CALCULATION,
-    EATING,
-    EATING_NAMING,
-    EATING_CALCULATION,
     COMMAND,
-    DELETION,
     /** /settings → "Other time zone": waiting for an IANA time zone id. */
     SETTINGS_TIMEZONE,
     /** Today → "Save meal": waiting for the saved meal's name. */
-    SAVED_MEAL_NAMING;
+    SAVED_MEAL_NAMING,
+    /** Recipes → New recipe: waiting for the dish name. */
+    RECIPE_NAMING,
+    /** Building a recipe version: waiting for ingredients ("buckwheat 200 g"). */
+    RECIPE_INGREDIENTS,
+    /** A recipe without ingredients (weights only): waiting for the raw weight. */
+    RECIPE_RAW_WEIGHT,
+    /** Waiting for the cooked weight (gross in the chosen cookware, or net). */
+    RECIPE_WEIGHT,
+    /** Log portion → cooked / raw-equivalent grams: waiting for the amount. */
+    RECIPE_PORTION,
+    /** /cookware → Add pot: waiting for "name weight". */
+    COOKWARE_INPUT,
+    /** New pot while weighing a recipe: waiting for "name weight", then back to the weighing. */
+    RECIPE_COOKWARE_INPUT;
 
     public static UserStep get(String value) {
         for (UserStep enumConstant : values()) {

@@ -1,16 +1,11 @@
 # [nutri-track-bot](https://t.me/NutriTrackBot)
 
 This project is designed to help count calories: a fast food diary (log "food + amount", daily totals,
-one-tap repeat; see [Food diary](#food-diary)) plus the raw ↔ cooked weight helper for home-cooked dishes:
-
-## Track Your Food:
-**Format:**
-- name: "your name"
-- raw weight: "weight in grams"
-- cooked weight: "weight in grams"
+one-tap repeat; see [Food diary](#food-diary)) and batch recipes built on raw ↔ cooked weights of home-cooked
+dishes (see [Batch recipes](#batch-recipes)).
 
 ## Calculate Raw Weight from Cooked Weight:
-**Example:** Bob cooked rice. He started with 150 grams of raw rice, and after cooking, the weight changed to 370 grams. Bob saved this information in NutriTrackBot. Whenever Bob wants to eat, he can use the bot to determine how much cooked rice he needs to consume to match 45 grams of raw rice. (In this case, he needs to take 111 grams of cooked rice)
+**Example:** Bob cooked rice. He started with 150 grams of raw rice, and after cooking, the weight changed to 370 grams. Bob saved this as a recipe in NutriTrackBot. Whenever Bob wants to eat, he can use the bot to determine how much cooked rice he needs to consume to match 45 grams of raw rice. (In this case, he needs to take 111 grams of cooked rice.) With the ingredients of the dish, the bot also logs the calories and macros of that portion.
 
 Now you might be wondering: "Why the hell would Bob count all this?" The short explanation is that calorie counting is most accurate with raw food weights. The long explanation about nutrients and other details is here: [article in english](https://dev.to/ivanbalmasov/why-losing-weight-is-only-possible-with-programming-4ifo), [article in russian](https://habr.com/ru/articles/826814/).
 
@@ -93,11 +88,45 @@ The main menu (reply keyboard) has **Today**, **Log**, **Recent**, **Recipes**, 
   delete), 📌 Save meal (asks for a name), and for past days "Copy meal/day to today".
 - **/settings**: language (EN/RU; default follows Telegram), time zone (US zones as buttons or any IANA id),
   display unit g/oz (also used by `/food` cards).
-- **Recipes**: the raw→cooked "Preparing"/"Eating" flows (unchanged) until full recipes arrive.
+- **Recipes**: batch recipes, see below.
 
 Entries store grams and a snapshot of kcal/macros (`diary_entry`, Flyway `V4`), so later changes to the food
 database never rewrite history; the day of an entry is the user's local date (`user_profile.tz`, default
 `America/New_York`).
+
+### Batch recipes
+
+Cook a pot once, log portions from it all week without arithmetic. **Recipes** (main menu) lists the
+user's recipes (kcal per 100 g cooked) with ➕ New recipe and 🍳 Cookware.
+
+- **New recipe**: name → ingredients one by one with the weight put in (`buckwheat 200 g`, `chicken breast 10 oz`,
+  same parser and food search as logging; without a state word the raw/dry variant is taken, `↔ It was cooked`
+  switches it) → ✅ Done → weigh: send the gross weight in a chosen pot (its empty weight is subtracted) or the
+  net weight → recipe card. Ingredients can be changed (± amount, raw/cooked, remove) until the weight is sent.
+  Done without ingredients makes a weight-only dish (raw weight, then cooked weight: the original bot).
+- **Recipe card**: kcal/protein/fat/carbs per 100 g cooked, cooked and raw weight of the pot, whole-pot totals,
+  ingredients, and the note that cooking is assumed to keep energy and macros (only water changes), so added oil
+  must be an ingredient. Buttons: 🍽 Log portion, 🔁 Cook again, ✏️ Edit, 🗄 Archive.
+- **Log portion**: ¼ ⅓ ½ 1 of the pot (one tap), *Cooked grams…*, or *Raw-equivalent grams…* (`R` g raw =
+  `R × cooked / raw` g cooked, the original formula; the answer "you need X g of cooked …" is shown with the
+  logged calories). Free text with the recipe's name works too: `buckwheat with chicken 250` (cooked grams) or
+  `buckwheat with chicken raw 70` → draft card. Weight-only dishes show ⚖️ Raw → cooked (answer, nothing logged)
+  and "Add ingredients to get calories".
+- **Cook again**: a new version with the last ingredients and pot; just send the new weight (2 interactions);
+  ✏️ Ingredients adjusts amounts. **Edit** starts a new version as well ("Same as last time" reuses the weight).
+- **Versions**: a ready `recipe_version` is immutable (database trigger); diary entries reference and snapshot
+  the version they were logged from, so cooking again or editing never changes past entries. Repeating an entry
+  (Recent, `↻`, saved meals) logs the recipe's latest version with the same cooked grams.
+- **Search, Recent, Frequent**: the user's recipes come first in `/food` and free-text results (`🍲`), and appear
+  in Recent/Frequent and on the `↻` buttons. Archived recipes are hidden everywhere (diary entries stay).
+- **/cookware**: pots with their empty weight (`Big pot 1250 g`, `Skillet 2.5 lb`), also addable while weighing.
+- **Learned yield**: a recipe of one food plus zero-calorie ingredients (e.g. buckwheat + water) records
+  cooked/raw of that food in `user_yield` (for prompt 07). Zero-calorie ingredients do not count toward the raw
+  weight of a pot.
+- **Migration** (Flyway `V5`): every finished legacy dish (`foods` rows with raw and cooked weight) became a
+  weight-only recipe with one ready version; unfinished ones are not migrated and the `foods` table is left as is.
+  Users in a retired Preparing/Eating/delete step are back in the main menu. "Preparing"/"Eating" from old
+  keyboards open a new recipe / the recipe list; `/delete` explains Archive.
 
 ### Development without Docker for the app
 
@@ -178,20 +207,30 @@ to another step, creating a sequence. For example:
 
 - **Complete Step:** Command `/start`. The user receives the start message based on their chatId and language
   settings from the `CustomUpdate#locale` field. No need to save the step or anything in the database.
-- **Multi-step:** The `Preparing` button. The bot guides the user through the cooking process, saving the
+- **Multi-step:** New recipe. The bot guides the user through naming, ingredients and weighing, saving the
   necessary information in the database and updating the user's step. The next interaction continues from
-  the previous step: `STEEPLES` → `SteplessServiceImpl`, `COOKING` → `CookingServiceImpl`, and so on.
+  the previous step: `STEEPLES` → `SteplessServiceImpl`, `RECIPE_NAMING` → `RecipeNamingStep`,
+  `RECIPE_INGREDIENTS` → `RecipeIngredientStep`, `RECIPE_WEIGHT` → `RecipeWeightStep`, and so on.
 
-Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`, `/cookware`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
 
 **Food diary** (`diary` package): `DiaryInputParser` (text → food request or quick add), `FoodMatchPicker`
 (confident match or result list), `DiaryService` (logging with nutrient snapshots, repeat, copy, saved meals,
 undo, edits) on `DiaryRepository` (`JdbcTemplate`), `UserProfileService` (`user_profile`: language override,
 time zone, g/oz; created on the first update by `UpdateProcessor`, which also applies the language). Telegram
-screens live in `diary/bot`: the main menu routing is in `SteplessServiceImpl` (barcode → Preparing/Eating →
-menu buttons → `↻` recent foods → free text), inline buttons use the features `log` (draft card), `diary`
+screens live in `diary/bot`: the main menu routing is in `SteplessServiceImpl` (barcode → menu buttons →
+Preparing/Eating of old keyboards → `↻` recent foods → free text), inline buttons use the features `log` (draft card), `diary`
 (today screen, editor, undo, copy, save), `rep` (Recent) and `set` (settings); the text-input steps are
 `SETTINGS_TIMEZONE` and `SAVED_MEAL_NAMING`.
+
+**Batch recipes** (`recipe` package): `RecipeMath` (pure formulas: totals, tare, per 100 g cooked,
+raw-equivalent, fractions, yield), `RecipeService` (versions draft → cooking → ready, cook again, edit, cancel,
+portions; logs through `DiaryService.logRecipe`), `RecipeRepository` (`JdbcTemplate`; `recipe`,
+`recipe_version`, `recipe_ingredient`, `cookware`, `user_yield`, `recipe_pending`), `RecipeSearchProvider`
+(the `UserFoodSearchProvider` that puts the user's recipes first), `WeightInput` (typed weights in g/oz/kg/lb).
+Telegram screens in `recipe/bot`: callback features `rcp` (recipes) and `ckw` (cookware), steps
+`RECIPE_NAMING`, `RECIPE_INGREDIENTS`, `RECIPE_RAW_WEIGHT`, `RECIPE_WEIGHT`, `RECIPE_PORTION`,
+`COOKWARE_INPUT`, `RECIPE_COOKWARE_INPUT`.
 
 **Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
 → upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then
@@ -207,5 +246,6 @@ repository classes.
 step machine as before.
 
 **Packages:** `core` (processor, dispatcher, executor, callbacks), `telegram` (long polling, startup, config),
-`service` (steps, commands, messages, keyboards), `repository` (SQL in `resources/sql/queries.sql`,
-HikariCP connections), `food` (food database, see above), `diary` (food diary, see above), `config`.
+`service` (steps, commands, messages, keyboards), `repository` (users; SQL in `resources/sql/queries.sql`,
+HikariCP connections), `food` (food database, see above), `diary` (food diary, see above), `recipe` (batch
+recipes, see above), `config`.

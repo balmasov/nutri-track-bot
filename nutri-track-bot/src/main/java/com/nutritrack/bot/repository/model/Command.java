@@ -8,7 +8,8 @@ public enum Command {
     DELETE,
     FOOD,
     TODAY,
-    SETTINGS;
+    SETTINGS,
+    COOKWARE;
 
     public static Command get(String value) {
         for (Command enumConstant : values()) {

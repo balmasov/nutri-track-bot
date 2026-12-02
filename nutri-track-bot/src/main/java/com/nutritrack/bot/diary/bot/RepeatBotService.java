@@ -45,9 +45,9 @@ public class RepeatBotService {
     public Screen recent(UserProfile profile, Locale locale, Meal meal) {
         long userId = profile.userId();
         List<RepeatCandidate> frequent = diary.frequent(userId);
-        Set<Long> frequentFoods = frequent.stream().map(RepeatCandidate::foodId).collect(Collectors.toSet());
+        Set<String> frequentItems = frequent.stream().map(RepeatCandidate::key).collect(Collectors.toSet());
         List<RepeatCandidate> recent = diary.recent(userId).stream()
-                .filter(c -> !frequentFoods.contains(c.foodId()))
+                .filter(c -> !frequentItems.contains(c.key()))
                 .toList();
         LocalDate yesterday = profile.today(diary.clock()).minusDays(1);
         long yesterdayCount = diary.day(userId, yesterday).stream().filter(e -> e.meal() == meal).count();

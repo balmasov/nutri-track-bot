@@ -55,6 +55,8 @@ class BotFlowIT {
 
     @BeforeEach
     void cleanUp() {
+        jdbc.update("DELETE FROM nutri_bot.recipe_pending");
+        jdbc.update("DELETE FROM nutri_bot.recipe");
         jdbc.update("DELETE FROM nutri_bot.foods");
         jdbc.update("DELETE FROM nutri_bot.users");
         bot.clear();
@@ -65,7 +67,7 @@ class BotFlowIT {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM nutri_bot.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank",
                 String.class);
-        assertThat(versions).containsExactly("1", "2", "3", "4");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM pg_indexes WHERE schemaname = 'nutri_bot' AND indexname = 'idx_foods_user_id'",
                 Integer.class)).isEqualTo(1);
@@ -83,34 +85,37 @@ class BotFlowIT {
     }
 
     @Test
-    void fullCookingThenEatingFlow() throws Exception {
+    void preparingAndEatingKeepWorkingAsAWeightOnlyRecipe() throws Exception {
         assertThat(reply(text("/start")).getText()).startsWith("Hello! This bot will help you");
 
-        // Cooking
-        assertThat(reply(text("Preparing")).getText()).isEqualTo("What is the name of the food you are preparing?");
-        assertThat(reply(text("Rice")).getText()).isEqualTo("How many grams of raw food did you prepare?");
-        assertThat(reply(text("200")).getText()).isEqualTo("How many grams does the prepared food weigh?");
-        assertThat(reply(text("430")).getText())
-                .isEqualTo("Your food info:\nName: rice\nRaw weight: 200.0 gr\nPrepared weight: 430.0 gr");
-        assertThat(jdbc.queryForMap("SELECT name, state, raw_weight, cooked_weight FROM nutri_bot.foods"))
-                .containsEntry("name", "rice")
-                .containsEntry("state", "COOKED")
-                .containsEntry("raw_weight", 200L)
-                .containsEntry("cooked_weight", 430L);
-
-        // Eating
-        SendMessage foodList = reply(text("Eating"));
-        assertThat(foodList.getText()).isEqualTo("Select a food item:");
-        InlineKeyboardButton riceButton = inlineButtons(foodList).get(0);
-        assertThat(riceButton.getText()).isEqualTo("rice; raw: 200.0; prepared: 430.0");
-
-        assertThat(reply(callback(riceButton.getCallbackData(), 100)).getText())
-                .isEqualTo("How many grams of raw rice do you want to eat?");
-        assertThat(bot.edited()).extracting(e -> e.getText()).containsExactly("Your choice was: rice");
-
-        assertThat(reply(text("35")).getText()).isEqualTo("You need 75.25 grams of prepared rice");
+        // "Preparing" (old keyboards) starts a recipe; without ingredients it is weights only.
+        assertThat(reply(text("Preparing")).getText()).startsWith("What are you cooking?");
+        SendMessage ingredients = reply(text("Rice"));
+        assertThat(ingredients.getText()).contains("Rice — ingredients (0):");
+        assertThat(userStep(1984L)).isEqualTo("RECIPE_INGREDIENTS");
+        dispatcher.dispatch(callback(button(ingredients, "✅ Done").getCallbackData(), 100)).get(10, TimeUnit.SECONDS);
+        assertThat(bot.edited()).last().satisfies(e -> assertThat(e.getText())
+                .startsWith("Rice without ingredients: you get the raw → cooked gram answer, but no calories."));
+        SendMessage weighing = reply(text("200"));
+        assertThat(weighing.getText()).isEqualTo("Weigh the cooked Rice without the pot and send the weight, e.g. 1000 g.");
+        SendMessage card = reply(text("430"));
+        assertThat(card.getText()).isEqualTo("Rice · version 1\nPot: 430 g cooked from 200 g raw\n\n"
+                + "Add ingredients to get calories: tap ✏️ Edit.");
+        assertThat(jdbc.queryForMap("SELECT raw_total_g, cooked_weight_g, weight_only, status FROM nutri_bot.recipe_version"))
+                .containsEntry("weight_only", true).containsEntry("status", "ready");
         assertThat(userStep(1984L)).isEqualTo("STEEPLES");
-        assertThat(jdbc.queryForObject("SELECT state FROM nutri_bot.foods", String.class)).isEqualTo("COOKED");
+
+        // "Eating" (old keyboards): the recipe list → raw → cooked answer, the original formula
+        SendMessage list = reply(text("Eating"));
+        InlineKeyboardButton rice = inlineButtons(list).get(0);
+        assertThat(rice.getText()).isEqualTo("Rice · 200 g → 430 g");
+        dispatcher.dispatch(callback(rice.getCallbackData(), 101)).get(10, TimeUnit.SECONDS);
+        InlineKeyboardButton rawCooked = bot.edited().get(bot.edited().size() - 1).getReplyMarkup().getKeyboard().get(0).get(0);
+        assertThat(rawCooked.getText()).isEqualTo("⚖️ Raw → cooked");
+        assertThat(reply(callback(rawCooked.getCallbackData(), 102)).getText())
+                .isEqualTo("How much raw Rice do you want to eat? Send the raw weight, e.g. 70 g: I'll tell you how much of the cooked dish that is.");
+        assertThat(reply(text("35")).getText()).startsWith("35 g raw → you need 75 g of cooked Rice.");
+        assertThat(userStep(1984L)).isEqualTo("STEEPLES");
     }
 
     @Test
@@ -118,31 +123,17 @@ class BotFlowIT {
         reply(text("Preparing"));
         reply(text("soup"));
         assertThat(reply(text("/cancel")).getText()).isEqualTo("You can start over now!");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.foods", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.recipe", Integer.class)).isZero();
         assertThat(userStep(1984L)).isEqualTo("STEEPLES");
 
-        for (String dish : List.of("rice", "pasta")) {
-            reply(text("Preparing"));
-            reply(text(dish));
-            reply(text("100"));
-            reply(text("250"));
-        }
-
-        SendMessage deletion = reply(text("/delete"));
-        List<InlineKeyboardButton> buttons = inlineButtons(deletion);
-        assertThat(buttons).extracting(InlineKeyboardButton::getCallbackData).last().isEqualTo("delete all:1984");
-
-        SendMessage afterOne = reply(callback(buttons.get(0).getCallbackData(), 200));
-        assertThat(afterOne.getText()).startsWith("Your food rice was deleted.");
-        assertThat(reply(callback("delete all:1984", 201)).getText()).isEqualTo("All your food was eaten.");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.foods", Integer.class)).isZero();
+        assertThat(reply(text("/delete")).getText()).startsWith("To remove a recipe, open it and tap 🗄 Archive.");
         assertThat(reply(text("/help")).getText()).startsWith("It seems you need help navigating this bot.");
     }
 
     @Test
     void updatesOfManyUsersArrivingTogetherKeepEachDialogConsistent() throws Exception {
         // All updates are dispatched at once, as a polling batch would be. Updates of one chat must
-        // be applied in order, otherwise the step machine would see e.g. "250" before "Preparing".
+        // be applied in order, otherwise the step machine would see e.g. the name before "Preparing".
         List<CompletableFuture<Void>> futures = new ArrayList<>();
         int users = 20;
         for (int round = 0; round < 4; round++) {
@@ -150,8 +141,8 @@ class BotFlowIT {
                 String message = switch (round) {
                     case 0 -> "Preparing";
                     case 1 -> "dish" + user;
-                    case 2 -> String.valueOf(100 + user);
-                    default -> String.valueOf(300 + user);
+                    case 2 -> "Today";
+                    default -> "Preparing";
                 };
                 futures.add(dispatcher.dispatch(text(user, message, "en")));
             }
@@ -159,16 +150,16 @@ class BotFlowIT {
         CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).get(60, TimeUnit.SECONDS);
 
         for (long user = 1; user <= users; user++) {
-            Map<String, Object> food = jdbc.queryForMap(
-                    "SELECT name, state, raw_weight, cooked_weight FROM nutri_bot.foods WHERE user_id = ?", user);
-            assertThat(food)
-                    .containsEntry("name", "dish" + user)
-                    .containsEntry("state", "COOKED")
-                    .containsEntry("raw_weight", 100 + user)
-                    .containsEntry("cooked_weight", 300 + user);
-            assertThat(userStep(user)).isEqualTo("STEEPLES");
+            assertThat(jdbc.queryForList("SELECT name FROM nutri_bot.recipe WHERE user_id = ?", String.class, user))
+                    .containsExactly("dish" + user);
+            assertThat(userStep(user)).isEqualTo("RECIPE_NAMING");
         }
         assertThat(bot.sent()).hasSize(users * 4);
+    }
+
+    private static InlineKeyboardButton button(SendMessage message, String text) {
+        return inlineButtons(message).stream().filter(b -> b.getText().equals(text)).findFirst()
+                .orElseThrow(() -> new AssertionError("No button " + text + " in " + inlineButtons(message)));
     }
 
     private SendMessage reply(Update update) throws Exception {

@@ -1,7 +1,9 @@
 package com.nutritrack.bot.service.step.impl;
 
 import com.nutritrack.bot.diary.DiaryService;
+import com.nutritrack.bot.diary.bot.DialogSteps;
 import com.nutritrack.bot.diary.bot.DiaryBotService;
+import com.nutritrack.bot.diary.bot.Screen;
 import com.nutritrack.bot.diary.bot.LogBotService;
 import com.nutritrack.bot.diary.bot.MainMenuKeyboard;
 import com.nutritrack.bot.diary.bot.RepeatBotService;
@@ -10,15 +12,14 @@ import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.food.bot.FoodBotService;
 import com.nutritrack.bot.food.model.Gtin;
+import com.nutritrack.bot.recipe.bot.RecipeBotService;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
-import com.nutritrack.bot.service.factory.StepFactory;
 import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 
@@ -28,15 +29,13 @@ import java.util.Optional;
 import static com.nutritrack.bot.config.MessageKey.*;
 
 /**
- * The main menu. Routes, in this order: a bare barcode; the raw→cooked "Preparing"/"Eating" flows;
- * the menu buttons (Today, Log, Recent, Recipes, Menu); a recent-food button ({@code ↻ ...}); anything
- * else is free text to log ("oatmeal 60 g", "+350").
+ * The main menu. Routes, in this order: a bare barcode; the menu buttons (Today, Log, Recent, Recipes,
+ * Menu); "Preparing"/"Eating" from keyboards sent before recipes existed (new recipe / recipe list);
+ * a recent-food button ({@code ↻ ...}); anything else is free text to log ("oatmeal 60 g", "+350").
  */
 @Component
 public class SteplessServiceImpl implements StepService, StepState {
 
-    // StepFactory depends on all StepService beans, including this one, so it is resolved lazily.
-    private final ObjectProvider<StepFactory> factory;
     private final KeyboardService keyboardService;
     private final MessageService msgService;
     private final FoodBotService foodBot;
@@ -46,12 +45,14 @@ public class SteplessServiceImpl implements StepService, StepState {
     private final RepeatBotService repeatBot;
     private final DiaryService diary;
     private final UserProfileService profiles;
+    private final RecipeBotService recipeBot;
+    private final DialogSteps dialog;
 
-    public SteplessServiceImpl(ObjectProvider<StepFactory> factory, KeyboardService keyboardService,
+    public SteplessServiceImpl(KeyboardService keyboardService,
                                MessageService msgService, FoodBotService foodBot, MainMenuKeyboard menu,
                                LogBotService log, DiaryBotService diaryBot, RepeatBotService repeatBot,
-                               DiaryService diary, UserProfileService profiles) {
-        this.factory = factory;
+                               DiaryService diary, UserProfileService profiles, RecipeBotService recipeBot,
+                               DialogSteps dialog) {
         this.keyboardService = keyboardService;
         this.msgService = msgService;
         this.foodBot = foodBot;
@@ -61,6 +62,8 @@ public class SteplessServiceImpl implements StepService, StepState {
         this.repeatBot = repeatBot;
         this.diary = diary;
         this.profiles = profiles;
+        this.recipeBot = recipeBot;
+        this.dialog = dialog;
     }
 
     @Override
@@ -79,11 +82,6 @@ public class SteplessServiceImpl implements StepService, StepState {
             return foodBot.barcodeReply(update, text, profiles.getOrCreate(userId).displayUnit());
         }
 
-        UserStep step = cookingOrEatingOrNull(update);
-        if (step != null) {
-            return factory.getObject().getService(step).doStep(user, update);
-        }
-
         Optional<MainMenuKeyboard.Button> button = menu.match(text, locale);
         if (button.isPresent()) {
             UserProfile profile = profiles.getOrCreate(userId);
@@ -91,13 +89,17 @@ public class SteplessServiceImpl implements StepService, StepState {
                 case TODAY -> diaryBot.day(profile, locale, profile.today(diary.clock())).send(chatId);
                 case LOG -> keyboardService.createMainMenuKeyboard(update, LOG_HINT);
                 case RECENT -> repeatBot.recent(profile, locale, profile.defaultMeal(diary.clock())).send(chatId);
-                case RECIPES -> {
-                    SendMessage message = msgService.createSendMessage(update, RECIPES_INFO);
-                    message.setReplyMarkup(menu.recipes(locale));
-                    yield message;
-                }
+                case RECIPES -> recipeBot.list(profile, locale, null).send(chatId);
                 case BACK -> keyboardService.createMainMenuKeyboard(update, MENU_MAIN);
             };
+        }
+
+        if (msgService.getMessage(COOKING, locale).equalsIgnoreCase(text.strip())) {
+            dialog.go(user, UserStep.RECIPE_NAMING);
+            return Screen.text(msgService.getMessage(RECIPE_ASK_NAME, locale)).send(chatId);
+        }
+        if (msgService.getMessage(EATING, locale).equalsIgnoreCase(text.strip())) {
+            return recipeBot.list(profiles.getOrCreate(userId), locale, null).send(chatId);
         }
 
         if (text.startsWith(MainMenuKeyboard.QUICK_PREFIX.strip())) {
@@ -116,21 +118,6 @@ public class SteplessServiceImpl implements StepService, StepState {
 
     private static String stripQuickPrefix(String text) {
         return text.substring(MainMenuKeyboard.QUICK_PREFIX.strip().length()).strip();
-    }
-
-    private UserStep cookingOrEatingOrNull(CustomUpdate update) {
-        String userMsg = update.getUserMsg();
-
-        String cooking = msgService.getMessage(COOKING, update.getLocale());
-        String eating = msgService.getMessage(EATING, update.getLocale());
-
-        if (cooking.equalsIgnoreCase(userMsg)) {
-            return UserStep.COOKING;
-        } else if (eating.equalsIgnoreCase(userMsg)) {
-            return UserStep.EATING;
-        }
-
-        return null;
     }
 
     @Override

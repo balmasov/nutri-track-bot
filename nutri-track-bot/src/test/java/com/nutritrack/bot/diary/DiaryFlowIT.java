@@ -323,15 +323,11 @@ class DiaryFlowIT {
     }
 
     @Test
-    void legacyRawCookedFlowsWorkUnderRecipes() throws Exception {
+    void recipesButtonOpensTheRecipeList() throws Exception {
         SendMessage recipes = send("Recipes");
-        assertThat(replyKeyboardButtons(recipes)).containsExactly("Preparing", "Eating", "⬅ Menu");
-        assertThat(send("Preparing").getText()).isEqualTo("What is the name of the food you are preparing?");
-        send("Rice");
-        send("200");
-        SendMessage done = send("430");
-        assertThat(done.getText()).startsWith("Your food info:");
-        assertThat(replyKeyboardButtons(done)).containsExactly("Today", "Log", "Recent", "Recipes");
+        assertThat(recipes.getText()).startsWith("No recipes yet.");
+        assertThat(inlineButtons(recipes)).extracting(InlineKeyboardButton::getText)
+                .containsExactly("➕ New recipe", "🍳 Cookware");
         assertThat(send("⬅ Menu").getText()).startsWith("Main menu.");
     }
 

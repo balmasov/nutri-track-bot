@@ -37,7 +37,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `users.step` stores step names, so renaming a `UserStep` needs a Flyway data migration.
 - Inline buttons for new features: callback data `CallbackData.of("<feature>", "<action>", id)` →
   `feature:action:id`, max 64 bytes; handle them with a `CallbackHandler` bean for that feature. Legacy
-  callback data (bare food id, `delete all:<id>`) still goes to the step machine.
+  callback data (bare food id, `delete all:<id>` of retired keyboards) still goes to the step machine
+  (the main menu answers it).
 - `repository/`: hand-written SQL in `resources/sql/queries.sql` via `SQLService` (one per entity,
   `PersistenceConfig`). Close every JDBC resource with try-with-resources. Note `StringSetter` lower-cases
   all string parameters (existing behavior).
@@ -50,6 +51,10 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `UpdateProcessor`), `diary_entry` with nutrient snapshots and soft delete, saved meals, `DiaryInputParser`,
   main menu (Today/Log/Recent/Recipes + `↻` recent foods) routed in `SteplessServiceImpl`; callback features
   `log`, `diary`, `rep`, `set`. Inject `java.time.Clock` for "now" (tests use a fixed clock).
+- `recipe/`: batch recipes (prompt 04). `RecipeMath` (pure formulas), `RecipeService` (versions
+  draft → cooking → ready; a ready `recipe_version` is immutable, enforced by a DB trigger), `RecipeRepository`,
+  `RecipeSearchProvider` (user's recipes first in search), `/cookware`; callback features `rcp`, `ckw`.
+  Legacy `foods` rows were migrated to weight-only recipes (V5); the old Preparing/Eating steps are gone.
 
 ## Rules of thumb
 

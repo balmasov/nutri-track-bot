@@ -16,6 +16,10 @@
     "description": "Language, time zone and units (g/oz)"
   },
   {
+    "command": "cookware",
+    "description": "Your pots and their empty weight"
+  },
+  {
     "command": "cancel",
     "description": " Returns to the main menu"
   },
@@ -25,6 +29,6 @@
   },
   {
     "command": "delete",
-    "description": "Choose food you want to delete"
+    "description": "How to remove a recipe"
   }
 ]

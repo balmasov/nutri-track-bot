@@ -1,7 +1,5 @@
 package com.nutritrack.bot.core;
 
-import com.nutritrack.bot.repository.SqlQuery;
-import com.nutritrack.bot.repository.model.FoodState;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.service.AbstractStepTest;
@@ -49,7 +47,9 @@ class UpdateProcessorTest extends AbstractStepTest {
 
         SendMessage reply = send(TestUpdates.fromJsonFixture("Preparing"));
 
-        assertThat(reply.getText()).isEqualTo("What is the name of the food you are preparing?");
+        // "Preparing" from a keyboard sent before recipes existed starts a new recipe.
+        assertThat(reply.getText()).startsWith("What are you cooking?");
+        verifyUserStepSaved(UserStep.RECIPE_NAMING);
     }
 
     @Test
@@ -79,7 +79,7 @@ class UpdateProcessorTest extends AbstractStepTest {
 
     @Test
     void namespacedCallbackGoesToItsHandler() {
-        givenUserStep(UserStep.EATING_NAMING);
+        givenUserStep(UserStep.RECIPE_INGREDIENTS);
 
         SendMessage reply = send(TestUpdates.callback("ping:now:5", 3));
 
@@ -88,12 +88,11 @@ class UpdateProcessorTest extends AbstractStepTest {
 
     @Test
     void legacyCallbackStillGoesToStepMachine() {
-        givenUserStep(UserStep.EATING_NAMING);
-        givenFoods(SqlQuery.GET_FOOD_BY_ID, food(FoodState.COOKED, 200.0, 430.0));
+        givenUserStep(UserStep.STEEPLES);
 
+        // A button of the retired "Eating" list (a bare food id): the main menu answers it.
         SendMessage reply = send(TestUpdates.callback("1", 3));
 
-        assertThat(reply.getText()).isEqualTo("How many grams of raw rice do you want to eat?");
-        assertThat(bot.edited()).extracting(e -> e.getText()).containsExactly("Your choice was: rice");
+        assertThat(reply.getText()).startsWith("Main menu.");
     }
 }

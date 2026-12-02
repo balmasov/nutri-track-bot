@@ -1,11 +1,9 @@
 package com.nutritrack.bot.service.step.impl.command;
 
-import com.nutritrack.bot.repository.model.Food;
-import com.nutritrack.bot.repository.model.FoodState;
+import com.nutritrack.bot.recipe.RecipeService;
 import com.nutritrack.bot.repository.model.Command;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
-import com.nutritrack.bot.service.entity_service.food_service.FoodService;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
 import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
@@ -15,50 +13,29 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 
 import static com.nutritrack.bot.config.MessageKey.CANSEL_COMMAND_MSG;
 
+/** {@code /cancel}: leaves any dialog and drops a recipe version that is being built. */
 @Component
 public class CancelCommandHandler implements CommandHandler {
 
     private final UserService userService;
-    private final FoodService foodService;
+    private final RecipeService recipes;
     private final KeyboardService keyboardService;
 
-    public CancelCommandHandler(UserService userService,
-                                FoodService foodService,
-                                KeyboardService keyboardService) {
+    public CancelCommandHandler(UserService userService, RecipeService recipes, KeyboardService keyboardService) {
         this.userService = userService;
-        this.foodService = foodService;
+        this.recipes = recipes;
         this.keyboardService = keyboardService;
     }
 
     @Override
     public SendMessage handle(User user, CustomUpdate update) {
-        return userService.get(user.getId())
+        userService.get(user.getId())
                 .filter(u -> u.getStep() != UserStep.STEEPLES)
-                .map(u -> cancelCurrentStep(u, update))
-                .orElse(mainKeyboard(update));
-    }
-
-    private SendMessage cancelCurrentStep(User user, CustomUpdate update) {
-        userService.setStep(user, UserStep.STEEPLES);
-        userService.update(user);
-
-        foodService.getProcessedFoodByUserId(user.getId())
-                .map(this::canselFoodStep);
-
-        return mainKeyboard(update);
-    }
-
-    private Food canselFoodStep(Food food) {
-        if (food.getState() == FoodState.CALCULATING) {
-            foodService.setState(food, FoodState.COOKED);
-            foodService.update(food);
-        } else if (food.getState() == FoodState.COOKING) {
-            foodService.deleteCookingFoodByUserId(food.getUserId());
-        }
-        return food;
-    }
-
-    private SendMessage mainKeyboard(CustomUpdate update) {
+                .ifPresent(u -> {
+                    userService.setStep(u, UserStep.STEEPLES);
+                    userService.update(u);
+                });
+        recipes.cancel(update.getTelegramUser().getId());
         return keyboardService.createMainMenuKeyboard(update, CANSEL_COMMAND_MSG);
     }
 
