@@ -1,30 +1,28 @@
 package com.nutritrack.bot.service.entity_service.food_service.Impl;
 
-
 import com.nutritrack.bot.exception.NoEntityFoundException;
 import com.nutritrack.bot.repository.FoodRepo;
 import com.nutritrack.bot.repository.model.Food;
 import com.nutritrack.bot.repository.model.FoodState;
 import com.nutritrack.bot.service.entity_service.food_service.FoodService;
+import org.springframework.stereotype.Component;
 
-import javax.inject.Inject;
-import javax.validation.constraints.NotNull;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+@Component
 public class FoodServiceImpl implements FoodService {
 
     private final FoodRepo foodRepository;
 
-    @Inject
     public FoodServiceImpl(FoodRepo foodRepository) {
         this.foodRepository = foodRepository;
     }
 
     @Override
-    public void save(@NotNull Food food) {
+    public void save(Food food) {
         if (Objects.isNull(food.getUserId())) {
             throw new RuntimeException("User id can't be null");
         }
@@ -32,7 +30,7 @@ public class FoodServiceImpl implements FoodService {
     }
 
     @Override
-    public void update(@NotNull Food food) {
+    public void update(Food food) {
         if (Objects.isNull(food.getId()) || Objects.isNull(food.getUserId())) {
             throw new IllegalArgumentException("Food id and user id can't be null");
         }
@@ -41,7 +39,7 @@ public class FoodServiceImpl implements FoodService {
     }
 
     @Override
-    public Food getCookingFoodById(@NotNull BigInteger userId) {
+    public Food getCookingFoodById(BigInteger userId) {
         List<Food> foods = foodRepository.getCookingFood(userId)
                 .orElseThrow(() -> new NoEntityFoundException("No Preparing food was found"));
 
@@ -53,26 +51,26 @@ public class FoodServiceImpl implements FoodService {
     }
 
     @Override
-    public Food getFoodByNameAndUserId(@NotNull String name, @NotNull BigInteger userId) {
+    public Food getFoodByNameAndUserId(String name, BigInteger userId) {
         return foodRepository.getFood(name, userId)
                 .orElseThrow(() -> new NoEntityFoundException("No food was found by name: %s", name))
                 .get(0);
     }
 
     @Override
-    public Food getUserCalculationFood(@NotNull BigInteger userId) {
+    public Food getUserCalculationFood(BigInteger userId) {
         return foodRepository.getCalculationFood(userId)
                 .orElseThrow(() -> new NoEntityFoundException("No food was found"))
                 .get(0);
     }
 
     @Override
-    public void deleteCookingFoodByUserId(@NotNull BigInteger userId) {
+    public void deleteCookingFoodByUserId(BigInteger userId) {
         foodRepository.deleteCookingFood(userId);
     }
 
     @Override
-    public Optional<List<Food>> getCookedFoodByUserId(@NotNull BigInteger userId) {
+    public Optional<List<Food>> getCookedFoodByUserId(BigInteger userId) {
 
         return foodRepository.geCookedFood(userId);
     }
@@ -97,12 +95,12 @@ public class FoodServiceImpl implements FoodService {
     }
 
     @Override
-    public Optional<Food> getProcessedFoodByUserId(@NotNull BigInteger id) {
+    public Optional<Food> getProcessedFoodByUserId(BigInteger id) {
         return foodRepository.getProcessedFoodByUserId(id);
     }
 
     @Override
-    public Optional<List<Food>> getUsersFood(@NotNull BigInteger id) {
+    public Optional<List<Food>> getUsersFood(BigInteger id) {
         return foodRepository.getUsersFood(id);
     }
 

@@ -5,12 +5,14 @@ import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.repository.model.mapper.ResultSetMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
+@Component
 public class UserMapper implements ResultSetMapper<User> {
 
     private final static Logger logger = LoggerFactory.getLogger(UserMapper.class);

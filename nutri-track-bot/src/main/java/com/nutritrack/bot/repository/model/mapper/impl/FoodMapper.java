@@ -5,6 +5,7 @@ import com.nutritrack.bot.repository.model.FoodState;
 import com.nutritrack.bot.repository.model.mapper.ResultSetMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+@Component
 public class FoodMapper implements ResultSetMapper<Food> {
     private final static Logger logger = LoggerFactory.getLogger(FoodMapper.class);
 

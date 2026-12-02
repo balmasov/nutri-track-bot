@@ -9,20 +9,21 @@ import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.*;
 
+@Component
 public class SteplessServiceImpl implements StepService, StepState {
 
-    private final StepFactory factory;
+    // StepFactory depends on all StepService beans, including this one, so it is resolved lazily.
+    private final ObjectProvider<StepFactory> factory;
     private final KeyboardService keyboardService;
     private final MessageService msgService;
 
-    @Inject
-    public SteplessServiceImpl(StepFactory factory, KeyboardService keyboardService, MessageService msgService) {
+    public SteplessServiceImpl(ObjectProvider<StepFactory> factory, KeyboardService keyboardService, MessageService msgService) {
         this.factory = factory;
         this.keyboardService = keyboardService;
         this.msgService = msgService;
@@ -35,7 +36,7 @@ public class SteplessServiceImpl implements StepService, StepState {
 
         return step == null
                 ? keyboardService.createCookingOrEatingKeyboard(update, COOKING_OR_EATING)
-                : factory.getService(step).doStep(user, update);
+                : factory.getObject().getService(step).doStep(user, update);
     }
 
     private UserStep cookingOrEatingOrNull(CustomUpdate update) {

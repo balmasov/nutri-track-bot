@@ -1,36 +1,25 @@
 package com.nutritrack.bot.repository.connectors;
 
-import javax.inject.Inject;
-import javax.inject.Named;
+import org.springframework.stereotype.Component;
+import javax.sql.DataSource;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 
+/**
+ * Hands out connections from the pooled (HikariCP) {@link DataSource} configured by Spring Boot.
+ * Callers must close the connection (try-with-resources), which returns it to the pool.
+ */
+@Component
 public final class DatabaseConnectorImpl implements DatabaseConnector {
 
-    static {
-        try {
-            Class.forName("org.postgresql.Driver");
-        } catch (ClassNotFoundException e) {
-            throw new ExceptionInInitializerError(e);
-        }
+    private final DataSource dataSource;
+
+    public DatabaseConnectorImpl(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
-    private final String url;
-    private final String user;
-    private final String pass;
-
-    @Inject
-    public DatabaseConnectorImpl(@Named("url") String url,
-                                 @Named("user") String user,
-                                 @Named("pass") String pass) {
-        this.url = url;
-        this.user = user;
-        this.pass = pass;
-    }
-
+    @Override
     public Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(url, user, pass);
+        return dataSource.getConnection();
     }
-
 }

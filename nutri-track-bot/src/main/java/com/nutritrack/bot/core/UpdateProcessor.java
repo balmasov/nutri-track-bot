@@ -1,0 +1,116 @@
+package com.nutritrack.bot.core;
+
+import com.nutritrack.bot.exception.UnknownMessageType;
+import com.nutritrack.bot.repository.model.User;
+import com.nutritrack.bot.service.entity_service.user_service.UserService;
+import com.nutritrack.bot.service.exception.ExceptionService;
+import com.nutritrack.bot.service.factory.StepFactory;
+import com.nutritrack.bot.service.parser.UpdateParser;
+import com.nutritrack.bot.service.parser.dto.CustomUpdate;
+import com.nutritrack.bot.service.telegram.CountCaloriesBot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.objects.Update;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Transport-agnostic entry point for one Telegram update: parse → resolve user → run the step
+ * (or a namespaced {@link CallbackHandler}) → send the reply.
+ * <p>
+ * Callers must not run two updates of the same chat concurrently; use {@link UpdateDispatcher},
+ * which goes through {@link ChatOrderedExecutor}. This method never throws.
+ */
+@Component
+public class UpdateProcessor {
+
+    private static final Logger logger = LoggerFactory.getLogger(UpdateProcessor.class);
+
+    public static final String MDC_UPDATE_ID = "update_id";
+    public static final String MDC_USER_ID = "user_id";
+
+    private final UpdateParser updateParser;
+    private final UserService userService;
+    private final StepFactory stepFactory;
+    private final ExceptionService exceptionService;
+    private final CountCaloriesBot bot;
+    private final Map<String, CallbackHandler> callbackHandlers = new HashMap<>();
+
+    public UpdateProcessor(UpdateParser updateParser,
+                           UserService userService,
+                           StepFactory stepFactory,
+                           ExceptionService exceptionService,
+                           CountCaloriesBot bot,
+                           ObjectProvider<CallbackHandler> callbackHandlers) {
+        this.updateParser = updateParser;
+        this.userService = userService;
+        this.stepFactory = stepFactory;
+        this.exceptionService = exceptionService;
+        this.bot = bot;
+        callbackHandlers.orderedStream().forEach(handler -> {
+            CallbackHandler previous = this.callbackHandlers.put(handler.feature(), handler);
+            if (previous != null) {
+                throw new IllegalStateException("Two CallbackHandler beans for feature " + handler.feature());
+            }
+        });
+    }
+
+    public void process(Update update) {
+        try (MDC.MDCCloseable ignored1 = MDC.putCloseable(MDC_UPDATE_ID, String.valueOf(update.getUpdateId()));
+             MDC.MDCCloseable ignored2 = MDC.putCloseable(MDC_USER_ID,
+                     UpdateKeys.userId(update).map(String::valueOf).orElse(null))) {
+            doProcess(update);
+        } catch (Exception e) {
+            // Last line of defence: nothing may escape into the polling loop or the executor.
+            logger.error("Unhandled exception while processing update {}", update.getUpdateId(), e);
+        }
+    }
+
+    private void doProcess(Update rawUpdate) {
+        CustomUpdate update = null;
+
+        try {
+            update = updateParser.parse(rawUpdate);
+
+            User user = userService.get(update);
+
+            Optional<RoutedCallback> callback = namespacedCallback(update);
+            SendMessage sendMessage = callback.isPresent()
+                    ? callback.get().handler().handle(user, update, callback.get().data()).orElse(null)
+                    : stepFactory.getService(user.getStep()).doStep(user, update);
+
+            if (sendMessage != null) {
+                logger.info("Message to user: {}", sendMessage.getText());
+                bot.execute(sendMessage);
+            }
+        } catch (UnknownMessageType e) {
+            logger.error("handleRequest exception: {}", e.getMessage());
+        } catch (Exception e) {
+            logger.error("handleRequest exception:", e);
+            SendMessage sendMessage = exceptionService.handleException(e, update);
+            bot.execute(sendMessage);
+        }
+    }
+
+    /**
+     * Finds the {@link CallbackHandler} owning namespaced callback data ({@code feature:action:id}).
+     * Empty when the update is not a callback or no handler owns it; the step machine handles it then.
+     */
+    private Optional<RoutedCallback> namespacedCallback(CustomUpdate update) {
+        if (!update.hasCallbackQuery() || callbackHandlers.isEmpty()) {
+            return Optional.empty();
+        }
+        return CallbackData.parse(update.getCallbackQueryData())
+                .flatMap(data -> Optional.ofNullable(callbackHandlers.get(data.feature()))
+                        .map(handler -> new RoutedCallback(handler, data)));
+    }
+
+    private record RoutedCallback(CallbackHandler handler, CallbackData data) {
+    }
+}

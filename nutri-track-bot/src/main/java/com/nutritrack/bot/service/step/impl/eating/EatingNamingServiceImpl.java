@@ -9,16 +9,15 @@ import com.nutritrack.bot.service.entity_service.food_service.FoodService;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
 import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.message.MessageService;
-import com.nutritrack.bot.service.message.impl.MessageServiceImpl;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.*;
 
+@Component
 public class EatingNamingServiceImpl implements StepService, StepState {
 
     private final FoodService foodService;
@@ -26,10 +25,9 @@ public class EatingNamingServiceImpl implements StepService, StepState {
     private final MessageService messageService;
     private final KeyboardService keyboardService;
 
-    @Inject
     public EatingNamingServiceImpl(FoodService foodService,
                                    UserService userService,
-                                   MessageServiceImpl messageService,
+                                   MessageService messageService,
                                    KeyboardService keyboardService) {
         this.foodService = foodService;
         this.userService = userService;

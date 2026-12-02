@@ -6,6 +6,7 @@ import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 
 import static com.nutritrack.bot.config.MessageKey.*;
 
+@Component
 public class KeyboardServiceImpl implements KeyboardService {
 
     private final MessageService msgService;

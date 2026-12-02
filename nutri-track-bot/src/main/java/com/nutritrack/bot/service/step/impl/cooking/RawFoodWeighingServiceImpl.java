@@ -10,19 +10,18 @@ import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.HOW_MANY_GRAMS_OF_RAW_FOOD;
 
+@Component
 public class RawFoodWeighingServiceImpl implements StepService, StepState {
 
     private final UserService userService;
     private final FoodService foodService;
     private final MessageService msgService;
 
-    @Inject
     public RawFoodWeighingServiceImpl(UserService userService, FoodService foodService, MessageService msgService) {
         this.userService = userService;
         this.foodService = foodService;

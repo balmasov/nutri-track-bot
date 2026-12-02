@@ -8,15 +8,14 @@ import com.nutritrack.bot.service.factory.CommandHandlerFactory;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 
-import javax.inject.Inject;
-
+@Component
 public class CommandDefinerServiceImpl implements StepService, StepState {
 
     private final CommandHandlerFactory factory;
 
-    @Inject
     public CommandDefinerServiceImpl(CommandHandlerFactory factory) {
         this.factory = factory;
     }

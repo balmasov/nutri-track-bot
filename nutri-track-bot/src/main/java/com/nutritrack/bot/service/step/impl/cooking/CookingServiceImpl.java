@@ -7,18 +7,17 @@ import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.NAME_OF_FOOD_YOU_ARE_COOKING;
 
+@Component
 public class CookingServiceImpl implements StepService, StepState {
 
     private final UserService userService;
     private final MessageService msgService;
 
-    @Inject
     public CookingServiceImpl(UserService userService, MessageService msgService) {
         this.userService = userService;
         this.msgService = msgService;

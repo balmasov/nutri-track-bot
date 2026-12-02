@@ -12,12 +12,12 @@ import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.YOU_NEED_X_GRAM;
 
+@Component
 public class EatingCalculationServiceImpl implements StepService, StepState {
 
     private final FoodService foodService;
@@ -25,7 +25,6 @@ public class EatingCalculationServiceImpl implements StepService, StepState {
     private final KeyboardService keyboardService;
     private final MessageService msgService;
 
-    @Inject
     public EatingCalculationServiceImpl(FoodService foodService,
                                         UserService userService,
                                         KeyboardService keyboardService,

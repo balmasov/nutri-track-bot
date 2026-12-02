@@ -11,12 +11,12 @@ import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
 import com.nutritrack.bot.util.NumberExtractHelper;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.*;
 
+@Component
 public class DeletionServiceImpl implements StepService, StepState {
 
     private final MessageService messageService;
@@ -24,7 +24,6 @@ public class DeletionServiceImpl implements StepService, StepState {
     private final KeyboardService keyboardService;
     private final UserService userService;
 
-    @Inject
     public DeletionServiceImpl(MessageService messageService,
                                FoodService foodService,
                                KeyboardService keyboardService,

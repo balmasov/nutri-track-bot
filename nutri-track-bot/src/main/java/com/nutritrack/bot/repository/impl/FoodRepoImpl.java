@@ -1,25 +1,26 @@
 package com.nutritrack.bot.repository.impl;
 
 import com.nutritrack.bot.repository.FoodRepo;
-import com.nutritrack.bot.repository.SqlQuery;
+import com.nutritrack.bot.repository.SqlQueries;
 import com.nutritrack.bot.repository.model.Food;
 import com.nutritrack.bot.repository.sql_service.SQLService;
 
-import javax.inject.Inject;
-import javax.inject.Named;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Repository;
+
 import java.math.BigInteger;
 import java.util.*;
 
 import static com.nutritrack.bot.repository.SqlQuery.*;
 
+@Repository
 public class FoodRepoImpl implements FoodRepo {
 
-    @Named("FoodSQLService")
     private final SQLService sqlService;
-    private final Map<SqlQuery, String> sqlQueries;
+    private final SqlQueries sqlQueries;
 
-    @Inject
-    public FoodRepoImpl(SQLService sqlService, Map<SqlQuery, String> sqlQueries) {
+    public FoodRepoImpl(@Qualifier("foodSqlService") SQLService sqlService,
+                        SqlQueries sqlQueries) {
         this.sqlService = sqlService;
         this.sqlQueries = sqlQueries;
     }

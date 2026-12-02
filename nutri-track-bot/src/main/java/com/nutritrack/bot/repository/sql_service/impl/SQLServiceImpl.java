@@ -5,25 +5,26 @@ import com.nutritrack.bot.repository.model.mapper.ResultSetMapper;
 import com.nutritrack.bot.repository.sql_service.ParamSetter;
 import com.nutritrack.bot.repository.sql_service.SQLService;
 
-import javax.inject.Inject;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 
+/**
+ * Every Connection, PreparedStatement and ResultSet is opened in try-with-resources, so pooled
+ * connections are always returned to the pool, including when binding parameters fails.
+ */
 public class SQLServiceImpl implements SQLService {
 
-    private final Set<ParamSetter> setters;
+    private final List<ParamSetter> setters;
 
     private final ResultSetMapper<?> mapper;
 
     private final DatabaseConnector dbConnector;
 
-    @Inject
-    public SQLServiceImpl(Set<ParamSetter> setters,
+    public SQLServiceImpl(List<ParamSetter> setters,
                           ResultSetMapper<?> mapper,
                           DatabaseConnector dbConnector) {
         this.setters = setters;
@@ -33,15 +34,16 @@ public class SQLServiceImpl implements SQLService {
 
     @Override
     public List<?> select(String query, List<?> args) {
+        try (Connection connection = dbConnector.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(query)) {
 
-        try(Connection connection = dbConnector.getConnection();
-            PreparedStatement stmt = extracted(connection, query, args);
-            ResultSet resultSet = stmt.executeQuery()) {
+            setParams(stmt, args);
 
-            return mapper.map(resultSet);
-
+            try (ResultSet resultSet = stmt.executeQuery()) {
+                return mapper.map(resultSet);
+            }
         } catch (Exception e) {
-            throw new RuntimeException("Failed while trying to execute query. Exception: \n" + e);
+            throw new RuntimeException("Failed while trying to execute query. Exception: \n" + e, e);
         }
     }
 
@@ -52,26 +54,18 @@ public class SQLServiceImpl implements SQLService {
 
     @Override
     public void execute(String query, List<?> args) {
-        try(Connection connection = dbConnector.getConnection();
-            PreparedStatement stmt = extracted(connection, query, args)) {
+        try (Connection connection = dbConnector.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(query)) {
 
+            setParams(stmt, args);
             stmt.executeUpdate();
 
         } catch (Exception e) {
-            throw new RuntimeException("Failed while trying to execute query. Exception: \n" + e);
+            throw new RuntimeException("Failed while trying to execute query. Exception: \n" + e, e);
         }
     }
 
-    private PreparedStatement extracted(Connection connection, String query, List<?> args) {
-        try {
-            return getPreparedStatement(connection, query, args);
-        } catch (SQLException e) {
-            throw new RuntimeException("Failed to prepare statement. Exception: \n" + e);
-        }
-    }
-
-    private PreparedStatement getPreparedStatement(Connection connection, String query, List<?> args) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement(query);
+    private void setParams(PreparedStatement stmt, List<?> args) throws SQLException {
         int index = 1;
         for (Object param : args) {
             for (ParamSetter setter : setters) {
@@ -82,6 +76,5 @@ public class SQLServiceImpl implements SQLService {
             }
             index++;
         }
-        return stmt;
     }
 }

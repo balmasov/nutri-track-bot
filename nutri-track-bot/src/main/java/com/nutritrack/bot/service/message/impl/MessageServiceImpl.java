@@ -5,21 +5,21 @@ import com.nutritrack.bot.config.MessageKey;
 import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.util.NumberExtractHelper;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 
-import javax.inject.Inject;
 import java.util.Locale;
 import java.util.Random;
 
 import static com.nutritrack.bot.config.MessageKey.NUMBER_FORMAT_WRONG_INPUT;
 import static com.nutritrack.bot.config.MessageKey.NUMBER_FORMAT_WRONG_INPUT_GUESS;
 
+@Component
 public class MessageServiceImpl implements MessageService {
 
     private final MessageConfig messageConfig;
 
-    @Inject
     public MessageServiceImpl(MessageConfig messageConfig) {
         this.messageConfig = messageConfig;
     }

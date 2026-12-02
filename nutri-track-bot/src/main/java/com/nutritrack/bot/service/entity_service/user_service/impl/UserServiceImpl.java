@@ -5,17 +5,17 @@ import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
+import org.springframework.stereotype.Component;
 
-import javax.inject.Inject;
 import java.math.BigInteger;
 import java.util.Objects;
 import java.util.Optional;
 
+@Component
 public class UserServiceImpl implements UserService {
 
     private final UserRepo userRepository;
 
-    @Inject
     public UserServiceImpl(UserRepo userRepository) {
         this.userRepository = userRepository;
     }

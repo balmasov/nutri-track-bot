@@ -1,0 +1,49 @@
+# All values come from environment variables (see .env.example at the repository root).
+spring:
+  application:
+    name: nutri-track-bot
+  main:
+    banner-mode: off
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nutri_bot}
+    username: ${DB_USER:nutri}
+    password: ${DB_PASSWORD:nutri}
+    hikari:
+      pool-name: nutri-db
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  flyway:
+    # Tables live in the nutri_bot schema; Flyway keeps its history table there too.
+    schemas: nutri_bot
+    default-schema: nutri_bot
+    # The production database predates Flyway: baseline it at V1 (= the existing schema) and
+    # apply only later migrations. On an empty database V1 creates the schema.
+    baseline-on-migrate: true
+    baseline-version: 1
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
+
+bot:
+  token: ${BOT_TOKEN:}
+  username: ${BOT_USERNAME:}
+  # polling (default) | webhook (reserved) | none (no Telegram connection, replies are logged)
+  mode: ${BOT_MODE:polling}
+  executor:
+    threads: ${BOT_EXECUTOR_THREADS:8}
+    shutdown-timeout: ${SHUTDOWN_TIMEOUT:30s}
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true

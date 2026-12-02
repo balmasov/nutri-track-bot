@@ -9,13 +9,14 @@ import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import com.nutritrack.bot.service.step.StepService;
 import com.nutritrack.bot.service.step.StepState;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static com.nutritrack.bot.config.MessageKey.NO_FOOD_FOUND;
 
+@Component
 public class EatingServiceImpl implements StepService, StepState {
 
     private final UserService userService;
@@ -23,7 +24,6 @@ public class EatingServiceImpl implements StepService, StepState {
 
     private final KeyboardService keyboardService;
 
-    @Inject
     public EatingServiceImpl(UserService userService,
                              FoodService foodService,
                              KeyboardService keyboardService) {
