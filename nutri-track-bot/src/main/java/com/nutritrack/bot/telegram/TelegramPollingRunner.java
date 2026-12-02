@@ -9,8 +9,10 @@ import org.springframework.context.SmartLifecycle;
 import org.telegram.telegrambots.meta.TelegramBotsApi;
 import org.telegram.telegrambots.meta.api.methods.GetMe;
 import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
+import org.telegram.telegrambots.meta.api.methods.menubutton.SetChatMenuButton;
 import org.telegram.telegrambots.meta.api.methods.updates.DeleteWebhook;
 import org.telegram.telegrambots.meta.api.objects.commands.BotCommand;
+import org.telegram.telegrambots.meta.api.objects.menubutton.MenuButtonWebApp;
 import org.telegram.telegrambots.meta.bots.AbsSender;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
@@ -30,6 +32,8 @@ import java.util.List;
  *     <li>{@code deleteWebhook} — while a webhook is set (as for the previous serverless deployment)
  *         {@code getUpdates} returns 409. Pending updates are kept;</li>
  *     <li>{@code setMyCommands} from {@code commands.json};</li>
+ *     <li>{@code setChatMenuButton} with the Mini App, only when {@code MINIAPP_URL} is configured (otherwise the
+ *         menu button is left as it is, e.g. as set in BotFather);</li>
  *     <li>start the long-polling session.</li>
  * </ol>
  */
@@ -42,16 +46,28 @@ public class TelegramPollingRunner implements SmartLifecycle {
     private final UpdateDispatcher dispatcher;
     private final ObjectMapper objectMapper;
 
+    private final MenuButtonWebApp miniAppButton;
+
     private volatile BotSession session;
 
     public TelegramPollingRunner(BotProperties properties,
                                  AbsSender sender,
                                  UpdateDispatcher dispatcher,
                                  ObjectMapper objectMapper) {
+        this(properties, sender, dispatcher, objectMapper, null);
+    }
+
+    /** @param miniAppButton the "Open app" menu button, or null when no Mini App URL is configured */
+    public TelegramPollingRunner(BotProperties properties,
+                                 AbsSender sender,
+                                 UpdateDispatcher dispatcher,
+                                 ObjectMapper objectMapper,
+                                 MenuButtonWebApp miniAppButton) {
         this.properties = properties;
         this.sender = sender;
         this.dispatcher = dispatcher;
         this.objectMapper = objectMapper;
+        this.miniAppButton = miniAppButton;
     }
 
     @Override
@@ -72,6 +88,7 @@ public class TelegramPollingRunner implements SmartLifecycle {
         String username = resolveUsername();
         deleteWebhook();
         registerCommands();
+        registerMiniAppButton();
         return username;
     }
 
@@ -119,6 +136,22 @@ public class TelegramPollingRunner implements SmartLifecycle {
             logger.info("Webhook deleted (if one was set); pending updates kept");
         } catch (TelegramApiException e) {
             throw new IllegalStateException("Telegram deleteWebhook failed", e);
+        }
+    }
+
+    private void registerMiniAppButton() {
+        if (miniAppButton == null) {
+            return;
+        }
+        try {
+            // Without chat_id: the default menu button of all private chats.
+            SetChatMenuButton set = new SetChatMenuButton();
+            set.setMenuButton(miniAppButton);
+            sender.execute(set);
+            logger.info("Mini App menu button set to {}", miniAppButton.getWebAppInfo().getUrl());
+        } catch (Exception e) {
+            // Not fatal: chat flows never need the Mini App.
+            logger.error("Couldn't set the Mini App menu button", e);
         }
     }
 

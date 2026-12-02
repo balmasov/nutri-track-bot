@@ -5,3 +5,5 @@
 *.iml
 .env
 docs/
+# The Mini App build output is committed under src/main/resources/static/app; its sources are not needed.
+nutri-track-bot/frontend/

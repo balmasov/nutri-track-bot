@@ -67,6 +67,27 @@ services:
       # Downloaded zips are kept between runs (file names carry the FDC release date).
       - import-cache:/data/import
 
+  # HTTPS for the Telegram Mini App (optional; see README "Mini App"). Not started by a plain `docker compose up`:
+  # `docker compose --profile miniapp up -d`, or set COMPOSE_PROFILES=miniapp in .env (also used by the deploy job).
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["miniapp"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      MINIAPP_DOMAIN: ${MINIAPP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
 volumes:
   postgres-data:
   import-cache:
+  caddy-data:
+  caddy-config:

@@ -84,6 +84,13 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `ExportFileWriter`, which splits parts below `EXPORT_MAX_FILE_SIZE` (`CsvZipPartWriter` = zip of CSVs with BOM,
   `XlsxPartWriter` = POI SXSSF) → `sendDocument`, temp files deleted. Tests: `CapturingTelegramBot.documents()`,
   `export/ExportFiles` parses CSV/XLSX back.
+- `miniapp/` (prompt 08 C): Telegram Mini App. SPA in `nutri-track-bot/frontend` (Vite + plain TypeScript, zxing-wasm);
+  its build is **committed** to `src/main/resources/static/app` (served at `/app/`; rebuild with `npm ci && npm run build`
+  and commit, CI checks it). REST API `/api/miniapp/**` guarded by `MiniAppAuthInterceptor` → `InitDataValidator`
+  (Telegram initData HMAC, `MINIAPP_AUTH_MAX_AGE`); controllers get `InitDataValidator.WebAppUser`; state changes go
+  through `UserLane` (= `ChatOrderedExecutor`). SPA texts = `miniapp_*` keys of the message bundles (`MiniAppTexts`).
+  "Open app" buttons only with `MINIAPP_URL` (`MiniAppButtons`). Tests: `support/TestInitData`, `MiniAppApiIT`;
+  browser smoke test `frontend/e2e/smoke.cjs` (manual, Playwright).
 
 ## Rules of thumb
 

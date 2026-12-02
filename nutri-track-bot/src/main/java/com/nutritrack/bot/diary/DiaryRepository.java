@@ -88,6 +88,30 @@ public class DiaryRepository {
                 ENTRY_MAPPER, userId, Date.valueOf(date));
     }
 
+    /**
+     * Daily sums of the entry snapshots of {@code from}..{@code to} (days without entries are absent). A sum is
+     * null when no entry of the day has the value; {@code incomplete} when some entry lacks one of them.
+     */
+    public List<DayTotal> dayTotals(long userId, LocalDate from, LocalDate to) {
+        return jdbc.query("""
+                        SELECT local_date, count(*) AS entries, sum(kcal) AS kcal, sum(protein) AS protein, sum(fat) AS fat,
+                               sum(carbs) AS carbs,
+                               bool_or(kcal IS NULL OR protein IS NULL OR fat IS NULL OR carbs IS NULL) AS incomplete
+                        FROM nutri_bot.diary_entry
+                        WHERE user_id = ? AND local_date BETWEEN ? AND ? AND deleted_at IS NULL
+                        GROUP BY local_date ORDER BY local_date""",
+                (rs, i) -> new DayTotal(rs.getDate("local_date").toLocalDate(), rs.getInt("entries"),
+                        FoodRepository.doubleOrNull(rs, "kcal"), FoodRepository.doubleOrNull(rs, "protein"),
+                        FoodRepository.doubleOrNull(rs, "fat"), FoodRepository.doubleOrNull(rs, "carbs"),
+                        rs.getBoolean("incomplete")),
+                userId, Date.valueOf(from), Date.valueOf(to));
+    }
+
+    /** Totals of one diary day ({@link #dayTotals}). */
+    public record DayTotal(LocalDate date, int entries, Double kcal, Double protein, Double fat, Double carbs,
+                           boolean incomplete) {
+    }
+
     /** Soft-deletes a batch if it was logged less than {@code minutes} ago; returns the number of entries undone. */
     public int undoBatch(long userId, long batchId, int minutes) {
         return jdbc.update("""

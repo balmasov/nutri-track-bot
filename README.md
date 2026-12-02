@@ -317,6 +317,125 @@ to configure.
   `ChatOrderedExecutor` (their next message waits for it). Callback data: `exp:menu`, `exp:period:<30d|year|all>`,
   `exp:<xlsx|csv>:<period>`.
 
+### Mini App (optional companion)
+
+A Telegram Mini App adds bigger screens next to the chat: a **diary calendar** (month grid with daily kcal, a
+"calories per day" bar chart, the day's entries with totals and delete), a **recipe editor** (versions, ingredients
+table, cooked weight), a **live barcode scanner** and **settings**. The chat stays the primary path: every core
+action (logging, barcode, recipes, export, settings) works without the Mini App, and the bot shows "Open app"
+buttons only when `MINIAPP_URL` is set.
+
+- **Diary**: month calendar (Sunday-first for English, Monday-first for Russian) with each day's kcal; a single-series
+  bar chart (tap a bar or a day to select it); the selected day's totals (`P/F/C`; kcal and protein only in lite
+  mode) and entries by meal. Days are the user's local days; amounts in g or oz as chosen.
+- **Recipes**: list, versions of a recipe (ready versions are read-only; open one to see its ingredients and
+  weights). **Edit** creates a new **draft version** with the latest ingredients (`RecipeService.edit`, the same
+  unfinished version the chat dialog uses, one per user), whose amounts can be changed, ingredients removed or added
+  (reference-food search preferring raw/dry variants, like the chat). **Done** with the cooked weight (net, or gross
+  in a pot from `/cookware`, tare subtracted) computes the version with `RecipeMath` and marks it ready. A ready
+  `recipe_version` is never changed (the API only reaches the unfinished version; the DB trigger enforces it too). A
+  recipe without ingredients is weight-only (raw + cooked weight). New recipes can be started here too.
+- **Scanner**: the camera stream is decoded in the browser with **zxing-wasm** (ZXing-C++ in WebAssembly, EAN-13/8,
+  UPC-A/E; a code is accepted after two identical reads; the decoder and its `.wasm` are self-hosted and loaded only
+  on this tab). Fallbacks: **take/choose a photo** (downscaled to ≤ 2048 px JPEG and decoded on the server by the
+  same `BarcodeImageDecoder` as chat photos) or type the digits. The product card (FDC → own label products → Open
+  Food Facts, with the ODbL attribution for OFF) logs **1 serving** or an amount in g/oz to today's diary. Unknown
+  barcodes point to the chat ("send a photo of the label").
+- **Settings**: language, time zone (US zones or any IANA id), g/oz, full/lite tracking — the same profile fields as
+  `/settings` (changing the zone reschedules reminders).
+- Texts: every `miniapp_*` key of `messages.properties` / `messages_ru.properties`, sent to the SPA by `GET /me`
+  (language: profile override, else Russian for a Russian Telegram app, else English). Colors follow the Telegram
+  theme (`--tg-theme-*` CSS variables); Telegram popups, back button and haptics are used when available.
+
+**API** (`/api/miniapp/**`, JSON, amounts in grams). Every request carries `Authorization: tma <initData>` (the raw
+`Telegram.WebApp.initData`); `MiniAppAuthInterceptor` validates it on **every call** (`InitDataValidator`): fields
+sorted into the data-check-string, `hash` = HMAC-SHA256 with key = HMAC-SHA256("WebAppData", `BOT_TOKEN`),
+compared in constant time; missing hash, other bot's token, tampered fields, `auth_date` older than
+`MINIAPP_AUTH_MAX_AGE` (default 24h) or in the future, or no `user` → `401 {"error":"unauthorized"}` (the reason
+is only logged). The user id comes only from the validated data. Changes run on the user's `ChatOrderedExecutor`
+lane, so they never interleave with the user's chat updates.
+
+| Endpoint | |
+|---|---|
+| `GET /me`, `PUT /settings` | profile, today, texts; change lang / timeZone / unit / trackingMode |
+| `GET /diary/month?month=YYYY-MM`, `GET /diary/day?date=YYYY-MM-DD` | daily totals of a month; one day's entries and totals |
+| `POST /diary/entries` (`ref` = food id or `o<barcode>`, `grams` or `servings`, `meal`), `DELETE /diary/entries/{id}` | log a product (snapshot via `DiaryService`), delete an entry |
+| `GET /recipes`, `POST /recipes`, `GET /recipes/{id}`, `GET /recipes/{id}/versions/{versionId}`, `POST /recipes/{id}/edit` | list (+ unfinished version), new recipe, versions, one version with ingredients, new draft version |
+| `GET/DELETE /recipes/draft`, `POST /recipes/draft/ingredients`, `PUT/DELETE /recipes/draft/ingredients/{id}`, `POST /recipes/draft/cook` | the unfinished version: ingredients, cooked weight (`weightGrams`, `cookwareId`, `rawGrams`) → ready |
+| `GET /recipes/cookware`, `GET /recipes/foods?q=` | pots with tare; ingredient search |
+| `GET /barcode/{digits}`, `POST /barcode/decode` (multipart `image`) | lookup; photo fallback (422 `no_barcode`/`unreadable`) |
+
+Errors are `{"error":"<code>"}` (400/404/409/413/422/429), translated by the SPA (`miniapp_error_<code>`).
+
+**Frontend build.** The SPA is plain TypeScript built with Vite (`nutri-track-bot/frontend`, about 25 KB of JS plus
+the lazily loaded decoder). Its build output is **committed** to `src/main/resources/static/app` and served by Spring
+Boot under `/app/` (hashed assets cached for a year, `index.html` revalidated), so `mvn verify` and the Docker build
+need no Node or network. After changing the frontend:
+
+```sh
+cd nutri-track-bot/frontend
+npm ci
+npm run build        # tsc --noEmit (type-check) + vite build → ../src/main/resources/static/app (commit it)
+npm run dev          # dev server on :5173 proxying /api to a local app on :8080 (open it via a Telegram test bot
+                     # or the smoke test's stub; outside Telegram the app only says "open it from the bot")
+```
+
+CI's `miniapp` job runs `npm ci && npm run build` and fails when the committed build differs from the sources.
+
+**Smoke test** (Chromium + Playwright, not part of `mvn verify`): `frontend/e2e/smoke.cjs` opens the SPA against a
+running app with a stubbed `Telegram.WebApp` (signed initData, dark theme) and checks a refused foreign signature,
+the calendar, chart and totals, OFF product + attribution + logging, the photo fallback, the **live scanner with
+zxing-wasm** (Chromium's fake camera plays a barcode fixture photo as MJPEG), creating a recipe, cooking it, editing
+it into version 2 with version 1 unchanged, and switching to Russian + oz. Screenshots go to `e2e/screenshots/`.
+
+```sh
+# app with BOT_MODE=none BOT_TOKEN=<any token> MINIAPP_URL=... on :8080, FDC fixtures imported
+#   (java -jar target/nutri-track-bot.jar --import-fdc=src/test/resources/fdc/sr_legacy,...) and the OFF rows
+#   70000000031 and 41143051603 inserted into nutri_bot.off_product
+APP_URL=http://localhost:8080 BOT_TOKEN=<same token> npm run smoke
+```
+
+**HTTPS (required by Telegram).** Mini Apps must be served over HTTPS from a public domain. Docker Compose has an
+optional **Caddy** reverse proxy (profile `miniapp`, [`deploy/Caddyfile`](deploy/Caddyfile)) that gets and renews a
+Let's Encrypt certificate and exposes **only** `/app/*` and `/api/miniapp/*` (actuator and everything else stay on the
+localhost-only port):
+
+1. Point a DNS record (e.g. `bot.example.com`) at the server; open ports 80 and 443.
+2. In `.env`: `MINIAPP_DOMAIN=bot.example.com`, `MINIAPP_URL=https://bot.example.com/app/` and
+   `COMPOSE_PROFILES=miniapp` (so `docker compose up -d`, also in the deploy job, starts Caddy; the deploy job copies
+   `deploy/Caddyfile` next to `docker-compose.yml`).
+3. `docker compose up -d`, then check `https://bot.example.com/app/` (it says "open it from the bot" in a normal
+   browser) and `https://bot.example.com/api/miniapp/me` (401 without initData).
+
+Any other TLS proxy works the same way: forward `/app` and `/api/miniapp` to the app's port (keep the `Host` header,
+allow request bodies up to `MINIAPP_MAX_UPLOAD_SIZE`, default 10 MB).
+
+**BotFather setup.** With `MINIAPP_URL` set, the bot itself sets its **menu button** (next to the input field) to
+"Open app" at startup (`setChatMenuButton`, all private chats) and `/settings` shows an "Open app" button. Without
+`MINIAPP_URL` neither appears and the menu button is left as it is. Optionally, in @BotFather:
+
+- `/mybots` → the bot → *Bot Settings* → *Configure Mini App* → enable it with the same URL (adds the "Open" button
+  in the bot's profile and the direct link `https://t.me/<bot>?startapp`), or `/newapp` to create a named Mini App
+  (`https://t.me/<bot>/<short_name>`) with title, description and a 640×360 photo.
+- *Menu Button* in BotFather does the same as the automatic menu button; the bot overwrites it at each start while
+  `MINIAPP_URL` is set.
+- The app's domain does not need `/setdomain` (that is for the Login Widget only).
+
+**Client compatibility checklist — to be verified on real devices.** Nothing below has been tested on a real
+Telegram client yet (only Chromium with a stubbed `Telegram.WebApp` and a fake camera). Fill in the results and
+list every client where the camera does not work:
+
+| Client | Opens, theme, back button | Live camera (zxing-wasm) | Photo fallback | Notes |
+|---|---|---|---|---|
+| Telegram iOS (WKWebView) | to be verified | to be verified (getUserMedia needs iOS 14.3+; Telegram may ask for camera permission) | to be verified (HEIC photos are converted to JPEG by the picker or the canvas) | |
+| Telegram Android (WebView) | to be verified | to be verified (Android System WebView must grant the camera permission to Telegram) | to be verified | |
+| Telegram Desktop (Windows/macOS/Linux) | to be verified | to be verified (webcams are often poor at barcodes; may be unavailable on Linux builds) | to be verified (file chooser) | |
+| Telegram Web (web.telegram.org, A/K) | to be verified | to be verified (iframe; browser camera permission) | to be verified | |
+| Telegram macOS (native app) | to be verified | to be verified | to be verified | |
+
+If the camera fails on a client, the scanner shows "The camera is not available here" and the photo and digits
+fallbacks still work; the chat's photo scanning is always available.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -359,12 +478,16 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `LITE_OFFER_MIN_DAYS_OF_USE`, `LITE_OFFER_WINDOW_DAYS`, `LITE_OFFER_MIN_MISSED_DAYS` | `7`, `7`, `3` | When the one-time lite-mode offer is due |
 | `INLINE_CACHE_SECONDS` | `30` | `cache_time` of inline-mode answers |
 | `EXPORT_MAX_FILE_SIZE`, `EXPORT_FETCH_SIZE` | `45MB`, `500` | Largest exported file (bigger exports are split; max 50MB); rows per DB round trip |
+| `MINIAPP_URL` | empty | Public HTTPS URL of the Mini App (`https://<domain>/app/`); set → "Open app" menu button and /settings button |
+| `MINIAPP_DOMAIN` | `localhost` | Domain of the optional Caddy proxy (compose profile `miniapp`) |
+| `MINIAPP_AUTH_MAX_AGE` | `24h` | Oldest accepted `auth_date` of Telegram initData |
+| `MINIAPP_MAX_UPLOAD_SIZE`, `MINIAPP_DECODE_CONCURRENCY` | `10MB`, `2` | Scanner photo fallback: max upload; photos decoded at once |
 | `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` on every pull
-request. On a push to `master` it builds the image, pushes it to GHCR and deploys it to the VPS over SSH
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` and the Mini App build
+check on every pull request. On a push to `master` it builds the image, pushes it to GHCR and deploys it to the VPS over SSH
 (`docker compose pull && docker compose up -d`). The server needs Docker, a directory with `.env`
 (`BOT_TOKEN`, a strong `DB_PASSWORD`, `APP_IMAGE=ghcr.io/<owner>/nutri-track-bot:latest`) and these
 repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`.

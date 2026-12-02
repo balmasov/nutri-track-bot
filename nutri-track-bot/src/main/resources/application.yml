@@ -25,6 +25,11 @@ spring:
     # Values of ${...} placeholders in migrations (V8 computes food.energy_dense with it).
     placeholders:
       energy_dense_kcal: ${LITE_ENERGY_DENSE_KCAL:250}
+  servlet:
+    multipart:
+      # Scanner photo fallback (the SPA downscales photos to ~2048 px JPEG first).
+      max-file-size: ${MINIAPP_MAX_UPLOAD_SIZE:10MB}
+      max-request-size: ${MINIAPP_MAX_UPLOAD_SIZE:10MB}
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
 
@@ -100,6 +105,15 @@ export:
   max-file-size: ${EXPORT_MAX_FILE_SIZE:45MB}
   # Rows per database round trip while streaming a long history.
   fetch-size: ${EXPORT_FETCH_SIZE:500}
+
+# Telegram Mini App companion (static SPA under /app, API under /api/miniapp; needs HTTPS, see README).
+miniapp:
+  # Public HTTPS URL of the SPA, e.g. https://bot.example.com/app/ ; empty: no "Open app" buttons in the chat.
+  url: ${MINIAPP_URL:}
+  # Maximum age of Telegram initData (auth_date) accepted by the API.
+  auth-max-age: ${MINIAPP_AUTH_MAX_AGE:24h}
+  # Photos decoded at the same time by the scanner's photo fallback.
+  decode-concurrency: ${MINIAPP_DECODE_CONCURRENCY:2}
 
 server:
   port: ${SERVER_PORT:8080}

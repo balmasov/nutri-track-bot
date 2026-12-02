@@ -100,6 +100,13 @@ public class RecipeRepository {
                         ORDER BY v.version_no DESC LIMIT 1""", VERSION_MAPPER, recipeId, userId).stream().findFirst();
     }
 
+    /** All versions of a recipe, newest first. */
+    public List<RecipeVersion> versions(long userId, long recipeId) {
+        return jdbc.query("SELECT " + VERSION_COLUMNS + VERSION_FROM
+                        + " WHERE v.recipe_id = ? AND r.user_id = ? ORDER BY v.version_no DESC",
+                VERSION_MAPPER, recipeId, userId);
+    }
+
     /** Versions of a user that are not ready (abandoned or in progress). */
     public List<RecipeVersion> unfinished(long userId) {
         return jdbc.query("SELECT " + VERSION_COLUMNS + VERSION_FROM + " WHERE r.user_id = ? AND v.status <> 'ready'",

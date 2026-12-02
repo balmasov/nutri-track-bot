@@ -325,7 +325,8 @@ public enum MessageKey {
     EXPORT_ABOUT_TABLES("export_about_tables"),
     EXPORT_ABOUT_CSV("export_about_csv"),
     EXPORT_ATTRIBUTION_FDC("export_attribution_fdc"),
-    EXPORT_ATTRIBUTION_OFF("export_attribution_off");
+    EXPORT_ATTRIBUTION_OFF("export_attribution_off"),
+    MINIAPP_OPEN("miniapp_open");
 
     private final String key;
 

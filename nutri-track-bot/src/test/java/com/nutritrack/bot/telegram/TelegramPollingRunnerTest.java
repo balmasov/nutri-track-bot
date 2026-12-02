@@ -7,6 +7,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.telegram.telegrambots.meta.api.methods.GetMe;
 import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
+import org.telegram.telegrambots.meta.api.methods.menubutton.SetChatMenuButton;
+import org.telegram.telegrambots.meta.api.objects.menubutton.MenuButtonWebApp;
+import org.telegram.telegrambots.meta.api.objects.webapp.WebAppInfo;
 import org.telegram.telegrambots.meta.api.methods.updates.DeleteWebhook;
 import org.telegram.telegrambots.meta.api.objects.ApiResponse;
 import org.telegram.telegrambots.meta.api.objects.User;
@@ -21,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TelegramPollingRunnerTest {
@@ -52,6 +57,27 @@ class TelegramPollingRunnerTest {
         assertThat(commands.getValue().getCommands()).extracting(BotCommand::getCommand)
                 .containsExactly("start", "today", "food", "settings", "reminders", "week", "export", "cookware", "cancel", "help",
                         "delete");
+    }
+
+    @Test
+    void setsTheMiniAppMenuButtonOnlyWhenConfigured() throws Exception {
+        User me = new User();
+        me.setUserName("NutriTrackBot");
+        when(sender.execute(any(GetMe.class))).thenReturn(me);
+        MenuButtonWebApp button = MenuButtonWebApp.builder().text("Open app")
+                .webAppInfo(new WebAppInfo("https://bot.example.com/app/")).build();
+        TelegramPollingRunner withMiniApp =
+                new TelegramPollingRunner(properties, sender, mock(UpdateDispatcher.class), new ObjectMapper(), button);
+
+        withMiniApp.prepare();
+
+        ArgumentCaptor<SetChatMenuButton> set = ArgumentCaptor.forClass(SetChatMenuButton.class);
+        verify(sender).execute(set.capture());
+        assertThat(set.getValue().getChatId()).isNull();
+        assertThat(set.getValue().getMenuButton()).isSameAs(button);
+
+        runner.prepare(); // without MINIAPP_URL: the menu button is left alone
+        verify(sender, times(1)).execute(any(SetChatMenuButton.class));
     }
 
     @Test

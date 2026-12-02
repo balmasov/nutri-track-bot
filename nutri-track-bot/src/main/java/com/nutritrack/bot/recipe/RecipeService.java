@@ -240,6 +240,22 @@ public class RecipeService {
         return repository.latestReady(userId, recipeId);
     }
 
+    /** Every version of a recipe (ready ones and the unfinished one), newest first. */
+    public List<RecipeVersion> versions(long userId, long recipeId) {
+        return repository.versions(userId, recipeId);
+    }
+
+    /**
+     * Sets the amount of an ingredient of the unfinished version (at least 1 g); empty when there is no
+     * unfinished version or it has no such ingredient. Ready versions are never changed.
+     */
+    public Optional<RecipeIngredient> setIngredientGrams(long userId, long ingredientId, double grams) {
+        return current(userId).flatMap(v -> repository.ingredient(v.id(), ingredientId).map(i -> {
+            repository.updateIngredient(v.id(), i.id(), i.foodId(), Math.max(1, grams));
+            return repository.ingredient(v.id(), i.id()).orElseThrow();
+        }));
+    }
+
     public Optional<RecipeVersion> version(long userId, long versionId) {
         return repository.version(userId, versionId);
     }

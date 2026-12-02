@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nutritrack.bot.barcode.BotApiFileDownloader;
 import com.nutritrack.bot.barcode.TelegramFileDownloader;
 import com.nutritrack.bot.core.UpdateDispatcher;
+import com.nutritrack.bot.miniapp.MiniAppButtons;
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
 import com.nutritrack.bot.service.telegram.impl.CountCaloriesBotImpl;
 import com.nutritrack.bot.service.telegram.impl.LoggingCountCaloriesBot;
@@ -67,8 +68,10 @@ public class TelegramConfig {
         TelegramPollingRunner telegramPollingRunner(BotProperties properties,
                                                     AbsSender telegramSender,
                                                     UpdateDispatcher dispatcher,
-                                                    ObjectMapper objectMapper) {
-            return new TelegramPollingRunner(properties, telegramSender, dispatcher, objectMapper);
+                                                    ObjectMapper objectMapper,
+                                                    MiniAppButtons miniAppButtons) {
+            return new TelegramPollingRunner(properties, telegramSender, dispatcher, objectMapper,
+                    miniAppButtons.menuButton().orElse(null));
         }
     }
 

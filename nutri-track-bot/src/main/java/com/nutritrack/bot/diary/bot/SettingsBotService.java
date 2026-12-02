@@ -4,6 +4,7 @@ import com.nutritrack.bot.config.MessageKey;
 import com.nutritrack.bot.core.CallbackData;
 import com.nutritrack.bot.diary.model.DisplayUnit;
 import com.nutritrack.bot.diary.model.UserProfile;
+import com.nutritrack.bot.miniapp.MiniAppButtons;
 import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
@@ -45,6 +46,10 @@ public class SettingsBotService {
             return zone;
         }
 
+        public MessageKey label() {
+            return label;
+        }
+
         public String code() {
             return name().toLowerCase(Locale.ROOT);
         }
@@ -69,9 +74,11 @@ public class SettingsBotService {
     }
 
     private final DiaryTexts t;
+    private final MiniAppButtons miniApp;
 
-    public SettingsBotService(DiaryTexts t) {
+    public SettingsBotService(DiaryTexts t, MiniAppButtons miniApp) {
         this.t = t;
+        this.miniApp = miniApp;
     }
 
     public Screen settings(UserProfile profile, Locale locale) {
@@ -101,6 +108,7 @@ public class SettingsBotService {
                 option(t.msg(MessageKey.UNITS_OZ, locale), profile.displayUnit() == DisplayUnit.OZ, UNIT, "oz"));
         rows.row(option(t.msg(MessageKey.SETTINGS_MODE_FULL, locale), !profile.lite(), MODE, UserProfile.FULL),
                 option(t.msg(MessageKey.SETTINGS_MODE_LITE, locale), profile.lite(), MODE, UserProfile.LITE));
+        miniApp.inlineButton(locale).ifPresent(rows::row);
         return new Screen(text, rows.build());
     }
 

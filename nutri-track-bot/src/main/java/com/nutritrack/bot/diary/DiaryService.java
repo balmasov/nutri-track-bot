@@ -220,6 +220,11 @@ public class DiaryService {
         return repository.day(userId, date);
     }
 
+    /** Daily totals of a date range (Mini App calendar); days without entries are absent. */
+    public List<DiaryRepository.DayTotal> dayTotals(long userId, LocalDate from, LocalDate to) {
+        return repository.dayTotals(userId, from, to);
+    }
+
     public List<RepeatCandidate> recent(long userId) {
         return repository.recentFoods(userId, RECENT_LIMIT);
     }
