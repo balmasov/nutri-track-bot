@@ -31,7 +31,7 @@ import static com.nutritrack.bot.repository.SqlQuery.GET_USER;
 import static com.nutritrack.bot.service.TestUserMessages.NAME_OF_COOKING_FOOD;
 
 public abstract class AbstractTest {
-    protected final String FILE_PATH = "C:\\Users\\ivanb\\IdeaProjects\\SAM\\CountCaloryHelper\\events\\event.json";
+    protected final String FILE_PATH = "events/event.json";
     private final BigInteger USER_ID = BigInteger.valueOf(1984L);
     private static final String USER_NAME = "Pushkin";
 

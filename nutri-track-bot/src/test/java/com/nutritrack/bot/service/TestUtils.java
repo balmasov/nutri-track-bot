@@ -8,11 +8,16 @@ import java.io.*;
 
 public class TestUtils {
 
-    public static InputStream replacePlaceholderInJsonFile(String filePath, String replacement) throws IOException {
+    public static InputStream replacePlaceholderInJsonFile(String classpathResource, String replacement) throws IOException {
         ObjectMapper objectMapper = new ObjectMapper();
-        // Load the JSON file
-        File jsonFile = new File(filePath);
-        JsonNode rootNode = objectMapper.readTree(jsonFile);
+        // Load the JSON fixture from the test classpath
+        JsonNode rootNode;
+        try (InputStream in = TestUtils.class.getClassLoader().getResourceAsStream(classpathResource)) {
+            if (in == null) {
+                throw new FileNotFoundException("Test fixture not found on classpath: " + classpathResource);
+            }
+            rootNode = objectMapper.readTree(in);
+        }
 
         // Modify the 'body' element
         String bodyContent = rootNode.get("body").asText();
