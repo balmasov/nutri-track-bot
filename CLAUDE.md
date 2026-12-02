@@ -79,6 +79,11 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `InlineSearchService` (no `CustomUpdate`, no user/step/profile writes; profile read via `UserProfileService.find`)
   → `answerInlineQuery` (articles `r<recipeId>`/`f<foodId>`, `is_personal`, `INLINE_CACHE_SECONDS`). Lane = user id.
   Tests: `TestUpdates.inlineQuery`, `CapturingTelegramBot.inlineAnswers()`.
+- `export/` (prompt 08 B): `/export` (callback feature `exp`) → `ExportService` streams diary/recipes/ingredients/user
+  products from one read-only repeatable-read transaction (`ExportRepository`, cursor via fetch size) into
+  `ExportFileWriter`, which splits parts below `EXPORT_MAX_FILE_SIZE` (`CsvZipPartWriter` = zip of CSVs with BOM,
+  `XlsxPartWriter` = POI SXSSF) → `sendDocument`, temp files deleted. Tests: `CapturingTelegramBot.documents()`,
+  `export/ExportFiles` parses CSV/XLSX back.
 
 ## Rules of thumb
 

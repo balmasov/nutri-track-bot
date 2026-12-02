@@ -27,6 +27,7 @@
         <zxing.version>3.5.3</zxing.version>
         <db-scheduler.version>16.12.0</db-scheduler.version>
         <xchart.version>3.8.8</xchart.version>
+        <poi.version>5.4.1</poi.version>
     </properties>
 
     <dependencies>
@@ -113,6 +114,13 @@
             <groupId>commons-io</groupId>
             <artifactId>commons-io</artifactId>
             <version>${commons-io.version}</version>
+        </dependency>
+
+        <!-- Data export to XLSX (prompt 08 B; SXSSF streaming). CSV export uses commons-csv above. -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
 
         <!-- Barcode decoding from photos (prompt 05) -->

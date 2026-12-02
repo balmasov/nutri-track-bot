@@ -6,7 +6,8 @@ one-tap repeat; see [Food diary](#food-diary)), barcode scanning from a photo (s
 dishes (see [Batch recipes](#batch-recipes)), plus opt-in reminders and a weekly food report (see
 [Reminders and weekly report](#reminders-and-weekly-report)), raw ↔ cooked conversion of single foods with the
 user's own measured factor and an optional lite mode (see [Lite mode and raw ↔ cooked
-conversion](#lite-mode-and-raw--cooked-conversion)).
+conversion](#lite-mode-and-raw--cooked-conversion)) and a free data export to Excel/CSV (see
+[Data export](#data-export)).
 
 ## Calculate Raw Weight from Cooked Weight:
 **Example:** Bob cooked rice. He started with 150 grams of raw rice, and after cooking, the weight changed to 370 grams. Bob saved this as a recipe in NutriTrackBot. Whenever Bob wants to eat, he can use the bot to determine how much cooked rice he needs to consume to match 45 grams of raw rice. (In this case, he needs to take 111 grams of cooked rice.) With the ingredients of the dish, the bot also logs the calories and macros of that portion.
@@ -281,6 +282,41 @@ profile rows.
 not needed (chosen results are ignored). Long polling receives `inline_query` updates by default; nothing else
 to configure.
 
+### Data export
+
+**/export** (free forever) sends your data as a file: choose the diary period (**Last 30 days** · **This year** ·
+**All time**, by local date in your time zone) and the format (**Excel (XLSX)** · **CSV (zip)**); the screen shows
+"⏳ Preparing your export…", the file arrives as a document (`sendDocument`) with a caption like
+`📤 nutri-track export · Last 30 days (2026-11-03 – 2026-12-02) / Diary entries: 5 · recipes: 1 · products: 1`, then
+"✅ Export sent". With no entries, recipes or products the answer is "Nothing to export … yet" and no file.
+
+| Table | One row per | Columns |
+|---|---|---|
+| `diary` | diary entry of the period (deleted ones excluded) | `date`, `time` (local), `meal`, `item`, `type` (`food`, `recipe`, `off_product`, `user_product`, `quick_add`), `grams`, `ounces` (only for users who display oz), `servings`, `kcal`, `protein_g`, `fat_g`, `carbs_g`, `source`, `fdc_id`, `off_code`, `recipe_id`, `recipe_version`, `entry_id` |
+| `recipes` | recipe version (cooking), all recipes incl. archived | `recipe_id`, `recipe`, `version`, `status`, `created`, `cooked`, `archived`, `weight_only`, raw/cooked/gross weight, `tare_g`, `cookware`, pot totals and per 100 g cooked |
+| `recipe_ingredients` | ingredient of a version | `recipe_id`, `recipe`, `version`, `ingredient`, `state`, `raw_grams`, `source`, `fdc_id`, `note` |
+| `products` | product added from a label | `product_id`, `barcode`, `name`, label serving and values per serving, values per 100 g/ml, `saved_as_typed`, `added`, `source` |
+
+- Diary values are the entries' **snapshots** with their `source` (provenance); grams are canonical, values are rounded
+  to 2 decimals, empty cell = unknown (`NULL`). Column names are stable English identifiers in both languages; the
+  about text is in the user's language. Recipes and products are always exported in full.
+- **XLSX**: one workbook, a sheet per table (bold frozen header, real date cells) plus an `about` sheet. **CSV**: a zip
+  with `diary.csv`, `recipes.csv`, `recipe_ingredients.csv`, `products.csv` (UTF-8 with BOM, comma, CRLF, header row,
+  ISO dates, decimal point) and `README.txt` (the same about text).
+- **Attribution** (in `about` / `README.txt`): USDA FoodData Central is public domain (CC0 1.0), always noted; when a
+  file contains Open Food Facts rows (`source = off`) it carries the ODbL 1.0 / DbCL attribution and the caption says
+  "Includes Open Food Facts data (ODbL)".
+- **Large histories** are streamed: one read-only repeatable-read transaction (consistent snapshot) reads the rows
+  through a PostgreSQL cursor (`EXPORT_FETCH_SIZE` rows per round trip) straight into Apache Commons CSV / Apache POI
+  SXSSF (a 200-row window in memory, compressed temp files, inline strings). Before each row the writer adds an upper
+  bound of its size (its uncompressed CSV text / sheet XML; both formats are deflated) to the current file; when the
+  file would pass `EXPORT_MAX_FILE_SIZE` (default 45 MB, Telegram allows bots 50 MB) the file is closed and the table
+  continues, with its header row, in the next file (`…-part2of3.xlsx`, caption "File 2 of 3"); a sheet also never
+  passes Excel's 1,048,576 rows. In practice a file holds decades of entries, so splitting is rare.
+- Files are written to the temp directory and deleted right after sending. The export runs on the user's lane of
+  `ChatOrderedExecutor` (their next message waits for it). Callback data: `exp:menu`, `exp:period:<30d|year|all>`,
+  `exp:<xlsx|csv>:<period>`.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -322,6 +358,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `LITE_ENERGY_DENSE_KCAL` | `250` | Energy-dense threshold, kcal per 100 g (lite mode; V8 migration and imports) |
 | `LITE_OFFER_MIN_DAYS_OF_USE`, `LITE_OFFER_WINDOW_DAYS`, `LITE_OFFER_MIN_MISSED_DAYS` | `7`, `7`, `3` | When the one-time lite-mode offer is due |
 | `INLINE_CACHE_SECONDS` | `30` | `cache_time` of inline-mode answers |
+| `EXPORT_MAX_FILE_SIZE`, `EXPORT_FETCH_SIZE` | `45MB`, `500` | Largest exported file (bigger exports are split; max 50MB); rows per DB round trip |
 | `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
@@ -376,7 +413,7 @@ to another step, creating a sequence. For example:
   `RECIPE_INGREDIENTS` → `RecipeIngredientStep`, `RECIPE_WEIGHT` → `RecipeWeightStep`, and so on.
 
 Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`, `/cookware`, `/reminders`,
-`/week`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+`/week`, `/export`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
 
 **Food diary** (`diary` package): `DiaryInputParser` (text → food request or quick add), `FoodMatchPicker`
 (confident match or result list), `DiaryService` (logging with nutrient snapshots, repeat, copy, saved meals,

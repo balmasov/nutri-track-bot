@@ -3,14 +3,17 @@ package com.nutritrack.bot.support;
 import com.nutritrack.bot.service.telegram.BotBlockedException;
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
 import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
+import org.telegram.telegrambots.meta.api.methods.send.SendDocument;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
+import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.Message;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -27,9 +30,14 @@ public class CapturingTelegramBot implements CountCaloriesBot {
     public record SentPhoto(String chatId, String caption, byte[] bytes) {
     }
 
+    /** A sent document with its file name and bytes (read at send time: the sender may delete the file afterwards). */
+    public record SentDocument(String chatId, String fileName, String caption, byte[] bytes) {
+    }
+
     private final List<SendMessage> sent = new CopyOnWriteArrayList<>();
     private final List<EditMessageText> edited = new CopyOnWriteArrayList<>();
     private final List<SentPhoto> photos = new CopyOnWriteArrayList<>();
+    private final List<SentDocument> documents = new CopyOnWriteArrayList<>();
     private final List<AnswerInlineQuery> inlineAnswers = new CopyOnWriteArrayList<>();
     private final Set<String> blocked = ConcurrentHashMap.newKeySet();
 
@@ -55,6 +63,29 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         Message result = new Message();
         result.setMessageId(10_000 + photos.size());
         return result;
+    }
+
+    @Override
+    public Message execute(SendDocument document) {
+        failIfBlocked(document.getChatId());
+        documents.add(new SentDocument(document.getChatId(), document.getDocument().getMediaName(),
+                document.getCaption(), bytes(document.getDocument())));
+        Message result = new Message();
+        result.setMessageId(20_000 + documents.size());
+        return result;
+    }
+
+    private static byte[] bytes(InputFile file) {
+        try {
+            if (file.getNewMediaFile() != null) {
+                return Files.readAllBytes(file.getNewMediaFile().toPath());
+            }
+            try (InputStream in = file.getNewMediaStream()) {
+                return in == null ? new byte[0] : in.readAllBytes();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override
@@ -94,6 +125,10 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         return new ArrayList<>(photos);
     }
 
+    public List<SentDocument> documents() {
+        return new ArrayList<>(documents);
+    }
+
     public List<AnswerInlineQuery> inlineAnswers() {
         return new ArrayList<>(inlineAnswers);
     }
@@ -109,6 +144,7 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         sent.clear();
         edited.clear();
         photos.clear();
+        documents.clear();
         inlineAnswers.clear();
     }
 }

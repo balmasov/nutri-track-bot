@@ -1,6 +1,7 @@
 package com.nutritrack.bot.service.telegram;
 
 import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
+import org.telegram.telegrambots.meta.api.methods.send.SendDocument;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
@@ -16,6 +17,9 @@ public interface CountCaloriesBot {
 
     /** Sends a picture (e.g. the weekly report chart). */
     Message execute(SendPhoto photo);
+
+    /** Sends a file (e.g. a data export). */
+    Message execute(SendDocument document);
 
     void execute(EditMessageText message);
 

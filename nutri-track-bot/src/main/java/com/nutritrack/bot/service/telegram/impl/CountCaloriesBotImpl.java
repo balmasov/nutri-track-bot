@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
+import org.telegram.telegrambots.meta.api.methods.send.SendDocument;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import com.nutritrack.bot.service.telegram.BotBlockedException;
@@ -47,6 +48,17 @@ public class CountCaloriesBotImpl implements CountCaloriesBot {
             throw failure(photo.getChatId(), e);
         } catch (Exception e) {
             throw new RuntimeException("Failed while sending a photo to bot chat:\n" + e, e);
+        }
+    }
+
+    @Override
+    public Message execute(SendDocument document) {
+        try {
+            return sender.execute(document);
+        } catch (TelegramApiRequestException e) {
+            throw failure(document.getChatId(), e);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed while sending a document to bot chat:\n" + e, e);
         }
     }
 

@@ -302,7 +302,30 @@ public enum MessageKey {
     INLINE_CARD_PER_100_COOKED("inline_card_per_100_cooked"),
     INLINE_CARD_SOURCE("inline_card_source"),
     INLINE_SOURCE_RECIPE("inline_source_recipe"),
-    INLINE_SOURCE_USER_PRODUCT("inline_source_user_product");
+    INLINE_SOURCE_USER_PRODUCT("inline_source_user_product"),
+    EXPORT_INTRO("export_intro"),
+    EXPORT_PERIOD_30D("export_period_30d"),
+    EXPORT_PERIOD_YEAR("export_period_year"),
+    EXPORT_PERIOD_ALL("export_period_all"),
+    EXPORT_PERIOD_RANGE("export_period_range"),
+    EXPORT_CHOOSE_FORMAT("export_choose_format"),
+    EXPORT_FORMAT_CSV("export_format_csv"),
+    EXPORT_FORMAT_XLSX("export_format_xlsx"),
+    EXPORT_PREPARING("export_preparing"),
+    EXPORT_DONE("export_done"),
+    EXPORT_EMPTY("export_empty"),
+    EXPORT_CAPTION("export_caption"),
+    EXPORT_CAPTION_PART("export_caption_part"),
+    EXPORT_CAPTION_OFF("export_caption_off"),
+    EXPORT_ABOUT_TITLE("export_about_title"),
+    EXPORT_ABOUT_CREATED("export_about_created"),
+    EXPORT_ABOUT_PERIOD("export_about_period"),
+    EXPORT_ABOUT_PART("export_about_part"),
+    EXPORT_ABOUT_UNITS("export_about_units"),
+    EXPORT_ABOUT_TABLES("export_about_tables"),
+    EXPORT_ABOUT_CSV("export_about_csv"),
+    EXPORT_ATTRIBUTION_FDC("export_attribution_fdc"),
+    EXPORT_ATTRIBUTION_OFF("export_attribution_off");
 
     private final String key;
 

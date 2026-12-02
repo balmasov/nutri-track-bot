@@ -11,7 +11,8 @@ public enum Command {
     SETTINGS,
     COOKWARE,
     REMINDERS,
-    WEEK;
+    WEEK,
+    EXPORT;
 
     public static Command get(String value) {
         for (Command enumConstant : values()) {

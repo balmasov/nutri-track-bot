@@ -24,6 +24,10 @@
     "description": "Your last 7 days: averages, top foods, chart"
   },
   {
+    "command": "export",
+    "description": "Download your diary, recipes and products (XLSX/CSV)"
+  },
+  {
     "command": "cookware",
     "description": "Your pots and their empty weight"
   },
