@@ -99,7 +99,7 @@ class ChatOrderedExecutorTest {
             });
         }
 
-        executor.destroy();
+        executor.stop();
 
         assertThat(done).hasValue(20);
         assertThatThrownBy(() -> executor.execute(1L, () -> {

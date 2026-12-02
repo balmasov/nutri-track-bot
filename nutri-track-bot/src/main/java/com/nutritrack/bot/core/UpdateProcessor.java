@@ -62,13 +62,22 @@ public class UpdateProcessor {
     }
 
     public void process(Update update) {
-        try (MDC.MDCCloseable ignored1 = MDC.putCloseable(MDC_UPDATE_ID, String.valueOf(update.getUpdateId()));
-             MDC.MDCCloseable ignored2 = MDC.putCloseable(MDC_USER_ID,
-                     UpdateKeys.userId(update).map(String::valueOf).orElse(null))) {
+        putMdc(MDC_UPDATE_ID, update.getUpdateId());
+        putMdc(MDC_USER_ID, UpdateKeys.userId(update).orElse(null));
+        try {
             doProcess(update);
         } catch (Exception e) {
             // Last line of defence: nothing may escape into the polling loop or the executor.
-            logger.error("Unhandled exception while processing update {}", update.getUpdateId(), e);
+            logger.error("Unhandled exception while processing update", e);
+        } finally {
+            MDC.remove(MDC_UPDATE_ID);
+            MDC.remove(MDC_USER_ID);
+        }
+    }
+
+    private static void putMdc(String key, Object value) {
+        if (value != null) {
+            MDC.put(key, String.valueOf(value));
         }
     }
 

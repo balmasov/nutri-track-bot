@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -27,10 +28,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@link #execute(long, Runnable)} with that chat's id.
  * <p>
  * A failing task is logged and never affects other tasks. On shutdown, queued and in-flight tasks are
- * finished (up to {@code bot.executor.shutdown-timeout}) before the application stops.
+ * finished (up to {@code bot.executor.shutdown-timeout}): as a {@link SmartLifecycle} it stops after
+ * long polling has stopped and before beans such as the connection pool are destroyed.
  */
 @Component
-public class ChatOrderedExecutor implements DisposableBean {
+public class ChatOrderedExecutor implements SmartLifecycle, DisposableBean {
+
+    /** Stops after the update sources (phase {@link SmartLifecycle#DEFAULT_PHASE}) and before the database pool. */
+    public static final int PHASE = SmartLifecycle.DEFAULT_PHASE - 1024;
 
     private static final Logger logger = LoggerFactory.getLogger(ChatOrderedExecutor.class);
 
@@ -85,9 +90,33 @@ public class ChatOrderedExecutor implements DisposableBean {
         return lanes.length;
     }
 
-    /** Stops accepting tasks and waits for queued and in-flight tasks to finish. */
+    @Override
+    public void start() {
+        // Lanes are ready from construction; nothing to do.
+    }
+
+    @Override
+    public boolean isRunning() {
+        return !shutdown.get();
+    }
+
+    @Override
+    public int getPhase() {
+        return PHASE;
+    }
+
+    @Override
+    public void stop() {
+        shutdownAndDrain();
+    }
+
     @Override
     public void destroy() {
+        shutdownAndDrain();
+    }
+
+    /** Stops accepting tasks and waits for queued and in-flight tasks to finish. */
+    public void shutdownAndDrain() {
         if (!shutdown.compareAndSet(false, true)) {
             return;
         }
