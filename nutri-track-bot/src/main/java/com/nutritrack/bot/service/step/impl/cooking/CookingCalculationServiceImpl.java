@@ -45,7 +45,7 @@ public class CookingCalculationServiceImpl implements StepState, StepService {
 
             foodService.update(food);
 
-            SendMessage massage = keyboardService.createCookingOrEatingKeyboard(update, COOKED_FOOD_INFO,
+            SendMessage massage = keyboardService.createMainMenuKeyboard(update, COOKED_FOOD_INFO,
                     food.getName(), food.getRawWeight(), food.getCookedWeight()
             );
 

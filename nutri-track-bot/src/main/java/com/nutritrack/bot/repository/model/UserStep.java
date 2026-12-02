@@ -11,7 +11,11 @@ public enum UserStep {
     EATING_NAMING,
     EATING_CALCULATION,
     COMMAND,
-    DELETION;
+    DELETION,
+    /** /settings → "Other time zone": waiting for an IANA time zone id. */
+    SETTINGS_TIMEZONE,
+    /** Today → "Save meal": waiting for the saved meal's name. */
+    SAVED_MEAL_NAMING;
 
     public static UserStep get(String value) {
         for (UserStep enumConstant : values()) {

@@ -22,7 +22,7 @@ public class StartCommandHandler implements CommandHandler {
     @Override
     public SendMessage handle(User user, CustomUpdate update) {
 
-        return keyboardService.createCookingOrEatingKeyboard(update, START_COMMAND_MSG);
+        return keyboardService.createMainMenuKeyboard(update, START_COMMAND_MSG);
     }
 
     @Override

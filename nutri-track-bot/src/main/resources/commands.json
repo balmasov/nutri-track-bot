@@ -4,8 +4,16 @@
     "description": "Starts the bot and send a brief instruction"
   },
   {
+    "command": "today",
+    "description": "Today's food diary with totals"
+  },
+  {
     "command": "food",
     "description": "Look up calories and macros of a food"
+  },
+  {
+    "command": "settings",
+    "description": "Language, time zone and units (g/oz)"
   },
   {
     "command": "cancel",

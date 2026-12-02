@@ -28,7 +28,7 @@ class CommandTest extends AbstractStepTest {
         SendMessage reply = send(text("/start"));
 
         assertThat(reply.getText()).startsWith("Hello! This bot will help you with your daily calorie counting.");
-        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating");
+        assertThat(replyKeyboardButtons(reply)).containsExactly("Today", "Log", "Recent", "Recipes");
         // Commands never create or change the stored user.
         verify(userSql, never()).execute(anyString(), anyList());
     }

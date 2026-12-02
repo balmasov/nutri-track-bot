@@ -41,7 +41,7 @@ public class EatingCalculationServiceImpl implements StepService, StepState {
 
         Double preparedFood = calculateNeededWeight(update, food);
 
-        SendMessage massage = keyboardService.createCookingOrEatingKeyboard(update, YOU_NEED_X_GRAM,
+        SendMessage massage = keyboardService.createMainMenuKeyboard(update, YOU_NEED_X_GRAM,
                 preparedFood, food.getName()
         );
 

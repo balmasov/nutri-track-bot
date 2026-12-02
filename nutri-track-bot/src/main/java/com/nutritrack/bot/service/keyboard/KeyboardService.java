@@ -9,7 +9,8 @@ import java.util.List;
 
 public interface KeyboardService {
 
-    SendMessage createCookingOrEatingKeyboard(CustomUpdate update, MessageKey key, Object... args);
+    /** A message with the main menu reply keyboard (Today, Log, Recent, Recipes and recent foods). */
+    SendMessage createMainMenuKeyboard(CustomUpdate update, MessageKey key, Object... args);
 
     SendMessage createFoodListBoard(CustomUpdate update, List<Food> foods);
 

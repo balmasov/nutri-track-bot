@@ -1,6 +1,7 @@
 # [nutri-track-bot](https://t.me/NutriTrackBot)
 
-This project is designed to help count calories. It currently has two main functions:
+This project is designed to help count calories: a fast food diary (log "food + amount", daily totals,
+one-tap repeat; see [Food diary](#food-diary)) plus the raw ↔ cooked weight helper for home-cooked dishes:
 
 ## Track Your Food:
 **Format:**
@@ -68,6 +69,35 @@ In the bot: `/food chicken breast` (or `/food куриная грудка`) list
 state tag; a button opens the card (kcal, protein, fat, carbs per 100 g and per default portion, source and
 confidence). In the main menu, a message of 8, 12 or 13 digits is looked up as a barcode (per serving from the
 label and per 100 g). Without an import these features simply find nothing.
+
+### Food diary
+
+The main menu (reply keyboard) has **Today**, **Log**, **Recent**, **Recipes**, and above them up to three
+`↻ <food> <amount>` buttons with the latest foods: one tap logs that food again with the same amount.
+
+- **Logging by text** (deterministic parser, no AI): `oatmeal 60`, `oatmeal 60g`, `овсянка 60 г`,
+  `chicken breast 5 oz`, `150 g rice`, `2 eggs` / `banana 1` (a number ≤ 10 without a unit is a count of the
+  food's default portion), `milk 250 ml` (1 ml counted as 1 g, marked "≈"), `+350` / `+350 p20 f10 c40`
+  (quick add: calories and optional macros without a food). One confident match → a draft card
+  (✅ Log, ±10/±50 g or ±0.5/±2 oz, meal buttons, change food); several matches → result buttons; a food with
+  raw and cooked variants and no state in the text → "raw (dry) or cooked?"; no amount → portion buttons
+  ("1 cup — 158 g"). The food chosen for a text is remembered (`food_choice`), so the same text later goes
+  straight to the draft.
+- **Meals**: default from the user's local time (before 10:30 breakfast, before 15:00 lunch, before 21:00
+  dinner, otherwise snack); always changeable by a button.
+- **Recent**: the most frequent foods of the last 30 days (★) and the last 10 distinct foods with their last
+  amount, "↻ Same as yesterday: <meal>", saved meals (📌); one tap logs to the selected meal.
+- **Undo**: every confirmation has ↩ Undo for 5 minutes (soft delete).
+- **/today** (or Today): one message edited in place: entries by meal with amount and kcal, totals of kcal,
+  protein, fat and carbs (sums of the entries' snapshots; no targets), ◀ ▶ days, ✏️ Edit (amount ±, meal,
+  delete), 📌 Save meal (asks for a name), and for past days "Copy meal/day to today".
+- **/settings**: language (EN/RU; default follows Telegram), time zone (US zones as buttons or any IANA id),
+  display unit g/oz (also used by `/food` cards).
+- **Recipes**: the raw→cooked "Preparing"/"Eating" flows (unchanged) until full recipes arrive.
+
+Entries store grams and a snapshot of kcal/macros (`diary_entry`, Flyway `V4`), so later changes to the food
+database never rewrite history; the day of an entry is the user's local date (`user_profile.tz`, default
+`America/New_York`).
 
 ### Development without Docker for the app
 
@@ -152,7 +182,16 @@ to another step, creating a sequence. For example:
   necessary information in the database and updating the user's step. The next interaction continues from
   the previous step: `STEEPLES` → `SteplessServiceImpl`, `COOKING` → `CookingServiceImpl`, and so on.
 
-Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+
+**Food diary** (`diary` package): `DiaryInputParser` (text → food request or quick add), `FoodMatchPicker`
+(confident match or result list), `DiaryService` (logging with nutrient snapshots, repeat, copy, saved meals,
+undo, edits) on `DiaryRepository` (`JdbcTemplate`), `UserProfileService` (`user_profile`: language override,
+time zone, g/oz; created on the first update by `UpdateProcessor`, which also applies the language). Telegram
+screens live in `diary/bot`: the main menu routing is in `SteplessServiceImpl` (barcode → Preparing/Eating →
+menu buttons → `↻` recent foods → free text), inline buttons use the features `log` (draft card), `diary`
+(today screen, editor, undo, copy, save), `rep` (Recent) and `set` (settings); the text-input steps are
+`SETTINGS_TIMEZONE` and `SAVED_MEAL_NAMING`.
 
 **Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
 → upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then
@@ -169,4 +208,4 @@ step machine as before.
 
 **Packages:** `core` (processor, dispatcher, executor, callbacks), `telegram` (long polling, startup, config),
 `service` (steps, commands, messages, keyboards), `repository` (SQL in `resources/sql/queries.sql`,
-HikariCP connections), `food` (food database, see above), `config`.
+HikariCP connections), `food` (food database, see above), `diary` (food diary, see above), `config`.

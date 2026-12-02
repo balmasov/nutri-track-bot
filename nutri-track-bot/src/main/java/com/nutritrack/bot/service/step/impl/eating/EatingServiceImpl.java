@@ -40,7 +40,7 @@ public class EatingServiceImpl implements StepService, StepState {
     }
 
     private SendMessage noFoodMessage(CustomUpdate update) {
-        return keyboardService.createCookingOrEatingKeyboard(update, NO_FOOD_FOUND);
+        return keyboardService.createMainMenuKeyboard(update, NO_FOOD_FOUND);
     }
 
     private SendMessage foodKeyboard(List<Food> foods, User user, CustomUpdate update) {

@@ -46,6 +46,10 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   no bot), `FoodSearchService`, `BarcodeLookupService`, `RawCookedService`, `/food` + `food:card:<id>`.
   Uses `JdbcTemplate` (not `SQLService`, which lower-cases strings); connections use
   `search_path nutri_bot, public` for pg_trgm. Mapping and caveats: `docs/data/fdc-mapping.md`.
+- `diary/`: food diary (prompt 03). `user_profile` (language override, tz, g/oz; created lazily in
+  `UpdateProcessor`), `diary_entry` with nutrient snapshots and soft delete, saved meals, `DiaryInputParser`,
+  main menu (Today/Log/Recent/Recipes + `↻` recent foods) routed in `SteplessServiceImpl`; callback features
+  `log`, `diary`, `rep`, `set`. Inject `java.time.Clock` for "now" (tests use a fixed clock).
 
 ## Rules of thumb
 

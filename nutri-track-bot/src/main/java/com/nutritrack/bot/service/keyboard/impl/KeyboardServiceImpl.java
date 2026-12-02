@@ -1,6 +1,7 @@
 package com.nutritrack.bot.service.keyboard.impl;
 
 import com.nutritrack.bot.config.MessageKey;
+import com.nutritrack.bot.diary.bot.MainMenuKeyboard;
 import com.nutritrack.bot.repository.model.Food;
 import com.nutritrack.bot.service.keyboard.KeyboardService;
 import com.nutritrack.bot.service.message.MessageService;
@@ -10,11 +11,8 @@ import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardRow;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -25,35 +23,20 @@ public class KeyboardServiceImpl implements KeyboardService {
 
     private final MessageService msgService;
     private final CountCaloriesBot bot;
+    private final MainMenuKeyboard mainMenu;
 
     public KeyboardServiceImpl(MessageService msgService,
-                               CountCaloriesBot bot) {
+                               CountCaloriesBot bot,
+                               MainMenuKeyboard mainMenu) {
         this.msgService = msgService;
         this.bot = bot;
+        this.mainMenu = mainMenu;
     }
 
     @Override
-    public SendMessage createCookingOrEatingKeyboard(CustomUpdate update, MessageKey key, Object... args) {
+    public SendMessage createMainMenuKeyboard(CustomUpdate update, MessageKey key, Object... args) {
         SendMessage message = msgService.createSendMessage(update, key, args);
-
-        ReplyKeyboardMarkup keyboardMarkup = new ReplyKeyboardMarkup();
-        List<KeyboardRow> keyboard = new ArrayList<>();
-        KeyboardRow row = new KeyboardRow();
-        row.add(msgService.getMessage(COOKING, update.getLocale()));
-        row.add(msgService.getMessage(EATING, update.getLocale()));
-
-        // Add the first row to the keyboard
-        keyboard.add(row);
-        // Set the keyboard to the markup
-        keyboardMarkup.setKeyboard(keyboard);
-
-        // Optional settings
-        keyboardMarkup.setResizeKeyboard(true);
-        keyboardMarkup.setSelective(true);
-        keyboardMarkup.setOneTimeKeyboard(true);
-
-        message.setReplyMarkup(keyboardMarkup);
-
+        message.setReplyMarkup(mainMenu.mainMenu(update.getTelegramUser().getId(), update.getLocale()));
         return message;
     }
 

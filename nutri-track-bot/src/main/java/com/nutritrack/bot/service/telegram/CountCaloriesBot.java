@@ -9,4 +9,8 @@ public interface CountCaloriesBot {
     Message execute(SendMessage message);
 
     void execute(EditMessageText message);
+
+    /** Stops the button's loading indicator in the Telegram client; failures are not errors. */
+    default void answerCallback(String callbackQueryId) {
+    }
 }

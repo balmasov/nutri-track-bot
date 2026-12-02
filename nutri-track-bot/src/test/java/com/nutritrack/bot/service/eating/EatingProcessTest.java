@@ -46,7 +46,7 @@ class EatingProcessTest extends AbstractStepTest {
 
         assertThat(reply.getText()).isEqualTo("You do not have any food saved yet.\n"
                 + "Record the prepared food first using the \"Preparing\" button.");
-        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating");
+        assertThat(replyKeyboardButtons(reply)).containsExactly("Today", "Log", "Recent", "Recipes");
     }
 
     @Test
@@ -86,7 +86,7 @@ class EatingProcessTest extends AbstractStepTest {
 
         // 35 g raw / 200 g raw * 430 g cooked
         assertThat(reply.getText()).isEqualTo("You need 75.25 grams of prepared rice");
-        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating");
+        assertThat(replyKeyboardButtons(reply)).containsExactly("Today", "Log", "Recent", "Recipes");
         verify(foodSql).execute(sql(SqlQuery.UPDATE_FOOD),
                 Arrays.asList(430.0, FOOD_NAME, 200.0, FoodState.COOKED, USER_ID, FOOD_ID));
         verifyUserStepSaved(UserStep.STEEPLES);

@@ -1,5 +1,6 @@
 package com.nutritrack.bot.core;
 
+import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.exception.UnknownMessageType;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
@@ -21,7 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Transport-agnostic entry point for one Telegram update: parse → resolve user → run the step
+ * Transport-agnostic entry point for one Telegram update: parse → resolve user and profile (language)
+ * → run the step
  * (or a namespaced {@link CallbackHandler}) → send the reply.
  * <p>
  * Callers must not run two updates of the same chat concurrently; use {@link UpdateDispatcher},
@@ -40,6 +42,7 @@ public class UpdateProcessor {
     private final StepFactory stepFactory;
     private final ExceptionService exceptionService;
     private final CountCaloriesBot bot;
+    private final UserProfileService profiles;
     private final Map<String, CallbackHandler> callbackHandlers = new HashMap<>();
 
     public UpdateProcessor(UpdateParser updateParser,
@@ -47,12 +50,14 @@ public class UpdateProcessor {
                            StepFactory stepFactory,
                            ExceptionService exceptionService,
                            CountCaloriesBot bot,
+                           UserProfileService profiles,
                            ObjectProvider<CallbackHandler> callbackHandlers) {
         this.updateParser = updateParser;
         this.userService = userService;
         this.stepFactory = stepFactory;
         this.exceptionService = exceptionService;
         this.bot = bot;
+        this.profiles = profiles;
         callbackHandlers.orderedStream().forEach(handler -> {
             CallbackHandler previous = this.callbackHandlers.put(handler.feature(), handler);
             if (previous != null) {
@@ -88,6 +93,8 @@ public class UpdateProcessor {
             update = updateParser.parse(rawUpdate);
 
             User user = userService.get(update);
+            // The profile (created on the first interaction) may override the Telegram language.
+            update.setLocale(profiles.getOrCreate(update.getTelegramUser().getId()).locale(update.getLocale()));
 
             Optional<RoutedCallback> callback = namespacedCallback(update);
             SendMessage sendMessage = callback.isPresent()
@@ -98,12 +105,20 @@ public class UpdateProcessor {
                 logger.info("Message to user: {}", sendMessage.getText());
                 bot.execute(sendMessage);
             }
+            answerCallback(rawUpdate);
         } catch (UnknownMessageType e) {
             logger.error("handleRequest exception: {}", e.getMessage());
         } catch (Exception e) {
             logger.error("handleRequest exception:", e);
+            answerCallback(rawUpdate);
             SendMessage sendMessage = exceptionService.handleException(e, update);
             bot.execute(sendMessage);
+        }
+    }
+
+    private void answerCallback(Update rawUpdate) {
+        if (rawUpdate.hasCallbackQuery() && rawUpdate.getCallbackQuery().getId() != null) {
+            bot.answerCallback(rawUpdate.getCallbackQuery().getId());
         }
     }
 

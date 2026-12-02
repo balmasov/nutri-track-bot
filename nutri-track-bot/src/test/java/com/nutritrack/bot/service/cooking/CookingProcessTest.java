@@ -28,13 +28,23 @@ class CookingProcessTest extends AbstractStepTest {
     }
 
     @Test
-    void unknownTextInMainMenuShowsPreparingOrEatingKeyboard() {
+    void unknownTextInMainMenuIsSearchedAsFoodToLog() {
         givenUserStep(UserStep.STEEPLES);
 
+        // Free text in the main menu is a food to log; the (mocked) food database finds nothing.
         SendMessage reply = send(text("hello"));
 
-        assertThat(reply.getText()).isEqualTo("Are you preparing or eating?");
-        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating");
+        assertThat(reply.getText()).startsWith("Nothing found for \"hello\".");
+    }
+
+    @Test
+    void recipesButtonOffersThePreparingAndEatingFlows() {
+        givenUserStep(UserStep.STEEPLES);
+
+        SendMessage reply = send(text("Recipes"));
+
+        assertThat(reply.getText()).startsWith("Raw → cooked weight of your home-cooked dishes");
+        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating", "⬅ Menu");
     }
 
     @Test
@@ -71,7 +81,7 @@ class CookingProcessTest extends AbstractStepTest {
 
         assertThat(reply.getText())
                 .isEqualTo("Your food info:\nName: rice\nRaw weight: 200.0 gr\nPrepared weight: 430.0 gr");
-        assertThat(replyKeyboardButtons(reply)).containsExactly("Preparing", "Eating");
+        assertThat(replyKeyboardButtons(reply)).containsExactly("Today", "Log", "Recent", "Recipes");
         verify(foodSql).execute(sql(SqlQuery.UPDATE_FOOD),
                 Arrays.asList(430.0, FOOD_NAME, 200.0, FoodState.COOKED, USER_ID, FOOD_ID));
         verifyUserStepSaved(UserStep.STEEPLES);

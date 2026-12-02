@@ -2,6 +2,8 @@ package com.nutritrack.bot.food.bot;
 
 import com.nutritrack.bot.config.MessageKey;
 import com.nutritrack.bot.core.CallbackData;
+import com.nutritrack.bot.diary.model.DisplayUnit;
+import com.nutritrack.bot.diary.model.Units;
 import com.nutritrack.bot.food.FoodRepository;
 import com.nutritrack.bot.food.model.BrandedServing;
 import com.nutritrack.bot.food.model.FoodItem;
@@ -37,6 +39,9 @@ public class FoodBotService {
 
     public static final String FEATURE = "food";
     public static final String ACTION_CARD = "card";
+    /** Callback of the card's "Log" button, handled by the diary ({@code log:new:<foodId>}). */
+    public static final String LOG_FEATURE = "log";
+    public static final String LOG_ACTION = "new";
     static final int RESULT_LIMIT = 8;
     private static final int BUTTON_NAME_MAX = 44;
     private static final String MISSING = "—";
@@ -76,28 +81,36 @@ public class FoodBotService {
         return message;
     }
 
-    /** Full card of a reference food. */
-    public SendMessage cardReply(CustomUpdate update, long foodId) {
+    /** Full card of a reference food, amounts also in the user's display unit, with a "Log" button. */
+    public SendMessage cardReply(CustomUpdate update, long foodId, DisplayUnit unit) {
         Locale locale = update.getLocale();
         return foods.findById(foodId)
-                .map(food -> text(update, card(food, null, locale)))
+                .map(food -> withLogButton(text(update, card(food, null, locale, unit)), food.id(), locale))
                 .orElseGet(() -> text(update, msg(MessageKey.FOOD_CARD_NOT_FOUND, locale)));
     }
 
     /** A bare 8/12/13-digit message. */
-    public SendMessage barcodeReply(CustomUpdate update, String digits) {
+    public SendMessage barcodeReply(CustomUpdate update, String digits, DisplayUnit unit) {
         Locale locale = update.getLocale();
         BarcodeLookupService.Result result = barcodes.lookup(digits);
-        String text = switch (result) {
-            case BarcodeLookupService.FoundFood found -> card(found.food(), found.gtin(), locale);
-            case BarcodeLookupService.FoundOff found -> offCard(found.product(), locale);
+        return switch (result) {
+            case BarcodeLookupService.FoundFood found ->
+                    withLogButton(text(update, card(found.food(), found.gtin(), locale, unit)), found.food().id(), locale);
+            case BarcodeLookupService.FoundOff found -> text(update, offCard(found.product(), locale, unit));
             case BarcodeLookupService.NotFound notFound ->
-                    msg(MessageKey.FOOD_BARCODE_NOT_FOUND, locale, digits.strip());
+                    text(update, msg(MessageKey.FOOD_BARCODE_NOT_FOUND, locale, digits.strip()));
         };
-        return text(update, text);
     }
 
-    String card(FoodItem food, String gtin, Locale locale) {
+    private SendMessage withLogButton(SendMessage message, long foodId, Locale locale) {
+        InlineKeyboardButton button = new InlineKeyboardButton();
+        button.setText(msg(MessageKey.FOOD_CARD_LOG, locale));
+        button.setCallbackData(CallbackData.of(LOG_FEATURE, LOG_ACTION, foodId).encode());
+        message.setReplyMarkup(new InlineKeyboardMarkup(List.of(List.of(button))));
+        return message;
+    }
+
+    String card(FoodItem food, String gtin, Locale locale, DisplayUnit unit) {
         List<String> lines = new ArrayList<>();
         lines.add(food.name());
         if (food.brand() != null) {
@@ -109,6 +122,9 @@ public class FoodBotService {
         }
         lines.add(msg(MessageKey.FOOD_CARD_PER_100, locale, unit(food.basisUnit(), locale),
                 nutrients(food.per100(), locale)));
+        if (unit == DisplayUnit.OZ && "g".equals(food.basisUnit())) {
+            lines.add(perOunceLine(food.per100(), locale));
+        }
 
         Optional<BrandedServing> serving = food.source() == FoodSource.FDC_BRANDED
                 ? foods.brandedServing(food.id()) : Optional.empty();
@@ -116,11 +132,10 @@ public class FoodBotService {
             BrandedServing s = serving.get();
             String household = s.householdText() == null || s.householdText().equalsIgnoreCase("amount per serving")
                     ? "" : ", " + s.householdText();
-            lines.add(msg(MessageKey.FOOD_CARD_PER_SERVING, locale, number(s.servingSize(), 1),
-                    unit(s.servingUnit(), locale),
+            lines.add(msg(MessageKey.FOOD_CARD_PER_SERVING, locale, weight(s.servingSize(), s.servingUnit(), unit, locale),
                     household, nutrients(s.perServing(), locale)));
         } else {
-            foods.defaultPortion(food.id()).ifPresent(portion -> lines.add(portionLine(food, portion, locale)));
+            foods.defaultPortion(food.id()).ifPresent(portion -> lines.add(portionLine(food, portion, locale, unit)));
         }
         if (gtin != null) {
             lines.add(msg(MessageKey.FOOD_CARD_BARCODE, locale, Gtin.toEan13(gtin)));
@@ -130,7 +145,7 @@ public class FoodBotService {
         return String.join("\n", lines);
     }
 
-    String offCard(OffProduct product, Locale locale) {
+    String offCard(OffProduct product, Locale locale, DisplayUnit unit) {
         List<String> lines = new ArrayList<>();
         lines.add(product.productName() == null ? Gtin.toEan13(product.code()) : product.productName());
         if (product.brands() != null) {
@@ -138,10 +153,13 @@ public class FoodBotService {
         }
         lines.add(msg(MessageKey.FOOD_CARD_STATE, locale, msg(MessageKey.FOOD_TAG_PACKAGED, locale)));
         lines.add(msg(MessageKey.FOOD_CARD_PER_100, locale, unit("g", locale), nutrients(product.per100(), locale)));
+        if (unit == DisplayUnit.OZ) {
+            lines.add(perOunceLine(product.per100(), locale));
+        }
         if (product.servingQuantity() != null && product.servingQuantity() > 0) {
             String description = product.servingSize() == null ? "1" : product.servingSize();
             lines.add(msg(MessageKey.FOOD_CARD_PER_OFF_SERVING, locale, description,
-                    number(product.servingQuantity(), 1),
+                    weight(product.servingQuantity(), "g", unit, locale),
                     nutrients(product.per100().forGrams(product.servingQuantity()), locale)));
         }
         lines.add(msg(MessageKey.FOOD_CARD_BARCODE, locale, Gtin.toEan13(product.code())));
@@ -151,12 +169,27 @@ public class FoodBotService {
         return String.join("\n", lines);
     }
 
-    private String portionLine(FoodItem food, FoodPortion portion, Locale locale) {
-        return msg(MessageKey.FOOD_CARD_PER_PORTION, locale, portion.description(), number(portion.gramWeight(), 1),
-                unit(food.basisUnit(), locale), nutrients(food.per100().forGrams(portion.gramWeight()), locale));
+    private String portionLine(FoodItem food, FoodPortion portion, Locale locale, DisplayUnit unit) {
+        return msg(MessageKey.FOOD_CARD_PER_PORTION, locale, portion.description(),
+                weight(portion.gramWeight(), food.basisUnit(), unit, locale),
+                nutrients(food.per100().forGrams(portion.gramWeight()), locale));
     }
 
-    private String buttonText(FoodSearchResult result, Locale locale) {
+    private String perOunceLine(Nutrients per100, Locale locale) {
+        return msg(MessageKey.FOOD_CARD_PER_OZ, locale, number(Units.GRAMS_PER_OUNCE, 2),
+                nutrients(per100.forGrams(Units.GRAMS_PER_OUNCE), locale));
+    }
+
+    /** "158 g", or "5.6 oz" for an ounce user when the amount is in grams. */
+    private String weight(Double amount, String amountUnit, DisplayUnit unit, Locale locale) {
+        if (unit == DisplayUnit.OZ && "g".equals(amountUnit) && amount != null) {
+            return number(Units.gramsToOunces(amount), 1) + " " + msg(MessageKey.UNIT_OZ, locale);
+        }
+        return number(amount, 1) + " " + unit(amountUnit, locale);
+    }
+
+    /** Text of a search result button: name · kcal per 100 · state tag. */
+    public String buttonText(FoodSearchResult result, Locale locale) {
         String name = result.name();
         if (result.brand() != null && result.source() == FoodSource.FDC_BRANDED) {
             name = result.brand() + " " + name;
@@ -176,7 +209,8 @@ public class FoodBotService {
         return text.toString();
     }
 
-    private String stateTag(PrepState state, FoodSource source, Locale locale) {
+    /** "raw", "cooked", "packaged"…; null when the state is unknown. */
+    public String stateTag(PrepState state, FoodSource source, Locale locale) {
         if (source == FoodSource.FDC_BRANDED || source == FoodSource.OFF) {
             return msg(MessageKey.FOOD_TAG_PACKAGED, locale);
         }

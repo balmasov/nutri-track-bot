@@ -37,7 +37,7 @@ public class DeleteCommandHandler implements CommandHandler {
         return userService.get(user.getId())
                 .map(this::getUsersFoodAndUpdateStepOrNull)
                 .map(foods -> keyboardService.createDeletionFoodKeyboard(update, foods, DELETE_ONE_OR_ALL_FOOD_MESSAGE))
-                .orElse(keyboardService.createCookingOrEatingKeyboard(update, NO_FOOD_FOUND));
+                .orElse(keyboardService.createMainMenuKeyboard(update, NO_FOOD_FOUND));
     }
 
     private List<Food> getUsersFoodAndUpdateStepOrNull(User user) {

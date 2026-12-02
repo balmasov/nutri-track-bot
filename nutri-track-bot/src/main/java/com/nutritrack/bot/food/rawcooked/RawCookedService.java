@@ -76,6 +76,37 @@ public class RawCookedService {
                 toCooked ? cookedPer100 : rawPer100, yield, pairId, source, rawFoodId, cookedFoodId);
     }
 
+    /** The uncooked (raw/dry) and cooked variant of a food that has a raw/cooked pair. */
+    public record Variants(long rawFoodId, long cookedFoodId) {
+    }
+
+    /**
+     * The raw/cooked variants of {@code foodId} (either side), whether or not the yield is known; the
+     * generic cooking method is preferred when a raw food has several cooked variants. Only active,
+     * not superseded foods.
+     */
+    public Optional<Variants> variants(long foodId) {
+        List<PairRow> pairs = jdbc.query("""
+                        SELECT p.id, p.raw_food_id, p.cooked_food_id, p.method, coalesce(p.yield_factor, 0) AS yield_factor,
+                               p.source
+                        FROM nutri_bot.raw_cooked_pair p
+                        JOIN nutri_bot.food r ON r.id = p.raw_food_id
+                        JOIN nutri_bot.food c ON c.id = p.cooked_food_id
+                        WHERE (p.raw_food_id = ? OR p.cooked_food_id = ?)
+                          AND r.active AND c.active AND r.superseded_by IS NULL AND c.superseded_by IS NULL
+                        ORDER BY p.id""",
+                (rs, i) -> new PairRow(rs.getLong("id"), rs.getLong("raw_food_id"), rs.getLong("cooked_food_id"),
+                        rs.getString("method"), rs.getDouble("yield_factor"), rs.getString("source")),
+                foodId, foodId);
+        return pairs.stream().min(java.util.Comparator.comparingInt(RawCookedService::methodRank))
+                .map(p -> new Variants(p.rawFoodId(), p.cookedFoodId()));
+    }
+
+    private static int methodRank(PairRow p) {
+        int index = METHOD_PREFERENCE.indexOf(p.method() == null ? "cooked" : p.method());
+        return index < 0 ? METHOD_PREFERENCE.size() : index;
+    }
+
     private Optional<PairRow> findPair(long foodId, String method) {
         List<PairRow> pairs = jdbc.query("""
                         SELECT id, raw_food_id, cooked_food_id, method, yield_factor, source

@@ -22,7 +22,7 @@ public class HelpCommandHandler implements CommandHandler {
     @Override
     public SendMessage handle(User user, CustomUpdate update) {
         //TODO add help message
-        return keyboardService.createCookingOrEatingKeyboard(update, HELP_MESSAGE);
+        return keyboardService.createMainMenuKeyboard(update, HELP_MESSAGE);
     }
 
     @Override

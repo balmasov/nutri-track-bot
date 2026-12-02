@@ -59,7 +59,7 @@ public class CancelCommandHandler implements CommandHandler {
     }
 
     private SendMessage mainKeyboard(CustomUpdate update) {
-        return keyboardService.createCookingOrEatingKeyboard(update, CANSEL_COMMAND_MSG);
+        return keyboardService.createMainMenuKeyboard(update, CANSEL_COMMAND_MSG);
     }
 
     @Override

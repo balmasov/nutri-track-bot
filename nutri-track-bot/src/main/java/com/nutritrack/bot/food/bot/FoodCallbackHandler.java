@@ -2,6 +2,7 @@ package com.nutritrack.bot.food.bot;
 
 import com.nutritrack.bot.core.CallbackData;
 import com.nutritrack.bot.core.CallbackHandler;
+import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
 import org.springframework.stereotype.Component;
@@ -14,9 +15,11 @@ import java.util.Optional;
 public class FoodCallbackHandler implements CallbackHandler {
 
     private final FoodBotService foodBot;
+    private final UserProfileService profiles;
 
-    public FoodCallbackHandler(FoodBotService foodBot) {
+    public FoodCallbackHandler(FoodBotService foodBot, UserProfileService profiles) {
         this.foodBot = foodBot;
+        this.profiles = profiles;
     }
 
     @Override
@@ -27,7 +30,8 @@ public class FoodCallbackHandler implements CallbackHandler {
     @Override
     public Optional<SendMessage> handle(User user, CustomUpdate update, CallbackData data) {
         if (FoodBotService.ACTION_CARD.equals(data.action())) {
-            return data.idAsLong().map(id -> foodBot.cardReply(update, id));
+            return data.idAsLong().map(id -> foodBot.cardReply(update, id,
+                    profiles.getOrCreate(update.getTelegramUser().getId()).displayUnit()));
         }
         return Optional.empty();
     }

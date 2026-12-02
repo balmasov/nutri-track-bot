@@ -1,13 +1,19 @@
 package com.nutritrack.bot.service.telegram.impl;
 
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.bots.AbsSender;
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 
 /** Sends bot replies through the Telegram Bot API using the injected {@link AbsSender}. */
 public class CountCaloriesBotImpl implements CountCaloriesBot {
+
+    private static final Logger logger = LoggerFactory.getLogger(CountCaloriesBotImpl.class);
 
     private final AbsSender sender;
 
@@ -29,9 +35,25 @@ public class CountCaloriesBotImpl implements CountCaloriesBot {
     }
 
     @Override
+    public void answerCallback(String callbackQueryId) {
+        try {
+            sender.execute(new AnswerCallbackQuery(callbackQueryId));
+        } catch (Exception e) {
+            // An expired query (older than ~15 s) cannot be answered; nothing to do.
+            logger.debug("Could not answer callback query {}: {}", callbackQueryId, e.getMessage());
+        }
+    }
+
+    @Override
     public void execute(EditMessageText message) {
         try {
             sender.execute(message);
+        } catch (TelegramApiRequestException e) {
+            // Pressing a button that leaves a screen as it was (e.g. "−10 g" at the minimum) is not an error.
+            if (e.getApiResponse() != null && e.getApiResponse().contains("message is not modified")) {
+                return;
+            }
+            throw new RuntimeException(e);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
