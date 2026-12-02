@@ -16,6 +16,14 @@
     "description": "Language, time zone and units (g/oz)"
   },
   {
+    "command": "reminders",
+    "description": "Optional meal reminders and weekly report"
+  },
+  {
+    "command": "week",
+    "description": "Your last 7 days: averages, top foods, chart"
+  },
+  {
     "command": "cookware",
     "description": "Your pots and their empty weight"
   },

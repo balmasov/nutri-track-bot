@@ -53,6 +53,30 @@ off:
     max-per-minute: ${OFF_LIVE_MAX_PER_MINUTE:10}
     recheck-after: ${OFF_LIVE_RECHECK_AFTER:7d}
 
+# Persistent job scheduler (db-scheduler on PostgreSQL): reminders, weekly reports, daily metrics.
+scheduler:
+  # false: this instance does not run jobs (it can still schedule them); several instances may run jobs safely.
+  enabled: ${SCHEDULER_ENABLED:true}
+  threads: ${SCHEDULER_THREADS:4}
+  # How often due jobs are looked for, i.e. the precision of reminder times.
+  polling-interval: ${SCHEDULER_POLLING_INTERVAL:10s}
+  shutdown-max-wait: ${SHUTDOWN_TIMEOUT:30s}
+  # Daily aggregate metrics log line (cron with seconds, UTC).
+  metrics-cron: ${METRICS_LOG_CRON:0 5 6 * * *}
+
+# Opt-in reminders, evening summary and weekly report (/reminders, /week).
+reminders:
+  # Global rate of scheduled sends (Telegram allows ~30 messages/s for broadcasts).
+  sends-per-second: ${REMINDERS_SENDS_PER_SECOND:20}
+  # Bot-initiated messages per user and local day.
+  max-per-day: ${REMINDERS_MAX_PER_DAY:3}
+  # Quiet hours in each user's local time (start = end: none).
+  quiet-start: ${REMINDERS_QUIET_START:22:00}
+  quiet-end: ${REMINDERS_QUIET_END:08:00}
+  # A reminder delayed more than this (e.g. downtime) is skipped.
+  max-lateness: ${REMINDERS_MAX_LATENESS:30m}
+  snooze: ${REMINDERS_SNOOZE:30m}
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
@@ -61,7 +85,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # foodlog: aggregate logging metrics (no per-user data); the port is published on localhost only.
+        include: ${MANAGEMENT_ENDPOINTS:health,foodlog}
   endpoint:
     health:
       probes:

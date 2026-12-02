@@ -31,7 +31,9 @@ public enum UserStep {
     /** Add a product from the label: waiting for the serving size. */
     PRODUCT_SERVING,
     /** Add a product from the label: waiting for kcal, fat, carbs, protein. */
-    PRODUCT_VALUES;
+    PRODUCT_VALUES,
+    /** /reminders → Other time: waiting for a time such as 12:45 or 7:30 pm. */
+    REMINDER_TIME;
 
     public static UserStep get(String value) {
         for (UserStep enumConstant : values()) {

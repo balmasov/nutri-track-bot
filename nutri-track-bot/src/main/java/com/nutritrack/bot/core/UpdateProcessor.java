@@ -1,5 +1,6 @@
 package com.nutritrack.bot.core;
 
+import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.exception.UnknownMessageType;
 import com.nutritrack.bot.repository.model.User;
@@ -94,7 +95,10 @@ public class UpdateProcessor {
 
             User user = userService.get(update);
             // The profile (created on the first interaction) may override the Telegram language.
-            update.setLocale(profiles.getOrCreate(update.getTelegramUser().getId()).locale(update.getLocale()));
+            long userId = update.getTelegramUser().getId();
+            UserProfile profile = profiles.getOrCreate(userId);
+            profiles.rememberTelegramLanguage(userId, update.getLocale());
+            update.setLocale(profile.locale(update.getLocale()));
 
             Optional<RoutedCallback> callback = namespacedCallback(update);
             SendMessage sendMessage = callback.isPresent()

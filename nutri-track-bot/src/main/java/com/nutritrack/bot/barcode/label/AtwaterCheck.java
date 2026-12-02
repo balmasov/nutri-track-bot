@@ -9,6 +9,11 @@ package com.nutritrack.bot.barcode.label;
  */
 public final class AtwaterCheck {
 
+    /** General Atwater factors, kcal per gram. */
+    public static final double PROTEIN_KCAL_PER_G = 4;
+    public static final double CARBS_KCAL_PER_G = 4;
+    public static final double FAT_KCAL_PER_G = 9;
+
     public static final double RELATIVE_TOLERANCE = 0.15;
     public static final double ABSOLUTE_TOLERANCE_KCAL = 20;
 
@@ -24,7 +29,7 @@ public final class AtwaterCheck {
     }
 
     public static Result check(double kcal, double protein, double fat, double carbs) {
-        double computed = 4 * protein + 4 * carbs + 9 * fat;
+        double computed = PROTEIN_KCAL_PER_G * protein + CARBS_KCAL_PER_G * carbs + FAT_KCAL_PER_G * fat;
         double tolerance = Math.max(RELATIVE_TOLERANCE * kcal, ABSOLUTE_TOLERANCE_KCAL);
         return new Result(Math.abs(computed - kcal) <= tolerance, kcal, computed, tolerance);
     }

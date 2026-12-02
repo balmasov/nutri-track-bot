@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
+import com.nutritrack.bot.service.telegram.BotBlockedException;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.bots.AbsSender;
@@ -27,11 +29,38 @@ public class CountCaloriesBotImpl implements CountCaloriesBot {
 
         try {
             sentMsg = sender.execute(message);
+        } catch (TelegramApiRequestException e) {
+            throw failure(message.getChatId(), e);
         } catch (Exception e) {
             String msg = "Failed while sending message to bot chat:\n" + e;
             throw new RuntimeException(msg, e);
         }
         return sentMsg;
+    }
+
+    @Override
+    public Message execute(SendPhoto photo) {
+        try {
+            return sender.execute(photo);
+        } catch (TelegramApiRequestException e) {
+            throw failure(photo.getChatId(), e);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed while sending a photo to bot chat:\n" + e, e);
+        }
+    }
+
+    /** 403 Forbidden ("bot was blocked by the user", "user is deactivated") → {@link BotBlockedException}. */
+    static RuntimeException failure(String chatId, TelegramApiRequestException e) {
+        if (e.getErrorCode() != null && e.getErrorCode() == 403) {
+            long id;
+            try {
+                id = Long.parseLong(chatId);
+            } catch (NumberFormatException nfe) {
+                id = 0;
+            }
+            return new BotBlockedException(id, e.getApiResponse(), e);
+        }
+        return new RuntimeException("Failed while sending message to bot chat:\n" + e, e);
     }
 
     @Override

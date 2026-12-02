@@ -61,6 +61,14 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   draft → cooking → ready; a ready `recipe_version` is immutable, enforced by a DB trigger), `RecipeRepository`,
   `RecipeSearchProvider` (user's recipes first in search), `/cookware`; callback features `rcp`, `ckw`.
   Legacy `foods` rows were migrated to weight-only recipes (V5); the old Preparing/Eating steps are gone.
+- `scheduler/`, `reminder/`, `report/`, `stats/`: reminders and weekly report (prompt 06). `JobScheduler` =
+  db-scheduler on `nutri_bot.scheduled_tasks` (persistent, cluster-safe; `scheduler.enabled=false` = schedule
+  only). A job takes a `SendRateLimiter` permit, then runs on the user's `ChatOrderedExecutor` lane
+  (`ReminderJobs`). `ReminderPolicy` (pure skip rules), `ReminderTimes` (next local occurrence, DST-safe),
+  `ReminderScheduling.sync(userId)` after every settings/zone change; `/reminders` (callback feature `rem`, step
+  `REMINDER_TIME`), `/week` (`WeeklyAggregator`, XChart `WeeklyChart`, `sendPhoto`). `user_day_stats` is
+  maintained by a DB trigger on `diary_entry`. Telegram 403 → `BotBlockedException` → reminders off.
+  Tests: `CapturingTelegramBot.block(chatId)`, `photos()`; `MutableClock`; `SchedulerClusterIT` (two app contexts).
 
 ## Rules of thumb
 

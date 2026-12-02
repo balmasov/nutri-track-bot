@@ -76,7 +76,7 @@ public class DiaryBotService {
         return new Screen(text.toString(), rows.build());
     }
 
-    String dayText(DisplayUnit unit, Locale locale, LocalDate date, LocalDate today, List<DiaryEntry> entries) {
+    public String dayText(DisplayUnit unit, Locale locale, LocalDate date, LocalDate today, List<DiaryEntry> entries) {
         StringBuilder text = new StringBuilder(date.equals(today)
                 ? t.msg(MessageKey.TODAY_TITLE_TODAY, locale, t.date(date, locale))
                 : t.date(date, locale));

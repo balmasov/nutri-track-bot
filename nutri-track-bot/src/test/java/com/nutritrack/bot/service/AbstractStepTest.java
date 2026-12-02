@@ -5,6 +5,7 @@ import com.nutritrack.bot.repository.SqlQueries;
 import com.nutritrack.bot.repository.SqlQuery;
 import com.nutritrack.bot.repository.connectors.DatabaseConnector;
 import com.nutritrack.bot.repository.model.User;
+import com.nutritrack.bot.scheduler.JobScheduler;
 import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.repository.sql_service.SQLService;
 import com.nutritrack.bot.support.CapturingTelegramBot;
@@ -31,7 +32,8 @@ import static org.mockito.Mockito.when;
 /**
  * Runs updates through {@link UpdateProcessor} with the database layer ({@link SQLService}) mocked
  * and a fake Telegram sender, then asserts on the replies and on the SQL writes. There is no
- * DataSource, so the JDBC beans the food database uses are mocks too (unused by these flows).
+ * DataSource, so the JDBC beans the food database uses are mocks too (unused by these flows), and so is the
+ * job scheduler.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
@@ -40,7 +42,8 @@ import static org.mockito.Mockito.when;
                 "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration"
         })
 @Import(TestTelegramConfig.class)
-@MockitoBean(types = {JdbcTemplate.class, NamedParameterJdbcTemplate.class, TransactionTemplate.class})
+@MockitoBean(types = {JdbcTemplate.class, NamedParameterJdbcTemplate.class, TransactionTemplate.class,
+        JobScheduler.class})
 public abstract class AbstractStepTest {
 
     protected static final BigInteger USER_ID = BigInteger.valueOf(TestUpdates.USER_ID);

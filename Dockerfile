@@ -14,6 +14,14 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 # ---- runtime ---------------------------------------------------------------
 FROM eclipse-temurin:21-jre
 
+# The weekly report chart is drawn with Java AWT in headless mode, which needs fontconfig and a font with
+# Latin and Cyrillic glyphs (DejaVu). The Temurin image ships both today; installing them explicitly keeps
+# the chart working if the base image ever drops them.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-list | grep -qi dejavu
+
 RUN groupadd --system app && useradd --system --gid app --no-create-home app \
     && mkdir -p /data/import && chown app:app /data/import
 WORKDIR /app
@@ -21,5 +29,5 @@ COPY --from=build /build/target/nutri-track-bot.jar /app/app.jar
 
 USER app
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

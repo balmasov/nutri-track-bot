@@ -25,6 +25,8 @@
         <!-- commons-csv needs commons-io 2.20; telegrambots alone would pull 2.15 -->
         <commons-io.version>2.20.0</commons-io.version>
         <zxing.version>3.5.3</zxing.version>
+        <db-scheduler.version>16.12.0</db-scheduler.version>
+        <xchart.version>3.8.8</xchart.version>
     </properties>
 
     <dependencies>
@@ -128,6 +130,31 @@
                 <exclusion>
                     <groupId>com.beust</groupId>
                     <artifactId>jcommander</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!-- Persistent, cluster-safe job scheduler on PostgreSQL (reminders, weekly report; prompt 06) -->
+        <dependency>
+            <groupId>com.github.kagkarlsson</groupId>
+            <artifactId>db-scheduler</artifactId>
+            <version>${db-scheduler.version}</version>
+        </dependency>
+
+        <!-- Weekly report chart (PNG, headless) -->
+        <dependency>
+            <groupId>org.knowm.xchart</groupId>
+            <artifactId>xchart</artifactId>
+            <version>${xchart.version}</version>
+            <exclusions>
+                <!-- only PNG (BitmapEncoder) is used; the vector/PDF encoders are not -->
+                <exclusion>
+                    <groupId>de.erichseifert.vectorgraphics2d</groupId>
+                    <artifactId>VectorGraphics2D</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>de.rototor.pdfbox</groupId>
+                    <artifactId>graphics2d</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

@@ -9,7 +9,9 @@ public enum Command {
     FOOD,
     TODAY,
     SETTINGS,
-    COOKWARE;
+    COOKWARE,
+    REMINDERS,
+    WEEK;
 
     public static Command get(String value) {
         for (Command enumConstant : values()) {

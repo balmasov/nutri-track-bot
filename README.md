@@ -3,7 +3,8 @@
 This project is designed to help count calories: a fast food diary (log "food + amount", daily totals,
 one-tap repeat; see [Food diary](#food-diary)), barcode scanning from a photo (see
 [Barcode scanning](#barcode-scanning)) and batch recipes built on raw ↔ cooked weights of home-cooked
-dishes (see [Batch recipes](#batch-recipes)).
+dishes (see [Batch recipes](#batch-recipes)), plus opt-in reminders and a weekly food report (see
+[Reminders and weekly report](#reminders-and-weekly-report)).
 
 ## Calculate Raw Weight from Cooked Weight:
 **Example:** Bob cooked rice. He started with 150 grams of raw rice, and after cooking, the weight changed to 370 grams. Bob saved this as a recipe in NutriTrackBot. Whenever Bob wants to eat, he can use the bot to determine how much cooked rice he needs to consume to match 45 grams of raw rice. (In this case, he needs to take 111 grams of cooked rice.) With the ingredients of the dish, the bot also logs the calories and macros of that portion.
@@ -163,6 +164,49 @@ user's recipes (kcal per 100 g cooked) with ➕ New recipe and 🍳 Cookware.
   Users in a retired Preparing/Eating/delete step are back in the main menu. "Preparing"/"Eating" from old
   keyboards open a new recipe / the recipe list; `/delete` explains Archive.
 
+### Reminders and weekly report
+
+Everything here is **opt-in** and about logging food only: no weight, no targets, no streaks, no judgment.
+
+- **/reminders**: 🔔 on/off; meal reminders at local times (buttons offer 8:00–10:00 breakfast, 11:30–13:30
+  lunch — default 12:30 —, 18:00–20:00 dinner — default 19:30 —, or ⌨️ any typed time like `12:45` / `7:30 pm`;
+  Off per meal); evening summary (default 21:00); weekends on/off (off: no meal reminders or summary on
+  Saturday/Sunday); weekly report day and time (default Sunday 18:00, off until chosen). Choosing a meal time
+  switches reminders on. Times are in the user's time zone (`/settings`); changing the zone moves them.
+- **Rules**: a meal reminder is **skipped if that meal is already logged today**; at most **3 bot-initiated
+  messages per user and local day** (reminders, snoozes, summary, weekly report; whatever comes first that day
+  wins); nothing during the quiet hours (22:00–08:00 local, configurable; such times cannot be chosen); a
+  reminder more than 30 min late (downtime) or planned for an old time zone is skipped; the summary and the
+  weekly report are not sent when there is nothing to show.
+- **Reminder message**: "🍽 Lunch time? Log it whenever you're ready." with **↻ Repeat yesterday's lunch** (when
+  there was one), **🕘 Recent** (the Recent screen for that meal), **⏰ Snooze 30 min**, **🔕 Turn off** (that
+  reminder).
+- **Evening summary**: today's entries by meal and totals (as `/today`), and "Dinner isn't logged yet. Log
+  dinner?" with a button when dinner is empty.
+- **/week** (and the scheduled report): the last 7 local days — days logged and **days with 2+ meals**, average
+  kcal/protein/fat/carbs per logged day, top 5 most logged foods/recipes (all versions of a recipe together;
+  Open Food Facts products and servings entries included), top 5 calorie sources with their share, recipes
+  cooked (versions weighed) in the week, then a PNG chart: daily kcal stacked from protein, fat and carbs
+  (Atwater 4/9/4) plus "other" (kcal without macros, e.g. quick adds). Computed from the entries' snapshots.
+- **Blocked bot**: when Telegram answers 403 (the user blocked the bot) to a scheduled send, all reminders and
+  the weekly report of that user are switched off (turning them on again re-enables).
+- **Daily aggregates**: `user_day_stats(user_id, local_date, meals_logged, entries, kcal)` is maintained by a
+  database trigger on `diary_entry` in the same transaction as every change (logging, repeat, copy, amount and
+  meal edits, undo, delete), whatever code path makes it. The report's day counts and the metrics use it.
+- **Metrics** (operator only, aggregates, no per-user data): `GET localhost:8080/actuator/foodlog` (active users
+  7/30 days, week-over-week retention, share of active users averaging ≥ 2 meals per logged day, share of
+  logged days with ≥ 2 meals) and the same as a daily log line (`Food log metrics: …`, `METRICS_LOG_CRON`).
+
+**Scheduler.** Jobs live in PostgreSQL ([db-scheduler](https://github.com/kagkarlsson/db-scheduler), table
+`nutri_bot.scheduled_tasks`, Flyway `V7`): one `reminder` row per user and active kind (`<userId>-l`), which
+after each run reschedules itself to the next occurrence of the local time (computed from the date and time in
+the user's zone, so DST is handled), plus one-time `reminder-snooze` rows. Jobs survive restarts; due rows are
+claimed with `SELECT … FOR UPDATE SKIP LOCKED` and version checks, so with several app instances each job runs
+once (`SchedulerClusterIT` runs two instances on one database). A job takes a permit of the global send rate
+limiter (`REMINDERS_SENDS_PER_SECOND`, default 20/s) on its own thread and then runs on the user's lane of
+`ChatOrderedExecutor`, so it never interleaves with the user's own updates. Each send is recorded in
+`bot_message_log` (daily cap; a kind at most once per local day).
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -195,6 +239,13 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `FDC_IMPORT_CACHE_DIR` | temp dir (`/data/import` in compose) | Download cache of the importer |
 | `OFF_IMPORT_ENABLED`, `OFF_IMPORT_CRON` | `false`, `0 30 3 * * *` | Nightly Open Food Facts dump import |
 | `OFF_LIVE_LOOKUP_ENABLED` | `true` | Last-resort live OFF lookup of unknown barcodes |
+| `SCHEDULER_ENABLED`, `SCHEDULER_THREADS`, `SCHEDULER_POLLING_INTERVAL` | `true`, `4`, `10s` | Job scheduler of this instance (polling interval = reminder precision) |
+| `REMINDERS_SENDS_PER_SECOND` | `20` | Global rate of scheduled sends |
+| `REMINDERS_MAX_PER_DAY` | `3` | Bot-initiated messages per user and local day |
+| `REMINDERS_QUIET_START`, `REMINDERS_QUIET_END` | `22:00`, `08:00` | Quiet hours in each user's local time (equal = none) |
+| `REMINDERS_MAX_LATENESS`, `REMINDERS_SNOOZE` | `30m`, `30m` | Skip reminders later than this; snooze delay |
+| `METRICS_LOG_CRON` | `0 5 6 * * *` | Daily aggregate metrics log line (UTC) |
+| `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
 
@@ -247,7 +298,8 @@ to another step, creating a sequence. For example:
   the previous step: `STEEPLES` → `SteplessServiceImpl`, `RECIPE_NAMING` → `RecipeNamingStep`,
   `RECIPE_INGREDIENTS` → `RecipeIngredientStep`, `RECIPE_WEIGHT` → `RecipeWeightStep`, and so on.
 
-Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`, `/cookware`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings`, `/cookware`, `/reminders`,
+`/week`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
 
 **Food diary** (`diary` package): `DiaryInputParser` (text → food request or quick add), `FoodMatchPicker`
 (confident match or result list), `DiaryService` (logging with nutrient snapshots, repeat, copy, saved meals,
@@ -275,6 +327,17 @@ card; callback feature `bc`; steps `BARCODE_DIGITS`, `BARCODE_AMOUNT`, `PRODUCT_
 `PRODUCT_VALUES`). Products of any source are logged through `food/product` (`ProductRef` = food id or
 `o<barcode>`, `ProductCatalog`, `Product` with label serving and package size) and the diary draft card
 (`log:d:<item>_<amount>[s]_<meal>`, `s` = servings). Flyway `V6`.
+
+**Reminders and weekly report** (`scheduler`, `reminder`, `report`, `stats` packages): `JobScheduler` (db-scheduler
+on `scheduled_tasks`, a `SmartLifecycle` that stops before the chat executor), `SendRateLimiter`;
+`ReminderJobs` (task `reminder` per user and kind, one-time `reminder-snooze`: rate limiter → user's lane →
+`ReminderService.fire` → reschedule via `ReminderPlanner`/`ReminderTimes`), `ReminderPolicy` (pure skip rules:
+off, quiet hours, stale, weekend, once per day, daily cap, meal logged, nothing to show), `ReminderScheduling`
+(syncs a user's jobs after every settings or time-zone change), `ReminderRepository` (`reminder_settings`,
+`bot_message_log`); Telegram screens in `reminder/bot` (callback feature `rem`, step `REMINDER_TIME`);
+`report/` (`WeeklyAggregator` pure, `ReportRepository`, `WeeklyChart` with XChart, `WeeklyReportService`, `/week`);
+`stats/` (`FoodLogMetrics` over `user_day_stats`, actuator endpoint `foodlog`, daily `food-log-metrics` job).
+`CountCaloriesBot` sends photos and throws `BotBlockedException` for Telegram 403.
 
 **Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
 → upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then
