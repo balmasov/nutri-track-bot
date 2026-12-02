@@ -15,93 +15,113 @@ Now you might be wondering: "Why the hell would Bob count all this?" The short e
 
 ## How to Launch This Project
 
-### There are two ways to launch this project:
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose and a bot token.
 
-**Simple Method: Launch with Docker**
+1. **Register your bot** with [@BotFather](https://core.telegram.org/bots#6-botfather) and copy the token.
+2. **Configure:**
+   ```sh
+   cp .env.example .env
+   # edit .env and set BOT_TOKEN=<your token>; everything else has working defaults
+   ```
+3. **Run:**
+   ```sh
+   docker compose up --build
+   ```
+   This starts PostgreSQL 16 and the bot. On startup the bot creates/updates the database schema
+   (Flyway), deletes any webhook set for the token and starts long polling, so no public URL, HTTPS
+   or ngrok is needed. Write to your bot in Telegram.
 
-There is no simple method, but you can find the task [github issue](https://github.com/balmasov/nutri-track-bot/issues) and create a Docker Compose description to make launching this project easier!
+Health check: `curl http://localhost:8080/actuator/health` (includes the database).
+Stop with `docker compose down` (add `-v` to also delete the database volume).
 
-**Detailed Method**
+If `BOT_TOKEN` is missing the app stops at startup with a short explanation. `BOT_MODE=none` starts it
+without connecting to Telegram (replies are only logged).
 
-**Register Your Bot:**
-Register your bot via BotFather: [BotFather Tutorial](https://core.telegram.org/bots#6-botfather). The key step is obtaining your token and bot name. It's straightforward!
+### Development without Docker for the app
 
-**Set Up Your Environment:**
-After pulling the project from GitHub, configure your BOT_TOKEN and BOT_NAME local environments in the `template.yaml` file.
+Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
 
-**Install Docker:**
-Install Docker (required for a local AWS environment) [Docker Installation](https://docs.docker.com/get-docker/) and pull the PostgreSQL image [PostgreSQL Image](https://hub.docker.com/_/postgres). For convenience, you can also pull PGAdmin [PGAdmin](https://www.pgadmin.org/download/).
-
-**Configure AWS Environment:**
-Follow the guide to install AWS SAM CLI: [AWS SAM CLI Installation](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html).
-
-**Run PostgreSQL Container:**
-Start your PostgreSQL container and create a database with the schema `nutri_bot`. Create the required tables:
-```sql
-CREATE TABLE IF NOT EXISTS nutri_bot.users (
-    id BIGINT PRIMARY KEY,
-    name VARCHAR(255),
-    step VARCHAR(255)
-);
-
-CREATE TABLE IF NOT EXISTS nutri_bot.foods (
-    id BIGSERIAL PRIMARY KEY,
-    state VARCHAR(255),
-    name VARCHAR(255),
-    raw_weight BIGINT,
-    cooked_weight BIGINT,
-    user_id BIGINT REFERENCES nutri_bot.users (id)
-);
-```
-
-**Set Up Environment Variables:**
-
-Configure `CCH_PASS`, `CCH_URL`, and `CCH_USER` parameters in the `template.yaml` file. `CCH_URL` should have this form: `jdbc:postgresql://<you_ip>/<your_name>`. If using Docker Desktop, you can find your IP by clicking on your container, then click “Inspect,” then find the `IPAddress` parameter.
-
-**Build and Run the Project:**
-Ensure SAM and Docker are installed. Open a terminal in your project directory and run the following commands:
 ```sh
-aws sso login
-sam build
-sam local start-api (use command "sam local start-api -d 5858" to run the app in debug mode)
+cd nutri-track-bot
+mvn verify                      # unit tests + Testcontainers integration tests (*IT)
 ```
 
-**Set Up a Telegram Webhook:**
+To run the app from the IDE or with `mvn spring-boot:run`, start only the database
+(uncomment the `ports` of `postgres` in `docker-compose.yml`, then `docker compose up postgres`) and
+set `BOT_TOKEN` and `DB_URL=jdbc:postgresql://localhost:5432/nutri_bot`. For debugging, use a normal
+"Application"/"Spring Boot" run configuration with main class `com.nutritrack.bot.NutriTrackBotApplication`.
 
-Note: The Telegram server expects a response “200 OK” after sending the update request. If it doesn't get it, the server will resend the update. This might cause repeated requests during the debugging process.
+### Configuration
 
-Install ngrok: [ngrok Download](https://ngrok.com/download) or pull the Docker image: [ngrok Docker Image](https://hub.docker.com/r/wernight/ngrok).
-Use the command below to run your https tunnel. After running "sam local start-api," you'll see a link like this: `http://127.0.0.1:3000/cch`. Use the AWS app's port for the command:
-```sh
-ngrok http 3000
-```
+All settings come from environment variables (`.env` with Docker Compose); see
+[`.env.example`](.env.example) for the full list:
 
-Then copy the provided link from the command (and your bot token from the BotFather) into the URL below to set up your local webhook
-```sh
-https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook?url=<THE_LINK_FROM_NGROK/cch>
-```
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOT_TOKEN` | — (required) | Token from @BotFather |
+| `BOT_USERNAME` | looked up via `getMe` | Bot username |
+| `BOT_MODE` | `polling` | `polling`, `webhook` (reserved, not implemented yet) or `none` |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | compose postgres | JDBC connection (`DB_NAME` also names the compose database) |
+| `BOT_EXECUTOR_THREADS` | `8` | Parallel processing lanes |
+| `SHUTDOWN_TIMEOUT` | `30s` | How long shutdown waits for in-flight updates |
+| `SPRING_PROFILES_ACTIVE=json-logs` | off | JSON log lines |
 
-**Connect to the Debugging Process:**
+### Deployment
 
-Go to Recent Configurations -> Edit Configuration -> add a new configuration -> Remote JVM Debug -> in the "host" field, set this AWS Lambda app's IP example `127.0.0.1` and set the port to `5858`.
-From your phone, send a message to this bot. Then click the debug button. You should then receive the message you sent. And your application will pause at your break point.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` on every pull
+request. On a push to `master` it builds the image, pushes it to GHCR and deploys it to the VPS over SSH
+(`docker compose pull && docker compose up -d`). The server needs Docker, a directory with `.env`
+(`BOT_TOKEN`, a strong `DB_PASSWORD`, `APP_IMAGE=ghcr.io/<owner>/nutri-track-bot:latest`) and these
+repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`.
+The one-time move from AWS Lambda is described in [docs/cutover.md](docs/cutover.md).
 
 ## How to Contribute to This Project
 Find a task in the GitHub list of issues, code it, push it, and wait for approval. If you find something else you want to improve or fix, create an issue and code it.
 
 ## Architecture Explanation
-As a project that runs on the AWS Lambda environment, the main task is to determine the user step and then invoke the right service for that step. A “step” is every available function in this bot, whether it's a command like `/start` or a keyboard button like `Cooking`. Each step involves three main stages in `LambdaHandler#handleRequest`:
 
-**Request Parsing:**
-InputStream is parsed into `Update` and then into `CustomUpdate`.
+The bot is a Spring Boot 3 application (Java 21) that receives Telegram updates by **long polling** and
+stores data in PostgreSQL (schema `nutri_bot`, migrations in
+`nutri-track-bot/src/main/resources/db/migration`, applied by Flyway at startup).
 
-**User Identification:**
-The most important part is to define the user's step, which is represented in the `UserStep` class.
+```
+Telegram ──getUpdates──▶ NutriTrackPollingBot ──▶ UpdateDispatcher ──▶ ChatOrderedExecutor (lane = chatId mod N)
+                                                                              │
+                                                                              ▼
+                     CountCaloriesBot ◀── reply ── StepService ◀── StepFactory ◀── UpdateProcessor
+```
 
-**Service Invocation:**
-Invoke the needed `StepService` implementation depending on the user's step. Each step is represented in a `StepService` implementation.
-Each step can lead to a complete action and a message to the user, or it can lead to another step, creating a sequence. For example:
+**Transport-agnostic core — `UpdateProcessor`.** For every update it does three things:
 
-- **Complete Step:** Command `/start`. The user receives the start message based on their chatId and language settings from the `CustomUpdate#locale` field. No need to save the step or anything in the database; everything is retrieved from the `Update` (`CustomUpdate`) class.
-- **Multi-step:** The `Cooking` button. If a user presses this button, the bot guides them through the cooking process. This involves saving the necessary information in the database and updating the user's step. The next interaction continues from the previous step: `STEEPLES` -> `SteplessServiceImpl`, `COOKING` -> `CookingServiceImpl`, and so on.
+- **Request parsing:** the Telegram `Update` is turned into `CustomUpdate` (user, chat, text or button data, locale).
+- **User identification:** the user and their current step (`UserStep`, stored in `users.step`) are loaded.
+- **Service invocation:** the `StepService` for that step runs and returns the reply, which is sent through
+  `CountCaloriesBot`. User mistakes are answered with a hint, other errors with a server error message;
+  nothing escapes into the polling loop.
 
+**Per-user ordering.** A step reads and then writes the user's state, so two updates of the same chat must
+never run at the same time. `UpdateDispatcher` puts every update on `ChatOrderedExecutor`: `N` single-thread
+lanes, the lane chosen by `chatId mod N`. Updates of one chat run one after another in arrival order;
+different chats run in parallel. Anything else that messages a user (e.g. future reminders) must use the same
+executor. On shutdown polling stops first, then in-flight updates finish, then the database pool closes.
+
+**Steps.** A "step" is every available function in this bot, whether a command like `/start` or a keyboard
+button like `Preparing`. Each step is a `StepService` bean that declares its `UserStep` via `step()`;
+`StepFactory` maps steps to services. Each step can lead to a complete action and a message to the user, or
+to another step, creating a sequence. For example:
+
+- **Complete Step:** Command `/start`. The user receives the start message based on their chatId and language
+  settings from the `CustomUpdate#locale` field. No need to save the step or anything in the database.
+- **Multi-step:** The `Preparing` button. The bot guides the user through the cooking process, saving the
+  necessary information in the database and updating the user's step. The next interaction continues from
+  the previous step: `STEEPLES` → `SteplessServiceImpl`, `COOKING` → `CookingServiceImpl`, and so on.
+
+Commands (`/start`, `/help`, `/cancel`, `/delete`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+
+**Inline buttons of new features** use namespaced callback data `<feature>:<action>:<id>` (max 64 bytes, see
+`CallbackData`) and are handled by a `CallbackHandler` bean for that feature; other callback data goes to the
+step machine as before.
+
+**Packages:** `core` (processor, dispatcher, executor, callbacks), `telegram` (long polling, startup, config),
+`service` (steps, commands, messages, keyboards), `repository` (SQL in `resources/sql/queries.sql`,
+HikariCP connections), `config`.

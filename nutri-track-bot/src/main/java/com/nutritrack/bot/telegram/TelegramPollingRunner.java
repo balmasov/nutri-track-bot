@@ -27,7 +27,7 @@ import java.util.List;
  * Startup sequence:
  * <ol>
  *     <li>{@code getMe} — validates BOT_TOKEN and resolves the bot username if BOT_USERNAME is blank;</li>
- *     <li>{@code deleteWebhook} — while a webhook is set (as for the old Lambda deployment)
+ *     <li>{@code deleteWebhook} — while a webhook is set (as for the previous serverless deployment)
  *         {@code getUpdates} returns 409. Pending updates are kept;</li>
  *     <li>{@code setMyCommands} from {@code commands.json};</li>
  *     <li>start the long-polling session.</li>
