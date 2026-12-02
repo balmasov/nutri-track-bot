@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** {@code /settings}: language, time zone (common US zones or any IANA id), display unit. */
+/** {@code /settings}: language, time zone (common US zones or any IANA id), display unit, full/lite tracking. */
 @Service
 public class SettingsBotService {
 
@@ -21,6 +21,7 @@ public class SettingsBotService {
     public static final String LANGUAGE = "lang";
     public static final String ZONE = "tz";
     public static final String UNIT = "unit";
+    public static final String MODE = "mode";
     public static final String OTHER_ZONE = "other";
 
     /** Common US time zones offered as buttons. */
@@ -80,7 +81,9 @@ public class SettingsBotService {
         }
         String zone = profile.zone().getId() + UsZone.of(profile.zone()).map(z -> " (" + t.msg(z.label, locale) + ")").orElse("");
         String unit = t.msg(profile.displayUnit() == DisplayUnit.OZ ? MessageKey.UNITS_OZ : MessageKey.UNITS_G, locale);
-        String text = t.msg(MessageKey.SETTINGS_TITLE, locale, language, zone, unit);
+        String text = t.msg(MessageKey.SETTINGS_TITLE, locale, language, zone, unit) + "\n"
+                + t.msg(MessageKey.SETTINGS_TRACKING, locale,
+                t.msg(profile.lite() ? MessageKey.SETTINGS_MODE_LITE : MessageKey.SETTINGS_MODE_FULL, locale));
 
         Screen.Rows rows = new Screen.Rows();
         rows.row(option(t.msg(MessageKey.LANG_EN, locale), "en".equals(profile.lang()), LANGUAGE, "en"),
@@ -96,6 +99,8 @@ public class SettingsBotService {
         rows.row(option(t.msg(MessageKey.TZ_OTHER, locale), UsZone.of(profile.zone()).isEmpty(), ZONE, OTHER_ZONE));
         rows.row(option(t.msg(MessageKey.UNITS_G, locale), profile.displayUnit() == DisplayUnit.G, UNIT, "g"),
                 option(t.msg(MessageKey.UNITS_OZ, locale), profile.displayUnit() == DisplayUnit.OZ, UNIT, "oz"));
+        rows.row(option(t.msg(MessageKey.SETTINGS_MODE_FULL, locale), !profile.lite(), MODE, UserProfile.FULL),
+                option(t.msg(MessageKey.SETTINGS_MODE_LITE, locale), profile.lite(), MODE, UserProfile.LITE));
         return new Screen(text, rows.build());
     }
 

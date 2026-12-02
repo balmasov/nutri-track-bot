@@ -33,7 +33,11 @@ public enum UserStep {
     /** Add a product from the label: waiting for kcal, fat, carbs, protein. */
     PRODUCT_VALUES,
     /** /reminders → Other time: waiting for a time such as 12:45 or 7:30 pm. */
-    REMINDER_TIME;
+    REMINDER_TIME,
+    /** Raw ↔ cooked → "My factor": waiting for the user's factor (cooked ÷ raw weight) of a food. */
+    YIELD_FACTOR,
+    /** Raw ↔ cooked → "Weigh it once": waiting for the raw weight that goes into a single-ingredient recipe. */
+    YIELD_RAW_WEIGHT;
 
     public static UserStep get(String value) {
         for (UserStep enumConstant : values()) {

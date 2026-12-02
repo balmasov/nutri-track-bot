@@ -214,7 +214,7 @@ public class LogBotService {
         StringBuilder text = new StringBuilder(productName(product, locale)).append('\n')
                 .append(shown.approx() ? "≈" : "").append(amount)
                 .append(" · ").append(t.meal(shown.meal(), locale)).append('\n')
-                .append(t.nutrients(n.kcal(), n.protein(), n.fat(), n.carbs(), locale));
+                .append(t.nutrients(profile.lite(), n.kcal(), n.protein(), n.fat(), n.carbs(), locale));
         if (shown.approx()) {
             text.append('\n').append(t.msg(MessageKey.LOG_APPROX, locale));
         }

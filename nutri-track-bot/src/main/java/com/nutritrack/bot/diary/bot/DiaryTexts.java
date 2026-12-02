@@ -100,6 +100,12 @@ public class DiaryTexts {
                 number(carbs, 1));
     }
 
+    /** Lite mode shows only kcal and protein. */
+    public String nutrients(boolean lite, Double kcal, Double protein, Double fat, Double carbs, Locale locale) {
+        return lite ? msg(MessageKey.LITE_NUTRIENTS, locale, number(kcal, 0), number(protein, 1))
+                : nutrients(kcal, protein, fat, carbs, locale);
+    }
+
     public String kcal(Double kcal, Locale locale) {
         return number(kcal, 0) + " " + msg(MessageKey.FOOD_KCAL, locale);
     }

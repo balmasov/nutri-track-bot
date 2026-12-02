@@ -51,7 +51,7 @@ public class DiaryBotService {
     public Screen day(UserProfile profile, Locale locale, LocalDate date) {
         LocalDate today = profile.today(diary.clock());
         List<DiaryEntry> entries = diary.day(profile.userId(), date);
-        StringBuilder text = new StringBuilder(dayText(profile.displayUnit(), locale, date, today, entries));
+        StringBuilder text = new StringBuilder(dayText(profile, locale, date, today, entries));
 
         Screen.Rows rows = new Screen.Rows();
         List<InlineKeyboardButton> nav = new ArrayList<>();
@@ -76,12 +76,19 @@ public class DiaryBotService {
         return new Screen(text.toString(), rows.build());
     }
 
-    public String dayText(DisplayUnit unit, Locale locale, LocalDate date, LocalDate today, List<DiaryEntry> entries) {
+    /** The day's entries by meal and the totals; lite mode totals only kcal and protein. */
+    public String dayText(UserProfile profile, Locale locale, LocalDate date, LocalDate today, List<DiaryEntry> entries) {
+        DisplayUnit unit = profile.displayUnit();
+        boolean lite = profile.lite();
         StringBuilder text = new StringBuilder(date.equals(today)
                 ? t.msg(MessageKey.TODAY_TITLE_TODAY, locale, t.date(date, locale))
                 : t.date(date, locale));
+        if (lite) {
+            text.append(" · ").append(t.msg(MessageKey.LITE_TAG, locale));
+        }
         if (entries.isEmpty()) {
-            return text.append("\n\n").append(t.msg(MessageKey.TODAY_EMPTY, locale)).toString();
+            return text.append("\n\n").append(t.msg(lite ? MessageKey.TODAY_LITE_EMPTY : MessageKey.TODAY_EMPTY, locale))
+                    .toString();
         }
         Map<Meal, List<DiaryEntry>> byMeal = byMeal(entries);
         byMeal.forEach((meal, mealEntries) -> {
@@ -94,8 +101,11 @@ public class DiaryBotService {
         });
         Totals totals = Totals.of(entries);
         text.append("\n\n").append(t.msg(MessageKey.TODAY_TOTAL, locale,
-                t.nutrients(totals.kcal(), totals.protein(), totals.fat(), totals.carbs(), locale)));
-        if (totals.incomplete()) {
+                t.nutrients(lite, totals.kcal(), totals.protein(), totals.fat(), totals.carbs(), locale)));
+        boolean incomplete = lite
+                ? entries.stream().anyMatch(e -> e.kcal() == null || e.protein() == null)
+                : totals.incomplete();
+        if (incomplete) {
             text.append("\n").append(t.msg(MessageKey.TODAY_INCOMPLETE, locale));
         }
         return text.toString();
@@ -110,7 +120,7 @@ public class DiaryBotService {
                     CallbackData.of(FEATURE, ENTRY, entry.id())));
         }
         rows.row(Screen.button(t.msg(MessageKey.BUTTON_BACK, locale), CallbackData.of(FEATURE, DAY, CallbackIds.date(date))));
-        String text = dayText(profile.displayUnit(), locale, date, profile.today(diary.clock()), entries)
+        String text = dayText(profile, locale, date, profile.today(diary.clock()), entries)
                 + "\n\n" + t.msg(MessageKey.TODAY_CHOOSE_ENTRY, locale);
         return new Screen(text, rows.build());
     }
@@ -123,7 +133,7 @@ public class DiaryBotService {
             text.append(t.amount(entry.grams(), unit, locale)).append(" · ");
         }
         text.append(t.meal(entry.meal(), locale)).append('\n')
-                .append(t.nutrients(entry.kcal(), entry.protein(), entry.fat(), entry.carbs(), locale));
+                .append(t.nutrients(profile.lite(), entry.kcal(), entry.protein(), entry.fat(), entry.carbs(), locale));
 
         Screen.Rows rows = new Screen.Rows();
         if (entry.grams() != null) {

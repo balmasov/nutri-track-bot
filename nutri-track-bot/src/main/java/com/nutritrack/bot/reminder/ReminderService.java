@@ -4,6 +4,7 @@ import com.nutritrack.bot.core.ChatOrderedExecutor;
 import com.nutritrack.bot.diary.DiaryService;
 import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
+import com.nutritrack.bot.lite.LiteBotService;
 import com.nutritrack.bot.reminder.bot.ReminderBotService;
 import com.nutritrack.bot.report.WeeklyAggregator;
 import com.nutritrack.bot.report.WeeklyReportService;
@@ -38,11 +39,13 @@ public class ReminderService {
     private final DiaryService diary;
     private final CountCaloriesBot bot;
     private final ReminderPolicy policy;
+    private final LiteBotService lite;
     private final Clock clock;
 
     public ReminderService(ReminderRepository repository, UserProfileService profiles, ReminderBotService screens,
                            WeeklyReportService reports, DiaryService diary, CountCaloriesBot bot,
-                           ReminderProperties properties, Clock clock) {
+                           ReminderProperties properties, LiteBotService lite, Clock clock) {
+        this.lite = lite;
         this.repository = repository;
         this.profiles = profiles;
         this.screens = screens;
@@ -112,8 +115,9 @@ public class ReminderService {
         // Private chats: the chat id is the user id.
         switch (kind) {
             case WEEKLY -> reports.send(profile, locale, userId);
-            case SUMMARY -> bot.execute(screens.summary(profile, locale, today).send(userId));
-            default -> bot.execute(screens.mealReminder(profile, locale, kind).send(userId));
+            // A lapsing user may get the one-time lite-mode offer with a reminder (no extra message).
+            case SUMMARY -> bot.execute(lite.offerIfDue(userId, screens.summary(profile, locale, today), locale).send(userId));
+            default -> bot.execute(lite.offerIfDue(userId, screens.mealReminder(profile, locale, kind), locale).send(userId));
         }
     }
 }

@@ -41,9 +41,12 @@ public class MainMenuKeyboard {
 
     public ReplyKeyboardMarkup mainMenu(long userId, Locale locale) {
         List<KeyboardRow> rows = new ArrayList<>();
-        List<RepeatCandidate> quick = repository.recentFoods(userId, QUICK_COUNT);
+        UserProfile profile = profiles.getOrCreate(userId);
+        // Lite mode: the quick row offers energy-dense foods and recipes only.
+        List<RepeatCandidate> quick = profile.lite()
+                ? DiaryService.energyDense(repository.recentFoods(userId, DiaryService.RECENT_LIMIT), QUICK_COUNT)
+                : repository.recentFoods(userId, QUICK_COUNT);
         if (!quick.isEmpty()) {
-            UserProfile profile = profiles.getOrCreate(userId);
             KeyboardRow row = new KeyboardRow();
             quick.forEach(c -> row.add(quickLabel(c, profile, locale)));
             rows.add(row);

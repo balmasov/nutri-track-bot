@@ -168,14 +168,19 @@ public class ReminderBotService {
         rows.row(Screen.button(t.msg(MessageKey.REMINDER_BUTTON_SNOOZE, locale, properties.snooze().toMinutes()),
                         CallbackData.of(FEATURE, SNOOZE, kind.code())),
                 Screen.button(t.msg(MessageKey.REMINDER_BUTTON_MUTE, locale), CallbackData.of(FEATURE, MUTE, kind.code())));
-        return new Screen(t.msg(key, locale), rows.build());
+        String text = t.msg(key, locale);
+        if (profile.lite()) {
+            // Lite mode: only the energy-dense part of the meal is asked for; Recent lists energy-dense items.
+            text += "\n" + t.msg(MessageKey.REMINDER_LITE_HINT, locale);
+        }
+        return new Screen(text, rows.build());
     }
 
     /** Today's entries by meal and totals; "Log dinner?" when dinner is empty. */
     public Screen summary(UserProfile profile, Locale locale, LocalDate today) {
         List<DiaryEntry> entries = diary.day(profile.userId(), today);
         StringBuilder text = new StringBuilder(t.msg(MessageKey.SUMMARY_TITLE, locale)).append("\n\n")
-                .append(screens.dayText(profile.displayUnit(), locale, today, today, entries));
+                .append(screens.dayText(profile, locale, today, today, entries));
         Screen.Rows rows = new Screen.Rows();
         boolean dinnerLogged = entries.stream().anyMatch(e -> e.meal() == Meal.DINNER);
         if (!dinnerLogged) {

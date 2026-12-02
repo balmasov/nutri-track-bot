@@ -69,6 +69,12 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `REMINDER_TIME`), `/week` (`WeeklyAggregator`, XChart `WeeklyChart`, `sendPhoto`). `user_day_stats` is
   maintained by a DB trigger on `diary_entry`. Telegram 403 → `BotBlockedException` → reminders off.
   Tests: `CapturingTelegramBot.block(chatId)`, `photos()`; `MutableClock`; `SchedulerClusterIT` (two app contexts).
+- `lite/`, `yields/`, `food/rawcooked/` (prompt 07): lite mode (`user_profile.tracking_mode`; `food.energy_dense` is a
+  plain flag from `LITE_ENERGY_DENSE_KCAL`, set by V8 via a Flyway placeholder, by the FDC importer and on label
+  products; one-time offer claimed via `lite_offered_at`, callback `lite`). Raw ↔ cooked of single foods:
+  `YieldFactors` priority measured (median of last 3 `user_yield` rows, `source = measured`) → manual
+  (`source = manual`) → `raw_cooked_pair` → weigh once; `YieldTextParser` runs before free-text logging in
+  `SteplessServiceImpl`; callback `yld`, steps `YIELD_FACTOR`, `YIELD_RAW_WEIGHT`.
 
 ## Rules of thumb
 

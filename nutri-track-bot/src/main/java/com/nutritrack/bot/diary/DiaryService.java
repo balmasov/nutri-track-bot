@@ -102,6 +102,11 @@ public class DiaryService {
         return log(userId, today(userId), List.of(recipeEntry(version, cookedGrams, meal, null)));
     }
 
+    /** Logs an entry whose snapshot was computed by the caller (e.g. a cooked food logged by its raw weight). */
+    public Logged logEntry(long userId, NewEntry entry) {
+        return log(userId, today(userId), List.of(entry));
+    }
+
     public Logged logQuickAdd(long userId, ParsedInput.QuickAdd quickAdd, Meal meal) {
         Nutrients nutrients = new Nutrients(quickAdd.kcal(), quickAdd.protein(), quickAdd.fat(), quickAdd.carbs(),
                 null, null, null);
@@ -221,6 +226,23 @@ public class DiaryService {
 
     public List<RepeatCandidate> frequent(long userId) {
         return repository.frequentFoods(userId, today(userId).minusDays(FREQUENT_DAYS), FREQUENT_LIMIT);
+    }
+
+    /** Lite mode lists only energy-dense foods, products and recipes (more items are scanned to fill the list). */
+    static final int LITE_SCAN_FACTOR = 5;
+
+    public List<RepeatCandidate> recent(long userId, boolean lite) {
+        return lite ? energyDense(repository.recentFoods(userId, RECENT_LIMIT * LITE_SCAN_FACTOR), RECENT_LIMIT)
+                : recent(userId);
+    }
+
+    public List<RepeatCandidate> frequent(long userId, boolean lite) {
+        return lite ? energyDense(repository.frequentFoods(userId, today(userId).minusDays(FREQUENT_DAYS),
+                FREQUENT_LIMIT * LITE_SCAN_FACTOR), FREQUENT_LIMIT) : frequent(userId);
+    }
+
+    public static List<RepeatCandidate> energyDense(List<RepeatCandidate> candidates, int limit) {
+        return candidates.stream().filter(RepeatCandidate::energyDense).limit(limit).toList();
     }
 
     private Logged log(long userId, LocalDate date, List<NewEntry> entries) {

@@ -2,6 +2,7 @@ package com.nutritrack.bot.barcode;
 
 import com.nutritrack.bot.food.FoodRepository;
 import com.nutritrack.bot.food.model.Nutrients;
+import com.nutritrack.bot.lite.LiteProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -12,9 +13,11 @@ import java.util.Optional;
 public class BarcodeRepository {
 
     private final JdbcTemplate jdbc;
+    private final LiteProperties lite;
 
-    public BarcodeRepository(JdbcTemplate jdbc) {
+    public BarcodeRepository(JdbcTemplate jdbc, LiteProperties lite) {
         this.jdbc = jdbc;
+        this.lite = lite;
     }
 
     public Optional<BarcodePending> pending(long userId) {
@@ -86,10 +89,10 @@ public class BarcodeRepository {
         long foodId = id == null ? 0 : id;
         jdbc.update("""
                         INSERT INTO nutri_bot.food (id, source, source_ref, name_en, state, basis_unit, kcal_100g,
-                            protein_100g, fat_100g, carbs_100g, confidence, is_generic)
-                        VALUES (?, 'user', ?, ?, 'as_sold', ?, ?, ?, ?, ?, 1, false)""",
+                            protein_100g, fat_100g, carbs_100g, confidence, is_generic, energy_dense)
+                        VALUES (?, 'user', ?, ?, 'as_sold', ?, ?, ?, ?, ?, 1, false, ?)""",
                 foodId, "user:" + userId + ":" + foodId, name, servingUnit, per100.kcal(), per100.protein(),
-                per100.fat(), per100.carbs());
+                per100.fat(), per100.carbs(), lite.energyDense(per100.kcal()));
         jdbc.update("""
                         INSERT INTO nutri_bot.branded_serving (food_id, serving_size, serving_unit, household_text,
                             kcal, protein, fat, carbs)

@@ -4,7 +4,9 @@ This project is designed to help count calories: a fast food diary (log "food + 
 one-tap repeat; see [Food diary](#food-diary)), barcode scanning from a photo (see
 [Barcode scanning](#barcode-scanning)) and batch recipes built on raw ↔ cooked weights of home-cooked
 dishes (see [Batch recipes](#batch-recipes)), plus opt-in reminders and a weekly food report (see
-[Reminders and weekly report](#reminders-and-weekly-report)).
+[Reminders and weekly report](#reminders-and-weekly-report)), raw ↔ cooked conversion of single foods with the
+user's own measured factor and an optional lite mode (see [Lite mode and raw ↔ cooked
+conversion](#lite-mode-and-raw--cooked-conversion)).
 
 ## Calculate Raw Weight from Cooked Weight:
 **Example:** Bob cooked rice. He started with 150 grams of raw rice, and after cooking, the weight changed to 370 grams. Bob saved this as a recipe in NutriTrackBot. Whenever Bob wants to eat, he can use the bot to determine how much cooked rice he needs to consume to match 45 grams of raw rice. (In this case, he needs to take 111 grams of cooked rice.) With the ingredients of the dish, the bot also logs the calories and macros of that portion.
@@ -157,7 +159,7 @@ user's recipes (kcal per 100 g cooked) with ➕ New recipe and 🍳 Cookware.
   in Recent/Frequent and on the `↻` buttons. Archived recipes are hidden everywhere (diary entries stay).
 - **/cookware**: pots with their empty weight (`Big pot 1250 g`, `Skillet 2.5 lb`), also addable while weighing.
 - **Learned yield**: a recipe of one food plus zero-calorie ingredients (e.g. buckwheat + water) records
-  cooked/raw of that food in `user_yield` (for prompt 07). Zero-calorie ingredients do not count toward the raw
+  cooked/raw of that food in `user_yield` (used by the raw ↔ cooked conversion below). Zero-calorie ingredients do not count toward the raw
   weight of a pot.
 - **Migration** (Flyway `V5`): every finished legacy dish (`foods` rows with raw and cooked weight) became a
   weight-only recipe with one ready version; unfinished ones are not migrated and the `foods` table is left as is.
@@ -207,6 +209,54 @@ limiter (`REMINDERS_SENDS_PER_SECOND`, default 20/s) on its own thread and then 
 `ChatOrderedExecutor`, so it never interleaves with the user's own updates. Each send is recorded in
 `bot_message_log` (daily cap; a kind at most once per local day).
 
+### Lite mode and raw ↔ cooked conversion
+
+**Lite mode** (`user_profile.tracking_mode` = `full` | `lite`) keeps lapsing users logging by letting them log
+less: only the energy-dense foods.
+
+- **Energy-dense**: `food.energy_dense` = kcal ≥ `LITE_ENERGY_DENSE_KCAL` (default 250) per 100 g (100 ml).
+  Flyway `V8` replaced the old generated column (kcal ≥ 400, unused) with a plain flag computed from the
+  placeholder `energy_dense_kcal` (= `LITE_ENERGY_DENSE_KCAL`); the FDC importer sets it for every new/updated
+  row and recomputes it for all foods at the end of each import (so a changed threshold applies after the next
+  import); products added from a label get it on insert. Open Food Facts products count by their kcal/100 g,
+  recipes by the kcal per 100 g cooked of their latest ready version.
+- **What changes**: `/today` (and the evening summary) shows kcal and protein only (`· 🪶 lite` in the title);
+  draft cards and the entry editor show kcal and protein; Recent/Frequent and the `↻` quick row list only
+  energy-dense foods, products and recipes; meal reminders add "🪶 Lite mode: the energy-dense parts are
+  enough." (their Recent button opens the lite list). Logging vegetables is optional and never asked for.
+  Diary entries still snapshot all values.
+- **Offer** (once, dismissible): "Want a lighter way to log? …" with **🪶 Try lite mode** / **No thanks**,
+  appended to `/today` (command or Today button) or to a meal reminder / the evening summary (no extra
+  message), when `user_day_stats` shows the first logged day ≥ 7 days ago and ≥ 3 of the 7 days before today
+  without entries (`LITE_OFFER_*`). Showing it sets `user_profile.lite_offered_at` atomically, so it appears at
+  most once; the answer is kept in `lite_offer_answer` (`accepted`/`dismissed`). Switching the mode in
+  `/settings` also counts as offered.
+- **/settings**: Tracking: Full / 🪶 Lite, switch any time (the main menu is re-sent: its quick row changes).
+
+**Raw ↔ cooked for single foods** ("I have 70 g dry buckwheat — how much cooked is that?"):
+
+- **Ask in text**: `70 g dry rice → cooked`, `200 g cooked rice to dry`, `гречка 70 г в готовую`,
+  `рис 200 варёный в сухой` (`→`, `->`, `=>`, `to`, `into`, `в`; the target word decides the direction;
+  a number without a unit is in the display unit). Or tap **⚖️ Convert raw ↔ cooked** on a `/food` card of a
+  food with a raw/cooked pair (100 g each way).
+- **Factor priority** (cooked weight ÷ raw weight, stored for the raw/dry food): (1) the user's measured yields
+  from single-ingredient recipes (`user_yield`, `source = measured`, median of the last 3); (2) the user's own
+  factor — `my rice ×2.8`, `мой рис х2,8`, `rice × 2.8` or **✍️ My factor** (`source = manual`, latest wins);
+  (3) the reference yield of `raw_cooked_pair` (USDA); otherwise "Weigh it once". Every answer names the
+  factor: "Factor: your buckwheat groats, measured Dec 2: ×2.8", "your factor for rice (set Dec 2): ×2.8",
+  "USDA reference: ×2.6", or "median of your last 3 measurements (latest …)".
+- **🍲 Weigh it once**: asks the raw weight, starts a single-ingredient recipe of that food and continues the
+  normal recipe dialog (add water, ✅ Done, weigh); finishing it records the measured factor.
+- **Logging by raw weight**: **✅ Log 196 g cooked** stores an entry of the *cooked* food with the converted
+  grams; energy and macros are those of the raw amount (only water changes), and the factor is in the
+  description: "Buckwheat groats, roasted, cooked (from 70 g dry, ×2.8 your measurement)". A food without a
+  cooked variant (only the user's factor) is logged as the raw food with "(≈ 196 g cooked, ×2.8 …)".
+- Storage: manual factors are rows of `user_yield` with `source = 'manual'` and no recipe version (a check
+  constraint), so measured and typed factors are never mixed up; `yield_pending` holds the food of the
+  "My factor" / "Weigh it once" dialogs (steps `YIELD_FACTOR`, `YIELD_RAW_WEIGHT`). Callback feature `yld`
+  (`yld:conv|set|weigh:<foodId>`, `yld:log:<rawFoodId>_<rawGrams>`); lite offer: `lite:on|no`; settings
+  `set:mode:full|lite`.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -245,6 +295,8 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `REMINDERS_QUIET_START`, `REMINDERS_QUIET_END` | `22:00`, `08:00` | Quiet hours in each user's local time (equal = none) |
 | `REMINDERS_MAX_LATENESS`, `REMINDERS_SNOOZE` | `30m`, `30m` | Skip reminders later than this; snooze delay |
 | `METRICS_LOG_CRON` | `0 5 6 * * *` | Daily aggregate metrics log line (UTC) |
+| `LITE_ENERGY_DENSE_KCAL` | `250` | Energy-dense threshold, kcal per 100 g (lite mode; V8 migration and imports) |
+| `LITE_OFFER_MIN_DAYS_OF_USE`, `LITE_OFFER_WINDOW_DAYS`, `LITE_OFFER_MIN_MISSED_DAYS` | `7`, `7`, `3` | When the one-time lite-mode offer is due |
 | `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
@@ -338,6 +390,14 @@ off, quiet hours, stale, weekend, once per day, daily cap, meal logged, nothing 
 `report/` (`WeeklyAggregator` pure, `ReportRepository`, `WeeklyChart` with XChart, `WeeklyReportService`, `/week`);
 `stats/` (`FoodLogMetrics` over `user_day_stats`, actuator endpoint `foodlog`, daily `food-log-metrics` job).
 `CountCaloriesBot` sends photos and throws `BotBlockedException` for Telegram 403.
+
+**Lite mode and yields** (`lite`, `yields`, `food/rawcooked` packages): `LiteProperties`, `LiteOfferRule` (pure
+offer rule), `LiteModeService` (mode switch, atomic one-time offer claim over `user_day_stats`), `LiteBotService`
+(offer appended to /today, reminders and the summary), `LiteCallbackHandler` (`lite`); lite lists come from
+`DiaryRepository` (`energy_dense` per repeat candidate) via `DiaryService.recent/frequent(userId, lite)`.
+`YieldFactors` (pure priority and median), `YieldConversionService` (target raw/cooked foods, factor, arithmetic),
+`UserYieldRepository`; `YieldTextParser` (pure), `yields/bot` (`YieldBotService`, `YieldCallbackHandler` `yld`,
+steps `YieldFactorStep`, `YieldRawWeightStep`). Flyway `V8`.
 
 **Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
 → upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then

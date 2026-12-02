@@ -10,8 +10,8 @@ import com.nutritrack.bot.food.model.Nutrients;
 public final class YieldMath {
 
     /** Plausible range for a cooking yield; values outside are treated as not derivable. */
-    static final double MIN_YIELD = 0.2;
-    static final double MAX_YIELD = 5.0;
+    public static final double MIN_YIELD = 0.2;
+    public static final double MAX_YIELD = 5.0;
 
     private YieldMath() {
     }

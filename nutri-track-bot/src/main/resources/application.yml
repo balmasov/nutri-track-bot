@@ -22,6 +22,9 @@ spring:
     # apply only later migrations. On an empty database V1 creates the schema.
     baseline-on-migrate: true
     baseline-version: 1
+    # Values of ${...} placeholders in migrations (V8 computes food.energy_dense with it).
+    placeholders:
+      energy_dense_kcal: ${LITE_ENERGY_DENSE_KCAL:250}
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
 
@@ -76,6 +79,16 @@ reminders:
   # A reminder delayed more than this (e.g. downtime) is skipped.
   max-lateness: ${REMINDERS_MAX_LATENESS:30m}
   snooze: ${REMINDERS_SNOOZE:30m}
+
+# Lite mode (log only energy-dense foods) and its one-time offer (prompt 07).
+lite:
+  # A food is energy-dense from this many kcal per 100 g (100 ml); also recipes (per 100 g cooked) and OFF products.
+  energy-dense-kcal: ${LITE_ENERGY_DENSE_KCAL:250}
+  # Offer lite mode once to a user who logged on their first day at least this many days ago ...
+  offer-min-days-of-use: ${LITE_OFFER_MIN_DAYS_OF_USE:7}
+  # ... and who did not log on at least offer-min-missed-days of the last offer-window-days (before today).
+  offer-window-days: ${LITE_OFFER_WINDOW_DAYS:7}
+  offer-min-missed-days: ${LITE_OFFER_MIN_MISSED_DAYS:3}
 
 server:
   port: ${SERVER_PORT:8080}

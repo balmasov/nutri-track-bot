@@ -201,7 +201,8 @@ public class RecipeService {
                         cookware.map(Cookware::id).orElse(null), cookware.isPresent() ? scaleGrams : null, tare,
                         totals, RecipeMath.per100Cooked(totals, cooked), false);
                 RecipeMath.singleFood(ingredients).ifPresent(single ->
-                        repository.recordYield(userId, single.foodId(), RecipeMath.yield(cooked, single.grams()), v.id()));
+                        repository.recordYield(userId, single.foodId(), RecipeMath.yield(cooked, single.grams()), v.id(),
+                                diary.clock().instant()));
             }
             repository.setPendingVersion(userId, null, null);
             return repository.version(userId, v.id());

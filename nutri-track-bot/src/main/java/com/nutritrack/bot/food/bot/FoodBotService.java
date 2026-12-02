@@ -13,6 +13,7 @@ import com.nutritrack.bot.food.model.Gtin;
 import com.nutritrack.bot.food.model.Nutrients;
 import com.nutritrack.bot.food.model.OffProduct;
 import com.nutritrack.bot.food.model.PrepState;
+import com.nutritrack.bot.food.rawcooked.RawCookedService;
 import com.nutritrack.bot.food.search.FoodSearchResult;
 import com.nutritrack.bot.food.search.FoodSearchService;
 import com.nutritrack.bot.service.message.MessageService;
@@ -44,6 +45,9 @@ public class FoodBotService {
     /** Callback of a recipe in the result list, handled by recipes ({@code rcp:card:<recipeId>}). */
     public static final String RECIPE_FEATURE = "rcp";
     public static final String RECIPE_CARD = "card";
+    /** Callback of the card's "Convert raw ↔ cooked" button ({@code yld:conv:<foodId>}). */
+    public static final String YIELD_FEATURE = "yld";
+    public static final String YIELD_CONVERT = "conv";
     static final int RESULT_LIMIT = 8;
     private static final int BUTTON_NAME_MAX = 44;
     private static final String MISSING = "—";
@@ -51,9 +55,11 @@ public class FoodBotService {
     private final FoodSearchService search;
     private final FoodRepository foods;
     private final MessageService messages;
+    private final RawCookedService rawCooked;
 
     public FoodBotService(FoodSearchService search, FoodRepository foods,
-                          MessageService messages) {
+                          MessageService messages, RawCookedService rawCooked) {
+        this.rawCooked = rawCooked;
         this.search = search;
         this.foods = foods;
         this.messages = messages;
@@ -95,7 +101,16 @@ public class FoodBotService {
         InlineKeyboardButton button = new InlineKeyboardButton();
         button.setText(msg(MessageKey.FOOD_CARD_LOG, locale));
         button.setCallbackData(CallbackData.of(LOG_FEATURE, LOG_ACTION, foodId).encode());
-        message.setReplyMarkup(new InlineKeyboardMarkup(List.of(List.of(button))));
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        rows.add(List.of(button));
+        if (rawCooked.variants(foodId).isPresent()) {
+            // Raw ↔ cooked conversion with the user's own factor when there is one (prompt 07).
+            InlineKeyboardButton convert = new InlineKeyboardButton();
+            convert.setText(msg(MessageKey.YIELD_BUTTON_CONVERT, locale));
+            convert.setCallbackData(CallbackData.of(YIELD_FEATURE, YIELD_CONVERT, foodId).encode());
+            rows.add(List.of(convert));
+        }
+        message.setReplyMarkup(new InlineKeyboardMarkup(rows));
         return message;
     }
 

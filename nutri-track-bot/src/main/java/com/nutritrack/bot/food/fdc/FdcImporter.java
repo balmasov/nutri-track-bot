@@ -116,6 +116,8 @@ public class FdcImporter {
         int pairs = pairBuilder.rebuild();
         int aliases = aliasSeedLoader.load();
         int brandWords = repository.rebuildBrandWords();
+        int energyDense = repository.refreshEnergyDense();
+        logger.info("Post-processing: energy_dense recomputed for {} foods", energyDense);
         repository.analyze();
         logger.info("Post-processing: {} SR Legacy foods superseded by Foundation, {} raw/cooked pairs, "
                 + "{} seed aliases, {} brand words", superseded, pairs, aliases, brandWords);

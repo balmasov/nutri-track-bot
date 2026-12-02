@@ -203,9 +203,11 @@ public class RecipeRepository {
 
     // --- learned yields ------------------------------------------------------------------------------
 
-    public void recordYield(long userId, long foodId, double factor, long versionId) {
-        jdbc.update("INSERT INTO nutri_bot.user_yield (user_id, food_id, factor, recipe_version_id) VALUES (?, ?, ?, ?)",
-                userId, foodId, factor, versionId);
+    public void recordYield(long userId, long foodId, double factor, long versionId, java.time.Instant measuredAt) {
+        jdbc.update("""
+                        INSERT INTO nutri_bot.user_yield (user_id, food_id, factor, recipe_version_id, source, measured_at)
+                        VALUES (?, ?, ?, ?, 'measured', ?)""",
+                userId, foodId, factor, versionId, java.sql.Timestamp.from(measuredAt));
     }
 
     // --- dialog context ------------------------------------------------------------------------------

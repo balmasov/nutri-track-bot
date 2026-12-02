@@ -12,6 +12,8 @@ import com.nutritrack.bot.diary.model.RepeatCandidate;
 import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.food.model.Gtin;
+import com.nutritrack.bot.lite.LiteBotService;
+import com.nutritrack.bot.yields.bot.YieldBotService;
 import com.nutritrack.bot.recipe.bot.RecipeBotService;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
@@ -47,12 +49,16 @@ public class SteplessServiceImpl implements StepService, StepState {
     private final UserProfileService profiles;
     private final RecipeBotService recipeBot;
     private final DialogSteps dialog;
+    private final LiteBotService liteBot;
+    private final YieldBotService yieldBot;
 
     public SteplessServiceImpl(KeyboardService keyboardService,
                                MessageService msgService, BarcodeBotService barcodeBot, MainMenuKeyboard menu,
                                LogBotService log, DiaryBotService diaryBot, RepeatBotService repeatBot,
                                DiaryService diary, UserProfileService profiles, RecipeBotService recipeBot,
-                               DialogSteps dialog) {
+                               DialogSteps dialog, LiteBotService liteBot, YieldBotService yieldBot) {
+        this.liteBot = liteBot;
+        this.yieldBot = yieldBot;
         this.keyboardService = keyboardService;
         this.msgService = msgService;
         this.barcodeBot = barcodeBot;
@@ -90,7 +96,8 @@ public class SteplessServiceImpl implements StepService, StepState {
         if (button.isPresent()) {
             UserProfile profile = profiles.getOrCreate(userId);
             return switch (button.get()) {
-                case TODAY -> diaryBot.day(profile, locale, profile.today(diary.clock())).send(chatId);
+                case TODAY -> liteBot.offerIfDue(userId, diaryBot.day(profile, locale, profile.today(diary.clock())), locale)
+                        .send(chatId);
                 case LOG -> keyboardService.createMainMenuKeyboard(update, LOG_HINT);
                 case RECENT -> repeatBot.recent(profile, locale, profile.defaultMeal(diary.clock())).send(chatId);
                 case RECIPES -> recipeBot.list(profile, locale, null).send(chatId);
@@ -116,6 +123,11 @@ public class SteplessServiceImpl implements StepService, StepState {
                         .orElseGet(() -> log.fromText(userId, locale, typed).send(chatId));
             }
             text = typed;
+        }
+        // "70 g dry rice → cooked", "my rice ×2.8"
+        Optional<Screen> yieldAnswer = yieldBot.fromText(userId, locale, text);
+        if (yieldAnswer.isPresent()) {
+            return yieldAnswer.get().send(chatId);
         }
         return log.fromText(userId, locale, text).send(chatId);
     }

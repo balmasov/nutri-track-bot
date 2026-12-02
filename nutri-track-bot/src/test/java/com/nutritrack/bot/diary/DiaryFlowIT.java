@@ -289,10 +289,10 @@ class DiaryFlowIT {
     void settingsChangeUnitTimeZoneAndLanguage() throws Exception {
         SendMessage settings = send("/settings");
         assertThat(settings.getText()).isEqualTo("Settings\nLanguage: English (from Telegram)\n"
-                + "Time zone: America/New_York (Eastern)\nUnits: grams (g)");
+                + "Time zone: America/New_York (Eastern)\nUnits: grams (g)\nTracking: Full");
 
         EditMessageText oz = press(button(settings, "ounces (oz)").getCallbackData());
-        assertThat(oz.getText()).endsWith("Units: ounces (oz)");
+        assertThat(oz.getText()).endsWith("Units: ounces (oz)\nTracking: Full");
         SendMessage draft = send("chicken breast 5 oz");
         EditMessageText card = press(inlineButtons(draft).get(0).getCallbackData());
         assertThat(card.getText()).contains("\n5 oz · Lunch\n");

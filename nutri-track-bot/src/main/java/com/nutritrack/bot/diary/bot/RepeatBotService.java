@@ -44,9 +44,10 @@ public class RepeatBotService {
 
     public Screen recent(UserProfile profile, Locale locale, Meal meal) {
         long userId = profile.userId();
-        List<RepeatCandidate> frequent = diary.frequent(userId);
+        boolean lite = profile.lite();
+        List<RepeatCandidate> frequent = diary.frequent(userId, lite);
         Set<String> frequentItems = frequent.stream().map(RepeatCandidate::key).collect(Collectors.toSet());
-        List<RepeatCandidate> recent = diary.recent(userId).stream()
+        List<RepeatCandidate> recent = diary.recent(userId, lite).stream()
                 .filter(c -> !frequentItems.contains(c.key()))
                 .toList();
         LocalDate yesterday = profile.today(diary.clock()).minusDays(1);
@@ -70,7 +71,11 @@ public class RepeatBotService {
                     CallbackData.of(FEATURE, SAVED, s.id() + "_" + meal.code())));
         }
         boolean empty = frequent.isEmpty() && recent.isEmpty() && yesterdayCount == 0 && saved.isEmpty();
-        String text = empty ? t.msg(MessageKey.RECENT_EMPTY, locale) : t.msg(MessageKey.RECENT_TITLE, locale, t.meal(meal, locale));
+        String text = empty ? t.msg(lite ? MessageKey.RECENT_LITE_EMPTY : MessageKey.RECENT_EMPTY, locale)
+                : t.msg(MessageKey.RECENT_TITLE, locale, t.meal(meal, locale));
+        if (lite && !empty) {
+            text += "\n" + t.msg(MessageKey.RECENT_LITE_HINT, locale);
+        }
         return new Screen(text, rows.build());
     }
 

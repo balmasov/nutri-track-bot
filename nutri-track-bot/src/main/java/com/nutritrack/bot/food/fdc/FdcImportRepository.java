@@ -1,6 +1,7 @@
 package com.nutritrack.bot.food.fdc;
 
 import com.nutritrack.bot.food.model.Plausibility;
+import com.nutritrack.bot.lite.LiteProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,10 +24,12 @@ public class FdcImportRepository {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final double energyDenseKcal;
 
-    public FdcImportRepository(JdbcTemplate jdbc, TransactionTemplate transactions) {
+    public FdcImportRepository(JdbcTemplate jdbc, TransactionTemplate transactions, LiteProperties lite) {
         this.jdbc = jdbc;
         this.transactions = transactions;
+        this.energyDenseKcal = lite.energyDenseKcal();
     }
 
     public record Derivation(int id, String code, String description) {
@@ -77,7 +80,7 @@ public class FdcImportRepository {
 
             // Rows of this release get updated_at = started; everything older of this source is gone from it.
             int upserted = jdbc.update(upsertFoodsSql(dataset), source, dataset.source().confidence(),
-                    dataset.source().generic(), started);
+                    dataset.source().generic(), started, energyDenseKcal);
 
             int deactivated = jdbc.update("""
                     UPDATE nutri_bot.food SET active = false, updated_at = now()
@@ -177,10 +180,10 @@ public class FdcImportRepository {
                 INSERT INTO nutri_bot.food (source, source_ref, fdc_data_type, ndb_number, name_en, brand, state,
                                             cooking_method, basis_unit, kcal_100g, protein_100g, fat_100g, carbs_100g,
                                             fiber_100g, sugars_100g, sodium_mg_100g, water_100g, energy_nutrient_id,
-                                            confidence, is_generic, active, updated_at)
+                                            confidence, is_generic, active, updated_at, energy_dense)
                 SELECT ?, s.fdc_id::text, s.data_type, s.ndb_number, s.description, s.brand, s.state,
                        s.cooking_method, s.basis_unit, %s, n%d, n%d, n%d, n%d, n%d, n%d, n%d, %s,
-                       ?, ?, true, ?
+                       ?, ?, true, ?, coalesce(%s >= ?, false)
                 FROM nutri_bot.stg_fdc_food s
                 JOIN n ON n.fdc_id = s.fdc_id
                 WHERE %s IS NOT NULL%s
@@ -193,12 +196,12 @@ public class FdcImportRepository {
                     sugars_100g = EXCLUDED.sugars_100g, sodium_mg_100g = EXCLUDED.sodium_mg_100g,
                     water_100g = EXCLUDED.water_100g, energy_nutrient_id = EXCLUDED.energy_nutrient_id,
                     confidence = EXCLUDED.confidence, is_generic = EXCLUDED.is_generic, active = true,
-                    updated_at = EXCLUDED.updated_at
+                    updated_at = EXCLUDED.updated_at, energy_dense = EXCLUDED.energy_dense
                 """.formatted(pivot,
                 EnergyNormalizer.sqlValue("n"),
                 FdcNutrient.PROTEIN.id(), FdcNutrient.FAT.id(), FdcNutrient.CARBS_BY_DIFFERENCE.id(),
                 FdcNutrient.FIBER.id(), FdcNutrient.SUGARS.id(), FdcNutrient.SODIUM.id(), FdcNutrient.WATER.id(),
-                EnergyNormalizer.sqlNutrientId("n"),
+                EnergyNormalizer.sqlNutrientId("n"), EnergyNormalizer.sqlValue("n"),
                 EnergyNormalizer.sqlValue("n"), macrosRequired);
     }
 
@@ -268,6 +271,16 @@ public class FdcImportRepository {
                     ON CONFLICT (word) DO NOTHING
                     """.formatted(stopWords));
         });
+    }
+
+    /**
+     * Recomputes {@code food.energy_dense} of every food (all sources, user products too) whose flag does not match
+     * the configured threshold, so a changed {@code LITE_ENERGY_DENSE_KCAL} takes effect with the next import.
+     */
+    public int refreshEnergyDense() {
+        return jdbc.update("""
+                UPDATE nutri_bot.food SET energy_dense = coalesce(kcal_100g >= ?, false)
+                WHERE energy_dense <> coalesce(kcal_100g >= ?, false)""", energyDenseKcal, energyDenseKcal);
     }
 
     public void analyze() {

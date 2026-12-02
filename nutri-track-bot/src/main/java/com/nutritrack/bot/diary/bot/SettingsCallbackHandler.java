@@ -6,6 +6,7 @@ import com.nutritrack.bot.core.CallbackHandler;
 import com.nutritrack.bot.diary.model.DisplayUnit;
 import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
+import com.nutritrack.bot.lite.LiteModeService;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
@@ -17,7 +18,7 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Buttons of {@code /settings} ({@code set:<lang|tz|unit>:<value>}); the settings message is edited in place. */
+/** Buttons of {@code /settings} ({@code set:<lang|tz|unit|mode>:<value>}); the settings message is edited in place. */
 @Component
 public class SettingsCallbackHandler implements CallbackHandler {
 
@@ -27,9 +28,11 @@ public class SettingsCallbackHandler implements CallbackHandler {
     private final MainMenuKeyboard menu;
     private final DiaryTexts t;
     private final CountCaloriesBot bot;
+    private final LiteModeService lite;
 
     public SettingsCallbackHandler(SettingsBotService settings, UserProfileService profiles, UserService users,
-                                   MainMenuKeyboard menu, DiaryTexts t, CountCaloriesBot bot) {
+                                   MainMenuKeyboard menu, DiaryTexts t, CountCaloriesBot bot, LiteModeService lite) {
+        this.lite = lite;
         this.settings = settings;
         this.profiles = profiles;
         this.users = users;
@@ -71,6 +74,20 @@ public class SettingsCallbackHandler implements CallbackHandler {
                 SettingsBotService.UsZone.fromCode(value).ifPresent(z -> profiles.setZone(userId, z.zone()));
             }
             case SettingsBotService.UNIT -> profiles.setDisplayUnit(userId, "oz".equals(value) ? DisplayUnit.OZ : DisplayUnit.G);
+            case SettingsBotService.MODE -> {
+                if (!value.equals(UserProfile.FULL) && !value.equals(UserProfile.LITE)) {
+                    return Optional.empty();
+                }
+                boolean toLite = value.equals(UserProfile.LITE);
+                if (profiles.getOrCreate(userId).lite() != toLite) {
+                    lite.setLite(userId, toLite);
+                    // The quick row of the main menu changes with the mode: send the menu again.
+                    SendMessage message = Screen.text(t.msg(toLite ? MessageKey.LITE_ON : MessageKey.LITE_OFF,
+                            update.getLocale())).send(update.getChatId());
+                    message.setReplyMarkup(menu.mainMenu(userId, update.getLocale()));
+                    reply = Optional.of(message);
+                }
+            }
             default -> {
                 return Optional.empty();
             }

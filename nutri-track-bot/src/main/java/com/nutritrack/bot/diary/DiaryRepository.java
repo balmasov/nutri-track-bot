@@ -6,6 +6,7 @@ import com.nutritrack.bot.diary.model.NewEntry;
 import com.nutritrack.bot.diary.model.RepeatCandidate;
 import com.nutritrack.bot.diary.model.SavedMeal;
 import com.nutritrack.bot.food.FoodRepository;
+import com.nutritrack.bot.lite.LiteProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -42,9 +43,11 @@ public class DiaryRepository {
     }
 
     private final JdbcTemplate jdbc;
+    private final double energyDenseKcal;
 
-    public DiaryRepository(JdbcTemplate jdbc) {
+    public DiaryRepository(JdbcTemplate jdbc, LiteProperties lite) {
         this.jdbc = jdbc;
+        this.energyDenseKcal = lite.energyDenseKcal();
     }
 
     // --- entries -------------------------------------------------------------------------------------
@@ -140,32 +143,42 @@ public class DiaryRepository {
                 SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.local_date,
                        CASE WHEN e.food_id IS NOT NULL THEN 'f' || e.food_id
                             WHEN e.off_code IS NOT NULL THEN 'o' || e.off_code
-                            ELSE 'r' || v.recipe_id END AS item
+                            ELSE 'r' || v.recipe_id END AS item,
+                       CASE WHEN e.food_id IS NOT NULL THEN coalesce(f.energy_dense, false)
+                            ELSE coalesce(coalesce(o.kcal_100g, latest.kcal_100g_cooked) >= ?, false) END AS energy_dense
                 FROM nutri_bot.diary_entry e
+                LEFT JOIN nutri_bot.food f ON f.id = e.food_id
+                LEFT JOIN nutri_bot.off_product o ON o.code = e.off_code AND e.food_id IS NULL
                 LEFT JOIN nutri_bot.recipe_version v ON v.id = e.recipe_version_id
                 LEFT JOIN nutri_bot.recipe r ON r.id = v.recipe_id
+                LEFT JOIN LATERAL (
+                    SELECT lv.kcal_100g_cooked FROM nutri_bot.recipe_version lv
+                    WHERE lv.recipe_id = v.recipe_id AND lv.status = 'ready'
+                    ORDER BY lv.version_no DESC LIMIT 1) latest ON v.id IS NOT NULL
                 WHERE e.user_id = ? AND e.deleted_at IS NULL AND e.grams IS NOT NULL
                   AND (e.food_id IS NOT NULL OR e.off_code IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
             ), last AS (
-                SELECT DISTINCT ON (item) id, food_id, off_code, recipe_id, description, grams, item
+                SELECT DISTINCT ON (item) id, food_id, off_code, recipe_id, description, grams, item, energy_dense
                 FROM items ORDER BY item, id DESC
             )
             """;
 
     /** Last {@code limit} distinct foods and recipes, most recent first, with the last-used amount. */
     public List<RepeatCandidate> recentFoods(long userId, int limit) {
-        return jdbc.query(REPEAT_ITEMS + "SELECT id, food_id, off_code, recipe_id, description, grams, 1 AS n FROM last ORDER BY id DESC LIMIT ?",
-                (rs, i) -> candidate(rs), userId, limit);
+        return jdbc.query(REPEAT_ITEMS + "SELECT id, food_id, off_code, recipe_id, description, grams, energy_dense, 1 AS n"
+                        + " FROM last ORDER BY id DESC LIMIT ?",
+                (rs, i) -> candidate(rs), energyDenseKcal, userId, limit);
     }
 
     /** Foods and recipes logged most often since {@code since}, with the latest entry and amount of each. */
     public List<RepeatCandidate> frequentFoods(long userId, LocalDate since, int limit) {
         return jdbc.query(REPEAT_ITEMS + """
-                        SELECT last.id, last.food_id, last.off_code, last.recipe_id, last.description, last.grams, counts.n
+                        SELECT last.id, last.food_id, last.off_code, last.recipe_id, last.description, last.grams,
+                               last.energy_dense, counts.n
                         FROM (SELECT item, count(*) AS n FROM items WHERE local_date >= ? GROUP BY item) counts
                         JOIN last ON last.item = counts.item
                         ORDER BY counts.n DESC, last.id DESC LIMIT ?""",
-                (rs, i) -> candidate(rs), userId, Date.valueOf(since), limit);
+                (rs, i) -> candidate(rs), energyDenseKcal, userId, Date.valueOf(since), limit);
     }
 
     // --- saved meals ---------------------------------------------------------------------------------
@@ -253,7 +266,7 @@ public class DiaryRepository {
     private static RepeatCandidate candidate(ResultSet rs) throws SQLException {
         return new RepeatCandidate(rs.getLong("id"), rs.getObject("food_id", Long.class),
                 rs.getObject("recipe_id", Long.class), rs.getString("description"), rs.getDouble("grams"), rs.getInt("n"),
-                rs.getString("off_code"));
+                rs.getString("off_code"), rs.getBoolean("energy_dense"));
     }
 
     private static DiaryEntry mapEntry(ResultSet rs, int row) throws SQLException {
