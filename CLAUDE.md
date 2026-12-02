@@ -13,6 +13,7 @@ cd nutri-track-bot && mvn verify   # unit tests (surefire) + Testcontainers ITs 
 cd nutri-track-bot && mvn test     # unit tests only, no Docker needed
 cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
+docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
 ```
 
 Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the capturing fake sender
@@ -41,6 +42,10 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `PersistenceConfig`). Close every JDBC resource with try-with-resources. Note `StringSetter` lower-cases
   all string parameters (existing behavior).
 - User-facing texts: `messages.properties` (EN) and `messages_ru.properties` (RU); add both.
+- `food/`: reference food database (prompt 02). Importer (`--import-fdc`/`--import-off` → `ImportCommand`,
+  no bot), `FoodSearchService`, `BarcodeLookupService`, `RawCookedService`, `/food` + `food:card:<id>`.
+  Uses `JdbcTemplate` (not `SQLService`, which lower-cases strings); connections use
+  `search_path nutri_bot, public` for pg_trgm. Mapping and caveats: `docs/data/fdc-mapping.md`.
 
 ## Rules of thumb
 

@@ -4,6 +4,10 @@
     "description": "Starts the bot and send a brief instruction"
   },
   {
+    "command": "food",
+    "description": "Look up calories and macros of a food"
+  },
+  {
     "command": "cancel",
     "description": " Returns to the main menu"
   },

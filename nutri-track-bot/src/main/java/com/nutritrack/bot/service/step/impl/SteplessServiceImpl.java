@@ -1,6 +1,7 @@
 package com.nutritrack.bot.service.step.impl;
 
-import com.nutritrack.bot.config.MessageKey;
+import com.nutritrack.bot.food.bot.FoodBotService;
+import com.nutritrack.bot.food.model.Gtin;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.repository.model.UserStep;
 import com.nutritrack.bot.service.factory.StepFactory;
@@ -22,15 +23,23 @@ public class SteplessServiceImpl implements StepService, StepState {
     private final ObjectProvider<StepFactory> factory;
     private final KeyboardService keyboardService;
     private final MessageService msgService;
+    private final FoodBotService foodBot;
 
-    public SteplessServiceImpl(ObjectProvider<StepFactory> factory, KeyboardService keyboardService, MessageService msgService) {
+    public SteplessServiceImpl(ObjectProvider<StepFactory> factory, KeyboardService keyboardService,
+                               MessageService msgService, FoodBotService foodBot) {
         this.factory = factory;
         this.keyboardService = keyboardService;
         this.msgService = msgService;
+        this.foodBot = foodBot;
     }
 
     @Override
     public SendMessage doStep(User user, CustomUpdate update) {
+
+        // A bare 8/12/13-digit number in the main menu is a barcode (inside a dialog it is a weight).
+        if (update.getCallbackQueryData() == null && Gtin.looksLikeBarcode(update.getUserMsg())) {
+            return foodBot.barcodeReply(update, update.getUserMsg());
+        }
 
         UserStep step = cookingOrEatingOrNull(update);
 

@@ -65,7 +65,7 @@ class BotFlowIT {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM nutri_bot.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank",
                 String.class);
-        assertThat(versions).containsExactly("1", "2");
+        assertThat(versions).containsExactly("1", "2", "3");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM pg_indexes WHERE schemaname = 'nutri_bot' AND indexname = 'idx_foods_user_id'",
                 Integer.class)).isEqualTo(1);

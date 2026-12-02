@@ -14,7 +14,8 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 # ---- runtime ---------------------------------------------------------------
 FROM eclipse-temurin:21-jre
 
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+RUN groupadd --system app && useradd --system --gid app --no-create-home app \
+    && mkdir -p /data/import && chown app:app /data/import
 WORKDIR /app
 COPY --from=build /build/target/nutri-track-bot.jar /app/app.jar
 

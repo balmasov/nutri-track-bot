@@ -11,6 +11,9 @@ spring:
     hikari:
       pool-name: nutri-db
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      # pg_trgm functions/operators live in nutri_bot (or public if installed there before); the word
+      # similarity threshold of the fuzzy food search ("chiken brest") is a bit lower than the default 0.6.
+      connection-init-sql: SET search_path TO nutri_bot, public; SET pg_trgm.word_similarity_threshold = 0.45
   flyway:
     # Tables live in the nutri_bot schema; Flyway keeps its history table there too.
     schemas: nutri_bot
@@ -30,6 +33,25 @@ bot:
   executor:
     threads: ${BOT_EXECUTOR_THREADS:8}
     shutdown-timeout: ${SHUTDOWN_TIMEOUT:30s}
+
+# Food database import (`--import-fdc`, see README "Food database").
+fdc:
+  import:
+    # Comma-separated FDC CSV zips (URLs or paths); used by `--import-fdc` without a value.
+    sources: ${FDC_IMPORT_SOURCES:https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip}
+    cache-dir: ${FDC_IMPORT_CACHE_DIR:}
+
+# Open Food Facts (ODbL) barcode fallback.
+off:
+  user-agent: ${OFF_USER_AGENT:NutriTrackBot/1.0 (Telegram food logging bot)}
+  dump-url: ${OFF_DUMP_URL:https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz}
+  import-job:
+    enabled: ${OFF_IMPORT_ENABLED:false}
+    cron: ${OFF_IMPORT_CRON:0 30 3 * * *}
+  live:
+    enabled: ${OFF_LIVE_LOOKUP_ENABLED:true}
+    max-per-minute: ${OFF_LIVE_MAX_PER_MINUTE:10}
+    recheck-after: ${OFF_LIVE_RECHECK_AFTER:7d}
 
 server:
   port: ${SERVER_PORT:8080}

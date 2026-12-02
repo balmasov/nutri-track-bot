@@ -1,5 +1,6 @@
 # Local:  cp .env.example .env, set BOT_TOKEN, then `docker compose up --build`.
 # Server: APP_IMAGE in .env points to the image built by CI; `docker compose pull && docker compose up -d`.
+# Food database (one-off, re-runnable): `docker compose run --rm importer` (see README "Food database").
 services:
   postgres:
     image: postgres:16-alpine
@@ -40,5 +41,32 @@ services:
     # Let in-flight updates finish on `docker compose down` (the app waits up to SHUTDOWN_TIMEOUT).
     stop_grace_period: 45s
 
+  # One-off food database import (USDA FoodData Central; Open Food Facts with `--import-off`).
+  # Not started by `docker compose up`; run it with `docker compose run --rm importer`.
+  importer:
+    image: ${APP_IMAGE:-nutri-track-bot:local}
+    build: .
+    profiles: ["import"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-nutri_bot}
+      DB_USER: ${DB_USER:-nutri}
+      DB_PASSWORD: ${DB_PASSWORD:-nutri}
+      BOT_MODE: none
+      FDC_IMPORT_CACHE_DIR: /data/import
+    # Imports FDC_IMPORT_SOURCES (default: current SR Legacy, FNDDS, Foundation and Branded zips).
+    # Override, e.g.: docker compose run --rm importer --import-fdc=https://.../FoodData_Central_branded_food_csv_<date>.zip
+    command: ["--import-fdc"]
+    volumes:
+      # Downloaded zips are kept between runs (file names carry the FDC release date).
+      - import-cache:/data/import
+
 volumes:
   postgres-data:
+  import-cache:

@@ -50,7 +50,7 @@ class TelegramPollingRunnerTest {
         ArgumentCaptor<SetMyCommands> commands = ArgumentCaptor.forClass(SetMyCommands.class);
         order.verify(sender).execute(commands.capture());
         assertThat(commands.getValue().getCommands()).extracting(BotCommand::getCommand)
-                .containsExactly("start", "cancel", "help", "delete");
+                .containsExactly("start", "food", "cancel", "help", "delete");
     }
 
     @Test

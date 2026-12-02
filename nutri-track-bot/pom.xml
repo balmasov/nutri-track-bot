@@ -21,6 +21,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <telegrambots.version>6.9.7.1</telegrambots.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <!-- commons-csv needs commons-io 2.20; telegrambots alone would pull 2.15 -->
+        <commons-io.version>2.20.0</commons-io.version>
     </properties>
 
     <dependencies>
@@ -85,8 +88,8 @@
         <!-- Database -->
         <dependency>
             <groupId>org.postgresql</groupId>
+            <!-- compile scope: the food importer uses the COPY API (org.postgresql.copy) -->
             <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
@@ -95,6 +98,18 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- FDC bulk CSV import -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>${commons-io.version}</version>
         </dependency>
 
         <!-- Tests -->

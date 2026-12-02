@@ -37,6 +37,38 @@ Stop with `docker compose down` (add `-v` to also delete the database volume).
 If `BOT_TOKEN` is missing the app stops at startup with a short explanation. `BOT_MODE=none` starts it
 without connecting to Telegram (replies are only logged).
 
+### Food database
+
+The bot has a local food database (USDA FoodData Central: Foundation, SR Legacy, FNDDS and Branded; Open
+Food Facts as barcode fallback). It is loaded by a one-off importer, not on every app start:
+
+```sh
+docker compose run --rm importer                       # downloads and imports FDC_IMPORT_SOURCES
+docker compose run --rm importer --import-off          # optional: Open Food Facts dump (~14 GB download)
+```
+
+- The importer is the same image started with `--import-fdc`: it reads the FDC CSV zips (URLs are
+  downloaded once into the `import-cache` volume; local paths and extracted directories work too), loads
+  them into staging tables and upserts the app tables. It is idempotent: run it again for the monthly
+  Branded release by setting `FDC_IMPORT_SOURCES` (or `--import-fdc=<url>`) to the new zip from
+  https://fdc.nal.usda.gov/download-datasets. Foods missing from a new release are deactivated, not deleted.
+- A full import (SR Legacy + FNDDS + Foundation ≈ 15 s, Branded ≈ 4–7 min on 4 cores) needs ~2 GB RAM for the Branded
+  GTIN deduplication; the Branded zip is ~450 MB (3 GB unzipped, read directly from the zip).
+- Result of the current releases: 7,793 SR Legacy, 5,431 FNDDS, 429 Foundation foods (197 SR foods
+  superseded by Foundation), 432,856 Branded products (443,279 GTINs before dropping implausible rows),
+  911 raw/cooked pairs, 1,936 Russian aliases; ~1.3 GB of database. [docs/data/fdc-mapping.md](docs/data/fdc-mapping.md)
+  documents the verified field and nutrient mapping and caveats (label rounding, Foundation gaps, OFF
+  confidence, ODbL attribution).
+- Open Food Facts: `OFF_IMPORT_ENABLED=true` runs the dump import nightly (`OFF_IMPORT_CRON`); a barcode in
+  neither FDC nor the dump is looked up live as a last resort (max 10/min, cached).
+- Russian search uses `src/main/resources/db/seed/food_alias_ru.csv` (generated with
+  `nutri-track-bot/tools/alias-seed/`, **needs human review**), loaded by every import.
+
+In the bot: `/food chicken breast` (or `/food куриная грудка`) lists up to 8 foods with kcal per 100 g and a
+state tag; a button opens the card (kcal, protein, fat, carbs per 100 g and per default portion, source and
+confidence). In the main menu, a message of 8, 12 or 13 digits is looked up as a barcode (per serving from the
+label and per 100 g). Without an import these features simply find nothing.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -65,6 +97,10 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `BOT_EXECUTOR_THREADS` | `8` | Parallel processing lanes |
 | `SHUTDOWN_TIMEOUT` | `30s` | How long shutdown waits for in-flight updates |
 | `SPRING_PROFILES_ACTIVE=json-logs` | off | JSON log lines |
+| `FDC_IMPORT_SOURCES` | current FDC zips | What `docker compose run --rm importer` imports |
+| `FDC_IMPORT_CACHE_DIR` | temp dir (`/data/import` in compose) | Download cache of the importer |
+| `OFF_IMPORT_ENABLED`, `OFF_IMPORT_CRON` | `false`, `0 30 3 * * *` | Nightly Open Food Facts dump import |
+| `OFF_LIVE_LOOKUP_ENABLED` | `true` | Last-resort live OFF lookup of unknown barcodes |
 
 ### Deployment
 
@@ -116,7 +152,16 @@ to another step, creating a sequence. For example:
   necessary information in the database and updating the user's step. The next interaction continues from
   the previous step: `STEEPLES` → `SteplessServiceImpl`, `COOKING` → `CookingServiceImpl`, and so on.
 
-Commands (`/start`, `/help`, `/cancel`, `/delete`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`) are `CommandHandler` beans selected by `CommandHandlerFactory`.
+
+**Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
+→ upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then
+Foundation overrides, `raw_cooked_pair`, aliases, brand words); `off/` the Open Food Facts dump, nightly job
+and rate-limited live client; `search/` `FoodSearchService` (user foods via `UserFoodSearchProvider` — plugged
+in by prompts 03/04 — then generic foods, branded only for brand words or "packaged") and
+`BarcodeLookupService` (FDC → OFF table → live OFF → not found); `rawcooked/` `RawCookedService`; `bot/` the
+`/food` command, `food:card:<id>` buttons and barcode replies. These use `JdbcTemplate` with SQL in the
+repository classes.
 
 **Inline buttons of new features** use namespaced callback data `<feature>:<action>:<id>` (max 64 bytes, see
 `CallbackData`) and are handled by a `CallbackHandler` bean for that feature; other callback data goes to the
@@ -124,4 +169,4 @@ step machine as before.
 
 **Packages:** `core` (processor, dispatcher, executor, callbacks), `telegram` (long polling, startup, config),
 `service` (steps, commands, messages, keyboards), `repository` (SQL in `resources/sql/queries.sql`,
-HikariCP connections), `config`.
+HikariCP connections), `food` (food database, see above), `config`.

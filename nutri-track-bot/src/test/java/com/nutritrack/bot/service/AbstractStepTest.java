@@ -16,6 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
@@ -31,7 +34,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Runs updates through {@link UpdateProcessor} with the database layer ({@link SQLService}) mocked
- * and a fake Telegram sender, then asserts on the replies and on the SQL writes.
+ * and a fake Telegram sender, then asserts on the replies and on the SQL writes. There is no
+ * DataSource, so the JDBC beans the food database uses are mocks too (unused by these flows).
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
@@ -40,6 +44,7 @@ import static org.mockito.Mockito.when;
                 "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration"
         })
 @Import(TestTelegramConfig.class)
+@MockitoBean(types = {JdbcTemplate.class, NamedParameterJdbcTemplate.class, TransactionTemplate.class})
 public abstract class AbstractStepTest {
 
     protected static final BigInteger USER_ID = BigInteger.valueOf(TestUpdates.USER_ID);
