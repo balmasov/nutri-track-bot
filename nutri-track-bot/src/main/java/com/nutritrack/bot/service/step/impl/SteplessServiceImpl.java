@@ -1,5 +1,6 @@
 package com.nutritrack.bot.service.step.impl;
 
+import com.nutritrack.bot.barcode.bot.BarcodeBotService;
 import com.nutritrack.bot.diary.DiaryService;
 import com.nutritrack.bot.diary.bot.DialogSteps;
 import com.nutritrack.bot.diary.bot.DiaryBotService;
@@ -10,7 +11,6 @@ import com.nutritrack.bot.diary.bot.RepeatBotService;
 import com.nutritrack.bot.diary.model.RepeatCandidate;
 import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
-import com.nutritrack.bot.food.bot.FoodBotService;
 import com.nutritrack.bot.food.model.Gtin;
 import com.nutritrack.bot.recipe.bot.RecipeBotService;
 import com.nutritrack.bot.repository.model.User;
@@ -29,7 +29,7 @@ import java.util.Optional;
 import static com.nutritrack.bot.config.MessageKey.*;
 
 /**
- * The main menu. Routes, in this order: a bare barcode; the menu buttons (Today, Log, Recent, Recipes,
+ * The main menu. Routes, in this order: a photo (or image document) of a barcode; a bare barcode; the menu buttons (Today, Log, Recent, Recipes,
  * Menu); "Preparing"/"Eating" from keyboards sent before recipes existed (new recipe / recipe list);
  * a recent-food button ({@code ↻ ...}); anything else is free text to log ("oatmeal 60 g", "+350").
  */
@@ -38,7 +38,7 @@ public class SteplessServiceImpl implements StepService, StepState {
 
     private final KeyboardService keyboardService;
     private final MessageService msgService;
-    private final FoodBotService foodBot;
+    private final BarcodeBotService barcodeBot;
     private final MainMenuKeyboard menu;
     private final LogBotService log;
     private final DiaryBotService diaryBot;
@@ -49,13 +49,13 @@ public class SteplessServiceImpl implements StepService, StepState {
     private final DialogSteps dialog;
 
     public SteplessServiceImpl(KeyboardService keyboardService,
-                               MessageService msgService, FoodBotService foodBot, MainMenuKeyboard menu,
+                               MessageService msgService, BarcodeBotService barcodeBot, MainMenuKeyboard menu,
                                LogBotService log, DiaryBotService diaryBot, RepeatBotService repeatBot,
                                DiaryService diary, UserProfileService profiles, RecipeBotService recipeBot,
                                DialogSteps dialog) {
         this.keyboardService = keyboardService;
         this.msgService = msgService;
-        this.foodBot = foodBot;
+        this.barcodeBot = barcodeBot;
         this.menu = menu;
         this.log = log;
         this.diaryBot = diaryBot;
@@ -69,6 +69,10 @@ public class SteplessServiceImpl implements StepService, StepState {
     @Override
     public SendMessage doStep(User user, CustomUpdate update) {
         String text = update.getUserMsg();
+        if (BarcodeBotService.hasImage(update)) {
+            // A photo is a barcode scan wherever the user is: dialog steps hand non-text messages to the main menu.
+            return barcodeBot.photo(update).send(update.getChatId());
+        }
         if (text == null) {
             // A legacy button pressed in the main menu.
             return keyboardService.createMainMenuKeyboard(update, MENU_MAIN);
@@ -79,7 +83,7 @@ public class SteplessServiceImpl implements StepService, StepState {
 
         // A bare 8/12/13-digit number in the main menu is a barcode (inside a dialog it is a weight).
         if (Gtin.looksLikeBarcode(text)) {
-            return foodBot.barcodeReply(update, text, profiles.getOrCreate(userId).displayUnit());
+            return barcodeBot.typed(userId, locale, text).send(chatId);
         }
 
         Optional<MainMenuKeyboard.Button> button = menu.match(text, locale);

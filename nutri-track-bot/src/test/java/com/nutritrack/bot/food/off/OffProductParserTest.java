@@ -24,7 +24,7 @@ class OffProductParserTest {
         Optional<OffProduct> product = OffProductParser.parse(mapper.readTree("""
                 {"code":"0000105000042","product_name":"Lagg's, herbal tea, peppermint","brands":"Lagg's",
                  "countries_tags":["en:united-states"],"serving_size":"1.61 ONZ (45 g)","serving_quantity":45,
-                 "last_modified_t":1700000000,
+                 "product_quantity":"425","product_quantity_unit":"g","last_modified_t":1700000000,
                  "nutriments":{"energy-kcal_100g":12,"proteins_100g":0,"fat_100g":0.5,"carbohydrates_100g":1.47,
                                "sodium_100g":0.004,"sugars_100g":"1.1"}}"""), "dump");
 
@@ -36,6 +36,7 @@ class OffProductParserTest {
             assertThat(p.per100().fiber()).isNull();
             assertThat(p.per100().sodiumMg()).isCloseTo(4.0, within(1e-9));
             assertThat(p.servingQuantity()).isEqualTo(45.0);
+            assertThat(p.packageQuantity()).isEqualTo(425.0);
             assertThat(p.lastModifiedT()).isEqualTo(1700000000L);
             assertThat(OffProductParser.soldInUs(p)).isTrue();
         });
@@ -49,6 +50,7 @@ class OffProductParserTest {
         assertThat(product).hasValueSatisfying(p -> {
             assertThat(p.per100().kcal()).isCloseTo(200.0, within(0.01));
             assertThat(p.productName()).isEqualTo("Rye bread");
+            assertThat(p.packageQuantity()).isNull();
             assertThat(OffProductParser.soldInUs(p)).isFalse();
         });
     }

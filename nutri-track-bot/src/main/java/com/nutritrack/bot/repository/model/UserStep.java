@@ -21,7 +21,17 @@ public enum UserStep {
     /** /cookware → Add pot: waiting for "name weight". */
     COOKWARE_INPUT,
     /** New pot while weighing a recipe: waiting for "name weight", then back to the weighing. */
-    RECIPE_COOKWARE_INPUT;
+    RECIPE_COOKWARE_INPUT,
+    /** "Type the digits" after a photo: waiting for the barcode digits. */
+    BARCODE_DIGITS,
+    /** "Enter g / oz" on a scanned product: waiting for the amount. */
+    BARCODE_AMOUNT,
+    /** Add a product from the label: waiting for its name. */
+    PRODUCT_NAME,
+    /** Add a product from the label: waiting for the serving size. */
+    PRODUCT_SERVING,
+    /** Add a product from the label: waiting for kcal, fat, carbs, protein. */
+    PRODUCT_VALUES;
 
     public static UserStep get(String value) {
         for (UserStep enumConstant : values()) {

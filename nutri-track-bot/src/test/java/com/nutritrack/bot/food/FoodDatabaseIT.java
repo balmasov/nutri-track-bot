@@ -270,7 +270,7 @@ class FoodDatabaseIT {
                 .endsWith("Data: Open Food Facts (ODbL)");
 
         assertThat(reply(text("012345678905")).getText())
-                .isEqualTo("No product found for barcode 012345678905. You can search by name with /food.");
+                .startsWith("No product found for barcode 0012345678905.\nAdd it once from the label?");
         assertThat(jdbc.queryForObject("SELECT request_count FROM nutri_bot.barcode_request WHERE gtin = '12345678905'",
                 Integer.class)).isEqualTo(1);
     }

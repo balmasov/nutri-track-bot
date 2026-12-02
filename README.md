@@ -1,7 +1,8 @@
 # [nutri-track-bot](https://t.me/NutriTrackBot)
 
 This project is designed to help count calories: a fast food diary (log "food + amount", daily totals,
-one-tap repeat; see [Food diary](#food-diary)) and batch recipes built on raw ↔ cooked weights of home-cooked
+one-tap repeat; see [Food diary](#food-diary)), barcode scanning from a photo (see
+[Barcode scanning](#barcode-scanning)) and batch recipes built on raw ↔ cooked weights of home-cooked
 dishes (see [Batch recipes](#batch-recipes)).
 
 ## Calculate Raw Weight from Cooked Weight:
@@ -62,8 +63,8 @@ docker compose run --rm importer --import-off          # optional: Open Food Fac
 
 In the bot: `/food chicken breast` (or `/food куриная грудка`) lists up to 8 foods with kcal per 100 g and a
 state tag; a button opens the card (kcal, protein, fat, carbs per 100 g and per default portion, source and
-confidence). In the main menu, a message of 8, 12 or 13 digits is looked up as a barcode (per serving from the
-label and per 100 g). Without an import these features simply find nothing.
+confidence). In the main menu, a photo of a barcode or a message of 8, 12 or 13 digits is looked up as a
+barcode (see [Barcode scanning](#barcode-scanning)). Without an import these features simply find nothing.
 
 ### Food diary
 
@@ -93,6 +94,40 @@ The main menu (reply keyboard) has **Today**, **Log**, **Recent**, **Recipes**, 
 Entries store grams and a snapshot of kcal/macros (`diary_entry`, Flyway `V4`), so later changes to the food
 database never rewrite history; the day of an entry is the user's local date (`user_profile.tz`, default
 `America/New_York`).
+
+### Barcode scanning
+
+Send a **photo of a barcode** (or the image as a file, or type its 8/12/13 digits in the main menu) and log the
+product in two taps: **1 serving** → ✅ Log. Free, no Mini App needed (works on every Telegram client).
+
+- **Decoding** (`barcode/BarcodeImageDecoder`, ZXing `MultiFormatReader`, `TRY_HARDER`, EAN-13/EAN-8/UPC-A/UPC-E):
+  the largest photo size is downloaded into memory (`getFile`; images are never stored), then tried as is and,
+  if needed, with another binarizer, rotated by 90/180/270°, contrast-stretched, center-cropped, downscaled,
+  rotated by ±15/30/45° and sharpened (unsharp mask). UPC-E is expanded to UPC-A; all forms normalize to one
+  GTIN (UPC-A `012345678905` = EAN-13 `0012345678905`). An 8-digit read (EAN-8/UPC-E) only counts if no 12/13-digit
+  symbol is found and two variants agree (ZXing can misread a skewed UPC-A as EAN-8). No barcode → tips (closer,
+  horizontal, good light) and ⌨️ Type the digits.
+- **Lookup**: FDC Branded (`food_barcode`) → the user's own products → Open Food Facts table → live OFF call
+  (rate limited, cached). A typed 8-digit code is tried as EAN-8, then as UPC-E.
+- **Product card**: name, brand, per serving (label values) and per 100 g, barcode, source and confidence; Open
+  Food Facts products are tagged "lower confidence" and end with "Data: Open Food Facts (ODbL)" (also on the
+  draft card). Buttons: **1 serving / ½ serving / 2 servings** (draft card logged with the stored per-serving
+  label values, ±½ serving), **✏️ Enter g / oz** (`45 g`, `1.5 oz`, `250 ml`, `8 fl oz`), **📦 Whole package**
+  (when the package size is known: FDC `package_weight`, OFF `product_quantity`). Scanned products appear in
+  Recent / `↻` like any food; repeating a servings entry logs the same servings again.
+- **Open Food Facts products are loggable** without copying them into `food`: diary entries (and saved-meal
+  items) reference `off_code` with `source = 'off'` and keep their own snapshot (ODbL data stays in `off_product`).
+- **Unknown product** → ✍️ Add it from the label: name → serving size as printed (`1/4 cup (40g)`, `1 oz`,
+  `240 ml`) → Calories, Total Fat, Total Carbohydrate, Protein per serving in label order (`230 8 37 3`, or
+  labelled `230 kcal fat 8 carbs 37 protein 3`; a button switches to per 100 g). Atwater check
+  |4P + 4C + 9F − kcal| ≤ max(15 % of kcal, 20 kcal); on failure the user corrects the numbers or taps
+  ✅ Save as typed (`user_confirmed`). Saved as `food(source = user, confidence = 1)` with its label serving and a
+  barcode link for that user only (`food_barcode_user`); the next scan by the same user finds it. Contributing
+  products to Open Food Facts is an extension point (`ProductContribution`), disabled.
+- Robustness on the generated fixtures (`src/test/resources/barcodes`, made by `BarcodeFixtureGenerator`):
+  sharp, rotated 90°/180°, tilted up to 75°, blurred (Gaussian radius ≤ 6 px on ~5 px modules), dim, very noisy,
+  small UPC-E, EAN-8, off-center in a 2560×1920 photo and PNG documents decode; blur radius ≥ 8 does not.
+  Most photos decode in 20–100 ms; hard ones and photos without a barcode take up to ~1.3 s.
 
 ### Batch recipes
 
@@ -218,7 +253,7 @@ Commands (`/start`, `/help`, `/cancel`, `/delete`, `/food`, `/today`, `/settings
 (confident match or result list), `DiaryService` (logging with nutrient snapshots, repeat, copy, saved meals,
 undo, edits) on `DiaryRepository` (`JdbcTemplate`), `UserProfileService` (`user_profile`: language override,
 time zone, g/oz; created on the first update by `UpdateProcessor`, which also applies the language). Telegram
-screens live in `diary/bot`: the main menu routing is in `SteplessServiceImpl` (barcode → menu buttons →
+screens live in `diary/bot`: the main menu routing is in `SteplessServiceImpl` (photo → barcode → menu buttons →
 Preparing/Eating of old keyboards → `↻` recent foods → free text), inline buttons use the features `log` (draft card), `diary`
 (today screen, editor, undo, copy, save), `rep` (Recent) and `set` (settings); the text-input steps are
 `SETTINGS_TIMEZONE` and `SAVED_MEAL_NAMING`.
@@ -232,13 +267,22 @@ Telegram screens in `recipe/bot`: callback features `rcp` (recipes) and `ckw` (c
 `RECIPE_NAMING`, `RECIPE_INGREDIENTS`, `RECIPE_RAW_WEIGHT`, `RECIPE_WEIGHT`, `RECIPE_PORTION`,
 `COOKWARE_INPUT`, `RECIPE_COOKWARE_INPUT`.
 
+**Barcode scanning** (`barcode` package): `BarcodeImageDecoder` + `ImageVariants` (ZXing, in memory),
+`TelegramFileDownloader` (`BotApiFileDownloader` via `getFile`; tests use a fake with local bytes; nothing to
+download with `bot.mode=none`), `BarcodeRepository` (`barcode_pending`, user products), `label/` (`AtwaterCheck`,
+`LabelInput`, `ServingInput`, `UserProductService`, `ProductContribution`), `bot/` (`BarcodeBotService`: photo →
+card; callback feature `bc`; steps `BARCODE_DIGITS`, `BARCODE_AMOUNT`, `PRODUCT_NAME`, `PRODUCT_SERVING`,
+`PRODUCT_VALUES`). Products of any source are logged through `food/product` (`ProductRef` = food id or
+`o<barcode>`, `ProductCatalog`, `Product` with label serving and package size) and the diary draft card
+(`log:d:<item>_<amount>[s]_<meal>`, `s` = servings). Flyway `V6`.
+
 **Food database** (`food` package): `fdc/` imports FDC CSV releases (`FdcImporter`: CSV → `stg_fdc_*` via COPY
 → upsert into `food`, `food_nutrient_source`, `food_portion`, `food_barcode`, `branded_serving`; then
 Foundation overrides, `raw_cooked_pair`, aliases, brand words); `off/` the Open Food Facts dump, nightly job
 and rate-limited live client; `search/` `FoodSearchService` (user foods via `UserFoodSearchProvider` — plugged
 in by prompts 03/04 — then generic foods, branded only for brand words or "packaged") and
-`BarcodeLookupService` (FDC → OFF table → live OFF → not found); `rawcooked/` `RawCookedService`; `bot/` the
-`/food` command, `food:card:<id>` buttons and barcode replies. These use `JdbcTemplate` with SQL in the
+`BarcodeLookupService` (FDC → user products → OFF table → live OFF → not found); `rawcooked/` `RawCookedService`; `bot/` the
+`/food` command, `food:card:<id>` buttons and the card texts used by barcode replies. These use `JdbcTemplate` with SQL in the
 repository classes.
 
 **Inline buttons of new features** use namespaced callback data `<feature>:<action>:<id>` (max 64 bytes, see
@@ -248,4 +292,4 @@ step machine as before.
 **Packages:** `core` (processor, dispatcher, executor, callbacks), `telegram` (long polling, startup, config),
 `service` (steps, commands, messages, keyboards), `repository` (users; SQL in `resources/sql/queries.sql`,
 HikariCP connections), `food` (food database, see above), `diary` (food diary, see above), `recipe` (batch
-recipes, see above), `config`.
+recipes, see above), `barcode` (scanning, see above), `config`.

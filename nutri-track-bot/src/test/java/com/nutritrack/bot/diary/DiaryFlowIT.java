@@ -335,8 +335,10 @@ class DiaryFlowIT {
     void barcodeInMainMenuStillWorksAndCanBeLogged() throws Exception {
         SendMessage card = send("041143051603");
         assertThat(card.getText()).startsWith("Sun-Maid California Golden Raisins 15 oz Bag in a Box\n");
-        SendMessage portions = reply(callback(user, button(card, "➕ Log").getCallbackData(), 11, "en"));
-        assertThat(portions.getText()).contains("How much?");
+        EditMessageText draft = press(button(card, "1 serving").getCallbackData());
+        assertThat(draft.getText()).contains("\n1 serving (40 g) · Lunch\n");
+        press(button(draft, "✅ Log").getCallbackData());
+        assertThat(count("SELECT count(*) FROM nutri_bot.diary_entry WHERE user_id = ? AND servings = 1")).isEqualTo(1);
     }
 
     // --- helpers -------------------------------------------------------------------------------------

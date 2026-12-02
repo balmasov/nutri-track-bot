@@ -18,8 +18,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Barcode lookup: {@code food_barcode} (FDC Branded) → {@code off_product} (OFF dump/cache) → live
- * OFF API call (last resort, rate limited, answer cached) → not found.
+ * Barcode lookup: {@code food_barcode} (FDC Branded) → the user's own products added from the label
+ * ({@code food_barcode_user}) → {@code off_product} (OFF dump/cache) → live OFF API call (last resort,
+ * rate limited, answer cached) → not found. A typed 8-digit code is tried as EAN-8 and then as UPC-E
+ * expanded to UPC-A.
  */
 @Service
 public class BarcodeLookupService {
@@ -51,24 +53,60 @@ public class BarcodeLookupService {
     public record FoundOff(String gtin, OffProduct product) implements Result {
     }
 
+    /** A product the user added from its label (food.source = user). */
+    public record FoundUserProduct(String gtin, FoodItem food) implements Result {
+    }
+
     public record NotFound(String gtin) implements Result {
     }
 
-    /** @param barcode digits as scanned/typed; leading zeros do not matter */
+    /** @param barcode digits as typed; leading zeros do not matter (no user products) */
     public Result lookup(String barcode) {
-        String gtin = Gtin.normalize(barcode)
-                .orElseThrow(() -> new IllegalArgumentException("Not a barcode: " + barcode));
-        OffsetDateTime lastLiveCheck = recordRequest(gtin);
+        return lookup(null, barcode);
+    }
 
+    /**
+     * @param userId  whose own products are included (null: none)
+     * @param barcode digits as typed; leading zeros do not matter
+     */
+    public Result lookup(Long userId, String barcode) {
+        List<String> candidates = Gtin.candidates(barcode);
+        if (candidates.isEmpty()) {
+            throw new IllegalArgumentException("Not a barcode: " + barcode);
+        }
+        return lookupCandidates(userId, candidates);
+    }
+
+    /** A decoded symbol, already normalized (UPC-E expanded): exactly this GTIN. */
+    public Result lookupGtin(Long userId, String normalizedGtin) {
+        return lookupCandidates(userId, List.of(normalizedGtin));
+    }
+
+    private Result lookupCandidates(Long userId, List<String> candidates) {
+        for (String gtin : candidates) {
+            Optional<Result> local = local(userId, gtin);
+            if (local.isPresent()) {
+                recordRequest(gtin);
+                return local.get();
+            }
+        }
+        String gtin = candidates.get(0);
+        OffsetDateTime lastLiveCheck = recordRequest(gtin);
+        return liveLookup(gtin, lastLiveCheck).<Result>map(p -> new FoundOff(gtin, p)).orElse(new NotFound(gtin));
+    }
+
+    private Optional<Result> local(Long userId, String gtin) {
         Optional<FoodItem> food = foods.findByBarcode(gtin);
         if (food.isPresent()) {
-            return new FoundFood(gtin, food.get());
+            return Optional.of(new FoundFood(gtin, food.get()));
         }
-        Optional<OffProduct> off = offProducts.find(gtin);
-        if (off.isPresent()) {
-            return new FoundOff(gtin, off.get());
+        if (userId != null) {
+            Optional<FoodItem> own = foods.findUserProduct(userId, gtin);
+            if (own.isPresent()) {
+                return Optional.of(new FoundUserProduct(gtin, own.get()));
+            }
         }
-        return liveLookup(gtin, lastLiveCheck).<Result>map(p -> new FoundOff(gtin, p)).orElse(new NotFound(gtin));
+        return offProducts.find(gtin).map(off -> new FoundOff(gtin, off));
     }
 
     private Optional<OffProduct> liveLookup(String gtin, OffsetDateTime lastCheck) {

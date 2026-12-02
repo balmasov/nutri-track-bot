@@ -15,7 +15,7 @@ import java.util.Optional;
  * documented {@code nutriments.*_100g} fields; energy from {@code energy-kcal_100g}, else converted
  * from {@code energy-kj_100g} (kJ / 4.184). Products without a barcode or energy, and physically
  * impossible ones (more than 900 kcal or more than 105 g of macros per 100 g), are rejected.
- * {@code sodium_100g} is in grams and stored in mg.
+ * {@code sodium_100g} is in grams and stored in mg. {@code product_quantity} (g/ml) is the package size.
  */
 public final class OffProductParser {
 
@@ -57,7 +57,18 @@ public final class OffProductParser {
         return Optional.of(new OffProduct(code.get(), name, text(product, "brands"), per100,
                 text(product, "serving_size"), number(product, "serving_quantity"),
                 countries.isEmpty() ? null : String.join(",", countries),
-                modified != null && modified.canConvertToLong() ? modified.asLong() : null, origin));
+                modified != null && modified.canConvertToLong() ? modified.asLong() : null, origin,
+                packageQuantity(product)));
+    }
+
+    /** {@code product_quantity} when it is a weight or volume in g/ml (the unit defaults to g). */
+    static Double packageQuantity(JsonNode product) {
+        Double quantity = number(product, "product_quantity");
+        String unit = text(product, "product_quantity_unit");
+        if (quantity == null || quantity <= 0 || quantity > 100_000) {
+            return null;
+        }
+        return unit == null || unit.equalsIgnoreCase("g") || unit.equalsIgnoreCase("ml") ? quantity : null;
     }
 
     public static boolean soldInUs(OffProduct product) {

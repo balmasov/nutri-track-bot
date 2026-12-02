@@ -1,6 +1,8 @@
 package com.nutritrack.bot.telegram;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nutritrack.bot.barcode.BotApiFileDownloader;
+import com.nutritrack.bot.barcode.TelegramFileDownloader;
 import com.nutritrack.bot.core.UpdateDispatcher;
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
 import com.nutritrack.bot.service.telegram.impl.CountCaloriesBotImpl;
@@ -30,7 +32,7 @@ public class TelegramConfig {
     static class TelegramApiConfig {
 
         @Bean
-        AbsSender telegramSender(BotProperties properties) {
+        DefaultAbsSender telegramSender(BotProperties properties) {
             if (!properties.hasToken()) {
                 throw new BotConfigurationException(
                         "BOT_TOKEN is not set, so the bot cannot connect to Telegram.",
@@ -49,6 +51,11 @@ public class TelegramConfig {
         @Bean
         CountCaloriesBot countCaloriesBot(AbsSender telegramSender) {
             return new CountCaloriesBotImpl(telegramSender);
+        }
+
+        @Bean
+        TelegramFileDownloader telegramFileDownloader(DefaultAbsSender telegramSender) {
+            return new BotApiFileDownloader(telegramSender);
         }
     }
 
@@ -72,6 +79,13 @@ public class TelegramConfig {
         @Bean
         CountCaloriesBot countCaloriesBot() {
             return new LoggingCountCaloriesBot();
+        }
+
+        @Bean
+        TelegramFileDownloader telegramFileDownloader() {
+            return (fileId, maxBytes) -> {
+                throw new java.io.IOException("bot.mode=none: no Telegram connection to download " + fileId);
+            };
         }
     }
 }

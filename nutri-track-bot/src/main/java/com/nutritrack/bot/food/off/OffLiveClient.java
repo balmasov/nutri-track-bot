@@ -24,7 +24,7 @@ public class OffLiveClient {
 
     private static final Logger logger = LoggerFactory.getLogger(OffLiveClient.class);
     private static final String FIELDS = "code,product_name,product_name_en,brands,nutriments,serving_size,"
-            + "serving_quantity,countries_tags,last_modified_t";
+            + "serving_quantity,product_quantity,product_quantity_unit,countries_tags,last_modified_t";
 
     private final OffProperties properties;
     private final SlidingWindowRateLimiter limiter;

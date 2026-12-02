@@ -11,6 +11,9 @@ import com.nutritrack.bot.food.FoodRepository;
 import com.nutritrack.bot.food.model.FoodItem;
 import com.nutritrack.bot.food.model.FoodSource;
 import com.nutritrack.bot.food.model.Nutrients;
+import com.nutritrack.bot.food.product.Product;
+import com.nutritrack.bot.food.product.ProductCatalog;
+import com.nutritrack.bot.food.product.ProductRef;
 import com.nutritrack.bot.recipe.RecipeMath;
 import com.nutritrack.bot.recipe.RecipeRepository;
 import com.nutritrack.bot.recipe.model.RecipeVersion;
@@ -41,15 +44,17 @@ public class DiaryService {
     private final DiaryRepository repository;
     private final FoodRepository foods;
     private final RecipeRepository recipes;
+    private final ProductCatalog catalog;
     private final UserProfileService profiles;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public DiaryService(DiaryRepository repository, FoodRepository foods, RecipeRepository recipes,
-                        UserProfileService profiles, TransactionTemplate tx, Clock clock) {
+                        ProductCatalog catalog, UserProfileService profiles, TransactionTemplate tx, Clock clock) {
         this.repository = repository;
         this.foods = foods;
         this.recipes = recipes;
+        this.catalog = catalog;
         this.profiles = profiles;
         this.tx = tx;
         this.clock = clock;
@@ -82,6 +87,15 @@ public class DiaryService {
     }
 
     /**
+     * Logs a product (a food, a user product or an Open Food Facts product): {@code servings} label
+     * servings with the stored per-serving values, or {@code grams} with the per-100 values when
+     * {@code servings} is null.
+     */
+    public Logged logProduct(long userId, Product product, Double grams, Double servings, Meal meal) {
+        return log(userId, today(userId), List.of(productEntry(product, grams, servings, meal, null)));
+    }
+
+    /**
      * Logs {@code cookedGrams} of a ready recipe version; the snapshot is that version's share of the pot.
      */
     public Logged logRecipe(long userId, RecipeVersion version, double cookedGrams, Meal meal) {
@@ -104,11 +118,10 @@ public class DiaryService {
                     return log(userId, today(userId), List.of(recipeEntry(latest.get(), entry.grams(), meal, null)));
                 }
             }
-            if (entry.foodId() != null && entry.grams() != null) {
-                Optional<FoodItem> food = foods.findById(entry.foodId());
-                if (food.isPresent()) {
-                    return log(userId, today(userId), List.of(foodEntry(food.get(), entry.grams(), meal, null)));
-                }
+            Optional<Product> product = productOf(entry.foodId(), entry.offCode());
+            if (product.isPresent() && entry.grams() != null) {
+                return log(userId, today(userId),
+                        List.of(productEntry(product.get(), entry.grams(), entry.servings(), meal, null)));
             }
             return copyEntries(userId, List.of(entry), meal);
         });
@@ -135,9 +148,9 @@ public class DiaryService {
         List<DiaryRepository.SavedMealItem> items = repository.savedMealItems(userId, savedMealId);
         List<NewEntry> entries = new ArrayList<>();
         for (DiaryRepository.SavedMealItem item : items) {
-            if (item.foodId() != null) {
-                foods.findById(item.foodId()).ifPresent(food ->
-                        entries.add(foodEntry(food, item.grams(), meal, savedMealId)));
+            if (item.foodId() != null || item.offCode() != null) {
+                productOf(item.foodId(), item.offCode()).ifPresent(product ->
+                        entries.add(productEntry(product, item.grams(), item.servings(), meal, savedMealId)));
             } else if (item.recipeVersionId() != null) {
                 latestOf(userId, item.recipeVersionId()).ifPresent(version ->
                         entries.add(recipeEntry(version, item.grams(), meal, savedMealId)));
@@ -150,7 +163,8 @@ public class DiaryService {
     public int saveMeal(long userId, LocalDate date, Meal meal, String name) {
         List<DiaryRepository.SavedMealItem> items = repository.day(userId, date).stream()
                 .filter(e -> e.meal() == meal && e.repeatable())
-                .map(e -> new DiaryRepository.SavedMealItem(e.foodId(), e.recipeVersionId(), e.grams()))
+                .map(e -> new DiaryRepository.SavedMealItem(e.foodId(), e.recipeVersionId(), e.grams(), e.offCode(),
+                        e.servings()))
                 .toList();
         if (items.isEmpty()) {
             return 0;
@@ -237,6 +251,36 @@ public class DiaryService {
         Nutrients n = RecipeMath.portion(version.totals(), cookedGrams, version.cookedWeightGrams());
         return new NewEntry(meal, null, version.id(), savedMealId, version.recipeName(), cookedGrams, n,
                 FoodSource.USER.dbValue());
+    }
+
+    private Optional<Product> productOf(Long foodId, String offCode) {
+        if (foodId != null) {
+            return catalog.find(ProductRef.food(foodId));
+        }
+        return offCode == null ? Optional.empty() : catalog.find(ProductRef.off(offCode));
+    }
+
+    /**
+     * Diary entry for a product: with {@code servings} (and a label serving) the snapshot is the stored
+     * per-serving values × servings and grams = servings × serving size; otherwise per 100 g × grams.
+     */
+    public static NewEntry productEntry(Product product, Double grams, Double servings, Meal meal, Long savedMealId) {
+        Nutrients n;
+        double amount;
+        Double loggedServings = null;
+        if (servings != null && servings > 0 && product.serving() != null) {
+            loggedServings = servings;
+            n = product.forServings(servings);
+            amount = round1(servings * product.serving().size());
+        } else {
+            if (grams == null || grams <= 0) {
+                throw new IllegalArgumentException("No amount for " + product.ref().encode());
+            }
+            amount = round1(grams);
+            n = product.forGrams(amount);
+        }
+        return new NewEntry(meal, product.foodId(), null, savedMealId, product.diaryName(), amount, n,
+                product.source().dbValue(), product.offCode(), loggedServings);
     }
 
     private static NewEntry foodEntry(FoodItem food, double grams, Meal meal, Long savedMealId) {

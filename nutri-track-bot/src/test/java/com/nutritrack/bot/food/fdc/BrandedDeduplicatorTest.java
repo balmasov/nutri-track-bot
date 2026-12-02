@@ -12,7 +12,7 @@ class BrandedDeduplicatorTest {
         return new BrandedRecord(fdcId, "41143051603", "Sun-Maid", 40.0, "g", "1/4 cup (40g)",
                 modified == null ? null : LocalDate.parse(modified),
                 available == null ? null : LocalDate.parse(available),
-                discontinued == null ? null : LocalDate.parse(discontinued));
+                discontinued == null ? null : LocalDate.parse(discontinued), "15 OZ/425 g");
     }
 
     @Test

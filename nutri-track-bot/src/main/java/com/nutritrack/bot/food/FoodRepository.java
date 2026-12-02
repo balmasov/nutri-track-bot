@@ -44,6 +44,14 @@ public class FoodRepository {
                 .stream().findFirst();
     }
 
+    /** A product the user added from its label for this barcode (other users do not see it). */
+    public Optional<FoodItem> findUserProduct(long userId, String normalizedGtin) {
+        return jdbc.query("SELECT " + FOOD_COLUMNS + """
+                         FROM nutri_bot.food_barcode_user b JOIN nutri_bot.food f ON f.id = b.food_id
+                        WHERE b.user_id = ? AND b.gtin = ? AND f.active""", FOOD_MAPPER, userId, normalizedGtin)
+                .stream().findFirst();
+    }
+
     public List<FoodPortion> portions(long foodId) {
         return jdbc.query("""
                         SELECT id, description, gram_weight, is_default FROM nutri_bot.food_portion
@@ -59,12 +67,13 @@ public class FoodRepository {
 
     public Optional<BrandedServing> brandedServing(long foodId) {
         return jdbc.query("""
-                        SELECT serving_size, serving_unit, household_text, kcal, protein, fat, carbs
+                        SELECT serving_size, serving_unit, household_text, kcal, protein, fat, carbs, package_size
                         FROM nutri_bot.branded_serving WHERE food_id = ?""",
                 (rs, i) -> new BrandedServing(doubleOrNull(rs, "serving_size"), rs.getString("serving_unit"),
                         rs.getString("household_text"),
                         new Nutrients(doubleOrNull(rs, "kcal"), doubleOrNull(rs, "protein"), doubleOrNull(rs, "fat"),
-                                doubleOrNull(rs, "carbs"), null, null, null)),
+                                doubleOrNull(rs, "carbs"), null, null, null),
+                        doubleOrNull(rs, "package_size")),
                 foodId).stream().findFirst();
     }
 

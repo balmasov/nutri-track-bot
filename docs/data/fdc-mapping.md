@@ -32,7 +32,7 @@ Trimmed copies of real rows of each release are the test fixtures in
 | `food_nutrient_derivation.csv` (SR Legacy zip only) | `id`, `code`, `description` | `fdc_nutrient_derivation`; derivation ids are global, so the codes also resolve Foundation/Branded rows once SR Legacy was imported |
 | `food_portion.csv` + `measure_unit.csv` | `amount`, `measure_unit_id` → `measure_unit.name`, `portion_description`, `modifier`, `gram_weight`, `seq_num` | `food_portion` (see below) |
 | `sr_legacy_food.csv`, `foundation_food.csv` | `fdc_id`, `NDB_number` | `food.ndb_number`; a Foundation food supersedes the SR Legacy food with the same NDB number |
-| `branded_food.csv` | `brand_owner`, `brand_name`, `gtin_upc`, `serving_size`, `serving_size_unit`, `household_serving_fulltext`, `modified_date`, `available_date`, `discontinued_date` | `food.brand`, `food_barcode`, `branded_serving`, GTIN deduplication |
+| `branded_food.csv` | `brand_owner`, `brand_name`, `gtin_upc`, `serving_size`, `serving_size_unit`, `household_serving_fulltext`, `package_weight`, `modified_date`, `available_date`, `discontinued_date` | `food.brand`, `food_barcode`, `branded_serving` (incl. `package_size`), GTIN deduplication |
 | `survey_fndds_food.csv` | — | only marks the archive as FNDDS |
 
 ## Nutrients
@@ -110,6 +110,10 @@ only occurs on non-Foundation sample rows and is not used.
   `value_100 × serving_size / 100` (rounded to 0.01). This is approximate because FDC itself rounds the
   per-100 values: Coca-Cola 20 fl oz `0049000000443` gives 41 kcal/100 ml × 591 ml = 242 kcal vs 240 on the
   label. The JSON release has the exact `labelNutrients`; switching to it is a possible follow-up.
+- **Package size** (`branded_serving.package_size`, for "whole package"): parsed from the free-text
+  `package_weight` ("15 OZ/425 g", "425 GRM", "6 ONZ", "12 FOZ", "2 x 355 ml") by `PackageSize` into the
+  food's basis unit; a metric amount wins over a US one; oz → g for foods per 100 g, (fl) oz → ml for foods per
+  100 ml; counts ("1 EA") and volumes of foods per 100 g give NULL.
 - **Plausibility**: rows with more than 900 kcal/100 g (pure fat is ~900) or more than 105 g
   protein+fat+carbohydrate per 100 g are data-entry errors and are skipped (3,228 GTINs in 2026-10-29;
   836 had > 900 kcal, 2,766 too many macros).
@@ -122,13 +126,18 @@ only occurs on non-Foundation sample rows and is not used.
   (no extra dependency needed for JSONL).
 - Fields: `code`, `product_name_en` (else `product_name`), `brands`, `countries_tags`, `serving_size`,
   `serving_quantity` (g), `last_modified_t`, `nutriments.energy-kcal_100g` (else `energy-kj_100g` / 4.184),
-  `proteins_100g`, `fat_100g`, `carbohydrates_100g`, `fiber_100g`, `sugars_100g`, `sodium_100g` (g → mg).
+  `proteins_100g`, `fat_100g`, `carbohydrates_100g`, `fiber_100g`, `sugars_100g`, `sodium_100g` (g → mg),
+  `product_quantity` (+ `product_quantity_unit` g/ml; package size, `off_product.package_quantity`).
 - Kept: barcode + energy present, plausible values (same limits as Branded), and `countries_tags` contains
   `en:united-states` or the barcode is in `barcode_request` (asked by one of our users).
 - Stored only in `off_product` (never merged into `food`; ODbL share-alike). Each complete dump import
   replaces the previous dump rows. Live API rows (`origin = 'api'`) come from
   `/api/v2/product/<code>.json`, max 10/min, "not found" cached for 7 days (`barcode_request.off_live_checked_at`).
 - Every screen showing OFF data ends with "Data: Open Food Facts (ODbL)".
+- Logging (prompt 05): OFF products are logged without being copied into `food`: `diary_entry.off_code` /
+  `saved_meal_item.off_code` point at the product (no FK, so a dump re-import that drops and re-adds a row does
+  not break entries), `source = 'off'`, and the entry keeps its own snapshot. "1 serving" of an OFF product is
+  per 100 g × `serving_quantity` (OFF has no separate per-serving values in our table).
 - Verified on the first 100,000 lines of the live dump (2026-12-02): 60,503 US products kept, 0 unreadable
   lines; before the plausibility check 14% of those US rows had > 900 kcal/100 g, mostly per-serving values
   typed in as per 100 g (e.g. olives `0041190047864`: 176.71 kcal per 15 g serving stored as 1180 kcal/100 g).
@@ -158,7 +167,9 @@ every import (matched by FDC id, or by exact English name within the source if a
 - **Label rounding**: US labels round calories to 5/10 kcal and show < 0.5 g as 0. FDC scales these
   per-serving numbers to 100 g, which multiplies the rounding error for small servings (a 15 g serving
   rounded by 5 kcal is ±33 kcal/100 g). Use `branded_serving` for "1 serving"; per-100 g branded values are
-  approximate.
+  approximate. Since prompt 05 the barcode card's serving buttons log `branded_serving` values × servings
+  (`diary_entry.servings`); grams typed by the user use the per-100 values. Products users add from the label
+  (`food.source = 'user'`) store the label values exactly in `branded_serving` and derive per 100 g from them.
 - **Foundation incompleteness**: many Foundation foods lack carbohydrate by difference or any energy value
   (69 of 498 skipped); Atwater energies (2047/2048) differ from 1008 by a few percent.
 - **FNDDS nutrient ids**: `food_nutrient.nutrient_id` in the FNDDS 2024-10-31 release holds the legacy

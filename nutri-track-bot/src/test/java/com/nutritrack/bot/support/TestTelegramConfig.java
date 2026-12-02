@@ -12,4 +12,10 @@ public class TestTelegramConfig {
     CapturingTelegramBot capturingTelegramBot() {
         return new CapturingTelegramBot();
     }
+
+    @Bean
+    @Primary
+    FakeTelegramFiles fakeTelegramFiles() {
+        return new FakeTelegramFiles();
+    }
 }

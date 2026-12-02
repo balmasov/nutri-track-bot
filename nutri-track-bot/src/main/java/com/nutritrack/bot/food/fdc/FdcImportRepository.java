@@ -133,13 +133,14 @@ public class FdcImportRepository {
         // so value_per_100 * serving_size / 100 gives back the label value.
         jdbc.update("""
                 INSERT INTO nutri_bot.branded_serving (food_id, serving_size, serving_unit, household_text,
-                                                       kcal, protein, fat, carbs, modified_date, available_date)
+                                                       kcal, protein, fat, carbs, modified_date, available_date,
+                                                       package_size)
                 SELECT f.id, s.serving_size, s.serving_unit, s.household_text,
                        CASE WHEN m THEN round(f.kcal_100g * s.serving_size / 100, 2) END,
                        CASE WHEN m THEN round(f.protein_100g * s.serving_size / 100, 2) END,
                        CASE WHEN m THEN round(f.fat_100g * s.serving_size / 100, 2) END,
                        CASE WHEN m THEN round(f.carbs_100g * s.serving_size / 100, 2) END,
-                       s.modified_date, s.available_date
+                       s.modified_date, s.available_date, s.package_size
                 FROM nutri_bot.stg_fdc_food s
                 JOIN nutri_bot.food f ON f.source = ? AND f.source_ref = s.fdc_id::text
                 CROSS JOIN LATERAL (SELECT s.serving_size > 0 AND s.serving_unit IN ('g', 'ml') AS m) measurable
@@ -147,7 +148,8 @@ public class FdcImportRepository {
                 ON CONFLICT (food_id) DO UPDATE SET serving_size = EXCLUDED.serving_size,
                     serving_unit = EXCLUDED.serving_unit, household_text = EXCLUDED.household_text,
                     kcal = EXCLUDED.kcal, protein = EXCLUDED.protein, fat = EXCLUDED.fat, carbs = EXCLUDED.carbs,
-                    modified_date = EXCLUDED.modified_date, available_date = EXCLUDED.available_date""",
+                    modified_date = EXCLUDED.modified_date, available_date = EXCLUDED.available_date,
+                    package_size = EXCLUDED.package_size""",
                 source, started);
     }
 

@@ -17,14 +17,15 @@ public class OffProductRepository {
     private static final String UPSERT = """
             INSERT INTO nutri_bot.off_product (code, product_name, brands, kcal_100g, protein_100g, fat_100g, carbs_100g,
                                                fiber_100g, sugars_100g, sodium_mg_100g, serving_size, serving_quantity,
-                                               countries_tags, last_modified_t, origin, fetched_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
+                                               countries_tags, last_modified_t, origin, package_quantity, fetched_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
             ON CONFLICT (code) DO UPDATE SET product_name = EXCLUDED.product_name, brands = EXCLUDED.brands,
                 kcal_100g = EXCLUDED.kcal_100g, protein_100g = EXCLUDED.protein_100g, fat_100g = EXCLUDED.fat_100g,
                 carbs_100g = EXCLUDED.carbs_100g, fiber_100g = EXCLUDED.fiber_100g, sugars_100g = EXCLUDED.sugars_100g,
                 sodium_mg_100g = EXCLUDED.sodium_mg_100g, serving_size = EXCLUDED.serving_size,
                 serving_quantity = EXCLUDED.serving_quantity, countries_tags = EXCLUDED.countries_tags,
-                last_modified_t = EXCLUDED.last_modified_t, origin = EXCLUDED.origin, fetched_at = now()
+                last_modified_t = EXCLUDED.last_modified_t, origin = EXCLUDED.origin,
+                package_quantity = EXCLUDED.package_quantity, fetched_at = now()
             """;
 
     private final JdbcTemplate jdbc;
@@ -41,7 +42,8 @@ public class OffProductRepository {
                         FoodRepository.doubleOrNull(rs, "fiber_100g"), FoodRepository.doubleOrNull(rs, "sugars_100g"),
                         FoodRepository.doubleOrNull(rs, "sodium_mg_100g")),
                 rs.getString("serving_size"), FoodRepository.doubleOrNull(rs, "serving_quantity"),
-                rs.getString("countries_tags"), (Long) rs.getObject("last_modified_t"), rs.getString("origin")),
+                rs.getString("countries_tags"), (Long) rs.getObject("last_modified_t"), rs.getString("origin"),
+                FoodRepository.doubleOrNull(rs, "package_quantity")),
                 normalizedCode).stream().findFirst();
     }
 
@@ -63,6 +65,7 @@ public class OffProductRepository {
             ps.setString(13, p.countriesTags());
             ps.setObject(14, p.lastModifiedT());
             ps.setString(15, p.origin());
+            ps.setObject(16, p.packageQuantity());
         });
     }
 

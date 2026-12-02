@@ -18,6 +18,9 @@ import com.nutritrack.bot.food.bot.FoodBotService;
 import com.nutritrack.bot.food.model.FoodItem;
 import com.nutritrack.bot.food.model.FoodPortion;
 import com.nutritrack.bot.food.model.Nutrients;
+import com.nutritrack.bot.food.product.Product;
+import com.nutritrack.bot.food.product.ProductCatalog;
+import com.nutritrack.bot.food.product.ProductRef;
 import com.nutritrack.bot.food.rawcooked.RawCookedService;
 import com.nutritrack.bot.food.search.FoodHit;
 import com.nutritrack.bot.food.search.FoodSearchResult;
@@ -60,11 +63,14 @@ public class LogBotService {
     private final FoodBotService foodBot;
     private final UserProfileService profiles;
     private final RecipeBotService recipes;
+    private final ProductCatalog catalog;
     private final DiaryTexts t;
 
     public LogBotService(DiaryService diary, DiaryRepository repository, DiaryBotService screens,
                          FoodSearchService search, FoodRepository foods, RawCookedService rawCooked,
-                         FoodBotService foodBot, UserProfileService profiles, RecipeBotService recipes, DiaryTexts t) {
+                         FoodBotService foodBot, UserProfileService profiles, RecipeBotService recipes,
+                         ProductCatalog catalog, DiaryTexts t) {
+        this.catalog = catalog;
         this.diary = diary;
         this.repository = repository;
         this.screens = screens;
@@ -169,7 +175,7 @@ public class LogBotService {
         if (grams == null || grams <= 0) {
             return portions(profile, locale, food, meal, canChangeFood);
         }
-        return draft(profile, locale, food, new Draft(foodId, grams, meal, approx), canChangeFood);
+        return draft(profile, locale, catalog.of(food), new Draft(foodId, grams, meal, approx), canChangeFood);
     }
 
     /** Portion buttons ("1 cup — 158 g") of a food. */
@@ -191,27 +197,50 @@ public class LogBotService {
         return new Screen(t.msg(MessageKey.LOG_HOW_MUCH, locale, foodName(food, locale)), rows.build());
     }
 
-    /** The draft card: ✅ Log, ±, meal, change food. */
-    public Screen draft(UserProfile profile, Locale locale, FoodItem food, Draft draft, boolean canChangeFood) {
+    /**
+     * The draft card: ✅ Log, ±, meal, change food. A servings draft (from a scanned product) shows the
+     * label serving and changes by ½ serving; Open Food Facts products carry the lower-confidence tag
+     * and the ODbL attribution.
+     */
+    public Screen draft(UserProfile profile, Locale locale, Product product, Draft draft, boolean canChangeFood) {
         DisplayUnit unit = profile.displayUnit();
-        Nutrients n = DiaryService.snapshot(food, draft.grams());
-        StringBuilder text = new StringBuilder(foodName(food, locale)).append('\n')
-                .append(draft.approx() ? "≈" : "").append(t.amount(draft.grams(), unit, locale))
-                .append(" · ").append(t.meal(draft.meal(), locale)).append('\n')
+        boolean servings = draft.servings() && product.serving() != null;
+        Draft shown = draft.servings() && !servings
+                ? draft.withGrams(fallbackGrams(product, draft.amount())) : draft;
+        Nutrients n = servings ? product.forServings(shown.amount()) : product.forGrams(shown.grams());
+        String amount = servings
+                ? t.servings(shown.amount(), product.serving().size(), product.serving().unit(), unit, locale)
+                : t.amount(shown.grams(), unit, locale);
+        StringBuilder text = new StringBuilder(productName(product, locale)).append('\n')
+                .append(shown.approx() ? "≈" : "").append(amount)
+                .append(" · ").append(t.meal(shown.meal(), locale)).append('\n')
                 .append(t.nutrients(n.kcal(), n.protein(), n.fat(), n.carbs(), locale));
-        if (draft.approx()) {
+        if (shown.approx()) {
             text.append('\n').append(t.msg(MessageKey.LOG_APPROX, locale));
         }
+        if (product.openFoodFacts()) {
+            text.append('\n').append(t.msg(MessageKey.FOOD_OFF_ATTRIBUTION, locale));
+        }
         Screen.Rows rows = new Screen.Rows()
-                .row(Screen.button(t.msg(MessageKey.LOG_BUTTON_LOG, locale), CallbackData.of(FEATURE, CONFIRM, draft.encode())));
+                .row(Screen.button(t.msg(MessageKey.LOG_BUTTON_LOG, locale), CallbackData.of(FEATURE, CONFIRM, shown.encode())));
         List<InlineKeyboardButton> deltas = new ArrayList<>();
-        for (double delta : DiaryBotService.deltas(unit)) {
-            double grams = draft.grams() + Units.toGrams(delta, unit);
-            deltas.add(Screen.button(t.delta(delta, unit, locale),
-                    CallbackData.of(FEATURE, DRAFT, draft.withGrams(grams).encode())));
+        if (servings) {
+            for (double delta : new double[]{-0.5, 0.5}) {
+                double next = Math.max(Draft.MIN_SERVINGS, shown.amount() + delta);
+                deltas.add(Screen.button(t.servingsDelta(delta, locale),
+                        CallbackData.of(FEATURE, DRAFT, shown.withServings(next).encode())));
+            }
+        } else {
+            for (double delta : DiaryBotService.deltas(unit)) {
+                double grams = shown.grams() + Units.toGrams(delta, unit);
+                deltas.add(Screen.button(t.delta(delta, unit, locale),
+                        CallbackData.of(FEATURE, DRAFT, shown.withGrams(grams).encode())));
+            }
         }
         rows.row(deltas);
-        rows.row(screens.mealButtons(locale, draft.meal(), m -> CallbackData.of(FEATURE, DRAFT, draft.withMeal(m).encode())));
+        Draft draftForMeals = shown;
+        rows.row(screens.mealButtons(locale, shown.meal(),
+                m -> CallbackData.of(FEATURE, DRAFT, draftForMeals.withMeal(m).encode())));
         if (canChangeFood) {
             rows.row(Screen.button(t.msg(MessageKey.LOG_BUTTON_CHANGE_FOOD, locale), CallbackData.of(FEATURE, ALTERNATIVES)));
         }
@@ -219,9 +248,14 @@ public class LogBotService {
     }
 
     public Screen draft(UserProfile profile, Locale locale, Draft draft, boolean canChangeFood) {
-        return foods.findById(draft.foodId())
-                .map(food -> draft(profile, locale, food, draft, canChangeFood))
+        return catalog.find(draft.item())
+                .map(product -> draft(profile, locale, product, draft, canChangeFood))
                 .orElseGet(() -> Screen.text(t.msg(MessageKey.LOG_EXPIRED, locale)));
+    }
+
+    /** Servings of a product without a usable label serving: 100 g per "serving" is never guessed. */
+    private static double fallbackGrams(Product product, double servings) {
+        return product.hasPackage() ? product.packageSize() : 100;
     }
 
     /** Result buttons for the last typed food name. */
@@ -254,12 +288,19 @@ public class LogBotService {
     /** ✅ Log: saves the entry; the typed name now picks this food directly next time. */
     public Screen confirm(long userId, Locale locale, Draft draft) {
         UserProfile profile = profiles.getOrCreate(userId);
-        if (foods.findById(draft.foodId()).isEmpty()) {
+        Optional<Product> product = catalog.find(draft.item());
+        if (product.isEmpty()) {
             return Screen.text(t.msg(MessageKey.LOG_EXPIRED, locale));
         }
-        DiaryService.Logged logged = diary.logFood(userId, draft.foodId(), draft.grams(), draft.meal());
+        boolean servings = draft.servings() && product.get().serving() != null;
+        DiaryService.Logged logged = servings
+                ? diary.logProduct(userId, product.get(), null, draft.amount(), draft.meal())
+                : diary.logProduct(userId, product.get(),
+                draft.servings() ? fallbackGrams(product.get(), draft.amount()) : draft.grams(), null, draft.meal());
         repository.pending(userId).map(DiaryRepository.Pending::logQuery).ifPresent(query -> {
-            repository.saveChoice(userId, SearchQuery.normalize(query), draft.foodId());
+            if (draft.item() instanceof ProductRef.Food food) {
+                repository.saveChoice(userId, SearchQuery.normalize(query), food.foodId());
+            }
             repository.setPendingLog(userId, null, null, null);
         });
         return screens.confirmation(profile, locale, logged);
@@ -267,6 +308,14 @@ public class LogBotService {
 
     public boolean canChangeFood(long userId) {
         return repository.pending(userId).map(DiaryRepository.Pending::logQuery).isPresent();
+    }
+
+    /** "Name · packaged", plus "lower confidence" for Open Food Facts. */
+    private String productName(Product product, Locale locale) {
+        String tag = foodBot.stateTag(product.state(), product.source(), locale);
+        String name = product.name();
+        String result = tag == null ? name : name + " · " + tag;
+        return product.openFoodFacts() ? result + " · " + t.msg(MessageKey.FOOD_TAG_LOWER_CONFIDENCE, locale) : result;
     }
 
     private String foodName(FoodItem food, Locale locale) {

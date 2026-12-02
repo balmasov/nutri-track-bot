@@ -3,6 +3,8 @@ package com.nutritrack.bot.support;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Chat;
+import org.telegram.telegrambots.meta.api.objects.Document;
+import org.telegram.telegrambots.meta.api.objects.PhotoSize;
 import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.api.objects.MessageEntity;
 import org.telegram.telegrambots.meta.api.objects.Update;
@@ -47,6 +49,55 @@ public final class TestUpdates {
             entity.setText(text.substring(0, length));
             message.setEntities(List.of(entity));
         }
+        Update update = new Update();
+        update.setUpdateId(UPDATE_IDS.incrementAndGet());
+        update.setMessage(message);
+        return update;
+    }
+
+    /**
+     * A photo message as Telegram delivers it: several sizes of the same picture; the bot must download the
+     * largest ({@code <fileId>}); the smaller ones get {@code <fileId>-s} / {@code -m}.
+     */
+    public static Update photo(long userId, String fileId, String languageCode) {
+        Message message = message(userId, languageCode);
+        message.setPhoto(List.of(photoSize(fileId + "-s", 90, 68), photoSize(fileId, 1280, 960),
+                photoSize(fileId + "-m", 320, 240)));
+        message.setCaption(null);
+        return update(message);
+    }
+
+    /** An image sent as a file (uncompressed). */
+    public static Update document(long userId, String fileId, String mimeType, String languageCode) {
+        Message message = message(userId, languageCode);
+        Document document = new Document();
+        document.setFileId(fileId);
+        document.setFileUniqueId("u-" + fileId);
+        document.setFileName(fileId + ".png");
+        document.setMimeType(mimeType);
+        message.setDocument(document);
+        return update(message);
+    }
+
+    private static PhotoSize photoSize(String fileId, int width, int height) {
+        PhotoSize size = new PhotoSize();
+        size.setFileId(fileId);
+        size.setFileUniqueId("u-" + fileId);
+        size.setWidth(width);
+        size.setHeight(height);
+        return size;
+    }
+
+    private static Message message(long userId, String languageCode) {
+        Message message = new Message();
+        message.setMessageId(UPDATE_IDS.incrementAndGet());
+        message.setFrom(user(userId, languageCode));
+        message.setChat(chat(userId));
+        message.setDate((int) (System.currentTimeMillis() / 1000));
+        return message;
+    }
+
+    private static Update update(Message message) {
         Update update = new Update();
         update.setUpdateId(UPDATE_IDS.incrementAndGet());
         update.setMessage(message);

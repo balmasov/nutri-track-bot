@@ -57,6 +57,44 @@ public class DiaryTexts {
         return sign + number(Math.abs(displayDelta), 1) + " " + unitText;
     }
 
+    /** "1 serving (40 g)", "½ serving (20 g)", "2 servings (80 g)"; ml servings stay in ml. */
+    public String servings(double servings, double servingSize, String servingUnit, DisplayUnit unit, Locale locale) {
+        double total = servings * servingSize;
+        String amount = "ml".equals(servingUnit)
+                ? number(total, 0) + " " + msg(MessageKey.FOOD_UNIT_ML, locale)
+                : amount(total, unit, locale);
+        return msg(servingsKey(servings), locale, servingsNumber(servings), amount);
+    }
+
+    /** "−½ serving", "+½ serving". */
+    public String servingsDelta(double delta, Locale locale) {
+        return (delta < 0 ? "−" : "+") + msg(MessageKey.LOG_SERVINGS_DELTA, locale, servingsNumber(Math.abs(delta)));
+    }
+
+    /** "½", "1", "1½", "2.25". */
+    public static String servingsNumber(double servings) {
+        double whole = Math.floor(servings);
+        if (Math.abs(servings - whole - 0.5) < 1e-9) {
+            return whole == 0 ? "½" : number(whole, 0) + "½";
+        }
+        return number(servings, 2);
+    }
+
+    /** Plural forms: part (½), one, few (Russian 2–4 and fractions), many. */
+    private static MessageKey servingsKey(double servings) {
+        if (servings < 1) {
+            return MessageKey.LOG_SERVINGS_PART;
+        }
+        if (servings == 1) {
+            return MessageKey.LOG_SERVINGS_ONE;
+        }
+        boolean whole = servings == Math.floor(servings);
+        long n = (long) servings;
+        // Russian: 2–4 (and fractions) "порции", 5+ "порций"
+        return !whole || (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14))
+                ? MessageKey.LOG_SERVINGS_FEW : MessageKey.LOG_SERVINGS_MANY;
+    }
+
     public String nutrients(Double kcal, Double protein, Double fat, Double carbs, Locale locale) {
         return msg(MessageKey.FOOD_CARD_NUTRIENTS, locale, number(kcal, 0), number(protein, 1), number(fat, 1),
                 number(carbs, 1));

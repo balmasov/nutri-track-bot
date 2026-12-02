@@ -168,7 +168,7 @@ public class FdcImporter {
                             Map<Long, BrandedRecord> branded, Set<Long> fdcIds) throws IOException, SQLException {
         try (CopyWriter copy = new CopyWriter(connection, "nutri_bot.stg_fdc_food",
                 "fdc_id, data_type, description, state, cooking_method, ndb_number, brand, gtin, serving_size, "
-                        + "serving_unit, household_text, basis_unit, modified_date, available_date");
+                        + "serving_unit, household_text, basis_unit, modified_date, available_date, package_size");
              CSVParser parser = Csv.parse(archive.reader("food.csv"))) {
             for (CSVRecord row : parser) {
                 if (!dataset.dataType().equals(Csv.text(row, "data_type"))) {
@@ -199,7 +199,8 @@ public class FdcImporter {
                         brandedRecord == null ? null : brandedRecord.householdText(),
                         brandedRecord == null ? "g" : brandedRecord.basisUnit(),
                         brandedRecord == null ? null : brandedRecord.modifiedDate(),
-                        brandedRecord == null ? null : brandedRecord.availableDate());
+                        brandedRecord == null ? null : brandedRecord.availableDate(),
+                        brandedRecord == null ? null : brandedRecord.packageSize());
             }
             return copy.finish();
         }
@@ -276,7 +277,8 @@ public class FdcImporter {
                         Csv.text(row, "household_serving_fulltext"),
                         Csv.date(row, "modified_date"),
                         Csv.date(row, "available_date"),
-                        Csv.date(row, "discontinued_date")));
+                        Csv.date(row, "discontinued_date"),
+                        Csv.text(row, "package_weight")));
             }
         }
         return deduplicator;

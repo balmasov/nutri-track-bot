@@ -12,7 +12,8 @@ public record BrandedRecord(long fdcId,
                             String householdText,
                             LocalDate modifiedDate,
                             LocalDate availableDate,
-                            LocalDate discontinuedDate) {
+                            LocalDate discontinuedDate,
+                            String packageWeight) {
 
     public boolean discontinued() {
         return discontinuedDate != null;
@@ -26,6 +27,11 @@ public record BrandedRecord(long fdcId,
     /** FDC branded values are per 100 g, or per 100 ml for products whose serving is in ml. */
     public String basisUnit() {
         return "ml".equals(servingUnit) ? "ml" : "g";
+    }
+
+    /** Package size in the basis unit, from {@code package_weight}; null when unknown. */
+    public Double packageSize() {
+        return PackageSize.parse(packageWeight, basisUnit());
     }
 
     /** FDC uses g, GRM, GM for grams and ml, MLT for millilitres; other units are kept lower-cased. */

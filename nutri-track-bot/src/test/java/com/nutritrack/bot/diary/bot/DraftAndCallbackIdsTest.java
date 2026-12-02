@@ -2,6 +2,7 @@ package com.nutritrack.bot.diary.bot;
 
 import com.nutritrack.bot.core.CallbackData;
 import com.nutritrack.bot.diary.model.Meal;
+import com.nutritrack.bot.food.product.ProductRef;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -29,6 +30,29 @@ class DraftAndCallbackIdsTest {
         assertThat(Draft.decode("1_0_l")).isEmpty();
         assertThat(Draft.decode("x_10_l")).isEmpty();
         assertThat(Draft.decode("1_10_z")).isEmpty();
+    }
+
+    @Test
+    void servingsAndOpenFoodFactsDrafts() {
+        Draft serving = Draft.servings(ProductRef.food(42), 1, Meal.LUNCH);
+        assertThat(serving.encode()).isEqualTo("42_1s_l");
+        assertThat(Draft.decode("42_1s_l")).hasValue(serving);
+        assertThat(Draft.decode("42_0.5s_b")).hasValue(Draft.servings(ProductRef.food(42), 0.5, Meal.BREAKFAST));
+
+        Draft off = Draft.servings(ProductRef.off("70000000017"), 2, Meal.SNACK);
+        assertThat(off.encode()).isEqualTo("o70000000017_2s_s");
+        assertThat(Draft.decode(off.encode())).hasValue(off);
+        Draft offGrams = Draft.grams(ProductRef.off("12345678901234"), 425, Meal.DINNER);
+        assertThat(Draft.decode(offGrams.encode())).hasValue(offGrams);
+        assertThat(CallbackData.of(LogBotService.FEATURE, LogBotService.CONFIRM,
+                new Draft(ProductRef.off("99999999999999"), 99_999.9, false, Meal.BREAKFAST, true).encode())
+                .encode().length()).isLessThanOrEqualTo(CallbackData.MAX_BYTES);
+
+        assertThat(serving.withServings(0).amount()).isEqualTo(Draft.MIN_SERVINGS);
+        assertThat(serving.withGrams(40).servings()).isFalse();
+        assertThat(Draft.decode("o0123_1s_l")).isEmpty();
+        assertThat(Draft.decode("oabc_1s_l")).isEmpty();
+        assertThat(Draft.decode("42_s_l")).isEmpty();
     }
 
     @Test

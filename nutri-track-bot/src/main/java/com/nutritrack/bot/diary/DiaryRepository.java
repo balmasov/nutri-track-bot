@@ -25,7 +25,7 @@ public class DiaryRepository {
 
     private static final String ENTRY_COLUMNS = """
             id, user_id, local_date, meal, food_id, recipe_version_id, saved_meal_id, description, grams, kcal,
-            protein, fat, carbs, source, batch_id, created_at""";
+            protein, fat, carbs, source, batch_id, created_at, off_code, servings""";
 
     private static final RowMapper<DiaryEntry> ENTRY_MAPPER = DiaryRepository::mapEntry;
 
@@ -33,8 +33,12 @@ public class DiaryRepository {
     public record Pending(String logQuery, Double logAmount, String logUnit, LocalDate saveDate, Meal saveMeal) {
     }
 
-    /** A saved-meal item. */
-    public record SavedMealItem(Long foodId, Long recipeVersionId, double grams) {
+    /** A saved-meal item: a food, an Open Food Facts product or a recipe; servings when logged as label servings. */
+    public record SavedMealItem(Long foodId, Long recipeVersionId, double grams, String offCode, Double servings) {
+
+        public SavedMealItem(Long foodId, Long recipeVersionId, double grams) {
+            this(foodId, recipeVersionId, grams, null, null);
+        }
     }
 
     private final JdbcTemplate jdbc;
@@ -53,11 +57,13 @@ public class DiaryRepository {
     public long insert(long userId, LocalDate date, long batchId, NewEntry entry) {
         Long id = jdbc.queryForObject("""
                         INSERT INTO nutri_bot.diary_entry (user_id, local_date, meal, food_id, recipe_version_id,
-                            saved_meal_id, description, grams, kcal, protein, fat, carbs, source, batch_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""", Long.class,
+                            saved_meal_id, description, grams, kcal, protein, fat, carbs, source, batch_id, off_code,
+                            servings)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""", Long.class,
                 userId, Date.valueOf(date), entry.meal().dbValue(), entry.foodId(), entry.recipeVersionId(),
                 entry.savedMealId(), entry.description(), entry.grams(), entry.nutrients().kcal(),
-                entry.nutrients().protein(), entry.nutrients().fat(), entry.nutrients().carbs(), entry.source(), batchId);
+                entry.nutrients().protein(), entry.nutrients().fat(), entry.nutrients().carbs(), entry.source(), batchId,
+                entry.offCode(), entry.servings());
         return id == null ? 0 : id;
     }
 
@@ -100,9 +106,10 @@ public class DiaryRepository {
     public void updateAmount(long userId, long entryId, double grams, Double kcal, Double protein, Double fat,
                              Double carbs) {
         jdbc.update("""
-                        UPDATE nutri_bot.diary_entry SET grams = ?, kcal = ?, protein = ?, fat = ?, carbs = ?
+                        UPDATE nutri_bot.diary_entry SET servings = servings * ? / grams, grams = ?, kcal = ?,
+                            protein = ?, fat = ?, carbs = ?
                         WHERE id = ? AND user_id = ? AND deleted_at IS NULL""",
-                grams, kcal, protein, fat, carbs, entryId, userId);
+                grams, grams, kcal, protein, fat, carbs, entryId, userId);
     }
 
     /** Copies entries (snapshots as they are) to another day/meal under a new batch; returns the new ids. */
@@ -113,9 +120,10 @@ public class DiaryRepository {
         String ids = String.join(",", entryIds.stream().map(String::valueOf).toList());
         return jdbc.queryForList("""
                         INSERT INTO nutri_bot.diary_entry (user_id, local_date, meal, food_id, recipe_version_id,
-                            saved_meal_id, description, grams, kcal, protein, fat, carbs, source, batch_id)
+                            saved_meal_id, description, grams, kcal, protein, fat, carbs, source, batch_id, off_code,
+                            servings)
                         SELECT user_id, CAST(? AS date), COALESCE(CAST(? AS varchar), meal), food_id, recipe_version_id, saved_meal_id, description,
-                               grams, kcal, protein, fat, carbs, source, ?
+                               grams, kcal, protein, fat, carbs, source, ?, off_code, servings
                         FROM nutri_bot.diary_entry
                         WHERE user_id = ? AND deleted_at IS NULL AND id IN (%s)
                         ORDER BY id
@@ -124,33 +132,36 @@ public class DiaryRepository {
     }
 
     /**
-     * Repeatable items (a food, or a recipe whatever its version) of a user's entries with an amount;
-     * recipes that are archived are left out.
+     * Repeatable items (a food, an Open Food Facts product, or a recipe whatever its version) of a user's
+     * entries with an amount; recipes that are archived are left out.
      */
     private static final String REPEAT_ITEMS = """
             WITH items AS (
-                SELECT e.id, e.food_id, v.recipe_id, e.description, e.grams, e.local_date,
-                       CASE WHEN e.food_id IS NOT NULL THEN 'f' || e.food_id ELSE 'r' || v.recipe_id END AS item
+                SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.local_date,
+                       CASE WHEN e.food_id IS NOT NULL THEN 'f' || e.food_id
+                            WHEN e.off_code IS NOT NULL THEN 'o' || e.off_code
+                            ELSE 'r' || v.recipe_id END AS item
                 FROM nutri_bot.diary_entry e
                 LEFT JOIN nutri_bot.recipe_version v ON v.id = e.recipe_version_id
                 LEFT JOIN nutri_bot.recipe r ON r.id = v.recipe_id
                 WHERE e.user_id = ? AND e.deleted_at IS NULL AND e.grams IS NOT NULL
-                  AND (e.food_id IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
+                  AND (e.food_id IS NOT NULL OR e.off_code IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
             ), last AS (
-                SELECT DISTINCT ON (item) id, food_id, recipe_id, description, grams, item FROM items ORDER BY item, id DESC
+                SELECT DISTINCT ON (item) id, food_id, off_code, recipe_id, description, grams, item
+                FROM items ORDER BY item, id DESC
             )
             """;
 
     /** Last {@code limit} distinct foods and recipes, most recent first, with the last-used amount. */
     public List<RepeatCandidate> recentFoods(long userId, int limit) {
-        return jdbc.query(REPEAT_ITEMS + "SELECT id, food_id, recipe_id, description, grams, 1 AS n FROM last ORDER BY id DESC LIMIT ?",
+        return jdbc.query(REPEAT_ITEMS + "SELECT id, food_id, off_code, recipe_id, description, grams, 1 AS n FROM last ORDER BY id DESC LIMIT ?",
                 (rs, i) -> candidate(rs), userId, limit);
     }
 
     /** Foods and recipes logged most often since {@code since}, with the latest entry and amount of each. */
     public List<RepeatCandidate> frequentFoods(long userId, LocalDate since, int limit) {
         return jdbc.query(REPEAT_ITEMS + """
-                        SELECT last.id, last.food_id, last.recipe_id, last.description, last.grams, counts.n
+                        SELECT last.id, last.food_id, last.off_code, last.recipe_id, last.description, last.grams, counts.n
                         FROM (SELECT item, count(*) AS n FROM items WHERE local_date >= ? GROUP BY item) counts
                         JOIN last ON last.item = counts.item
                         ORDER BY counts.n DESC, last.id DESC LIMIT ?""",
@@ -165,9 +176,10 @@ public class DiaryRepository {
         long mealId = id == null ? 0 : id;
         for (SavedMealItem item : items) {
             jdbc.update("""
-                            INSERT INTO nutri_bot.saved_meal_item (saved_meal_id, food_id, recipe_version_id, grams)
-                            VALUES (?, ?, ?, ?)""",
-                    mealId, item.foodId(), item.recipeVersionId(), item.grams());
+                            INSERT INTO nutri_bot.saved_meal_item (saved_meal_id, food_id, recipe_version_id, grams,
+                                off_code, servings)
+                            VALUES (?, ?, ?, ?, ?, ?)""",
+                    mealId, item.foodId(), item.recipeVersionId(), item.grams(), item.offCode(), item.servings());
         }
         return mealId;
     }
@@ -182,11 +194,13 @@ public class DiaryRepository {
 
     public List<SavedMealItem> savedMealItems(long userId, long savedMealId) {
         return jdbc.query("""
-                        SELECT i.food_id, i.recipe_version_id, i.grams FROM nutri_bot.saved_meal_item i
+                        SELECT i.food_id, i.recipe_version_id, i.grams, i.off_code, i.servings
+                        FROM nutri_bot.saved_meal_item i
                         JOIN nutri_bot.saved_meal m ON m.id = i.saved_meal_id
                         WHERE m.user_id = ? AND m.id = ? ORDER BY i.id""",
                 (rs, i) -> new SavedMealItem(rs.getObject("food_id", Long.class),
-                        rs.getObject("recipe_version_id", Long.class), rs.getDouble("grams")),
+                        rs.getObject("recipe_version_id", Long.class), rs.getDouble("grams"), rs.getString("off_code"),
+                        FoodRepository.doubleOrNull(rs, "servings")),
                 userId, savedMealId);
     }
 
@@ -238,7 +252,8 @@ public class DiaryRepository {
 
     private static RepeatCandidate candidate(ResultSet rs) throws SQLException {
         return new RepeatCandidate(rs.getLong("id"), rs.getObject("food_id", Long.class),
-                rs.getObject("recipe_id", Long.class), rs.getString("description"), rs.getDouble("grams"), rs.getInt("n"));
+                rs.getObject("recipe_id", Long.class), rs.getString("description"), rs.getDouble("grams"), rs.getInt("n"),
+                rs.getString("off_code"));
     }
 
     private static DiaryEntry mapEntry(ResultSet rs, int row) throws SQLException {
@@ -259,6 +274,8 @@ public class DiaryRepository {
                 FoodRepository.doubleOrNull(rs, "carbs"),
                 rs.getString("source"),
                 rs.getLong("batch_id"),
-                created == null ? Instant.EPOCH : created.toInstant());
+                created == null ? Instant.EPOCH : created.toInstant(),
+                rs.getString("off_code"),
+                FoodRepository.doubleOrNull(rs, "servings"));
     }
 }
