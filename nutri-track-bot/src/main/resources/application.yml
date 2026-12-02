@@ -90,6 +90,11 @@ lite:
   offer-window-days: ${LITE_OFFER_WINDOW_DAYS:7}
   offer-min-missed-days: ${LITE_OFFER_MIN_MISSED_DAYS:3}
 
+# Inline mode: @bot rice cooked in any chat (enable with BotFather /setinline, see README).
+inline:
+  # cache_time of an answer (answers are personal because they include the user's own recipes).
+  cache-seconds: ${INLINE_CACHE_SECONDS:30}
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful

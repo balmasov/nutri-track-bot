@@ -2,6 +2,7 @@ package com.nutritrack.bot.support;
 
 import com.nutritrack.bot.service.telegram.BotBlockedException;
 import com.nutritrack.bot.service.telegram.CountCaloriesBot;
+import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
@@ -29,6 +30,7 @@ public class CapturingTelegramBot implements CountCaloriesBot {
     private final List<SendMessage> sent = new CopyOnWriteArrayList<>();
     private final List<EditMessageText> edited = new CopyOnWriteArrayList<>();
     private final List<SentPhoto> photos = new CopyOnWriteArrayList<>();
+    private final List<AnswerInlineQuery> inlineAnswers = new CopyOnWriteArrayList<>();
     private final Set<String> blocked = ConcurrentHashMap.newKeySet();
 
     @Override
@@ -60,6 +62,11 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         edited.add(message);
     }
 
+    @Override
+    public void execute(AnswerInlineQuery answer) {
+        inlineAnswers.add(answer);
+    }
+
     public void block(long chatId) {
         blocked.add(String.valueOf(chatId));
     }
@@ -87,6 +94,10 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         return new ArrayList<>(photos);
     }
 
+    public List<AnswerInlineQuery> inlineAnswers() {
+        return new ArrayList<>(inlineAnswers);
+    }
+
     public SendMessage lastSent() {
         if (sent.isEmpty()) {
             throw new AssertionError("No message was sent");
@@ -98,5 +109,6 @@ public class CapturingTelegramBot implements CountCaloriesBot {
         sent.clear();
         edited.clear();
         photos.clear();
+        inlineAnswers.clear();
     }
 }

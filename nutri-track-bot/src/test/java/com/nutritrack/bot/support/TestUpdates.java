@@ -9,6 +9,7 @@ import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.api.objects.MessageEntity;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
+import org.telegram.telegrambots.meta.api.objects.inlinequery.InlineQuery;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -126,6 +127,20 @@ public final class TestUpdates {
         Update update = new Update();
         update.setUpdateId(UPDATE_IDS.incrementAndGet());
         update.setCallbackQuery(query);
+        return update;
+    }
+
+    /** Inline query {@code @bot <query>} typed by {@code userId} in some chat (inline queries carry no chat). */
+    public static Update inlineQuery(long userId, String query, String languageCode) {
+        InlineQuery inline = new InlineQuery();
+        inline.setId(String.valueOf(UPDATE_IDS.incrementAndGet()));
+        inline.setFrom(user(userId, languageCode));
+        inline.setQuery(query);
+        inline.setOffset("");
+        inline.setChatType("sender");
+        Update update = new Update();
+        update.setUpdateId(UPDATE_IDS.incrementAndGet());
+        update.setInlineQuery(inline);
         return update;
     }
 

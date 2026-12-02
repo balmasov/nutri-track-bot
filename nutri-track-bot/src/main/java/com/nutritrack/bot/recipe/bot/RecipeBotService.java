@@ -494,7 +494,7 @@ public class RecipeBotService {
 
     private static FoodSearchResult toResult(FoodItem food) {
         return new FoodSearchResult(FoodSearchResult.Type.REFERENCE_FOOD,
-                food.id(), food.name(), food.brand(), food.state(), food.per100().kcal(), food.basisUnit(), food.source());
+                food.id(), food.name(), food.brand(), food.state(), food.basisUnit(), food.source(), food.per100());
     }
 
     // --- building a version: weighing ----------------------------------------------------------------

@@ -257,6 +257,30 @@ less: only the energy-dense foods.
   (`yld:conv|set|weigh:<foodId>`, `yld:log:<rawFoodId>_<rawGrams>`); lite offer: `lite:on|no`; settings
   `set:mode:full|lite`.
 
+### Inline mode (search from any chat)
+
+Type `@<bot username> rice cooked` in any chat (also groups and chats with friends) to look a food up without
+leaving it. Up to 10 results: the user's own recipes first (🍲, per 100 g cooked of the latest cooking), then
+generic foods (branded ones only for brand words or "packaged", like `/food`). Each result shows
+`129 kcal · P 2.7 g · F 0.3 g · C 28 g per 100 g · cooked`; choosing one posts a short card into the chat:
+
+```
+Rice, white, cooked, no added fat · cooked
+Per 100 g: 129 kcal · protein 2.7 g · fat 0.3 g · carbs 28 g
+Source: USDA FoodData Central, FNDDS
+```
+
+(plus `Per 1 oz (28.35 g): …` for users who chose oz). Language and unit come from the user's profile if they
+have used the bot, otherwise from the Telegram app language. Queries shorter than 2 characters get an empty
+answer without searching. Answers are `is_personal` (they contain the user's recipes) and cached for
+`INLINE_CACHE_SECONDS` (default 30). Inline mode logs nothing and does not touch the chat dialog (step), user or
+profile rows.
+
+**Enable it once in BotFather** (otherwise Telegram never sends inline queries): `/setinline` → choose the bot
+→ send the placeholder, e.g. `food, e.g. rice cooked` (RU users see it too). Optional: `/setinlinefeedback` is
+not needed (chosen results are ignored). Long polling receives `inline_query` updates by default; nothing else
+to configure.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -297,6 +321,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `METRICS_LOG_CRON` | `0 5 6 * * *` | Daily aggregate metrics log line (UTC) |
 | `LITE_ENERGY_DENSE_KCAL` | `250` | Energy-dense threshold, kcal per 100 g (lite mode; V8 migration and imports) |
 | `LITE_OFFER_MIN_DAYS_OF_USE`, `LITE_OFFER_WINDOW_DAYS`, `LITE_OFFER_MIN_MISSED_DAYS` | `7`, `7`, `3` | When the one-time lite-mode offer is due |
+| `INLINE_CACHE_SECONDS` | `30` | `cache_time` of inline-mode answers |
 | `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
@@ -407,6 +432,12 @@ in by prompts 03/04 — then generic foods, branded only for brand words or "pac
 `BarcodeLookupService` (FDC → user products → OFF table → live OFF → not found); `rawcooked/` `RawCookedService`; `bot/` the
 `/food` command, `food:card:<id>` buttons and the card texts used by barcode replies. These use `JdbcTemplate` with SQL in the
 repository classes.
+
+**Inline mode** (`inline` package): `UpdateProcessor` hands `inline_query` updates straight to
+`InlineSearchService` (no parsing into `CustomUpdate`, no user/step/profile writes; the profile is only read via
+`UserProfileService.find`) and sends the `answerInlineQuery` (`InlineQueryResultArticle` per result, ids
+`r<recipeId>`/`f<foodId>`). They still run on `ChatOrderedExecutor`, on the lane of the user id (an inline query
+has no chat), i.e. ordered with the user's private chat. `chosen_inline_result` updates are ignored.
 
 **Inline buttons of new features** use namespaced callback data `<feature>:<action>:<id>` (max 64 bytes, see
 `CallbackData`) and are handled by a `CallbackHandler` bean for that feature; other callback data goes to the

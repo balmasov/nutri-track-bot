@@ -3,6 +3,7 @@ package com.nutritrack.bot.core;
 import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.diary.profile.UserProfileService;
 import com.nutritrack.bot.exception.UnknownMessageType;
+import com.nutritrack.bot.inline.InlineSearchService;
 import com.nutritrack.bot.repository.model.User;
 import com.nutritrack.bot.service.entity_service.user_service.UserService;
 import com.nutritrack.bot.service.exception.ExceptionService;
@@ -25,7 +26,8 @@ import java.util.Optional;
 /**
  * Transport-agnostic entry point for one Telegram update: parse → resolve user and profile (language)
  * → run the step
- * (or a namespaced {@link CallbackHandler}) → send the reply.
+ * (or a namespaced {@link CallbackHandler}) → send the reply. Inline queries skip all of that and go to
+ * {@link InlineSearchService}.
  * <p>
  * Callers must not run two updates of the same chat concurrently; use {@link UpdateDispatcher},
  * which goes through {@link ChatOrderedExecutor}. This method never throws.
@@ -44,6 +46,7 @@ public class UpdateProcessor {
     private final ExceptionService exceptionService;
     private final CountCaloriesBot bot;
     private final UserProfileService profiles;
+    private final InlineSearchService inlineSearch;
     private final Map<String, CallbackHandler> callbackHandlers = new HashMap<>();
 
     public UpdateProcessor(UpdateParser updateParser,
@@ -52,7 +55,9 @@ public class UpdateProcessor {
                            ExceptionService exceptionService,
                            CountCaloriesBot bot,
                            UserProfileService profiles,
+                           InlineSearchService inlineSearch,
                            ObjectProvider<CallbackHandler> callbackHandlers) {
+        this.inlineSearch = inlineSearch;
         this.updateParser = updateParser;
         this.userService = userService;
         this.stepFactory = stepFactory;
@@ -71,7 +76,14 @@ public class UpdateProcessor {
         putMdc(MDC_UPDATE_ID, update.getUpdateId());
         putMdc(MDC_USER_ID, UpdateKeys.userId(update).orElse(null));
         try {
-            doProcess(update);
+            if (update.hasInlineQuery()) {
+                answerInlineQuery(update);
+            } else if (update.hasChosenInlineQuery()) {
+                // Only delivered when inline feedback is enabled in BotFather; nothing to do.
+                logger.debug("Chosen inline result {}", update.getChosenInlineQuery().getResultId());
+            } else {
+                doProcess(update);
+            }
         } catch (Exception e) {
             // Last line of defence: nothing may escape into the polling loop or the executor.
             logger.error("Unhandled exception while processing update", e);
@@ -117,6 +129,19 @@ public class UpdateProcessor {
             answerCallback(rawUpdate);
             SendMessage sendMessage = exceptionService.handleException(e, update);
             bot.execute(sendMessage);
+        }
+    }
+
+    /**
+     * Inline mode ({@code @bot rice}): answered outside the dialog state machine, so typing in another chat
+     * never changes the user's step, creates a user or sends a chat message. A failed answer (e.g. the query
+     * expired) is only logged; the client simply shows no results.
+     */
+    private void answerInlineQuery(Update update) {
+        try {
+            bot.execute(inlineSearch.answer(update.getInlineQuery()));
+        } catch (Exception e) {
+            logger.warn("Could not answer inline query {}: {}", update.getInlineQuery().getId(), e.getMessage(), e);
         }
     }
 

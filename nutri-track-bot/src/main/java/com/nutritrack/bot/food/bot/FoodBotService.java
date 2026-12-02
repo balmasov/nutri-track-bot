@@ -249,7 +249,7 @@ public class FoodBotService {
         };
     }
 
-    private String sourceName(FoodSource source, Locale locale) {
+    public String sourceName(FoodSource source, Locale locale) {
         return switch (source) {
             case FDC_FOUNDATION -> msg(MessageKey.FOOD_SOURCE_FDC_FOUNDATION, locale);
             case FDC_SR_LEGACY -> msg(MessageKey.FOOD_SOURCE_FDC_SR_LEGACY, locale);
@@ -270,7 +270,7 @@ public class FoodBotService {
     }
 
     /** Rounded for display without trailing zeros; "—" when unknown. */
-    static String number(Double value, int decimals) {
+    public static String number(Double value, int decimals) {
         if (value == null) {
             return MISSING;
         }

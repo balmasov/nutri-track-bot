@@ -12,6 +12,7 @@ import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /** Reads and changes {@code user_profile}; a profile is created on the first interaction. */
 @Service
@@ -33,13 +34,18 @@ public class UserProfileService {
 
     /** The user's profile, created with defaults if it does not exist yet. */
     public UserProfile getOrCreate(long userId) {
-        List<UserProfile> found = find(userId);
+        List<UserProfile> found = rows(userId);
         if (!found.isEmpty()) {
             return found.get(0);
         }
         jdbc.update("INSERT INTO nutri_bot.user_profile (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", userId);
-        found = find(userId);
+        found = rows(userId);
         return found.isEmpty() ? UserProfile.defaults(userId) : found.get(0);
+    }
+
+    /** The user's profile if one exists (nothing is created; e.g. for inline queries from non-users). */
+    public Optional<UserProfile> find(long userId) {
+        return rows(userId).stream().findFirst();
     }
 
     public void setLanguage(long userId, String lang) {
@@ -78,7 +84,7 @@ public class UserProfileService {
         jdbc.update("UPDATE nutri_bot.user_profile SET display_unit = ? WHERE user_id = ?", unit.dbValue(), userId);
     }
 
-    private List<UserProfile> find(long userId) {
+    private List<UserProfile> rows(long userId) {
         return jdbc.query("SELECT user_id, lang, tz, display_unit, tracking_mode FROM nutri_bot.user_profile WHERE user_id = ?",
                 (rs, i) -> new UserProfile(rs.getLong("user_id"), rs.getString("lang"), zone(rs.getString("tz")),
                         DisplayUnit.fromDb(rs.getString("display_unit")), rs.getString("tracking_mode")),

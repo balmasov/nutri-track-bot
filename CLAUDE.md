@@ -75,6 +75,10 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `YieldFactors` priority measured (median of last 3 `user_yield` rows, `source = measured`) → manual
   (`source = manual`) → `raw_cooked_pair` → weigh once; `YieldTextParser` runs before free-text logging in
   `SteplessServiceImpl`; callback `yld`, steps `YIELD_FACTOR`, `YIELD_RAW_WEIGHT`.
+- `inline/` (prompt 08 A): inline mode. `UpdateProcessor` sends `inline_query` updates straight to
+  `InlineSearchService` (no `CustomUpdate`, no user/step/profile writes; profile read via `UserProfileService.find`)
+  → `answerInlineQuery` (articles `r<recipeId>`/`f<foodId>`, `is_personal`, `INLINE_CACHE_SECONDS`). Lane = user id.
+  Tests: `TestUpdates.inlineQuery`, `CapturingTelegramBot.inlineAnswers()`.
 
 ## Rules of thumb
 

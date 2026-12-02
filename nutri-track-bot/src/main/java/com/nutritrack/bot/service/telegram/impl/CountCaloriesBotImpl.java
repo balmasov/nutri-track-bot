@@ -4,6 +4,7 @@ import com.nutritrack.bot.service.telegram.CountCaloriesBot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
+import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import com.nutritrack.bot.service.telegram.BotBlockedException;
@@ -70,6 +71,15 @@ public class CountCaloriesBotImpl implements CountCaloriesBot {
         } catch (Exception e) {
             // An expired query (older than ~15 s) cannot be answered; nothing to do.
             logger.debug("Could not answer callback query {}: {}", callbackQueryId, e.getMessage());
+        }
+    }
+
+    @Override
+    public void execute(AnswerInlineQuery answer) {
+        try {
+            sender.execute(answer);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to answer inline query " + answer.getInlineQueryId() + ":\n" + e, e);
         }
     }
 

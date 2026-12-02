@@ -296,7 +296,13 @@ public enum MessageKey {
     YIELD_ENTRY_WITH_COOKED("yield_entry_with_cooked"),
     YIELD_SHORT_MEASURED("yield_short_measured"),
     YIELD_SHORT_MANUAL("yield_short_manual"),
-    YIELD_SHORT_REFERENCE("yield_short_reference");
+    YIELD_SHORT_REFERENCE("yield_short_reference"),
+    INLINE_DESCRIPTION("inline_description"),
+    INLINE_RECIPE_TAG("inline_recipe_tag"),
+    INLINE_CARD_PER_100_COOKED("inline_card_per_100_cooked"),
+    INLINE_CARD_SOURCE("inline_card_source"),
+    INLINE_SOURCE_RECIPE("inline_source_recipe"),
+    INLINE_SOURCE_USER_PRODUCT("inline_source_user_product");
 
     private final String key;
 

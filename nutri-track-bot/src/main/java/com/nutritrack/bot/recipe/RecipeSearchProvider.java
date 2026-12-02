@@ -55,6 +55,6 @@ public class RecipeSearchProvider implements UserFoodSearchProvider {
 
     private static FoodSearchResult toResult(RecipeVersion v) {
         return new FoodSearchResult(FoodSearchResult.Type.USER_RECIPE, v.recipeId(), v.recipeName(), null,
-                PrepState.COOKED, v.per100Cooked() == null ? null : v.per100Cooked().kcal(), "g", FoodSource.USER);
+                PrepState.COOKED, "g", FoodSource.USER, v.per100Cooked());
     }
 }

@@ -1,5 +1,6 @@
 package com.nutritrack.bot.service.telegram;
 
+import org.telegram.telegrambots.meta.api.methods.AnswerInlineQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
@@ -17,6 +18,9 @@ public interface CountCaloriesBot {
     Message execute(SendPhoto photo);
 
     void execute(EditMessageText message);
+
+    /** Answers an inline query ({@code @bot rice}); failures (e.g. an expired query) are thrown. */
+    void execute(AnswerInlineQuery answer);
 
     /** Stops the button's loading indicator in the Telegram client; failures are not errors. */
     default void answerCallback(String callbackQueryId) {
