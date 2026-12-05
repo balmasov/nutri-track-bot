@@ -14,6 +14,8 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,9 +46,12 @@ public class RecipeRepository {
     }
 
     private final JdbcTemplate jdbc;
+    /** "Now" for {@code ready_at}, so it is the same day as the diary (tests use a fixed clock). */
+    private final Clock clock;
 
-    public RecipeRepository(JdbcTemplate jdbc) {
+    public RecipeRepository(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     // --- recipes -------------------------------------------------------------------------------------
@@ -140,10 +145,10 @@ public class RecipeRepository {
                         UPDATE nutri_bot.recipe_version SET raw_total_g = ?, cooked_weight_g = ?, cookware_id = ?,
                             gross_weight_g = ?, tare_g = ?, kcal_total = ?, protein_total = ?, fat_total = ?, carbs_total = ?,
                             kcal_100g_cooked = ?, protein_100g_cooked = ?, fat_100g_cooked = ?, carbs_100g_cooked = ?,
-                            weight_only = ?, status = 'ready', ready_at = now()
+                            weight_only = ?, status = 'ready', ready_at = ?
                         WHERE id = ?""",
                 rawTotal, cookedWeight, cookwareId, gross, tare, t.kcal(), t.protein(), t.fat(), t.carbs(),
-                p.kcal(), p.protein(), p.fat(), p.carbs(), weightOnly, versionId);
+                p.kcal(), p.protein(), p.fat(), p.carbs(), weightOnly, Timestamp.from(clock.instant()), versionId);
     }
 
     // --- ingredients ---------------------------------------------------------------------------------

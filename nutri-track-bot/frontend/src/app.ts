@@ -95,6 +95,9 @@ export function unitLabel(): string {
 /** "350 kcal · P 20 · F 10 · C 40" (lite mode: kcal and protein only, as /today in the chat). */
 export function nutrients(n: Nutrients | null | undefined): string {
   if (!n) return MISSING;
+  // USDA "carbohydrate by difference" can be slightly negative; show such values as 0 (the stored data stays as is).
+  const pos = (v: number | null) => (v === null ? null : Math.max(0, v));
+  n = { kcal: pos(n.kcal), protein: pos(n.protein), fat: pos(n.fat), carbs: pos(n.carbs) };
   const parts = [`${num(n.kcal)} ${t("kcal")}`, `${t("protein_short")} ${num(n.protein, 1)}`];
   if (!lite()) parts.push(`${t("fat_short")} ${num(n.fat, 1)}`, `${t("carbs_short")} ${num(n.carbs, 1)}`);
   return parts.join(" · ");

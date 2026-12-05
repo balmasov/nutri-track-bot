@@ -272,6 +272,69 @@ class MiniAppApiIT {
         }
     }
 
+    @Test
+    void calendarAddFoodSearchesAndLogsToTheSelectedDay() {
+        get("/me", "en");
+        recipes.start(user, "Buckwheat porridge");
+        recipes.addIngredient(user, dryBuckwheat, 100);
+        recipes.finishIngredients(user);
+        RecipeVersion porridge = recipes.finishCooking(user, 300, true).orElseThrow();
+
+        // Live search: the user's recipe first, then reference foods; short queries find nothing.
+        JsonNode found = get("/foods/search?q=buckwheat", "en");
+        assertThat(found.size()).isGreaterThan(1);
+        assertThat(found.get(0).path("kind").asText()).isEqualTo("recipe");
+        assertThat(found.get(0).path("recipeId").asLong()).isEqualTo(porridge.recipeId());
+        assertThat(found.get(0).path("per100").path("kcal").asDouble())
+                .isCloseTo(porridge.per100Cooked().kcal(), within(0.001));
+        JsonNode food = found.get(1);
+        assertThat(food.path("kind").asText()).isEqualTo("food");
+        assertThat(food.path("ref").asText()).isNotEmpty();
+        assertThat(get("/foods/search?q=b", "en")).isEmpty();
+        assertThat(get("/foods/search?q=", "en")).isEmpty();
+        assertThat(get("/foods/recent", "en")).isEmpty();
+
+        // The card of a chosen product: an Open Food Facts product has a label serving.
+        JsonNode card = get("/foods/product?ref=o70000000031", "en");
+        assertThat(card.path("name").asText()).isEqualTo("Test oat bites");
+        assertThat(card.path("serving").path("size").asDouble()).isEqualTo(30.0);
+        assertThat(card.path("gtin").isNull()).isTrue();
+        assertThat(call(HttpMethod.GET, "/foods/product?ref=x", auth("en"), null).getStatusCode().value()).isEqualTo(400);
+
+        // Logging to the selected (past) day, with the meal chosen in the panel.
+        JsonNode logged = post("/diary/entries", Map.of("ref", food.path("ref").asText(), "grams", 80, "meal", "dinner",
+                "date", "2026-11-28"), 201);
+        assertThat(logged.path("date").asText()).isEqualTo("2026-11-28");
+        assertThat(logged.path("entries").get(0).path("meal").asText()).isEqualTo("dinner");
+        assertThat(get("/diary/day?date=2026-11-28", "en").path("entries")).hasSize(1);
+        assertThat(get("/diary/day?date=" + TODAY, "en").path("entries")).isEmpty();
+
+        // A recipe by cooked grams: that version's share of the pot.
+        JsonNode recipe = post("/diary/entries", Map.of("recipeId", porridge.recipeId(), "grams", 150,
+                "meal", "breakfast", "date", TODAY.toString()), 201);
+        JsonNode recipeEntry = recipe.path("entries").get(0);
+        assertThat(recipeEntry.path("grams").asDouble()).isEqualTo(150.0);
+        assertThat(recipeEntry.path("kcal").asDouble()).isCloseTo(porridge.totals().kcal() / 2, within(0.01));
+
+        // Recent: newest first, with the last amount.
+        JsonNode recent = get("/foods/recent", "en");
+        assertThat(recent).extracting(r -> r.path("kind").asText()).containsExactly("recipe", "food");
+        assertThat(recent.get(0).path("lastGrams").asDouble()).isEqualTo(150.0);
+        assertThat(recent.get(1).path("lastGrams").asDouble()).isEqualTo(80.0);
+
+        // Never ahead of the user's today, not more than a year back, not another user's recipe.
+        for (Map<String, Object> bad : List.of(
+                Map.<String, Object>of("ref", food.path("ref").asText(), "grams", 10, "date", TODAY.plusDays(1).toString()),
+                Map.<String, Object>of("ref", food.path("ref").asText(), "grams", 10, "date", TODAY.minusDays(400).toString()),
+                Map.<String, Object>of("ref", food.path("ref").asText(), "grams", 10, "date", "28.11.2026"),
+                Map.<String, Object>of("recipeId", porridge.recipeId(), "grams", 0))) {
+            assertThat(call(HttpMethod.POST, "/diary/entries", auth("en"), bad).getStatusCode().value())
+                    .as(bad.toString()).isEqualTo(400);
+        }
+        assertThat(call(HttpMethod.POST, "/diary/entries", auth(user + 1000, "en"),
+                Map.of("recipeId", porridge.recipeId(), "grams", 100)).getStatusCode().value()).isEqualTo(404);
+    }
+
     // --- recipes -------------------------------------------------------------------------------------
 
     @Test

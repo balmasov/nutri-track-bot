@@ -1,6 +1,7 @@
 import { api, type Day, type DayTotal, type Month } from "../api";
 import { amount, clear, h, loading, num, nutrients, session, showError, t } from "../app";
 import { confirm, haptic } from "../telegram";
+import { renderAddFood } from "./addfood";
 
 const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
 const SVG = "http://www.w3.org/2000/svg";
@@ -46,7 +47,9 @@ export function renderDiary(view: HTMLElement, rest: string[]): void {
   const calendar = h("div", { class: "calendar" });
   const chart = h("div", { class: "chart" });
   const detail = h("section", { class: "card" });
-  clear(view, header, calendar, chart, detail);
+  const adder = h("section", { class: "card add-food", "data-testid": "add-food" });
+  adder.hidden = true;
+  clear(view, header, calendar, adder, detail, chart);
 
   async function loadMonth(): Promise<void> {
     clear(header,
@@ -66,6 +69,7 @@ export function renderDiary(view: HTMLElement, rest: string[]): void {
   }
 
   function select(date: string): void {
+    if (state.selected !== date) closeAdder(false);
     state.selected = date;
     calendar.querySelectorAll(".day").forEach((el) => el.classList.toggle("selected", el.getAttribute("data-date") === date));
     chart.querySelectorAll("path.bar").forEach((el) => el.classList.toggle("selected", el.getAttribute("data-date") === date));
@@ -179,9 +183,30 @@ export function renderDiary(view: HTMLElement, rest: string[]): void {
     }
   }
 
+  function openAdder(): void {
+    const date = state.selected;
+    adder.hidden = false;
+    renderAddFood(adder, date, dayTitle(date), date === session.me.today, async () => {
+      await loadMonth();
+      await loadDay();
+    }, () => closeAdder());
+    adder.scrollIntoView({ behavior: "smooth", block: "start" });
+    void loadDay();
+  }
+
+  function closeAdder(reload = true): void {
+    if (adder.hidden) return;
+    adder.hidden = true;
+    clear(adder);
+    if (reload) void loadDay();
+  }
+
   function drawDay(day: Day): void {
+    const canAdd = day.date <= session.me.today && adder.hidden;
     const parts: (Node | null)[] = [
-      h("h2", {}, dayTitle(day.date)),
+      h("div", { class: "row between" },
+        h("h2", {}, dayTitle(day.date)),
+        canAdd ? h("button", { class: "primary", "data-testid": "add-food-open", onclick: openAdder }, t("add_food")) : null),
       day.entries.length ? h("p", { class: "totals", "data-testid": "day-totals" }, nutrients(day.totals)) : null,
       day.totals.incomplete ? h("p", { class: "muted small" }, t("incomplete")) : null,
     ];

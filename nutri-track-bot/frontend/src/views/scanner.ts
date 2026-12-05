@@ -128,7 +128,7 @@ export function renderScanner(view: HTMLElement): void {
 
   function show(card: ProductCard): void {
     if (!card.found) {
-      clear(result, h("div", { class: "card" }, h("p", {}, t("scan_not_found", card.gtin))));
+      clear(result, h("div", { class: "card" }, h("p", {}, t("scan_not_found", card.gtin ?? ""))));
       return;
     }
     const grams = h("input", { type: "text", inputmode: "decimal", class: "amount", placeholder: unitLabel(), "aria-label": unitLabel() });

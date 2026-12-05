@@ -9,6 +9,8 @@ import com.nutritrack.bot.diary.model.UserProfile;
 import com.nutritrack.bot.food.product.Product;
 import com.nutritrack.bot.food.product.ProductCatalog;
 import com.nutritrack.bot.food.product.ProductRef;
+import com.nutritrack.bot.recipe.RecipeService;
+import com.nutritrack.bot.recipe.model.RecipeVersion;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +30,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Diary calendar: month totals, one day's entries, logging a scanned product and deleting an entry. Days are the
+ * Diary calendar: month totals, one day's entries, logging a product or recipe (to any recent day) and deleting an entry. Days are the
  * user's local days (time zone of the profile). Logging uses {@link DiaryService} (nutrient snapshot as in the chat).
  */
 @RestController
@@ -38,6 +40,8 @@ public class MiniAppDiaryController {
     /** Grams or servings accepted from the Mini App (same order of magnitude as the chat parser allows). */
     static final double MAX_GRAMS = 10_000;
     static final double MAX_SERVINGS = 100;
+    /** How far back the calendar may log (a year and a day, so "the same day last year" works). */
+    static final int MAX_DAYS_BACK = 366;
 
     private final DiaryService diary;
     private final ProductCatalog catalog;
@@ -45,9 +49,11 @@ public class MiniAppDiaryController {
     private final DiaryTexts t;
     private final UserLane lane;
     private final Clock clock;
+    private final RecipeService recipes;
 
     public MiniAppDiaryController(DiaryService diary, ProductCatalog catalog, MiniAppSession session, DiaryTexts t,
-                                  UserLane lane, Clock clock) {
+                                  UserLane lane, Clock clock, RecipeService recipes) {
+        this.recipes = recipes;
         this.diary = diary;
         this.catalog = catalog;
         this.session = session;
@@ -85,21 +91,25 @@ public class MiniAppDiaryController {
         return day(user.id(), day, MiniAppSession.locale(profile, user));
     }
 
-    /** Logs a product (food id or {@code o<barcode>}) for today, in grams or label servings. */
+    /**
+     * Logs a product (food id or {@code o<barcode>}) in grams or label servings, or a recipe (its latest ready version) in
+     * cooked grams, on {@code date} (default: the user's today; up to {@value #MAX_DAYS_BACK} days back, never ahead).
+     */
     @PostMapping("/entries")
     @ResponseStatus(HttpStatus.CREATED)
     public MiniAppDto.Logged log(InitDataValidator.WebAppUser user, @RequestBody MiniAppDto.LogRequest request) {
-        ProductRef ref = ProductRef.decode(request.ref()).orElseThrow(() -> MiniAppException.badRequest("bad_product"));
-        Product product = catalog.find(ref).orElseThrow(MiniAppException::notFound);
-        Double servings = request.servings();
-        Double grams = request.grams();
-        if (servings != null) {
-            if (!(servings > 0 && servings <= MAX_SERVINGS) || product.serving() == null) {
-                throw MiniAppException.badRequest("bad_amount");
+        UserProfile profile = session.profile(user);
+        LocalDate today = profile.today(clock);
+        LocalDate date = today;
+        if (request.date() != null) {
+            try {
+                date = LocalDate.parse(request.date());
+            } catch (DateTimeParseException e) {
+                throw MiniAppException.badRequest("bad_date");
             }
-            grams = null;
-        } else if (grams == null || !(grams > 0 && grams <= MAX_GRAMS)) {
-            throw MiniAppException.badRequest("bad_amount");
+            if (date.isAfter(today) || date.isBefore(today.minusDays(MAX_DAYS_BACK))) {
+                throw MiniAppException.badRequest("bad_date");
+            }
         }
         Meal meal = null;
         if (request.meal() != null) {
@@ -109,11 +119,35 @@ public class MiniAppDiaryController {
                 throw MiniAppException.badRequest("bad_meal");
             }
         }
-        Double g = grams;
-        Meal chosen = meal;
-        DiaryService.Logged logged = lane.call(user.id(), () -> diary.logProduct(user.id(), product, g, servings,
-                chosen == null ? diary.defaultMeal(user.id()) : chosen));
-        Locale locale = session.locale(user);
+        Meal chosen = meal != null ? meal : date.equals(today) ? diary.defaultMeal(user.id()) : Meal.SNACK;
+        LocalDate day = date;
+        DiaryService.Logged logged;
+        if (request.recipeId() != null) {
+            RecipeVersion version = recipes.latest(user.id(), request.recipeId()).filter(RecipeVersion::loggable)
+                    .orElseThrow(MiniAppException::notFound);
+            double grams = request.grams() == null ? 0 : request.grams();
+            if (!(grams > 0 && grams <= MAX_GRAMS)) {
+                throw MiniAppException.badRequest("bad_amount");
+            }
+            logged = lane.call(user.id(), () -> diary.logRecipe(user.id(), day, version, grams, chosen));
+        } else {
+            ProductRef ref = ProductRef.decode(request.ref())
+                    .orElseThrow(() -> MiniAppException.badRequest("bad_product"));
+            Product product = catalog.find(ref).orElseThrow(MiniAppException::notFound);
+            Double servings = request.servings();
+            Double grams = request.grams();
+            if (servings != null) {
+                if (!(servings > 0 && servings <= MAX_SERVINGS) || product.serving() == null) {
+                    throw MiniAppException.badRequest("bad_amount");
+                }
+                grams = null;
+            } else if (grams == null || !(grams > 0 && grams <= MAX_GRAMS)) {
+                throw MiniAppException.badRequest("bad_amount");
+            }
+            Double g = grams;
+            logged = lane.call(user.id(), () -> diary.logProduct(user.id(), day, product, g, servings, chosen));
+        }
+        Locale locale = MiniAppSession.locale(profile, user);
         return new MiniAppDto.Logged(logged.date(), logged.entries().stream().map(e -> entry(e, locale)).toList());
     }
 

@@ -148,6 +148,20 @@ export interface Food {
   per100: Nutrients;
 }
 
+/** A line of the "Add food" search (MiniAppDto.SearchItem). */
+export interface SearchItem {
+  kind: "food" | "recipe";
+  ref: string | null;
+  recipeId: number | null;
+  name: string;
+  brand: string | null;
+  state: string | null;
+  basisUnit: string;
+  source: string | null;
+  per100: Nutrients | null;
+  lastGrams: number | null;
+}
+
 export interface Cookware {
   id: number;
   name: string;
@@ -156,7 +170,7 @@ export interface Cookware {
 
 export interface ProductCard {
   found: boolean;
-  gtin: string;
+  gtin: string | null;
   ref: string | null;
   name: string | null;
   brand: string | null;

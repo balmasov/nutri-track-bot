@@ -92,14 +92,24 @@ public class DiaryService {
      * {@code servings} is null.
      */
     public Logged logProduct(long userId, Product product, Double grams, Double servings, Meal meal) {
-        return log(userId, today(userId), List.of(productEntry(product, grams, servings, meal, null)));
+        return logProduct(userId, today(userId), product, grams, servings, meal);
+    }
+
+    /** {@link #logProduct(long, Product, Double, Double, Meal)} on a given local day (Mini App calendar). */
+    public Logged logProduct(long userId, LocalDate date, Product product, Double grams, Double servings, Meal meal) {
+        return log(userId, date, List.of(productEntry(product, grams, servings, meal, null)));
     }
 
     /**
      * Logs {@code cookedGrams} of a ready recipe version; the snapshot is that version's share of the pot.
      */
     public Logged logRecipe(long userId, RecipeVersion version, double cookedGrams, Meal meal) {
-        return log(userId, today(userId), List.of(recipeEntry(version, cookedGrams, meal, null)));
+        return logRecipe(userId, today(userId), version, cookedGrams, meal);
+    }
+
+    /** {@link #logRecipe(long, RecipeVersion, double, Meal)} on a given local day (Mini App calendar). */
+    public Logged logRecipe(long userId, LocalDate date, RecipeVersion version, double cookedGrams, Meal meal) {
+        return log(userId, date, List.of(recipeEntry(version, cookedGrams, meal, null)));
     }
 
     /** Logs an entry whose snapshot was computed by the caller (e.g. a cooked food logged by its raw weight). */

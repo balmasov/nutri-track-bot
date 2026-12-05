@@ -69,7 +69,25 @@ public final class MiniAppDto {
     }
 
     /** Log a product: {@code ref} = food id or {@code o<barcode>}; grams, or label servings when given. */
-    public record LogRequest(String ref, Double grams, Double servings, String meal) {
+    /**
+     * A diary entry from the Mini App: a product ({@code ref}: food id or {@code o<barcode>}) in grams or label servings,
+     * or a recipe ({@code recipeId}, its latest ready version) in cooked grams; {@code date} ({@code YYYY-MM-DD}, default
+     * the user's today) lets the calendar log to the selected day.
+     */
+    public record LogRequest(String ref, Double grams, Double servings, String meal, Long recipeId, String date) {
+
+        public LogRequest(String ref, Double grams, Double servings, String meal) {
+            this(ref, grams, servings, meal, null, null);
+        }
+    }
+
+    /**
+     * One line of the food search of the Mini App's "Add food": {@code kind} "recipe" (the user's own, logged by cooked
+     * grams; {@code recipeId}) or "food" (a reference food or product; {@code ref} for {@code /foods/product} and
+     * logging). {@code lastGrams}: the amount logged last time (recent items only).
+     */
+    public record SearchItem(String kind, String ref, Long recipeId, String name, String brand, String state,
+                             String basisUnit, String source, NutrientValues per100, Double lastGrams) {
     }
 
     public record Logged(LocalDate date, List<Entry> entries) {
@@ -153,6 +171,15 @@ public final class MiniAppDto {
 
         static ProductCard notFound(String gtin) {
             return new ProductCard(false, Gtin.toEan13(gtin), null, null, null, null, 0, null, null, null, null, null);
+        }
+
+        /** A product chosen from search (no scanned barcode). */
+        static ProductCard of(Product p, String offAttribution) {
+            Serving serving = p.serving() == null ? null : new Serving(p.serving().size(), p.serving().unit(),
+                    p.serving().description(), NutrientValues.of(p.serving().perServing()));
+            return new ProductCard(true, null, p.ref().encode(), p.name(), p.brand(), p.source().dbValue(),
+                    p.confidence(), p.basisUnit(), NutrientValues.of(p.per100()), serving, p.packageSize(),
+                    p.openFoodFacts() ? offAttribution : null);
         }
 
         static ProductCard of(String gtin, Product p, String offAttribution) {

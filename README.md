@@ -328,6 +328,11 @@ buttons only when `MINIAPP_URL` is set.
 - **Diary**: month calendar (Sunday-first for English, Monday-first for Russian) with each day's kcal; a single-series
   bar chart (tap a bar or a day to select it); the selected day's totals (`P/F/C`; kcal and protein only in lite
   mode) and entries by meal. Days are the user's local days; amounts in g or oz as chosen.
+  **➕ Add food** on the selected day (today or up to a year back): pick the meal, type a food and the list updates as
+  you type (your recipes first, then USDA foods and branded products; recently logged foods while the field is
+  empty), choose one, enter the amount (or 1 label serving) and log. The panel stays open to add several foods.
+  API: `GET /api/miniapp/foods/search?q=`, `/foods/recent`, `/foods/product?ref=`; `POST /diary/entries` takes
+  `date` and `recipeId` (cooked grams).
 - **Recipes**: list, versions of a recipe (ready versions are read-only; open one to see its ingredients and
   weights). **Edit** creates a new **draft version** with the latest ingredients (`RecipeService.edit`, the same
   unfinished version the chat dialog uses, one per user), whose amounts can be changed, ingredients removed or added

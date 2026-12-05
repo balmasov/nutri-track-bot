@@ -96,3 +96,12 @@ details.version summary { cursor: pointer; }
 .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; background: transparent; color: var(--hint); padding: 8px 0; border-radius: 0; font-size: 12px; }
 .tab.active { color: var(--accent); }
 .tab-icon { font-size: 18px; line-height: 1; }
+
+.add-food .add-title { margin: 0; }
+.add-food .segmented { margin: 8px 0; }
+.add-food .segmented span { padding: 8px 4px; font-size: 13px; }
+.add-food .results .list-item { padding: 10px 4px; }
+.add-food .chosen h3 { margin-top: 12px; }
+.add-food .chosen .row .primary { flex: 1; }
+.logged-status { color: var(--link); min-height: 0; }
+.logged-status:empty { display: none; }
