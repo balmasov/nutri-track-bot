@@ -5,18 +5,17 @@ import com.nutritrack.bot.exception.UserMistakeException;
 import com.nutritrack.bot.service.exception.ExceptionService;
 import com.nutritrack.bot.service.message.MessageService;
 import com.nutritrack.bot.service.parser.dto.CustomUpdate;
+import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-
-import javax.inject.Inject;
 
 import static com.nutritrack.bot.config.MessageKey.SERVER_ERR_MSG;
 import static com.nutritrack.bot.config.MessageKey.USER_ERR_MSG;
 
+@Component
 public class ExceptionServiceImpl implements ExceptionService {
 
     private final MessageService msgService;
 
-    @Inject
     public ExceptionServiceImpl(MessageService msgService) {
         this.msgService = msgService;
     }

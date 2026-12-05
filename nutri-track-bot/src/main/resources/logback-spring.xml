@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Every log line carries update_id and user_id from the MDC (set by UpdateProcessor).
+  Default: one key=value line per event. Activate the Spring profile "json-logs"
+  (SPRING_PROFILES_ACTIVE=json-logs) for JSON lines in logstash format, e.g. for log shippers.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <property name="TEXT_PATTERN"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{36} update_id=%X{update_id:--} user_id=%X{user_id:--} - %msg%n%wEx"/>
+
+    <appender name="TEXT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${TEXT_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+
+    <springProfile name="json-logs">
+        <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+                <format>logstash</format>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="JSON"/>
+        </root>
+    </springProfile>
+    <springProfile name="!json-logs">
+        <root level="INFO">
+            <appender-ref ref="TEXT"/>
+        </root>
+    </springProfile>
+</configuration>

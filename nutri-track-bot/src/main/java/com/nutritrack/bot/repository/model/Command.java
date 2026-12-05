@@ -5,7 +5,14 @@ public enum Command {
     CANCEL,
     START,
     HELP,
-    DELETE;
+    DELETE,
+    FOOD,
+    TODAY,
+    SETTINGS,
+    COOKWARE,
+    REMINDERS,
+    WEEK,
+    EXPORT;
 
     public static Command get(String value) {
         for (Command enumConstant : values()) {

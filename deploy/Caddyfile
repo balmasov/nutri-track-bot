@@ -1,0 +1,24 @@
+# HTTPS reverse proxy for the Telegram Mini App (prompt 08 C). Started only with the compose profile
+# "miniapp": `docker compose --profile miniapp up -d` (or COMPOSE_PROFILES=miniapp in .env).
+# Caddy gets and renews a Let's Encrypt certificate for MINIAPP_DOMAIN automatically (DNS A/AAAA record
+# pointing to this server and ports 80 + 443 open are required).
+{$MINIAPP_DOMAIN} {
+	encode zstd gzip
+
+	# Only the Mini App is public: the SPA and its initData-checked API. Actuator and everything else stay
+	# private (the app port is published on 127.0.0.1 only).
+	@miniapp path /app /app/* /api/miniapp/*
+	handle @miniapp {
+		reverse_proxy app:8080
+	}
+	handle {
+		respond 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

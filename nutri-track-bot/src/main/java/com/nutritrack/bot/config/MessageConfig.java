@@ -1,6 +1,5 @@
 package com.nutritrack.bot.config;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,7 +10,6 @@ import java.util.Properties;
 public class MessageConfig {
     private final Properties properties;
 
-    @Inject
     public MessageConfig(String filename) {
         properties = new Properties();
         try (InputStream input = getClass().getClassLoader().getResourceAsStream(filename)) {

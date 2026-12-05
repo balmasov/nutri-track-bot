@@ -22,10 +22,6 @@ out/
 Thumbs.db
 Desktop.ini
 
-# AWS SAM build artifacts
-.build/
-.aws-sam/
-
 # Log files
 *.log
 
@@ -40,3 +36,6 @@ Desktop.ini
 # Temporary files
 *.tmp
 *.temp
+
+# Local environment (secrets)
+.env

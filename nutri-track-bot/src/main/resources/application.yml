@@ -1,0 +1,134 @@
+# All values come from environment variables (see .env.example at the repository root).
+spring:
+  application:
+    name: nutri-track-bot
+  main:
+    banner-mode: off
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nutri_bot}
+    username: ${DB_USER:nutri}
+    password: ${DB_PASSWORD:nutri}
+    hikari:
+      pool-name: nutri-db
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      # pg_trgm functions/operators live in nutri_bot (or public if installed there before); the word
+      # similarity threshold of the fuzzy food search ("chiken brest") is a bit lower than the default 0.6.
+      connection-init-sql: SET search_path TO nutri_bot, public; SET pg_trgm.word_similarity_threshold = 0.45
+  flyway:
+    # Tables live in the nutri_bot schema; Flyway keeps its history table there too.
+    schemas: nutri_bot
+    default-schema: nutri_bot
+    # The production database predates Flyway: baseline it at V1 (= the existing schema) and
+    # apply only later migrations. On an empty database V1 creates the schema.
+    baseline-on-migrate: true
+    baseline-version: 1
+    # Values of ${...} placeholders in migrations (V8 computes food.energy_dense with it).
+    placeholders:
+      energy_dense_kcal: ${LITE_ENERGY_DENSE_KCAL:250}
+  servlet:
+    multipart:
+      # Scanner photo fallback (the SPA downscales photos to ~2048 px JPEG first).
+      max-file-size: ${MINIAPP_MAX_UPLOAD_SIZE:10MB}
+      max-request-size: ${MINIAPP_MAX_UPLOAD_SIZE:10MB}
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
+
+bot:
+  token: ${BOT_TOKEN:}
+  username: ${BOT_USERNAME:}
+  # polling (default) | webhook (reserved) | none (no Telegram connection, replies are logged)
+  mode: ${BOT_MODE:polling}
+  executor:
+    threads: ${BOT_EXECUTOR_THREADS:8}
+    shutdown-timeout: ${SHUTDOWN_TIMEOUT:30s}
+
+# Food database import (`--import-fdc`, see README "Food database").
+fdc:
+  import:
+    # Comma-separated FDC CSV zips (URLs or paths); used by `--import-fdc` without a value.
+    sources: ${FDC_IMPORT_SOURCES:https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip,https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip}
+    cache-dir: ${FDC_IMPORT_CACHE_DIR:}
+
+# Open Food Facts (ODbL) barcode fallback.
+off:
+  user-agent: ${OFF_USER_AGENT:NutriTrackBot/1.0 (Telegram food logging bot)}
+  dump-url: ${OFF_DUMP_URL:https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz}
+  import-job:
+    enabled: ${OFF_IMPORT_ENABLED:false}
+    cron: ${OFF_IMPORT_CRON:0 30 3 * * *}
+  live:
+    enabled: ${OFF_LIVE_LOOKUP_ENABLED:true}
+    max-per-minute: ${OFF_LIVE_MAX_PER_MINUTE:10}
+    recheck-after: ${OFF_LIVE_RECHECK_AFTER:7d}
+
+# Persistent job scheduler (db-scheduler on PostgreSQL): reminders, weekly reports, daily metrics.
+scheduler:
+  # false: this instance does not run jobs (it can still schedule them); several instances may run jobs safely.
+  enabled: ${SCHEDULER_ENABLED:true}
+  threads: ${SCHEDULER_THREADS:4}
+  # How often due jobs are looked for, i.e. the precision of reminder times.
+  polling-interval: ${SCHEDULER_POLLING_INTERVAL:10s}
+  shutdown-max-wait: ${SHUTDOWN_TIMEOUT:30s}
+  # Daily aggregate metrics log line (cron with seconds, UTC).
+  metrics-cron: ${METRICS_LOG_CRON:0 5 6 * * *}
+
+# Opt-in reminders, evening summary and weekly report (/reminders, /week).
+reminders:
+  # Global rate of scheduled sends (Telegram allows ~30 messages/s for broadcasts).
+  sends-per-second: ${REMINDERS_SENDS_PER_SECOND:20}
+  # Bot-initiated messages per user and local day.
+  max-per-day: ${REMINDERS_MAX_PER_DAY:3}
+  # Quiet hours in each user's local time (start = end: none).
+  quiet-start: ${REMINDERS_QUIET_START:22:00}
+  quiet-end: ${REMINDERS_QUIET_END:08:00}
+  # A reminder delayed more than this (e.g. downtime) is skipped.
+  max-lateness: ${REMINDERS_MAX_LATENESS:30m}
+  snooze: ${REMINDERS_SNOOZE:30m}
+
+# Lite mode (log only energy-dense foods) and its one-time offer (prompt 07).
+lite:
+  # A food is energy-dense from this many kcal per 100 g (100 ml); also recipes (per 100 g cooked) and OFF products.
+  energy-dense-kcal: ${LITE_ENERGY_DENSE_KCAL:250}
+  # Offer lite mode once to a user who logged on their first day at least this many days ago ...
+  offer-min-days-of-use: ${LITE_OFFER_MIN_DAYS_OF_USE:7}
+  # ... and who did not log on at least offer-min-missed-days of the last offer-window-days (before today).
+  offer-window-days: ${LITE_OFFER_WINDOW_DAYS:7}
+  offer-min-missed-days: ${LITE_OFFER_MIN_MISSED_DAYS:3}
+
+# Inline mode: @bot rice cooked in any chat (enable with BotFather /setinline, see README).
+inline:
+  # cache_time of an answer (answers are personal because they include the user's own recipes).
+  cache-seconds: ${INLINE_CACHE_SECONDS:30}
+
+# Data export (/export, free): files above this size are split into several documents (Telegram allows 50MB).
+export:
+  max-file-size: ${EXPORT_MAX_FILE_SIZE:45MB}
+  # Rows per database round trip while streaming a long history.
+  fetch-size: ${EXPORT_FETCH_SIZE:500}
+
+# Telegram Mini App companion (static SPA under /app, API under /api/miniapp; needs HTTPS, see README).
+miniapp:
+  # Public HTTPS URL of the SPA, e.g. https://bot.example.com/app/ ; empty: no "Open app" buttons in the chat.
+  url: ${MINIAPP_URL:}
+  # Maximum age of Telegram initData (auth_date) accepted by the API.
+  auth-max-age: ${MINIAPP_AUTH_MAX_AGE:24h}
+  # Photos decoded at the same time by the scanner's photo fallback.
+  decode-concurrency: ${MINIAPP_DECODE_CONCURRENCY:2}
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # foodlog: aggregate logging metrics (no per-user data); the port is published on localhost only.
+        include: ${MANAGEMENT_ENDPOINTS:health,foodlog}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true

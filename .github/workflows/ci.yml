@@ -1,0 +1,135 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  verify:
+    name: mvn verify (unit + Testcontainers tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+      # Docker is preinstalled on ubuntu-latest, which Testcontainers uses for PostgreSQL.
+      - name: Build and test
+        working-directory: nutri-track-bot
+        run: mvn -B verify
+
+  # The Mini App's built assets are committed (src/main/resources/static/app), so the Maven and Docker builds need
+  # no Node. This job type-checks and rebuilds them and fails if the commit does not contain the current build.
+  miniapp:
+    name: Mini App (type-check, build, committed assets up to date)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nutri-track-bot/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: nutri-track-bot/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Committed build matches the sources
+        run: |
+          if [ -n "$(git status --porcelain -- ../src/main/resources/static/app)" ]; then
+            git status --porcelain -- ../src/main/resources/static/app
+            echo "::error::Run 'npm ci && npm run build' in nutri-track-bot/frontend and commit src/main/resources/static/app"
+            exit 1
+          fi
+
+  publish:
+    name: Build and push image to GHCR
+    needs: [verify, miniapp]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name (GHCR requires lower case)
+        id: image
+        run: echo "name=${IMAGE,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VPS
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    # Required secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_DEPLOY_PATH (directory with .env on the server),
+    # GHCR_READ_TOKEN (a PAT with read:packages, only needed while the package is private).
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy docker-compose.yml and the Caddyfile to the server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # deploy/Caddyfile: HTTPS proxy of the optional Mini App (compose profile "miniapp")
+          source: docker-compose.yml,deploy/Caddyfile
+          target: ${{ secrets.VPS_DEPLOY_PATH }}
+      - name: Pull and restart
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_IMAGE: ${{ needs.publish.outputs.image }}:${{ github.sha }}
+          GHCR_USER: ${{ github.repository_owner }}
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: APP_IMAGE,GHCR_USER,GHCR_READ_TOKEN
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.VPS_DEPLOY_PATH }}"
+            if [ -n "${GHCR_READ_TOKEN:-}" ]; then
+              echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            fi
+            # Pin the exact image of this commit; .env keeps BOT_TOKEN and DB settings.
+            export APP_IMAGE
+            docker compose pull
+            docker compose up -d --no-build --remove-orphans
+            docker image prune -f
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null; then
+                echo "Healthy: $APP_IMAGE"; exit 0
+              fi
+              sleep 2
+            done
+            echo "App did not become healthy"; docker compose logs --tail=100 app; exit 1

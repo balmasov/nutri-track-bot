@@ -1,0 +1,686 @@
+# alias_ru | regex on FDC description (case-insensitive) | max foods (default 6)
+# --- Grains, cereals, porridge
+гречка|^buckwheat( groats)?(, roasted, (dry|cooked))?$|6
+гречневая крупа|^buckwheat groats|4
+гречневая каша|^buckwheat groats, roasted, cooked$|2
+гречневая мука|^(buckwheat flour|flour, buckwheat)|2
+рис|^rice, (white, (long-grain, regular, (raw, enriched|enriched, cooked)|cooked, (no added fat|ns as to fat)|medium-grain, (raw|cooked), enriched)|cooked, nfs)|6
+белый рис|^rice, white, (long-grain, regular, (raw, enriched|enriched, cooked)|cooked, no added fat)$|4
+бурый рис|^rice, brown|6
+коричневый рис|^rice, brown, (long-grain|medium-grain)|4
+пропаренный рис|^rice, white, long-grain, parboiled|4
+круглый рис|^rice, white, (short|medium)-grain|4
+
+
+дикий рис|^(rice, )?wild rice|3
+рисовая каша|^rice, white, cooked, (no added fat|ns as to fat)$|2
+плов|^rice pilaf|3
+жареный рис|^(rice, fried|restaurant, chinese, fried rice)|4
+овсянка|^(oats(, raw)?|oatmeal, (nfs|regular or quick, made with water, no added fat|instant, plain, made with water, no added fat)|cereals, oats, (regular and quick, not fortified, dry|regular and quick and instant, unenriched, cooked with water \(includes boiling and simmering\), without salt))$|6
+овсяные хлопья|^(oats|cereals, oats, (regular and quick, not fortified, dry|instant, fortified, plain, dry))|4
+овсяная каша|^oatmeal, (regular or quick, made with (water|milk), no added fat|nfs)|4
+геркулес|^cereals, oats, regular and quick, not fortified, dry$|1
+овсяные отруби|^oat bran|2
+пшено|^millet(, raw|, cooked)?$|3
+пшённая каша|^millet, cooked$|1
+манка|^(semolina|cereals, farina|cream of wheat)|4
+манная каша|^(cream of wheat|cereals, farina, (unenriched|enriched), cooked)|3
+перловка|^barley, pearled|3
+перловая крупа|^barley, pearled|2
+ячмень|^barley(, hulled)?$|3
+ячневая крупа|^barley, pearled, raw$|1
+булгур|^bulgur|3
+кускус|^couscous|3
+киноа|^quinoa|4
+кукурузная крупа|^(cornmeal|corn grits|cereals, corn grits|hominy)|4
+полента|^(polenta|cornmeal mush)|2
+мамалыга|^(cornmeal mush|polenta)|2
+кукурузная мука|^cornmeal, (whole-grain|degermed)|3
+пшеничная мука|^(flour, (wheat|whole wheat|00|bread)|wheat flours?, )|5
+мука|^(flour, (wheat, all-purpose|00|whole wheat|bread)|wheat flour, white, (all-purpose|bread))|4
+цельнозерновая мука|^(flour, whole wheat|wheat flour, whole-grain)|3
+ржаная мука|^(rye flour|flour, rye)|3
+рисовая мука|^flour, rice|3
+кукурузные хлопья|^(cereal, corn flakes|cereals ready-to-eat, .*corn flakes)|3
+отруби|^(wheat bran|oat bran|rice bran)|4
+амарант|^amaranth|3
+# --- Bread, bakery
+хлеб|^bread, (white|whole wheat|wheat|rye|multigrain|nfs)|8
+белый хлеб|^bread, white, (commercially prepared|nfs|made from home recipe)|3
+батон|^bread, (white|french or vienna|italian)|3
+чёрный хлеб|^bread, (rye|pumpernickel)|4
+ржаной хлеб|^bread, rye|4
+бородинский хлеб|^bread, pumpernickel|2
+цельнозерновой хлеб|^bread, (whole wheat|whole-wheat|multigrain)|4
+хлеб с отрубями|^bread, (bran|oat bran|wheat bran)|2
+багет|^bread, french or vienna|3
+лаваш|^bread, pita|3
+пита|^bread, pita|3
+лепёшка|^(bread, pita|tortillas?, |bread, naan)|4
+тортилья|^tortillas?, (flour|corn)|4
+булочка|^(rolls?, (dinner|hamburger|hard|french)|bun, )|5
+булка для бургера|^rolls?, hamburger or hotdog|2
+бублик|^bagels?|3
+бейгл|^bagels?|3
+сухари|^(bread, crumbs|croutons|zwieback)|3
+панировочные сухари|^bread, crumbs|2
+хлебцы|^(crispbread|crackers, (rye|whole-wheat|crispbread)|rice cake)|4
+крекеры|^crackers?, (saltine|standard snack|nfs|cheese|whole-wheat)|4
+круассан|^croissants?|3
+пончик|^doughnuts?|4
+кекс|^(muffins?|cake, pound)|4
+маффин|^muffins?|4
+блины|^(pancakes?|crepe)|5
+блинчики|^(pancakes?|crepes?)|4
+оладьи|^pancakes?, (plain|buttermilk)|4
+вафли|^waffles?|4
+печенье|^cookies?, (butter|chocolate chip|oatmeal|sugar|shortbread|sandwich|nfs)|6
+овсяное печенье|^cookies?, oatmeal|3
+пряник|^cookies?, (gingersnaps|molasses)|2
+торт|^cake, (chocolate|yellow|white|sponge|nfs|cheesecake)|5
+бисквит|^cake, sponge|2
+чизкейк|^(cheesecake|cake, cheesecake)|3
+пирог|^pie, (apple|cherry|pumpkin|nfs|blueberry)|5
+яблочный пирог|^pie, apple|3
+пирожок|^(turnover|empanada|knish)|3
+пицца|^pizza, (cheese|pepperoni|nfs|with meat)|5
+# --- Pasta, noodles
+макароны|^(pasta|macaroni), (dry|cooked|enriched|nfs|plain)|6
+паста|^pasta, (dry|cooked|plain|enriched)|4
+спагетти|^(spaghetti|pasta)(, (dry|cooked|enriched|plain))*|4
+вермишель|^(noodles, egg|vermicelli|pasta, (dry|cooked), enriched)|3
+лапша|^noodles?, (egg|japanese|chinese|rice|nfs|cooked|chow mein)|6
+яичная лапша|^noodles, egg|4
+рисовая лапша|^(rice noodles|noodles, rice)|3
+лапша быстрого приготовления|^(ramen noodle soup|noodles, (chinese|ramen)|soup, ramen)|3
+макароны по-флотски|^(spaghetti|pasta) with meat sauce|2
+макароны с сыром|^macaroni (and|or noodles with) cheese|4
+лазанья|^lasagna|4
+равиоли|^ravioli|4
+пельмени|^(dumpling|wonton, dumpling|ravioli, meat|pierogi|potsticker)|6
+вареники|^(pierogi|dumpling, potato- or cheese-filled)|4
+манты|^(dumpling|wonton, dumpling or pot sticker, steamed)|2
+хинкали|^(dumpling|wonton, dumpling or pot sticker, steamed)|2
+# --- Dairy
+молоко|^milk, (whole|reduced fat|lowfat|nonfat|fluid|nfs|2%|1%)|8
+цельное молоко|^milk, whole|3
+обезжиренное молоко|^milk, (nonfat|fat free|skim)|3
+молоко 2%|^milk, (reduced fat|2%)|3
+молоко 1%|^milk, (lowfat|1%)|3
+сухое молоко|^milk, dry|4
+сгущёнка|^(milk, condensed|sweetened condensed milk|milk, canned, condensed)|2
+сгущённое молоко|^(milk, condensed|sweetened condensed milk|milk, canned, condensed)|2
+сливки|^(cream, (fluid|heavy|light|half and half|whipping)|half and half)|6
+жирные сливки|^cream, (fluid, heavy whipping|heavy)|3
+взбитые сливки|^cream, whipped|3
+сметана|^sour cream|6
+кефир|^kefir|4
+пахта|^(buttermilk|milk, buttermilk)|3
+йогурт|^yogurt, (plain|greek|nfs|fruit|whole milk|low fat|nonfat|vanilla)|8
+греческий йогурт|^yogurt, greek|6
+натуральный йогурт|^yogurt, (plain|greek, plain)|4
+творог|^(cottage cheese|cheese, cottage)|10
+творог обезжиренный|^(cheese, cottage, (nonfat|lowfat)|cottage cheese, (nonfat|low fat))|4
+зернёный творог|^(cottage cheese|cheese, cottage, creamed)|3
+фермерский сыр|^cottage cheese, farmer's|1
+творожный сыр|^(cream cheese|cheese, cream)|3
+рикотта|ricotta|4
+сыр|^cheese, (cheddar|swiss|mozzarella|nfs|american|colby|gouda|edam|parmesan|monterey|provolone|muenster)|10
+твёрдый сыр|^cheese, (cheddar|swiss|gouda|edam|parmesan, hard)|5
+российский сыр|^cheese, (gouda|edam)|2
+голландский сыр|^cheese, (gouda|edam)|2
+чеддер|^cheese, cheddar|4
+моцарелла|^cheese, mozzarella|5
+пармезан|^cheese, parmesan|4
+фета|^cheese, feta|3
+брынза|^cheese, feta|2
+сулугуни|^cheese, mozzarella, (whole milk|low moisture)|2
+адыгейский сыр|^(cheese, (paneer|queso fresco)|queso fresco)|2
+плавленый сыр|^cheese, (pasteurized process|processed|american)|4
+сливочный сыр|^(cream cheese|cheese, cream)|4
+сыр бри|^cheese, brie|2
+камамбер|^cheese, camembert|2
+сыр с плесенью|^cheese, blue|2
+швейцарский сыр|^cheese, swiss|3
+козий сыр|^cheese, goat|3
+масло сливочное|^butter, (salted|without salt|stick|unsalted|nfs|light)|5
+сливочное масло|^butter, (salted|without salt|stick|unsalted|nfs)|4
+топлёное масло|^(butter oil, anhydrous|ghee)|2
+гхи|^(ghee|butter oil, anhydrous)|2
+маргарин|^margarine|4
+спред|^(margarine-like|spread|vegetable oil spread)|3
+мороженое|^ice creams?, (vanilla|chocolate|nfs|regular|soft serve|strawberry)|6
+пломбир|^ice creams?, (vanilla|rich)|3
+молочный коктейль|^milk ?shake|3
+какао|^(hot chocolate|cocoa|chocolate milk)|4
+# --- Eggs
+яйцо|^egg, (whole|white|yolk)|8
+яйца|^egg, whole, (raw|cooked)|6
+куриное яйцо|^egg, whole, (raw, fresh|cooked, hard-boiled)|3
+варёное яйцо|^(egg, whole, (cooked, hard-boiled|boiled)|egg, whole, boiled or poached)|3
+яйцо всмятку|^egg, whole, (cooked, poached|boiled or poached)|2
+яичница|^(egg, whole, (cooked, fried|fried)|eggs?, whole, fried)|3
+омлет|^(egg omelet|omelet|egg, whole, cooked, omelet)|4
+яичница-болтунья|^(egg, whole, cooked, scrambled|egg, scrambled|scrambled egg)|3
+яичный белок|^egg, white|4
+яичный желток|^egg, yolk|3
+перепелиное яйцо|^egg, quail|1
+# --- Poultry
+курица|^chicken, (broilers? or fryers, (meat only|meat and skin|light meat|dark meat|breast|leg|thigh|drumstick|wing)|whole|nfs)|10
+куриное мясо|^chicken, broilers? or fryers, meat only, (raw|cooked, roasted|cooked, stewed)|3
+куриная грудка|^(chicken, broilers? or fryers, breast|chicken breast,|chicken, breast)|10
+куриное филе|^(chicken, broilers? or fryers, breast, (meat only|skinless, boneless)|chicken breast, .*skin not eaten|chicken, breast, boneless, skinless)|6
+грудка|^chicken, broilers? or fryers, breast, (meat only|skinless)|4
+куриное бедро|^(chicken, broilers? or fryers, (thigh|dark meat, thigh)|chicken thigh)|6
+куриные бёдра|^chicken, broilers? or fryers, (thigh|dark meat, thigh), meat only|3
+куриная голень|^(chicken, broilers? or fryers, (drumstick|dark meat, drumstick)|chicken drumstick)|6
+куриная ножка|^(chicken, broilers? or fryers, (leg|drumstick)|chicken leg)|4
+окорочок|^(chicken, broilers? or fryers, leg|chicken leg)|4
+куриные крылья|^(chicken, broilers? or fryers, wing|chicken wing)|5
+крылышки|^(chicken, broilers? or fryers, wing|chicken wing)|3
+куриный фарш|^chicken, ground|2
+куриная печень|^chicken, (broilers? or fryers, )?liver|3
+куриные сердечки|^chicken, (broilers? or fryers, )?heart|2
+куриные желудки|^chicken, (broilers? or fryers, )?gizzard|2
+куриный бульон|^(soup, chicken broth|chicken broth|soup, stock, chicken)|3
+куриный суп|^(soup, chicken noodle|chicken soup|soup, chicken)|4
+куриные наггетсы|^chicken nuggets|3
+жареная курица|^(fried chicken|chicken, broilers? or fryers, .*fried)|3
+курица гриль|^(chicken, broilers? or fryers, rotisserie|chicken, rotisserie)|3
+индейка|^(turkey, (whole|breast|ground|all classes|young hen|light meat|dark meat|nfs|fryer-roasters)|turkey, )|8
+индейка грудка|^(turkey, (all classes, )?breast|turkey breast)|4
+филе индейки|^turkey, (all classes, )?breast|3
+фарш из индейки|^turkey, ground|3
+утка|^duck, (domesticated|nfs|roasted)|4
+гусь|^goose, domesticated|3
+перепёлка|^quail|2
+# --- Beef, veal
+говядина|^beef, (ground|round|chuck|loin|rib|brisket|top sirloin|flank|tenderloin|nfs|cured|composite)|10
+фарш говяжий|^(beef, ground|ground beef)|6
+говяжий фарш|^(beef, ground|ground beef)|6
+фарш|^(beef, ground|ground beef|pork, ground|turkey, ground|chicken, ground)|6
+мясной фарш|^(beef, ground, 80% lean|pork, ground, fresh)|2
+говядина тушёная|^(beef, (chuck|round).*braised|beef stew)|3
+стейк|^(beef, (loin|top sirloin|rib|short loin|tenderloin|flank|round, eye).*(grilled|broiled|raw)|steak)|6
+бифштекс|^(beef steak|steak|beef, top sirloin, steak)|3
+говяжья вырезка|^beef, (tenderloin|short loin, tenderloin)|3
+ростбиф|^beef, (roast|rib, whole|round, eye of round).*roasted|3
+говяжья грудинка|^beef, brisket|3
+говяжья печень|^beef, variety meats and by-products, liver|2
+печень говяжья|^beef, variety meats and by-products, liver|2
+говяжий язык|^beef, variety meats and by-products, tongue|2
+говяжье сердце|^beef, variety meats and by-products, heart|2
+телятина|^veal, (ground|leg|loin|rib|shoulder|composite|sirloin|cutlet)|5
+солонина|^beef, (corned|cured, corned)|3
+вяленая говядина|^(beef jerky|snacks, beef jerky|meat snacks)|2
+котлета|^(hamburger patty|beef patty|beef, ground, patties|patty)|4
+котлеты|^(beef, ground, patties|hamburger patty|patty)|3
+гамбургер|^(hamburger|cheeseburger)|4
+бургер|^(hamburger|cheeseburger)|4
+# --- Pork, lamb, game
+свинина|^pork, fresh, (loin|ground|shoulder|leg|composite|separable|spareribs|belly)|10
+свиная корейка|^pork, fresh, loin, (center loin|whole)|4
+свиная вырезка|^pork, fresh, loin, tenderloin|3
+свиная шея|^pork, fresh, shoulder|3
+свиная грудинка|^pork, fresh, belly|2
+свиные рёбра|^pork, fresh, spareribs|3
+рёбрышки|^(pork, fresh, (spareribs|backribs)|spare ribs|pork, ribs)|3
+свиной фарш|^pork, ground|3
+свиная отбивная|^(pork chop|pork, fresh, loin, center rib \(chops\))|4
+свиная печень|^pork, fresh, variety meats and by-products, liver|2
+сало|^(pork, fresh, backfat|lard|salt pork|fatback)|4
+шпик|^(pork, fresh, backfat|salt pork)|2
+бекон|^(pork, cured, bacon|bacon)|5
+ветчина|^(ham, |pork, cured, ham)|6
+буженина|^pork, (cured, ham|fresh, leg \(ham\)).*roasted|2
+корейка копчёная|^(canadian bacon|pork, cured, canadian-style bacon)|2
+баранина|^lamb, (domestic|ground|leg|loin|shoulder|rib|new zealand|nfs|composite)|6
+ягнятина|^lamb, (domestic|leg|loin)|3
+кролик|^(rabbit|game meat, rabbit)|3
+оленина|^(game meat, deer|venison)|3
+кабан|^game meat, boar|1
+# --- Sausages, deli
+колбаса|^(sausage, |bologna|salami|frankfurter|kielbasa|polish sausage)|8
+варёная колбаса|^(bologna|sausage, (bologna|luncheon))|3
+докторская колбаса|^bologna|2
+копчёная колбаса|^(kielbasa|sausage, (polish|smoked)|polish sausage)|3
+салями|^salami|3
+сервелат|^(salami|sausage, summer|summer sausage)|2
+сосиски|^(frankfurter|hot dog|sausage, (turkey|chicken|beef and pork), frankfurter)|5
+сосиска|^(frankfurter|hot dog)|3
+сардельки|^(frankfurter|sausage, (polish|smoked link))|3
+хот-дог|^hot dog|3
+пепперони|^pepperoni|2
+чоризо|^chorizo|2
+паштет|^(pate|liver ?pate|pâté)|3
+ливерная колбаса|^(liverwurst|braunschweiger|sausage, liver)|2
+тушёнка|^(beef, canned|meat, canned|pork, canned|beef stew, canned)|3
+# --- Fish, seafood
+рыба|^fish, (cod|salmon|tilapia|pollock|haddock|tuna|nfs|catfish|flounder|trout|herring|mackerel)|10
+лосось|^(fish, salmon|salmon)|8
+сёмга|^fish, salmon, atlantic|4
+форель|^fish, trout|4
+горбуша|^fish, salmon, pink|3
+кета|^fish, salmon, chum|2
+нерка|^fish, salmon, sockeye|3
+кижуч|^fish, salmon, coho|3
+красная рыба|^fish, salmon|4
+треска|^fish, cod|5
+минтай|^fish, pollock|4
+хек|^fish, (whiting|hake)|3
+пикша|^fish, haddock|3
+тилапия|^fish, tilapia|3
+окунь|^fish, (perch|ocean perch|sea bass|bass)|4
+судак|^fish, (pike, walleye|walleye)|2
+щука|^fish, pike|2
+карп|^fish, carp|2
+сом|^fish, catfish|3
+камбала|^fish, (flatfish|flounder)|3
+палтус|^fish, halibut|3
+скумбрия|^fish, mackerel|5
+макрель|^fish, mackerel|3
+сельдь|^fish, herring|5
+селёдка|^fish, herring|5
+килька|^fish, (sprat|anchovy)|2
+шпроты|^fish, (sardine|sprat)|2
+сардины|^fish, sardine|3
+анчоусы|^fish, anchovy|2
+тунец|^fish, tuna|6
+тунец консервированный|^fish, tuna, light, canned|3
+дорадо|^fish, (sea bream|porgy|scup)|2
+сибас|^fish, sea bass|2
+мойва|^fish, smelt|2
+корюшка|^fish, smelt|2
+угорь|^fish, eel|2
+осетрина|^fish, sturgeon|2
+икра|^(fish, (roe|caviar)|caviar)|3
+красная икра|^fish, (roe|caviar)|2
+креветки|^(crustaceans, shrimp|shrimp)|5
+кальмар|^(mollusks, squid|squid|calamari)|3
+мидии|^mollusks, mussel|2
+устрицы|^mollusks, oyster|3
+гребешки|^mollusks, scallop|2
+краб|^crustaceans, crab|3
+крабовые палочки|^(surimi|imitation crab|crab, imitation)|2
+лобстер|^crustaceans, lobster|2
+осьминог|^mollusks, octopus|2
+рыбные палочки|^fish, fish sticks|2
+копчёная рыба|^fish, .*smoked|3
+# --- Legumes, soy
+фасоль|^beans, (kidney|pinto|black|navy|white|great northern|red|cranberry|small white), mature seeds|8
+красная фасоль|^beans, kidney, (red|all types), mature seeds|4
+белая фасоль|^beans, (navy|white|great northern|small white), mature seeds|4
+чёрная фасоль|^beans, black, mature seeds|3
+стручковая фасоль|^(beans, snap, green|green beans|string beans)|5
+зелёная фасоль|^(beans, snap, green|green beans)|3
+горох|^(peas, (split|green), mature seeds|peas, green)|5
+горох колотый|^peas, split|3
+зелёный горошек|^(peas, green|green peas)|5
+нут|^(chickpeas|chick-peas)|4
+чечевица|^lentils|5
+красная чечевица|^lentils, pink or red|2
+маш|^mung beans|3
+соя|^soybeans, (mature|green)|3
+тофу|^tofu, |4
+соевое молоко|^(soymilk|soy milk)|3
+эдамаме|^(edamame|soybeans, green)|2
+хумус|^hummus|3
+арахисовая паста|^peanut butter|4
+# --- Nuts, seeds
+орехи|^nuts, (mixed|almonds|walnuts|cashew|pecans|hazelnuts)|6
+грецкий орех|^nuts, walnuts|3
+грецкие орехи|^nuts, walnuts|3
+миндаль|^nuts, almonds|4
+фундук|^nuts, hazelnuts|3
+лесной орех|^nuts, hazelnuts|2
+кешью|^nuts, cashew|3
+арахис|^peanuts, (all types|valencia|virginia)|4
+фисташки|^nuts, pistachio|3
+кедровые орехи|^nuts, pine nuts|2
+пекан|^nuts, pecans|2
+макадамия|^nuts, macadamia|2
+бразильский орех|^nuts, brazilnuts|2
+кокос|^nuts, coconut (meat|water|milk)|4
+кокосовая стружка|^nuts, coconut meat, dried|2
+семечки|^(seeds, sunflower seed kernels|sunflower seeds)|4
+подсолнечные семечки|^(seeds, sunflower seed kernels|sunflower seeds)|3
+тыквенные семечки|^(seeds, pumpkin and squash seed kernels|pumpkin seeds)|3
+семена льна|^(flax seeds|flaxseed|seeds, flaxseed)|3
+
+семена чиа|^(chia seeds|seeds, chia)|2
+чиа|^chia seeds|2
+кунжут|^seeds, sesame|3
+тахини|^(seeds, sesame butter, tahini|tahini)|2
+мак|^spices, poppy seed|1
+# --- Vegetables
+картофель|^(potatoes?, (raw|white|russet|red|flesh|baked|boiled|mashed|french fried|nfs|roasted)|potato, )|10
+картошка|^(potatoes, (white|russet|flesh and skin), raw|potato, (boiled|baked|mashed))|5
+варёный картофель|^(potatoes, boiled|potato, boiled)|3
+картофельное пюре|^(potatoes, mashed|potato, mashed|mashed potato)|4
+пюре|^(potatoes, mashed|potato, mashed)|2
+жареная картошка|^(potatoes, (french fried|hash brown|o'brien)|potato, (french fries|home fries|fried|hash brown))|4
+картофель фри|^(potatoes, french fried|potato, french fries|french fries)|4
+печёный картофель|^(potatoes, baked|potato, baked)|3
+молодой картофель|^potatoes, red, flesh and skin|2
+батат|^sweet potato|5
+сладкий картофель|^sweet potato|3
+морковь|^(carrots?, (raw|cooked|baby|boiled|canned|frozen)|carrots)|5
+морковка|^carrots?, (raw|cooked)|2
+свёкла|^beets?, (raw|cooked|canned|pickled)|5
+свекла|^beets?, (raw|cooked)|3
+капуста|^cabbage, (raw|cooked|common|red|savoy|nfs|chinese)|6
+белокочанная капуста|^cabbage, (raw|cooked, boiled|common)|3
+краснокочанная капуста|^cabbage, red|3
+квашеная капуста|^sauerkraut|3
+пекинская капуста|^cabbage, (chinese \(pe-tsai\)|napa)|2
+брокколи|^broccoli|5
+цветная капуста|^cauliflower|4
+брюссельская капуста|^brussels sprouts|3
+кольраби|^kohlrabi|2
+огурец|^cucumbers?, (with peel|peeled|raw)|3
+огурцы|^cucumbers?|3
+солёные огурцы|^pickles?, cucumber|3
+маринованные огурцы|^pickles?, cucumber|2
+помидор|^tomato(es)?, (red, ripe, raw|raw)|4
+помидоры|^tomato(es)?, (red, ripe|raw|cooked|canned)|5
+томаты|^tomato(es)?, (red, ripe|canned)|3
+черри|^tomato(es)?, (cherry|grape)|2
+томатная паста|^(tomato, paste|tomato products, canned, paste)|2
+томатный сок|^tomato juice|2
+томатный соус|^(tomato (products, canned, )?sauce|tomato sauce)|3
+кабачок|^squash, summer, (zucchini|all varieties)|4
+кабачки|^(squash, summer, zucchini|zucchini)|3
+цукини|^(squash, summer, zucchini|zucchini)|3
+тыква|^(pumpkin|squash, winter, (butternut|acorn|all varieties))|5
+баклажан|^eggplant|3
+баклажаны|^eggplant|2
+перец|^peppers, (sweet|hot chili|jalapeno)|5
+болгарский перец|^peppers, sweet, (red|green|yellow)|5
+сладкий перец|^peppers, sweet|3
+красный перец|^peppers, sweet, red|2
+перец чили|^peppers, (hot chili|jalapeno|serrano)|3
+халапеньо|^peppers, jalapeno|2
+лук|^onions?, (raw|cooked|yellow|white|red|sweet|spring|frozen)|5
+репчатый лук|^onions, raw$|1
+зелёный лук|^onions, (spring or scallions|young green)|3
+лук-порей|^leeks|2
+красный лук|^onions?, red|2
+чеснок|^garlic|3
+шпинат|^spinach|4
+салат|^lettuce, (iceberg|green leaf|red leaf|cos or romaine|butterhead|nfs|raw)|5
+листья салата|^lettuce|3
+айсберг|^lettuce, iceberg|2
+романо|^lettuce, cos or romaine|2
+руккола|^arugula|2
+щавель|^dock, (raw|cooked)|2
+укроп|^dill weed|2
+петрушка|^parsley|2
+кинза|^(coriander \(cilantro\) leaves|cilantro)|2
+базилик|^basil|2
+сельдерей|^celery|3
+спаржа|^asparagus|3
+кукуруза|^corn, (sweet|yellow|white)|5
+сладкая кукуруза|^corn, sweet|3
+консервированная кукуруза|^corn, sweet, (yellow|white), canned|2
+грибы|^mushrooms?, (white|brown|portabella|shiitake|oyster|chanterelle|raw|cooked|canned|nfs)|6
+шампиньоны|^mushrooms, (white|brown, italian, or crimini)|4
+
+шиитаке|^mushrooms, shiitake|2
+лисички|^mushrooms, chanterelle|1
+редис|^radishes|2
+редька|^radishes, (oriental|white icicle)|2
+дайкон|^radishes, oriental|1
+репа|^turnips|2
+брюква|^rutabagas|2
+пастернак|^parsnips|2
+хрен|^horseradish|2
+имбирь|^ginger root|2
+артишок|^artichokes|2
+авокадо|^avocados?|3
+оливки|^olives?, |3
+маслины|^olives, ripe|2
+каперсы|^capers|1
+морская капуста|^(seaweed|laver|kelp)|3
+ламинария|^seaweed, kelp|1
+овощная смесь|^(vegetables, mixed|mixed vegetables)|3
+овощи|^(vegetables, mixed|mixed vegetables)|2
+# --- Fruits and berries
+яблоко|^apples?, (raw|fuji|gala|granny smith|red delicious|golden delicious|honeycrisp|nfs)|5
+яблоки|^apples?, raw|3
+печёное яблоко|^apples?, baked|1
+груша|^pears?, (raw|asian|bartlett|nfs)|3
+банан|^bananas?(, raw|, ripe)?|3
+бананы|^bananas?, raw|2
+апельсин|^oranges?, raw|3
+мандарин|^(tangerines?|mandarin oranges)|3
+мандарины|^(tangerines?|mandarin oranges), raw|2
+грейпфрут|^grapefruit|3
+лимон|^lemons?, raw|2
+лайм|^limes?, raw|2
+помело|^pummelo|1
+виноград|^grapes?, (red or green|raw|american type|muscadine|nfs)|3
+изюм|^raisins|3
+персик|^peach(es)?, (raw|yellow)|3
+нектарин|^nectarines?|2
+абрикос|^apricots?, raw|2
+курага|^apricots, dried|2
+слива|^plums?, raw|2
+чернослив|^(plums, dried|prunes)|3
+вишня|^cherries, (sour|tart)|3
+черешня|^cherries, sweet|3
+клубника|^strawberries|3
+земляника|^strawberries, raw|1
+малина|^raspberries|3
+черника|^blueberries|3
+голубика|^blueberries, raw|1
+ежевика|^blackberries|2
+смородина|^currants|3
+чёрная смородина|^currants, european black|1
+крыжовник|^gooseberries|2
+клюква|^cranberr(y|ies)|3
+брусника|^(lingonberries|cranberries, raw)|2
+
+арбуз|^watermelon|2
+дыня|^(melons?, (cantaloupe|honeydew)|cantaloupe|honeydew)|3
+ананас|^pineapple|3
+манго|^mangos?|3
+киви|^kiwi ?fruit|2
+хурма|^persimmons|2
+гранат|^pomegranates?|2
+инжир|^figs|3
+финики|^dates|3
+папайя|^papayas?|2
+маракуйя|^passion-fruit|1
+личи|^litchis|1
+фейхоа|^feijoa|1
+айва|^quinces|1
+сухофрукты|^(fruit, dried|mixed fruit, dried|raisins|apricots, dried)|3
+фруктовый салат|^fruit (salad|cocktail)|2
+компот|^(fruit cocktail|fruit, mixed, canned)|2
+# --- Oils, fats, sauces, condiments
+растительное масло|^(oil, vegetable|vegetable oil|oil, (soybean|canola|corn))|4
+подсолнечное масло|^(oil, sunflower|sunflower oil)|2
+оливковое масло|^(oil, olive|olive oil)|2
+кокосовое масло|^(oil, coconut|coconut oil)|2
+кукурузное масло|^(oil, corn|corn oil)|1
+рапсовое масло|^(oil, canola|canola oil)|2
+льняное масло|^(oil, flaxseed|flaxseed oil)|2
+кунжутное масло|^oil, sesame|1
+масло|^(oil, (olive|vegetable|canola|sunflower)|butter, salted)|4
+майонез|^(mayonnaise|salad dressing, mayonnaise)|4
+кетчуп|^(catsup|ketchup)|2
+горчица|^mustard(, prepared)?(,|$)|2
+соевый соус|^(soy sauce|sauce, soy)|3
+уксус|^vinegar|3
+соль|^salt, table|2
+сахар|^(sugars?, granulated|sugar, (white|nfs))|3
+коричневый сахар|^sugars?, brown|2
+сахарная пудра|^sugars?, powdered|1
+мёд|^honey($|,)|2
+джем|^(jams and preserves|jam)|3
+варенье|^(jams and preserves|jam|preserves)|3
+повидло|^(jams and preserves|apple butter)|2
+кленовый сироп|^syrups?, maple|2
+сироп|^syrups?, (table blends|maple|chocolate)|3
+соус|^(sauce, (barbecue|hot chile|pesto|alfredo|teriyaki|tomato)|gravy)|5
+барбекю соус|^sauce, barbecue|2
+песто|^sauce, pesto|1
+сальса|^(sauce, salsa|salsa)|2
+подлива|^gravy|3
+заправка для салата|^salad dressing|4
+аджика|^(sauce, hot chile|hot pepper sauce)|1
+хрен столовый|^horseradish, prepared|1
+# --- Sweets, snacks
+шоколад|^(chocolate, dark|chocolate candy|candies, (milk|semisweet|dark|sweet) chocolate)|5
+молочный шоколад|^candies, milk chocolate|3
+горький шоколад|^(chocolate, dark|candies, (semisweet|dark) chocolate)|3
+тёмный шоколад|^(chocolate, dark|candies, dark chocolate)|2
+конфеты|^candies?, (hard|caramels|chocolate|fondant|gumdrops|nfs)|4
+карамель|^candies, caramels|2
+мармелад|^candies, (gumdrops|gummy|jellybeans)|3
+зефир|^(candies, marshmallows|marshmallows?)|2
+пастила|^candies, marshmallows|1
+
+козинак|^(candies, sesame crunch|sesame crunch)|1
+попкорн|^(snacks, popcorn|popcorn)|4
+чипсы|^(snacks, potato chips|potato chips|chips, (potato|tortilla|corn))|5
+картофельные чипсы|^(snacks, potato chips|potato chips)|3
+кукурузные чипсы|^(snacks, (tortilla|corn) chips|tortilla chips|corn chips)|2
+сухарики|^croutons|2
+солёные крендельки|^(snacks, pretzels|pretzels)|2
+протеиновый батончик|^(protein bar|nutrition bar)|2
+батончик|^(snacks, granola bars|granola bar|nutrition bar|cereal bar)|3
+мюсли батончик|^(snacks, granola bars|granola bar)|2
+сгущенка|^(milk, condensed|sweetened condensed milk)|2
+пудинг|^puddings?|3
+желе|^(gelatin desserts?|jellies)|2
+сорбет|^sorbet|1
+щербет|^sherbet|2
+# --- Drinks
+вода|^(water, (tap|bottled)|beverages, water)|2
+чай|^(tea, (hot, leaf, (black|green)|black|green|iced)|beverages, tea, (black|green))|4
+зелёный чай|^(tea, green|beverages, tea, green)|2
+кофе|^(coffee, (brewed|instant|nfs|espresso)|beverages, coffee)|4
+эспрессо|^(coffee, espresso|beverages, coffee, brewed, espresso)|2
+капучино|^coffee, cappuccino|2
+латте|^coffee, latte|2
+сок|^(orange juice|apple juice|grape juice|juice, )|5
+апельсиновый сок|^(orange juice|juice, orange)|3
+яблочный сок|^(apple juice|juice, apple)|3
+виноградный сок|^(grape juice|juice, grape)|2
+морс|^(cranberry juice|juice, cranberry)|2
+клюквенный морс|^(cranberry juice|juice, cranberry)|1
+газировка|^(soft drink|carbonated beverage|beverages, carbonated)|3
+кола|^(soft drink, cola|beverages, carbonated, cola|cola)|3
+лимонад|^(lemonade|beverages, lemonade)|2
+пиво|^(beer|alcoholic beverage, beer)|3
+вино|^(wine|alcoholic beverage, wine)|4
+красное вино|^(wine, red|alcoholic beverage, wine, table, red)|2
+белое вино|^(wine, white|alcoholic beverage, wine, table, white)|2
+водка|^(vodka|alcoholic beverage, distilled, (all \(gin, rum, vodka, whiskey\)|vodka))|2
+коньяк|^(brandy|cognac|alcoholic beverage, distilled.*80 proof)|1
+виски|^(whiskey|alcoholic beverage, distilled, whiskey)|2
+смузи|^(fruit smoothie|vegetable smoothie)|3
+протеиновый коктейль|^(protein (shake|powder)|nutritional drink or shake)|3
+энергетик|^(energy drink|beverages, energy drink)|2
+# --- Prepared dishes, soups
+суп|^soup, (chicken noodle|vegetable|beef|tomato|minestrone|bean|lentil|split pea|potato|nfs|cream of)|8
+борщ|^soup, borscht|2
+
+уха|^(soup, fish|fish soup|fish chowder)|2
+куриная лапша|^soup, chicken noodle|3
+гороховый суп|^soup, (split )?pea(,|$| )|3
+томатный суп|^soup, tomato|3
+грибной суп|^soup, (cream of mushroom|mushroom)|3
+крем-суп|^soup, cream of|3
+
+бульон|^(soup, (chicken|beef) broth|broth|soup, stock)|4
+говяжий бульон|^soup, (beef broth|stock, beef)|2
+рагу|^(beef stew|stew, |vegetable stew)|3
+жаркое|^(beef stew|pot roast)|2
+гуляш|^(goulash|beef goulash|beef stew)|2
+голубцы|^(stuffed cabbage|cabbage roll)|2
+фаршированный перец|^(stuffed pepper|pepper, stuffed)|2
+котлета по-киевски|^chicken kiev|1
+шашлык|^(beef shish kabob|kabob|shish kebab)|2
+шаурма|^(gyro|shawarma)|2
+шаверма|^(gyro|shawarma)|1
+бутерброд|^(ham|turkey|cheese) sandwich|4
+сэндвич|^(ham|turkey|cheese|chicken) sandwich|3
+
+запеканка|^(casserole|tuna noodle casserole|macaroni or noodles casserole)|2
+оливье|^potato salad|2
+картофельный салат|^potato salad|3
+салат цезарь|^caesar salad|2
+греческий салат|^greek salad|1
+овощной салат|^(lettuce salad|tossed salad|vegetable salad|cabbage salad)|3
+салат из капусты|^(coleslaw|cabbage salad)|3
+капустный салат|^(coleslaw|cabbage salad)|2
+яичный салат|^egg salad|2
+тунец салат|^tuna salad|3
+суши|^sushi|4
+роллы|^sushi|2
+буррито|^burrito|3
+тако|^taco|3
+кесадилья|^quesadilla|2
+наггетсы|^chicken nuggets|2
+картофельные драники|^(potato pancake|latke)|2
+драники|^(potato pancake|latke)|2
+фалафель|^falafel|2
+каша|^(oatmeal, nfs|buckwheat groats|cream of wheat|grits)|4
+кукурузная каша|^(grits|corn grits|cornmeal mush)|3
+
+газпачо|^soup, gazpacho|1
+
+мюсли батончик|^(snacks, granola bars|granola bar)|2
+# --- more coverage
+сухой завтрак|^(cereal, |cereals ready-to-eat, )|6
+хлопья|^(cereal, (corn flakes|frosted|oat|bran|rice)|cereals ready-to-eat, )|4
+кукурузный хлеб|^cornbread|3
+гауда|^cheese, gouda|2
+эдам|^cheese, edam|2
+проволоне|^cheese, provolone|2
+сыр косичка|^cheese, (string|mozzarella, (part skim|low moisture))|2
+моцарелла палочки|^cheese, string|1
+творожная масса|^cheese, ricotta|1
+говяжий стейк|^beef, (ribeye|short loin|top sirloin|flank), steak|4
+рибай|^beef, rib(eye)?, .*steak|2
+куриная тушка|^chicken, broilers? or fryers, meat and skin|3
+целая курица|^chicken, broilers? or fryers, meat and skin(, raw|, cooked, roasted)$|2
+цыплёнок|^chicken, broilers? or fryers, meat (only|and skin), (raw|cooked, roasted)$|3
+печень|^(beef|chicken|pork), (variety meats and by-products, |fresh, variety meats and by-products, |)liver|4
+субпродукты|^beef, variety meats and by-products|3
+язык|^(beef|pork), (fresh, )?variety meats and by-products, tongue|2
+сердце|^(beef|chicken|pork), .*heart|3
+почки|^(beef|pork), .*kidneys|2
+лопатка|^(pork, fresh, shoulder|beef, chuck, (arm|blade))|3
+окорок|^pork, fresh, leg \(ham\)|3
+кукурузные палочки|^snacks, cheese puffs|1
+мандарин консервированный|^tangerines, \(mandarin oranges\), canned|2
+ананас консервированный|^pineapple, canned|2
+персики консервированные|^peaches?, (yellow, )?canned|2
+горошек консервированный|^peas, green, canned|2
+фасоль консервированная|^beans, (kidney|black|pinto|navy|baked), .*canned|3
+печёная фасоль|^beans, baked|2
+томаты консервированные|^tomatoes, (red, ripe, )?canned|3
+огурцы свежие|^cucumber, (with peel|peeled), raw|2
+зелень|^(parsley|dill weed|coriander \(cilantro\) leaves|basil)|4
+мята|^(peppermint|spearmint)|2
+корица|^spices, cinnamon|1
+перец чёрный|^spices, pepper, black|1
+паприка|^spices, paprika|1
+куркума|^spices, turmeric|1
+ваниль|^vanilla extract|1
+крахмал|^(cornstarch|potato starch|tapioca)|3
+дрожжи|^leavening agents, yeast|2
+разрыхлитель|^leavening agents, baking powder|1
+сода|^leavening agents, baking soda|1
+желатин|^gelatins?, dry powder|1
+какао-порошок|^cocoa, dry powder|2
+сливки для кофе|^(cream substitute|coffee creamer|creamer)|3
+растительное молоко|^(oat milk|almond milk|soy milk|rice milk|coconut milk)|5
+миндальное молоко|^almond milk|2
+овсяное молоко|^oat milk|1
+кокосовое молоко|^(coconut milk|nuts, coconut milk)|2
+протеин|^(protein powder|whey protein)|2
+сыворотка|^(whey, (sweet|acid), fluid|beverages, whey protein)|2

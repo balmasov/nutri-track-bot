@@ -1,0 +1,142 @@
+package com.nutritrack.bot.food.search;
+
+import com.nutritrack.bot.food.FoodRepository;
+import com.nutritrack.bot.food.model.FoodItem;
+import com.nutritrack.bot.food.model.Gtin;
+import com.nutritrack.bot.food.model.OffProduct;
+import com.nutritrack.bot.food.off.OffLiveClient;
+import com.nutritrack.bot.food.off.OffProductRepository;
+import com.nutritrack.bot.food.off.OffProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Barcode lookup: {@code food_barcode} (FDC Branded) → the user's own products added from the label
+ * ({@code food_barcode_user}) → {@code off_product} (OFF dump/cache) → live OFF API call (last resort,
+ * rate limited, answer cached) → not found. A typed 8-digit code is tried as EAN-8 and then as UPC-E
+ * expanded to UPC-A.
+ */
+@Service
+public class BarcodeLookupService {
+
+    private static final Logger logger = LoggerFactory.getLogger(BarcodeLookupService.class);
+
+    private final FoodRepository foods;
+    private final OffProductRepository offProducts;
+    private final OffLiveClient offLive;
+    private final OffProperties offProperties;
+    private final JdbcTemplate jdbc;
+
+    public BarcodeLookupService(FoodRepository foods, OffProductRepository offProducts, OffLiveClient offLive,
+                                OffProperties offProperties, JdbcTemplate jdbc) {
+        this.foods = foods;
+        this.offProducts = offProducts;
+        this.offLive = offLive;
+        this.offProperties = offProperties;
+        this.jdbc = jdbc;
+    }
+
+    public sealed interface Result {
+        String gtin();
+    }
+
+    public record FoundFood(String gtin, FoodItem food) implements Result {
+    }
+
+    public record FoundOff(String gtin, OffProduct product) implements Result {
+    }
+
+    /** A product the user added from its label (food.source = user). */
+    public record FoundUserProduct(String gtin, FoodItem food) implements Result {
+    }
+
+    public record NotFound(String gtin) implements Result {
+    }
+
+    /** @param barcode digits as typed; leading zeros do not matter (no user products) */
+    public Result lookup(String barcode) {
+        return lookup(null, barcode);
+    }
+
+    /**
+     * @param userId  whose own products are included (null: none)
+     * @param barcode digits as typed; leading zeros do not matter
+     */
+    public Result lookup(Long userId, String barcode) {
+        List<String> candidates = Gtin.candidates(barcode);
+        if (candidates.isEmpty()) {
+            throw new IllegalArgumentException("Not a barcode: " + barcode);
+        }
+        return lookupCandidates(userId, candidates);
+    }
+
+    /** A decoded symbol, already normalized (UPC-E expanded): exactly this GTIN. */
+    public Result lookupGtin(Long userId, String normalizedGtin) {
+        return lookupCandidates(userId, List.of(normalizedGtin));
+    }
+
+    private Result lookupCandidates(Long userId, List<String> candidates) {
+        for (String gtin : candidates) {
+            Optional<Result> local = local(userId, gtin);
+            if (local.isPresent()) {
+                recordRequest(gtin);
+                return local.get();
+            }
+        }
+        String gtin = candidates.get(0);
+        OffsetDateTime lastLiveCheck = recordRequest(gtin);
+        return liveLookup(gtin, lastLiveCheck).<Result>map(p -> new FoundOff(gtin, p)).orElse(new NotFound(gtin));
+    }
+
+    private Optional<Result> local(Long userId, String gtin) {
+        Optional<FoodItem> food = foods.findByBarcode(gtin);
+        if (food.isPresent()) {
+            return Optional.of(new FoundFood(gtin, food.get()));
+        }
+        if (userId != null) {
+            Optional<FoodItem> own = foods.findUserProduct(userId, gtin);
+            if (own.isPresent()) {
+                return Optional.of(new FoundUserProduct(gtin, own.get()));
+            }
+        }
+        return offProducts.find(gtin).map(off -> new FoundOff(gtin, off));
+    }
+
+    private Optional<OffProduct> liveLookup(String gtin, OffsetDateTime lastCheck) {
+        if (!offLive.enabled()) {
+            return Optional.empty();
+        }
+        if (lastCheck != null && lastCheck.plus(offProperties.live().recheckAfter()).isAfter(OffsetDateTime.now())) {
+            return Optional.empty(); // asked recently and OFF did not know it
+        }
+        if (!offLive.tryAcquire()) {
+            logger.info("Open Food Facts live lookup budget used up; {} not looked up", gtin);
+            return Optional.empty();
+        }
+        jdbc.update("UPDATE nutri_bot.barcode_request SET off_live_checked_at = now() WHERE gtin = ?", gtin);
+        try {
+            Optional<OffProduct> product = offLive.fetch(Gtin.toEan13(gtin));
+            product.ifPresent(p -> offProducts.upsert(List.of(p)));
+            return product.flatMap(p -> offProducts.find(p.code()));
+        } catch (IOException e) {
+            logger.warn("Open Food Facts live lookup of {} failed: {}", gtin, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** Counts the request; returns when OFF was last asked live for this barcode. */
+    private OffsetDateTime recordRequest(String gtin) {
+        return jdbc.queryForObject("""
+                INSERT INTO nutri_bot.barcode_request (gtin) VALUES (?)
+                ON CONFLICT (gtin) DO UPDATE SET request_count = barcode_request.request_count + 1,
+                                                 last_requested_at = now()
+                RETURNING off_live_checked_at""", OffsetDateTime.class, gtin);
+    }
+}

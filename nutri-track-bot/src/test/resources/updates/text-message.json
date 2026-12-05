@@ -1,0 +1,21 @@
+{
+  "update_id": 346568067,
+  "message": {
+    "message_id": 21,
+    "from": {
+      "id": 1984,
+      "is_bot": false,
+      "first_name": "Pushkin",
+      "username": "Yesenin",
+      "language_code": "en"
+    },
+    "chat": {
+      "id": 1984,
+      "first_name": "Pushkin",
+      "username": "Yesenin",
+      "type": "private"
+    },
+    "date": 1712093223,
+    "text": "%s"
+  }
+}

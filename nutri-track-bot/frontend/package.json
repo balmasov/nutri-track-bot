@@ -1,0 +1,20 @@
+{
+  "name": "nutri-track-miniapp",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Telegram Mini App companion of nutri-track-bot (served by the Spring Boot app under /app/)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "smoke": "node e2e/smoke.cjs"
+  },
+  "dependencies": {
+    "zxing-wasm": "3.1.8"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
+}

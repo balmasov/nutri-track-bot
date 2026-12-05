@@ -4,6 +4,34 @@
     "description": "Starts the bot and send a brief instruction"
   },
   {
+    "command": "today",
+    "description": "Today's food diary with totals"
+  },
+  {
+    "command": "food",
+    "description": "Look up calories and macros of a food"
+  },
+  {
+    "command": "settings",
+    "description": "Language, time zone and units (g/oz)"
+  },
+  {
+    "command": "reminders",
+    "description": "Optional meal reminders and weekly report"
+  },
+  {
+    "command": "week",
+    "description": "Your last 7 days: averages, top foods, chart"
+  },
+  {
+    "command": "export",
+    "description": "Download your diary, recipes and products (XLSX/CSV)"
+  },
+  {
+    "command": "cookware",
+    "description": "Your pots and their empty weight"
+  },
+  {
     "command": "cancel",
     "description": " Returns to the main menu"
   },
@@ -13,6 +41,6 @@
   },
   {
     "command": "delete",
-    "description": "Choose food you want to delete"
+    "description": "How to remove a recipe"
   }
 ]
