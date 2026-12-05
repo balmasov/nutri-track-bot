@@ -1,0 +1,191 @@
+-- Reference foods (FDC Foundation / SR Legacy / FNDDS / Branded) and the user's own products (source = 'user').
+-- Mirrors nutri_bot.food of the bot (V3, V6, V8). Values per 100 g (per 100 ml when basis_unit = 'ml');
+-- NULL = unknown, never 0. search_name: normalized "brand name" text for candidate lookups (SearchQuery.normalize).
+CREATE TABLE food (
+    id                 INTEGER PRIMARY KEY,
+    source             TEXT    NOT NULL CHECK (source IN ('fdc_foundation', 'fdc_sr_legacy', 'fdc_fndds',
+                                   'fdc_branded', 'off', 'user', 'label_ocr', 'ai_estimate')),
+    source_ref         TEXT    NOT NULL,
+    name_en            TEXT    NOT NULL,
+    brand              TEXT,
+    search_name        TEXT    NOT NULL,
+    state              TEXT    NOT NULL DEFAULT 'unknown'
+                               CHECK (state IN ('raw', 'dry', 'cooked', 'as_sold', 'prepared', 'unknown')),
+    cooking_method     TEXT,
+    basis_unit         TEXT    NOT NULL DEFAULT 'g' CHECK (basis_unit IN ('g', 'ml')),
+    kcal_100g          REAL,
+    protein_100g       REAL,
+    fat_100g           REAL,
+    carbs_100g         REAL,
+    fiber_100g         REAL,
+    sugars_100g        REAL,
+    sodium_mg_100g     REAL,
+    water_100g         REAL,
+    energy_nutrient_id INTEGER,
+    confidence         INTEGER NOT NULL,
+    is_generic         INTEGER NOT NULL,
+    energy_dense       INTEGER NOT NULL DEFAULT 0,
+    superseded_by      INTEGER REFERENCES food (id) ON DELETE SET NULL,
+    active             INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (source, source_ref)
+);
+
+CREATE INDEX idx_food_generic ON food (is_generic, active);
+
+CREATE TABLE food_portion (
+    id          INTEGER PRIMARY KEY,
+    food_id     INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    description TEXT    NOT NULL,
+    gram_weight REAL    NOT NULL CHECK (gram_weight > 0),
+    is_default  INTEGER NOT NULL DEFAULT 0,
+    seq         INTEGER
+);
+
+CREATE INDEX idx_food_portion_food ON food_portion (food_id);
+
+CREATE TABLE food_barcode (
+    gtin    TEXT PRIMARY KEY,
+    food_id INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE
+);
+
+-- Barcodes of products the user added from the label (bot: food_barcode_user without user_id).
+CREATE TABLE food_barcode_user (
+    gtin           TEXT PRIMARY KEY,
+    food_id        INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    user_confirmed INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL
+);
+
+CREATE TABLE branded_serving (
+    food_id        INTEGER PRIMARY KEY REFERENCES food (id) ON DELETE CASCADE,
+    serving_size   REAL,
+    serving_unit   TEXT,
+    household_text TEXT,
+    kcal           REAL,
+    protein        REAL,
+    fat            REAL,
+    carbs          REAL,
+    package_size   REAL CHECK (package_size IS NULL OR package_size > 0)
+);
+
+-- Reviewed synonyms (Russian and English), stored normalized (SearchQuery.normalize).
+CREATE TABLE food_alias (
+    id      INTEGER PRIMARY KEY,
+    food_id INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    lang    TEXT    NOT NULL CHECK (lang IN ('en', 'ru')),
+    alias   TEXT    NOT NULL,
+    UNIQUE (food_id, lang, alias)
+);
+
+CREATE INDEX idx_food_alias_food ON food_alias (food_id);
+
+CREATE TABLE raw_cooked_pair (
+    id             INTEGER PRIMARY KEY,
+    raw_food_id    INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    cooked_food_id INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    method         TEXT,
+    yield_factor   REAL CHECK (yield_factor IS NULL OR yield_factor > 0),
+    source         TEXT    NOT NULL,
+    UNIQUE (raw_food_id, cooked_food_id)
+);
+
+CREATE INDEX idx_raw_cooked_pair_cooked ON raw_cooked_pair (cooked_food_id);
+
+CREATE TABLE brand_word (
+    word TEXT PRIMARY KEY
+);
+
+-- reads -------------------------------------------------------------------------------------------------
+
+foodById:
+SELECT * FROM food WHERE id = ?;
+
+foodsByIds:
+SELECT * FROM food WHERE id IN ?;
+
+foodByBarcode:
+SELECT f.* FROM food_barcode b JOIN food f ON f.id = b.food_id WHERE b.gtin = ? AND f.active = 1;
+
+userProductByBarcode:
+SELECT f.* FROM food_barcode_user b JOIN food f ON f.id = b.food_id WHERE b.gtin = ? AND f.active = 1;
+
+portions:
+SELECT * FROM food_portion WHERE food_id = ? ORDER BY is_default DESC, seq IS NULL, seq, id;
+
+brandedServing:
+SELECT * FROM branded_serving WHERE food_id = ?;
+
+genericCandidates:
+SELECT * FROM food
+WHERE is_generic = 1 AND active = 1 AND superseded_by IS NULL AND search_name LIKE :pattern ESCAPE '\';
+
+aliasCandidates:
+SELECT a.food_id, a.alias FROM food_alias a JOIN food f ON f.id = a.food_id
+WHERE f.is_generic = 1 AND f.active = 1 AND f.superseded_by IS NULL AND a.alias LIKE :pattern ESCAPE '\';
+
+fuzzyNames:
+SELECT id, search_name FROM food WHERE is_generic = 1 AND active = 1 AND superseded_by IS NULL;
+
+fuzzyAliases:
+SELECT a.food_id, a.alias FROM food_alias a JOIN food f ON f.id = a.food_id
+WHERE f.is_generic = 1 AND f.active = 1 AND f.superseded_by IS NULL;
+
+brandedCandidates:
+SELECT * FROM food
+WHERE source = 'fdc_branded' AND active = 1 AND search_name LIKE :pattern ESCAPE '\'
+LIMIT :limit;
+
+countBrandWords:
+SELECT count(*) FROM brand_word WHERE word IN ?;
+
+pairsOfFood:
+SELECT p.* FROM raw_cooked_pair p
+JOIN food r ON r.id = p.raw_food_id
+JOIN food c ON c.id = p.cooked_food_id
+WHERE (p.raw_food_id = :foodId OR p.cooked_food_id = :foodId)
+  AND r.active = 1 AND c.active = 1 AND r.superseded_by IS NULL AND c.superseded_by IS NULL
+ORDER BY p.id;
+
+pairsWithYield:
+SELECT * FROM raw_cooked_pair
+WHERE (raw_food_id = :foodId OR cooked_food_id = :foodId) AND yield_factor IS NOT NULL
+ORDER BY id;
+
+referenceYield:
+SELECT yield_factor, source FROM raw_cooked_pair
+WHERE raw_food_id = ? AND cooked_food_id = ? AND yield_factor IS NOT NULL;
+
+-- writes (reference data import, user products) -------------------------------------------------------
+
+insertFood:
+INSERT INTO food (id, source, source_ref, name_en, brand, search_name, state, cooking_method, basis_unit,
+    kcal_100g, protein_100g, fat_100g, carbs_100g, fiber_100g, sugars_100g, sodium_mg_100g, water_100g,
+    energy_nutrient_id, confidence, is_generic, energy_dense, superseded_by, active)
+VALUES ?;
+
+insertPortion:
+INSERT INTO food_portion (food_id, description, gram_weight, is_default, seq) VALUES (?, ?, ?, ?, ?);
+
+insertBarcode:
+INSERT OR REPLACE INTO food_barcode (gtin, food_id) VALUES (?, ?);
+
+insertUserBarcode:
+INSERT OR REPLACE INTO food_barcode_user (gtin, food_id, user_confirmed, created_at) VALUES (?, ?, ?, ?);
+
+insertBrandedServing:
+INSERT OR REPLACE INTO branded_serving (food_id, serving_size, serving_unit, household_text, kcal, protein, fat,
+    carbs, package_size)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertAlias:
+INSERT OR IGNORE INTO food_alias (food_id, lang, alias) VALUES (?, ?, ?);
+
+insertPair:
+INSERT OR REPLACE INTO raw_cooked_pair (raw_food_id, cooked_food_id, method, yield_factor, source)
+VALUES (?, ?, ?, ?, ?);
+
+insertBrandWord:
+INSERT OR IGNORE INTO brand_word (word) VALUES (?);
+
+nextFoodId:
+SELECT coalesce(max(id), 0) + 1 FROM food;

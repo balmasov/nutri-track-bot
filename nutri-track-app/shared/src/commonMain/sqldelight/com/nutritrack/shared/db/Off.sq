@@ -1,0 +1,47 @@
+-- Open Food Facts products (ODbL), kept apart from the FDC tables; cached from the live API.
+CREATE TABLE off_product (
+    code             TEXT PRIMARY KEY,
+    product_name     TEXT,
+    brands           TEXT,
+    kcal_100g        REAL NOT NULL,
+    protein_100g     REAL,
+    fat_100g         REAL,
+    carbs_100g       REAL,
+    fiber_100g       REAL,
+    sugars_100g      REAL,
+    sodium_mg_100g   REAL,
+    serving_size     TEXT,
+    serving_quantity REAL,
+    countries_tags   TEXT,
+    last_modified_t  INTEGER,
+    origin           TEXT NOT NULL CHECK (origin IN ('dump', 'api')),
+    package_quantity REAL CHECK (package_quantity IS NULL OR package_quantity > 0),
+    fetched_at       INTEGER NOT NULL
+);
+
+-- Barcode lookups, and when Open Food Facts was last asked live for a barcode it did not know.
+CREATE TABLE barcode_request (
+    gtin                TEXT PRIMARY KEY,
+    first_requested_at  INTEGER NOT NULL,
+    last_requested_at   INTEGER NOT NULL,
+    request_count       INTEGER NOT NULL DEFAULT 1,
+    off_live_checked_at INTEGER
+);
+
+offProduct:
+SELECT * FROM off_product WHERE code = ?;
+
+upsertOffProduct:
+INSERT OR REPLACE INTO off_product VALUES ?;
+
+barcodeRequest:
+SELECT * FROM barcode_request WHERE gtin = ?;
+
+insertBarcodeRequest:
+INSERT INTO barcode_request (gtin, first_requested_at, last_requested_at, request_count) VALUES (:gtin, :now, :now, 1);
+
+countBarcodeRequest:
+UPDATE barcode_request SET request_count = request_count + 1, last_requested_at = :now WHERE gtin = :gtin;
+
+markLiveChecked:
+UPDATE barcode_request SET off_live_checked_at = :now WHERE gtin = :gtin;
