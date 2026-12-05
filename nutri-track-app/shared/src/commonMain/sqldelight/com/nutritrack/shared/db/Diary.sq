@@ -1,0 +1,150 @@
+-- The food diary (bot: V4, V6). One user per device, so there is no user_id. local_date is ISO yyyy-MM-dd in the
+-- user's zone; instants are epoch milliseconds. Entries snapshot kcal/macros when logged; deletes are soft.
+CREATE TABLE user_profile (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    lang            TEXT CHECK (lang IN ('en', 'ru')),
+    tz              TEXT,
+    display_unit    TEXT NOT NULL DEFAULT 'g' CHECK (display_unit IN ('g', 'oz')),
+    tracking_mode   TEXT NOT NULL DEFAULT 'full' CHECK (tracking_mode IN ('full', 'lite')),
+    lite_offered_at INTEGER
+);
+
+CREATE TABLE saved_meal (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE saved_meal_item (
+    id                INTEGER PRIMARY KEY,
+    saved_meal_id     INTEGER NOT NULL REFERENCES saved_meal (id) ON DELETE CASCADE,
+    food_id           INTEGER REFERENCES food (id) ON DELETE CASCADE,
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE CASCADE,
+    off_code          TEXT,
+    grams             REAL    NOT NULL CHECK (grams > 0),
+    servings          REAL CHECK (servings IS NULL OR servings > 0),
+    CHECK (food_id IS NOT NULL OR recipe_version_id IS NOT NULL OR off_code IS NOT NULL)
+);
+
+CREATE INDEX idx_saved_meal_item_meal ON saved_meal_item (saved_meal_id);
+
+CREATE TABLE diary_entry (
+    id                INTEGER PRIMARY KEY,
+    local_date        TEXT    NOT NULL,
+    meal              TEXT    NOT NULL CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    food_id           INTEGER REFERENCES food (id) ON DELETE SET NULL,
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE SET NULL,
+    saved_meal_id     INTEGER REFERENCES saved_meal (id) ON DELETE SET NULL,
+    off_code          TEXT,
+    description       TEXT    NOT NULL,
+    grams             REAL CHECK (grams IS NULL OR grams > 0),
+    servings          REAL CHECK (servings IS NULL OR servings > 0),
+    kcal              REAL,
+    protein           REAL,
+    fat               REAL,
+    carbs             REAL,
+    source            TEXT    NOT NULL CHECK (source IN ('fdc_foundation', 'fdc_sr_legacy', 'fdc_fndds',
+                                  'fdc_branded', 'off', 'user', 'label_ocr', 'ai_estimate')),
+    batch_id          INTEGER NOT NULL,
+    created_at        INTEGER NOT NULL,
+    deleted_at        INTEGER
+);
+
+CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
+CREATE INDEX idx_diary_entry_batch ON diary_entry (batch_id);
+
+-- profile ----------------------------------------------------------------------------------------------
+
+profile:
+SELECT * FROM user_profile WHERE id = 1;
+
+saveProfile:
+INSERT OR REPLACE INTO user_profile (id, lang, tz, display_unit, tracking_mode, lite_offered_at)
+VALUES (1, ?, ?, ?, ?, ?);
+
+-- entries ----------------------------------------------------------------------------------------------
+
+nextBatchId:
+SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
+
+insertEntry:
+INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
+    servings, kcal, protein, fat, carbs, source, batch_id, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+entryById:
+SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;
+
+day:
+SELECT * FROM diary_entry WHERE local_date = ? AND deleted_at IS NULL
+ORDER BY CASE meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, id;
+
+batch:
+SELECT * FROM diary_entry WHERE batch_id = ? AND deleted_at IS NULL ORDER BY id;
+
+undoBatch:
+UPDATE diary_entry SET deleted_at = :now
+WHERE batch_id = :batchId AND deleted_at IS NULL AND created_at > :since;
+
+softDelete:
+UPDATE diary_entry SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL;
+
+updateMeal:
+UPDATE diary_entry SET meal = ? WHERE id = ? AND deleted_at IS NULL;
+
+updateAmount:
+UPDATE diary_entry SET servings = servings * :grams / grams, grams = :grams, kcal = :kcal, protein = :protein,
+    fat = :fat, carbs = :carbs
+WHERE id = :id AND deleted_at IS NULL;
+
+changes:
+SELECT changes();
+
+lastInsertId:
+SELECT last_insert_rowid();
+
+dayTotals:
+SELECT local_date, count(*) AS entries, sum(kcal) AS kcal, sum(protein) AS protein, sum(fat) AS fat,
+       sum(carbs) AS carbs,
+       max(kcal IS NULL OR protein IS NULL OR fat IS NULL OR carbs IS NULL) AS incomplete
+FROM diary_entry
+WHERE local_date BETWEEN ? AND ? AND deleted_at IS NULL
+GROUP BY local_date ORDER BY local_date;
+
+-- Repeatable items (a food, an Open Food Facts product, or a recipe whatever its version) of entries with an
+-- amount, newest first; archived recipes are left out. Energy density: the food's flag, else the product's or
+-- the recipe's latest ready version's kcal per 100 g.
+repeatItems:
+SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.local_date,
+       f.energy_dense AS food_energy_dense,
+       coalesce(o.kcal_100g, (SELECT lv.kcal_100g_cooked FROM recipe_version lv
+                              WHERE lv.recipe_id = v.recipe_id AND lv.status = 'ready'
+                              ORDER BY lv.version_no DESC LIMIT 1)) AS kcal_100g
+FROM diary_entry e
+LEFT JOIN food f ON f.id = e.food_id
+LEFT JOIN off_product o ON o.code = e.off_code AND e.food_id IS NULL
+LEFT JOIN recipe_version v ON v.id = e.recipe_version_id
+LEFT JOIN recipe r ON r.id = v.recipe_id
+WHERE e.deleted_at IS NULL AND e.grams IS NOT NULL
+  AND (e.food_id IS NOT NULL OR e.off_code IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
+ORDER BY e.id DESC;
+
+-- saved meals ------------------------------------------------------------------------------------------
+
+insertSavedMeal:
+INSERT INTO saved_meal (name, created_at) VALUES (?, ?);
+
+insertSavedMealItem:
+INSERT INTO saved_meal_item (saved_meal_id, food_id, recipe_version_id, off_code, grams, servings)
+VALUES (?, ?, ?, ?, ?, ?);
+
+savedMeals:
+SELECT m.id, m.name, count(i.id) AS items FROM saved_meal m
+LEFT JOIN saved_meal_item i ON i.saved_meal_id = m.id
+GROUP BY m.id, m.name ORDER BY m.id DESC;
+
+savedMealItems:
+SELECT * FROM saved_meal_item WHERE saved_meal_id = ? ORDER BY id;
+
+deleteSavedMeal:
+DELETE FROM saved_meal WHERE id = ?;

@@ -1,0 +1,53 @@
+# NutriTrack app (Kotlin Multiplatform)
+
+The mobile app version of the Telegram bot: the same purpose (food logging with raw vs cooked weight of home-cooked
+dishes, EN/RU, grams + oz), free and open source. Android first, iOS later.
+
+This step is the **shared module only**: the bot's domain logic ported to Kotlin Multiplatform, with an offline-first
+local database. There is no UI yet; the Android app module (Compose) and the emulator setup come next.
+
+## Build and test
+
+```sh
+cd nutri-track-app
+./gradlew :shared:jvmTest                # all tests, any OS with JDK 17+
+./gradlew :shared:iosSimulatorArm64Test  # macOS with Xcode only
+```
+
+## What is in `shared/`
+
+Everything lives in `commonMain` (no platform code except the SQLite driver factory), entry point `NutriCore`:
+
+| Package | From the bot | What it does |
+|---|---|---|
+| `food.model`, `food.product` | `food/model`, `food/product` | Nutrients (null = unknown), sources and confidence, prep states, GTIN normalization and UPC-E, plausibility, products and label servings |
+| `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
+| `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
+| `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
+| `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |
+| `barcode`, `food.off`, `label` | `food/search/BarcodeLookupService`, `food/off`, `barcode/label` | Barcode lookup: FDC Branded → own products → cached Open Food Facts → live OFF API (rate limited, Ktor); add a product from its label with the Atwater check |
+| `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
+
+Telegram-specific parts (bot dialogs, keyboards, callback data, reminders/scheduler, weekly chart, export, Mini App)
+were not ported: the app will do those in its UI or with platform APIs.
+
+## Differences from the bot
+
+- **One user per device**: no `user_id` columns; the profile is one row.
+- **SQLite instead of PostgreSQL** (SQLDelight, `shared/src/commonMain/sqldelight`). The schema mirrors the bot's
+  tables; the "ready recipe version is immutable" rule is kept as SQLite triggers.
+- **Search without PostgreSQL full text / pg_trgm**: candidates come from a `LIKE` lookup, then `TextMatch` (English
+  plural and Russian ending stripping, stop words) and `FoodRanker` (the bot's `ORDER BY` in Kotlin) decide the match
+  bucket and order; `similarity`/`word_similarity` are reimplemented like pg_trgm for the typo fallback.
+- **Day boundaries follow the phone's time zone** until the user picks one (the bot defaulted to America/New_York
+  because Telegram does not tell a bot the user's zone).
+- **Barcode lookup is `suspend`** (network); the rest is synchronous database work, to be called off the main thread.
+- No Kotlin `!!` anywhere.
+
+## Open question for the next step: the reference food database
+
+The bot imports USDA FDC (and optionally the Open Food Facts dump) into PostgreSQL on the server. The app needs these
+foods on the device: `ReferenceDataWriter` is the API to fill them in, but building and shipping the data (a prebuilt
+SQLite asset generated from the bot's importer, or a download on first start) is still to be decided. Branded FDC is
+large (~400k foods); generic foods (Foundation + SR Legacy + FNDDS, ~15k) with the Russian aliases are small enough to
+bundle.

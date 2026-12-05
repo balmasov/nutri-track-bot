@@ -1,0 +1,131 @@
+package com.nutritrack.shared.diary
+
+import com.nutritrack.shared.db.Diary_entry
+import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.diary.model.DayTotal
+import com.nutritrack.shared.diary.model.DiaryEntry
+import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.diary.model.NewEntry
+import com.nutritrack.shared.diary.model.RepeatCandidate
+import com.nutritrack.shared.diary.model.SavedMeal
+import com.nutritrack.shared.diary.model.SavedMealItem
+import com.nutritrack.shared.lite.EnergyDensity
+import kotlinx.datetime.LocalDate
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+/** Diary entries (with soft delete), saved meals and the Recent/Frequent lists. */
+class DiaryRepository(
+    private val db: NutriDatabase,
+    private val clock: Clock,
+    private val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
+) {
+    private val q get() = db.diaryQueries
+    private fun now(): Long = clock.now().toEpochMilliseconds()
+
+    fun <T> transaction(body: () -> T): T = db.transactionWithResult { body() }
+
+    fun nextBatchId(): Long = q.nextBatchId().executeAsOne()
+
+    fun insert(date: LocalDate, batchId: Long, entry: NewEntry): Long = db.transactionWithResult {
+        val n = entry.nutrients
+        q.insertEntry(
+            date.toString(), entry.meal.dbValue, entry.foodId, entry.recipeVersionId, entry.savedMealId, entry.offCode,
+            entry.description, entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, batchId,
+            now(),
+        )
+        q.lastInsertId().executeAsOne()
+    }
+
+    /** Copies entries (their snapshots) to [toDate], into [toMeal] or their own meal when null. */
+    fun copy(entries: List<DiaryEntry>, toDate: LocalDate, toMeal: Meal?, batchId: Long) {
+        db.transaction {
+            for (e in entries.sortedBy { it.id }) {
+                q.insertEntry(
+                    toDate.toString(), (toMeal ?: e.meal).dbValue, e.foodId, e.recipeVersionId, e.savedMealId,
+                    e.offCode, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat, e.carbs, e.source,
+                    batchId, now(),
+                )
+            }
+        }
+    }
+
+    fun find(entryId: Long): DiaryEntry? = q.entryById(entryId).executeAsOneOrNull()?.toEntry()
+
+    fun day(date: LocalDate): List<DiaryEntry> = q.day(date.toString()).executeAsList().map { it.toEntry() }
+
+    fun batch(batchId: Long): List<DiaryEntry> = q.batch(batchId).executeAsList().map { it.toEntry() }
+
+    /** Soft-deletes a batch if it was logged less than [window] ago; returns the number of entries undone. */
+    fun undoBatch(batchId: Long, window: Duration): Long {
+        val now = clock.now()
+        return q.undoBatch(now.toEpochMilliseconds(), batchId, (now - window).toEpochMilliseconds()).value
+    }
+
+    fun softDelete(entryId: Long): Boolean = q.softDelete(now(), entryId).value > 0
+
+    fun updateMeal(entryId: Long, meal: Meal) {
+        q.updateMeal(meal.dbValue, entryId)
+    }
+
+    fun updateAmount(entryId: Long, grams: Double, kcal: Double?, protein: Double?, fat: Double?, carbs: Double?) {
+        q.updateAmount(grams, kcal, protein, fat, carbs, entryId)
+    }
+
+    /** Daily totals of a date range; days without entries are absent. */
+    fun dayTotals(from: LocalDate, to: LocalDate): List<DayTotal> =
+        q.dayTotals(from.toString(), to.toString()).executeAsList().map {
+            DayTotal(LocalDate.parse(it.local_date), it.entries.toInt(), it.kcal, it.protein, it.fat, it.carbs, it.incomplete)
+        }
+
+    // --- recent / frequent --------------------------------------------------------------------------------
+
+    private data class Item(val candidate: RepeatCandidate, val date: LocalDate)
+
+    /** Repeatable items, newest entry first. */
+    private fun items(): List<Item> = q.repeatItems().executeAsList().map {
+        val dense = if (it.food_id != null) it.food_energy_dense == 1L else EnergyDensity.energyDense(it.kcal_100g, energyDenseKcal)
+        Item(RepeatCandidate(it.id, it.food_id, it.recipe_id, it.description, it.grams, 1, it.off_code, dense),
+            LocalDate.parse(it.local_date))
+    }
+
+    /** Last [limit] distinct foods and recipes, most recent first, with the last-used amount. */
+    fun recentFoods(limit: Int): List<RepeatCandidate> =
+        items().map { it.candidate }.distinctBy { it.key }.take(limit)
+
+    /** Foods and recipes logged most often since [since], with the latest entry and amount of each. */
+    fun frequentFoods(since: LocalDate, limit: Int): List<RepeatCandidate> {
+        val all = items()
+        val last = all.map { it.candidate }.distinctBy { it.key }.associateBy { it.key }
+        val counts = all.filter { it.date >= since }.groupingBy { it.candidate.key }.eachCount()
+        return counts.mapNotNull { (key, n) -> last[key]?.copy(count = n) }
+            .sortedWith(compareByDescending<RepeatCandidate> { it.count }.thenByDescending { it.entryId })
+            .take(limit)
+    }
+
+    // --- saved meals --------------------------------------------------------------------------------------
+
+    fun createSavedMeal(name: String, items: List<SavedMealItem>): Long = db.transactionWithResult {
+        q.insertSavedMeal(name, now())
+        val mealId = q.lastInsertId().executeAsOne()
+        for (item in items) {
+            q.insertSavedMealItem(mealId, item.foodId, item.recipeVersionId, item.offCode, item.grams, item.servings)
+        }
+        mealId
+    }
+
+    fun savedMeals(): List<SavedMeal> = q.savedMeals().executeAsList().map { SavedMeal(it.id, it.name, it.items.toInt()) }
+
+    fun savedMealItems(savedMealId: Long): List<SavedMealItem> = q.savedMealItems(savedMealId).executeAsList()
+        .map { SavedMealItem(it.food_id, it.recipe_version_id, it.grams, it.off_code, it.servings) }
+
+    fun deleteSavedMeal(savedMealId: Long) {
+        q.deleteSavedMeal(savedMealId)
+    }
+
+    private fun Diary_entry.toEntry() = DiaryEntry(
+        id, LocalDate.parse(local_date), Meal.fromDb(meal), food_id, recipe_version_id, saved_meal_id, description,
+        grams, kcal, protein, fat, carbs, source, batch_id, Instant.fromEpochMilliseconds(created_at), off_code, servings,
+    )
+}
