@@ -1,0 +1,221 @@
+-- Batch recipes (bot: V5). A recipe is cooked in versions (draft → cooking → ready); a ready version is immutable,
+-- enforced by triggers, so diary entries that point at it keep their meaning.
+CREATE TABLE cookware (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL,
+    tare_g     REAL    NOT NULL CHECK (tare_g >= 0),
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE recipe (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT    NOT NULL,
+    created_at  INTEGER NOT NULL,
+    archived_at INTEGER
+);
+
+CREATE TABLE recipe_version (
+    id                  INTEGER PRIMARY KEY,
+    recipe_id           INTEGER NOT NULL REFERENCES recipe (id) ON DELETE CASCADE,
+    version_no          INTEGER NOT NULL,
+    raw_total_g         REAL CHECK (raw_total_g IS NULL OR raw_total_g > 0),
+    cooked_weight_g     REAL CHECK (cooked_weight_g IS NULL OR cooked_weight_g > 0),
+    cookware_id         INTEGER REFERENCES cookware (id) ON DELETE SET NULL,
+    gross_weight_g      REAL CHECK (gross_weight_g IS NULL OR gross_weight_g > 0),
+    tare_g              REAL,
+    kcal_total          REAL,
+    protein_total       REAL,
+    fat_total           REAL,
+    carbs_total         REAL,
+    kcal_100g_cooked    REAL,
+    protein_100g_cooked REAL,
+    fat_100g_cooked     REAL,
+    carbs_100g_cooked   REAL,
+    weight_only         INTEGER NOT NULL DEFAULT 0,
+    status              TEXT    NOT NULL CHECK (status IN ('draft', 'cooking', 'ready')),
+    created_at          INTEGER NOT NULL,
+    ready_at            INTEGER,
+    UNIQUE (recipe_id, version_no),
+    CHECK (status <> 'ready' OR (raw_total_g IS NOT NULL AND cooked_weight_g IS NOT NULL))
+);
+
+CREATE TABLE recipe_ingredient (
+    id                INTEGER PRIMARY KEY,
+    recipe_version_id INTEGER NOT NULL REFERENCES recipe_version (id) ON DELETE CASCADE,
+    food_id           INTEGER NOT NULL REFERENCES food (id),
+    raw_grams         REAL    NOT NULL CHECK (raw_grams > 0)
+);
+
+CREATE INDEX idx_recipe_ingredient_version ON recipe_ingredient (recipe_version_id);
+
+CREATE TRIGGER trg_recipe_version_immutable BEFORE UPDATE ON recipe_version
+WHEN old.status = 'ready'
+BEGIN
+    SELECT RAISE(ABORT, 'recipe_version is ready and cannot be changed');
+END;
+
+CREATE TRIGGER trg_recipe_ingredient_insert BEFORE INSERT ON recipe_ingredient
+WHEN (SELECT status FROM recipe_version WHERE id = new.recipe_version_id) = 'ready'
+BEGIN
+    SELECT RAISE(ABORT, 'ingredients of a ready recipe_version cannot be changed');
+END;
+
+CREATE TRIGGER trg_recipe_ingredient_update BEFORE UPDATE ON recipe_ingredient
+WHEN (SELECT status FROM recipe_version WHERE id = old.recipe_version_id) = 'ready'
+  OR (SELECT status FROM recipe_version WHERE id = new.recipe_version_id) = 'ready'
+BEGIN
+    SELECT RAISE(ABORT, 'ingredients of a ready recipe_version cannot be changed');
+END;
+
+CREATE TRIGGER trg_recipe_ingredient_delete BEFORE DELETE ON recipe_ingredient
+WHEN (SELECT status FROM recipe_version WHERE id = old.recipe_version_id) = 'ready'
+BEGIN
+    SELECT RAISE(ABORT, 'ingredients of a ready recipe_version cannot be changed');
+END;
+
+-- The user's cooking yields of single foods: measured (single-ingredient recipes) or typed (manual).
+CREATE TABLE user_yield (
+    id                INTEGER PRIMARY KEY,
+    food_id           INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
+    factor            REAL    NOT NULL CHECK (factor > 0),
+    source            TEXT    NOT NULL DEFAULT 'measured' CHECK (source IN ('measured', 'manual')),
+    measured_at       INTEGER NOT NULL,
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE SET NULL,
+    CHECK (source = 'measured' OR recipe_version_id IS NULL)
+);
+
+CREATE INDEX idx_user_yield_food ON user_yield (food_id, measured_at DESC);
+
+-- The unfinished version being built and the cookware chosen for it (one at a time).
+CREATE TABLE recipe_pending (
+    id                INTEGER PRIMARY KEY CHECK (id = 1),
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE SET NULL,
+    cookware_id       INTEGER REFERENCES cookware (id) ON DELETE SET NULL
+);
+
+-- recipes ----------------------------------------------------------------------------------------------
+
+insertRecipe:
+INSERT INTO recipe (name, created_at) VALUES (?, ?);
+
+recipeById:
+SELECT * FROM recipe WHERE id = ?;
+
+archiveRecipe:
+UPDATE recipe SET archived_at = :now WHERE id = :id AND archived_at IS NULL;
+
+deleteRecipe:
+DELETE FROM recipe WHERE id = ?;
+
+-- versions ---------------------------------------------------------------------------------------------
+
+insertVersion:
+INSERT INTO recipe_version (recipe_id, version_no, status, created_at)
+SELECT :recipeId, coalesce(max(version_no), 0) + 1, :status, :now FROM recipe_version WHERE recipe_id = :recipeId;
+
+versionById:
+SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id WHERE v.id = ?;
+
+latestReady:
+SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+WHERE v.recipe_id = ? AND v.status = 'ready'
+ORDER BY v.version_no DESC LIMIT 1;
+
+versions:
+SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+WHERE v.recipe_id = ? ORDER BY v.version_no DESC;
+
+activeRecipes:
+SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+WHERE r.archived_at IS NULL AND v.status = 'ready'
+  AND v.version_no = (SELECT max(x.version_no) FROM recipe_version x WHERE x.recipe_id = v.recipe_id AND x.status = 'ready')
+ORDER BY v.id DESC;
+
+unfinishedVersions:
+SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+WHERE v.status <> 'ready';
+
+countVersions:
+SELECT count(*) FROM recipe_version WHERE recipe_id = ?;
+
+deleteVersion:
+DELETE FROM recipe_version WHERE id = ? AND status <> 'ready';
+
+setStatus:
+UPDATE recipe_version SET status = :status WHERE id = :id;
+
+setRawTotal:
+UPDATE recipe_version SET raw_total_g = :rawTotal WHERE id = :id;
+
+markReady:
+UPDATE recipe_version SET raw_total_g = :rawTotal, cooked_weight_g = :cooked, cookware_id = :cookwareId,
+    gross_weight_g = :gross, tare_g = :tare, kcal_total = :kcalTotal, protein_total = :proteinTotal,
+    fat_total = :fatTotal, carbs_total = :carbsTotal, kcal_100g_cooked = :kcal100, protein_100g_cooked = :protein100,
+    fat_100g_cooked = :fat100, carbs_100g_cooked = :carbs100, weight_only = :weightOnly, status = 'ready',
+    ready_at = :now
+WHERE id = :id;
+
+-- ingredients ------------------------------------------------------------------------------------------
+
+ingredients:
+SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state, f.kcal_100g, f.protein_100g,
+       f.fat_100g, f.carbs_100g
+FROM recipe_ingredient i JOIN food f ON f.id = i.food_id
+WHERE i.recipe_version_id = ? ORDER BY i.id;
+
+ingredient:
+SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state, f.kcal_100g, f.protein_100g,
+       f.fat_100g, f.carbs_100g
+FROM recipe_ingredient i JOIN food f ON f.id = i.food_id
+WHERE i.recipe_version_id = ? AND i.id = ?;
+
+insertIngredient:
+INSERT INTO recipe_ingredient (recipe_version_id, food_id, raw_grams) VALUES (?, ?, ?);
+
+copyIngredients:
+INSERT INTO recipe_ingredient (recipe_version_id, food_id, raw_grams)
+SELECT :toVersion, food_id, raw_grams FROM recipe_ingredient WHERE recipe_version_id = :fromVersion ORDER BY id;
+
+updateIngredient:
+UPDATE recipe_ingredient SET food_id = :foodId, raw_grams = :grams WHERE recipe_version_id = :versionId AND id = :id;
+
+deleteIngredient:
+DELETE FROM recipe_ingredient WHERE recipe_version_id = ? AND id = ?;
+
+-- pending ----------------------------------------------------------------------------------------------
+
+pending:
+SELECT * FROM recipe_pending WHERE id = 1;
+
+setPending:
+INSERT OR REPLACE INTO recipe_pending (id, recipe_version_id, cookware_id) VALUES (1, ?, ?);
+
+-- cookware ---------------------------------------------------------------------------------------------
+
+cookwareList:
+SELECT * FROM cookware ORDER BY id;
+
+cookwareById:
+SELECT * FROM cookware WHERE id = ?;
+
+insertCookware:
+INSERT INTO cookware (name, tare_g, created_at) VALUES (?, ?, ?);
+
+deleteCookware:
+DELETE FROM cookware WHERE id = ?;
+
+-- yields -----------------------------------------------------------------------------------------------
+
+measuredYields:
+SELECT factor, measured_at FROM user_yield WHERE food_id = ? AND source = 'measured'
+ORDER BY measured_at DESC, id DESC LIMIT ?;
+
+manualYield:
+SELECT factor, measured_at FROM user_yield WHERE food_id = ? AND source = 'manual'
+ORDER BY measured_at DESC, id DESC LIMIT 1;
+
+countYields:
+SELECT count(*) FROM user_yield WHERE food_id = ?;
+
+insertYield:
+INSERT INTO user_yield (food_id, factor, source, measured_at, recipe_version_id) VALUES (?, ?, ?, ?, ?);
