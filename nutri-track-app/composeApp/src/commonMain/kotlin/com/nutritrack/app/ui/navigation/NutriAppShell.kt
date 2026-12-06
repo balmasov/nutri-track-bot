@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -41,7 +44,7 @@ fun NutriAppShell(navController: NavHostController = rememberNavController()) {
                         selected = currentDestination?.hierarchy?.any { it.hasRoute(destination.graph::class) } == true,
                         onClick = { navController.navigateToTopLevel(destination) },
                         icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                        label = { Text(stringResource(destination.label)) },
+                        label = { NavigationLabel(stringResource(destination.label)) },
                     )
                 }
             },
@@ -55,6 +58,23 @@ fun NutriAppShell(navController: NavHostController = rememberNavController()) {
         }
     }
 }
+
+/**
+ * A destination label. Four or five labels share the width of a phone, so their font scale is capped: beyond
+ * it a word like «Дневник» would break in the middle. Everything inside the screens still scales to 200 %.
+ */
+@Composable
+private fun NavigationLabel(text: String) {
+    val density = LocalDensity.current
+    val capped = remember(density) {
+        Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_FONT_SCALE))
+    }
+    CompositionLocalProvider(LocalDensity provides capped) {
+        Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val MAX_LABEL_FONT_SCALE = 1.3f
 
 /** Switches tabs: one copy of each tab, its inner back stack and state saved and restored. */
 private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
