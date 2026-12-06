@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Русские тексты. Набор ключей тот же, что в values/strings.xml (проверяет StringResourcesTest).
+  Правила: docs/UI-CONVENTIONS.md, раздел "Strings". Число и единица соединяются неразрывным пробелом (&#160;).
+-->
+<resources>
+    <string name="app_name">NutriTrack</string>
+    <string name="locale_tag">ru</string>
+
+    <string name="nav_diary">Дневник</string>
+    <string name="nav_recipes">Рецепты</string>
+    <string name="nav_report">Отчёт</string>
+    <string name="nav_more">Ещё</string>
+    <string name="placeholder_screen">Этот экран ещё не готов</string>
+
+    <string name="unit_g">г</string>
+    <string name="unit_oz">унц.</string>
+    <string name="unit_kcal">ккал</string>
+
+    <!-- Порядок в русском: белки, жиры, углеводы -->
+    <string name="nutrient_calories">Калории</string>
+    <string name="macro_protein">Белки</string>
+    <string name="macro_fat">Жиры</string>
+    <string name="macro_carbs">Углеводы</string>
+
+    <string name="progress_of_goal">%1$s из %2$s</string>
+    <string name="progress_left">Осталось %1$s</string>
+    <string name="progress_over">Сверх цели %1$s</string>
+    <!-- «Белки: 92, цель 140 граммов»: после слова «цель» единица стоит в счётной форме, как в plurals -->
+    <string name="progress_description">%1$s: %2$s, цель %3$s</string>
+
+    <string name="amount_label">Количество</string>
+    <string name="amount_error">Введите число</string>
+
+    <string name="action_undo">Отменить</string>
+    <string name="action_add">Добавить</string>
+
+    <plurals name="spoken_grams">
+        <item quantity="one">%1$s&#160;грамм</item>
+        <item quantity="few">%1$s&#160;грамма</item>
+        <item quantity="many">%1$s&#160;граммов</item>
+        <item quantity="other">%1$s&#160;грамма</item>
+    </plurals>
+    <string name="spoken_grams_fraction">%1$s&#160;грамма</string>
+    <plurals name="spoken_ounces">
+        <item quantity="one">%1$s&#160;унция</item>
+        <item quantity="few">%1$s&#160;унции</item>
+        <item quantity="many">%1$s&#160;унций</item>
+        <item quantity="other">%1$s&#160;унции</item>
+    </plurals>
+    <string name="spoken_ounces_fraction">%1$s&#160;унции</string>
+    <plurals name="spoken_kcal">
+        <item quantity="one">%1$s&#160;килокалория</item>
+        <item quantity="few">%1$s&#160;килокалории</item>
+        <item quantity="many">%1$s&#160;килокалорий</item>
+        <item quantity="other">%1$s&#160;килокалории</item>
+    </plurals>
+    <string name="spoken_kcal_fraction">%1$s&#160;килокалории</string>
+</resources>
