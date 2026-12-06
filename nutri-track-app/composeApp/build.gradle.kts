@@ -1,0 +1,49 @@
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+kotlin {
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
+
+    android {
+        namespace = "com.nutritrack.app.compose"
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
+        minSdk = 26
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+        // Compose Multiplatform resources (strings, fonts, drawables) are packaged as Android assets.
+        androidResources { enable = true }
+        // commonTest runs on the host JVM: ./gradlew :composeApp:testAndroidHostTest
+        withHostTest {}
+    }
+    // Declared so commonMain is compiled as real common code; they build on macOS only.
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":shared"))
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.material3.navigation.suite)
+            implementation(libs.compose.resources)
+            implementation(libs.compose.ui.tooling.preview)
+            implementation(libs.navigation.compose)
+            implementation(libs.serialization.json)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "com.nutritrack.app.resources"
+}

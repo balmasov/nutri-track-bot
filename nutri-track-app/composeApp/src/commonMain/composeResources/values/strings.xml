@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English texts. Every key must also be in values-ru/strings.xml (StringResourcesTest checks it).
+  Rules: docs/UI-CONVENTIONS.md, "Strings". A number and its unit are joined with a no-break space (&#160;).
+-->
+<resources>
+    <string name="app_name">NutriTrack</string>
+    <!-- Selects number and date conventions (ui/format). Do not translate the value: "en" here, "ru" in Russian. -->
+    <string name="locale_tag">en</string>
+
+    <!-- Navigation -->
+    <string name="nav_diary">Diary</string>
+    <string name="nav_recipes">Recipes</string>
+    <string name="nav_report">Report</string>
+    <string name="nav_more">More</string>
+    <string name="placeholder_screen">This screen is not built yet</string>
+
+    <!-- Unit symbols: used after a number, never pluralised -->
+    <string name="unit_g">g</string>
+    <string name="unit_oz">oz</string>
+    <string name="unit_kcal">kcal</string>
+
+    <!-- Energy and macros, long names. Order in English: protein, fat, carbs -->
+    <string name="nutrient_calories">Calories</string>
+    <string name="macro_protein">Protein</string>
+    <string name="macro_fat">Fat</string>
+    <string name="macro_carbs">Carbs</string>
+
+    <!-- Progress against a goal. %1$s and %2$s are formatted numbers, with a unit where needed -->
+    <string name="progress_of_goal">%1$s of %2$s</string>
+    <string name="progress_left">%1$s left</string>
+    <string name="progress_over">%1$s over</string>
+    <!-- Read by a screen reader: "Protein, 92 of 140 grams". %1$s name, %2$s number, %3$s goal with a spoken unit -->
+    <string name="progress_description">%1$s, %2$s of %3$s</string>
+
+    <!-- Amount field -->
+    <string name="amount_label">Amount</string>
+    <string name="amount_error">Enter a number</string>
+
+    <!-- Actions -->
+    <string name="action_undo">Undo</string>
+    <string name="action_add">Add</string>
+
+    <!-- Spoken units for screen readers: whole numbers use the plural, decimals use the _fraction string -->
+    <plurals name="spoken_grams">
+        <item quantity="one">%1$s&#160;gram</item>
+        <item quantity="other">%1$s&#160;grams</item>
+    </plurals>
+    <string name="spoken_grams_fraction">%1$s&#160;grams</string>
+    <plurals name="spoken_ounces">
+        <item quantity="one">%1$s&#160;ounce</item>
+        <item quantity="other">%1$s&#160;ounces</item>
+    </plurals>
+    <string name="spoken_ounces_fraction">%1$s&#160;ounces</string>
+    <plurals name="spoken_kcal">
+        <item quantity="one">%1$s&#160;kilocalorie</item>
+        <item quantity="other">%1$s&#160;kilocalories</item>
+    </plurals>
+    <string name="spoken_kcal_fraction">%1$s&#160;kilocalories</string>
+</resources>

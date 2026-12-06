@@ -3,20 +3,35 @@
 The mobile app version of the Telegram bot: the same purpose (food logging with raw vs cooked weight of home-cooked
 dishes, EN/RU, grams + oz), free and open source. Android first, iOS later.
 
-This step is the **shared module only**: the bot's domain logic ported to Kotlin Multiplatform, with an offline-first
-local database. There is no UI yet; the Android app module (Compose) and the emulator setup come next.
+Three modules:
+
+| Module | What it is |
+|---|---|
+| `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
+| `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme, navigation shell with four placeholder destinations, formatting, EN/RU strings, shared components. |
+| `androidApp` | A thin Android application: `MainActivity` and the manifest. |
+
+Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).
 
 ## Build and test
 
 ```sh
 cd nutri-track-app
-./gradlew :shared:jvmTest                # all tests, any OS with JDK 17+
-./gradlew :shared:iosSimulatorArm64Test  # macOS with Xcode only
+./gradlew :shared:jvmTest                 # domain tests, any OS with JDK 17+
+./gradlew :composeApp:testAndroidHostTest # UI foundation tests (formatting, strings, component logic)
+./gradlew :androidApp:assembleDebug       # the Android app; needs the Android SDK
+./gradlew :androidApp:installDebug        # onto a running emulator or device
+./gradlew :shared:iosSimulatorArm64Test   # macOS with Xcode only
 ```
+
+The Android build needs the Android SDK (`ANDROID_HOME` or `sdk.dir` in `local.properties`) with its licenses
+accepted. It compiles against API 37.2 (required by the current AndroidX libraries); `targetSdk` is 36, `minSdk` 26.
+The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
 ## What is in `shared/`
 
-Everything lives in `commonMain` (no platform code except the SQLite driver factory), entry point `NutriCore`:
+Everything lives in `commonMain` (no platform code except the SQLite driver factory: `jvmMain`, `androidMain`,
+`iosMain`), entry point `NutriCore`:
 
 | Package | From the bot | What it does |
 |---|---|---|
