@@ -6,6 +6,14 @@ screens) + the Goals screen and the More tab. It was written in a cloud environm
 **`shared` is tested (174 jvm tests green) but `composeApp` and `androidApp` were never compiled.** Expect a round
 of compile errors on the first build.
 
+## Local build (2026-12-07)
+
+Built and run on Windows (JDK 17, emulator Pixel 7, API 35). The first build had four compile errors, all in
+`ui/addfood`; `FileBackupStorage` failed one test on Windows (replacing an existing file). All fixed: 174 `shared`
+and 75 `composeApp` tests pass, `assembleDebug` builds. The manual check below was walked through on the emulator;
+screenshots are in [`screenshots/stage1`](screenshots/stage1). Search was checked with three foods inserted into the
+emulator database by hand, because no food database is bundled.
+
 ## Build and run
 
 ```sh
