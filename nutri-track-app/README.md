@@ -57,6 +57,30 @@ schema changes go into `.sqm` migration files and, when they add user data, into
 Telegram-specific parts (bot dialogs, keyboards, callback data, reminders/scheduler, weekly chart, export, Mini App)
 were not ported: the app will do those in its UI or with platform APIs.
 
+## Automatic backup and the first run
+
+UX foundation 5.1 (onboarding), 3.12 and 6.5 (backup). The backup format and restore are `shared/backup/BackupService`;
+`shared/backup/AutomaticBackup` decides when and where copies are written:
+
+| Copy | Where | When | Leaves the phone |
+|---|---|---|---|
+| Local snapshots, last 7 | `files/snapshots/`, gzip, AES-GCM with an Android Keystore key | First start of a day with changed data; before every restore; "Back up now" | No |
+| System copy, 1 file | `files/autobackup/`, gzip JSON, not encrypted by the app | With the snapshot, and when the app goes to the background with changed data | Android Auto Backup (end to end encrypted with the screen lock) |
+| Saved copy | Where the user picks (system file picker) | "Save a copy to a file" | Only where the user puts it |
+
+Only `files/autobackup/` is in Android Auto Backup (`androidApp/src/main/res/xml/*_rules.xml`): the databases with the
+reference foods are reinstalled with the app, which keeps the backup far below the 25 MB limit. Nothing that leaves
+the phone is sealed with a device-bound key, so every copy restores on a new phone.
+
+Wiring (Android): `AndroidBackup.automatic(context, core)` → `BackupController(automatic, core.backup, scope,
+onRestored = firstRun::restored)` and `FirstRunController(core, scope)`. At start, off the main thread:
+`backup.restoreSystemCopyIfEmpty()` (a reinstalled phone gets its diary back), then `firstRun.refresh()`.
+`AutomaticBackupEffect(backup)` once near the root runs the daily snapshot and the system copy with the app's
+lifecycle. `FirstRunGate(firstRun, backup) { shell }` shows Welcome until Start (or a restore); the diary puts
+`FirstRunCard(firstRun.stage, …)` in place of its summary and calls `firstRun.refresh()` after logging. More →
+Backup is `BackupScreen(backup.state, …)` with `rememberBackupFileActions` for the file picker; the More row text
+is `backupRowState(backup.state)`.
+
 ## Differences from the bot
 
 - **One user per device**: no `user_id` columns; the profile is one row.

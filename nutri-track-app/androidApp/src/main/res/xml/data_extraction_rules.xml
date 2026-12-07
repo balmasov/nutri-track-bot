@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and higher (android:dataExtractionRules). Same rule as backup_rules.xml for the cloud backup and for a
+  device-to-device transfer: only files/autobackup/, which restores the diary on the first start.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="autobackup/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="autobackup/" />
+    </device-transfer>
+</data-extraction-rules>

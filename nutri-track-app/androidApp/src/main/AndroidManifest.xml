@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- No INTERNET permission: nothing in the app talks to a network yet. -->
+    <!-- Auto Backup takes only the app's backup copy (res/xml/*_rules.xml, UX foundation 6.5). -->
     <application
         android:name=".NutriTrackApplication"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:label="NutriTrack"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"

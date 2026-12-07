@@ -132,4 +132,63 @@
     <string name="quick_add_title">Quick add</string>
     <string name="quick_add_kcal_required">Enter the calories</string>
     <string name="quick_add_macros_optional">Protein, fat and carbs are optional.</string>
+
+    <!-- First run (onboarding, UX foundation 5.1) and backup (3.12, 6.5) -->
+    <string name="welcome_title">Track what you eat, including what you cook yourself.</string>
+    <string name="welcome_point_local">No account. Your diary stays on this phone and in your phone’s own backup.</string>
+    <string name="welcome_point_free">Free, with no ads.</string>
+    <string name="welcome_system_backup">Android may back up this app to your Google account, end-to-end encrypted with your screen lock. You can turn this off in your phone’s settings.</string>
+    <string name="welcome_language">Language</string>
+    <string name="welcome_units">Units</string>
+    <string name="welcome_language_en">English</string>
+    <string name="welcome_language_ru">Русский</string>
+    <string name="welcome_units_grams">Grams</string>
+    <string name="welcome_units_ounces">Ounces</string>
+    <string name="welcome_start">Start</string>
+    <string name="welcome_restore">Restore from a backup</string>
+    <string name="first_log_title">What did you eat last?</string>
+    <string name="first_log_search">Search foods…</string>
+    <string name="first_log_scan">Scan a barcode</string>
+    <string name="first_log_quick_add">Just the calories</string>
+    <string name="first_log_cooked_hint">Cooked it yourself? Weigh dry or cooked, we handle the difference.</string>
+    <!-- %1$s: the entry as the diary shows it, e.g. "Oatmeal, dry · 60 g · 228 kcal" -->
+    <string name="goal_offer_logged">Logged: %1$s</string>
+    <string name="goal_offer_question">Want a daily calorie goal?</string>
+    <string name="goal_offer_field">kcal per day</string>
+    <string name="goal_offer_error">Enter a whole number of kcal</string>
+    <string name="goal_offer_skip">Skip</string>
+    <string name="goal_offer_save">Save goal</string>
+    <string name="goal_offer_more">Macros and details: More → Goals</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_automatic">Automatic backup</string>
+    <string name="backup_automatic_on">On</string>
+    <!-- %1$s: when the last backup ran, backup_when_today or backup_when_date -->
+    <string name="backup_automatic_last">Every day, on this phone. Last: %1$s</string>
+    <string name="backup_automatic_none">Every day, on this phone. The first one is made after your first entry.</string>
+    <!-- %1$s: a time, "03:10" -->
+    <string name="backup_when_today">today, %1$s</string>
+    <!-- %1$s: a date, %2$s: a time -->
+    <string name="backup_when_date">%1$s, %2$s</string>
+    <string name="backup_lost_phone">These copies stay on this phone and don’t help if it is lost. Your phone’s own backup to your Google account, or a copy you save elsewhere, does.</string>
+    <string name="backup_failed">Couldn’t save the backup. Your diary is safe on this phone.</string>
+    <string name="backup_row_state">Automatic · this phone only</string>
+    <string name="backup_row_failed">Couldn’t save the last backup</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_save_copy">Save a copy to a file</string>
+    <string name="backup_restore_file">Restore from a file</string>
+    <string name="backup_snapshots">Backups on this phone</string>
+    <string name="backup_restore_title">Restore this backup?</string>
+    <!-- %1$s: date and time of the backup; %2$s, %3$s, %4$s: numbers -->
+    <string name="backup_restore_body">Backup from %1$s. Entries: %2$s. Days: %3$s. Recipes: %4$s.\n\nIt replaces the diary on this phone. The diary you have now is saved as a backup first.</string>
+    <string name="backup_restore_confirm">Restore</string>
+    <string name="backup_cancel">Cancel</string>
+    <string name="backup_ok">OK</string>
+    <string name="backup_open_not_a_backup">This file isn’t a NutriTrack backup.</string>
+    <string name="backup_open_too_new">This backup is from a newer version of the app. Update the app, then try again.</string>
+    <string name="backup_open_damaged">Couldn’t read this backup. The file may be damaged.</string>
+    <string name="backup_done_backed_up">Backed up</string>
+    <string name="backup_done_restored">Restored</string>
+    <string name="backup_done_copy_saved">Copy saved</string>
+    <string name="backup_done_copy_failed">Couldn’t save the copy</string>
+    <string name="backup_done_restore_failed">Couldn’t restore. Nothing was changed.</string>
 </resources>
