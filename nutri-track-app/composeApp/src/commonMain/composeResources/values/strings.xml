@@ -13,7 +13,7 @@
     <string name="nav_recipes">Recipes</string>
     <string name="nav_report">Report</string>
     <string name="nav_more">More</string>
-    <string name="placeholder_screen">This screen is not built yet</string>
+    <string name="placeholder_screen">Coming in a later version</string>
 
     <!-- Unit symbols: used after a number, never pluralised -->
     <string name="unit_g">g</string>
@@ -57,4 +57,18 @@
         <item quantity="other">%1$s&#160;kilocalories</item>
     </plurals>
     <string name="spoken_kcal_fraction">%1$s&#160;kilocalories</string>
+    <!-- UI shell: top bars, the Diary FAB and scan action, the coach-mode destination -->
+    <string name="nav_students">Students</string>
+    <string name="action_back">Back</string>
+    <string name="diary_add_food">Add food</string>
+    <string name="diary_scan_barcode">Scan a barcode</string>
+    <string name="add_food_title">Add food</string>
+    <string name="scanner_title">Scan a barcode</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+    <string name="date_tomorrow">Tomorrow</string>
+    <string name="date_previous_day">Previous day, %1$s</string>
+    <string name="date_next_day">Next day, %1$s</string>
+    <string name="date_open_calendar">Open the calendar</string>
+    <string name="date_has_entries">%1$s, has entries</string>
 </resources>

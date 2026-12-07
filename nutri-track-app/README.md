@@ -8,7 +8,7 @@ Three modules:
 | Module | What it is |
 |---|---|
 | `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
-| `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme, navigation shell with four placeholder destinations, formatting, EN/RU strings, shared components. |
+| `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme (light, dark, system; optional wallpaper colours), navigation shell with four placeholder destinations (five with coach mode), formatting, EN/RU strings, shared components (top bar, FAB, date navigation, week strip, goal bars, rows, amount field, Undo snackbar). |
 | `androidApp` | A thin Android application: `MainActivity` and the manifest. |
 
 Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).

@@ -1,8 +1,10 @@
 package com.nutritrack.app.ui.format
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -64,5 +66,25 @@ class DateFormatterTest {
     fun the24HourSettingCanBeOverridden() {
         val en24 = DateFormatter(FormatConventions.EN.copy(uses24Hour = true))
         assertEquals("13:05", en24.time(LocalTime(13, 5)))
+    }
+
+    @Test
+    fun dayTitleAndSpokenDate() {
+        assertEquals("Sat, Dec\u00A05", en.dayTitle(dec5))
+        assertEquals("сб, 5\u00A0дек.", ru.dayTitle(dec5))
+        assertEquals("Saturday, December\u00A05", en.spokenDate(dec5))
+        assertEquals("суббота, 5\u00A0декабря", ru.spokenDate(dec5))
+    }
+
+    @Test
+    fun weekContainingStartsOnTheLanguagesFirstDay() {
+        // Saturday, 5 December 2026: the English week is Sun 29 Nov to Sat 5 Dec,
+        // the Russian one Mon 30 Nov to Sun 6 Dec.
+        assertEquals((0..6).map { LocalDate(2026, 11, 29).plus(it, DateTimeUnit.DAY) }, en.weekContaining(dec5))
+        assertEquals((0..6).map { LocalDate(2026, 11, 30).plus(it, DateTimeUnit.DAY) }, ru.weekContaining(dec5))
+        // The first day of the week is its own week's start.
+        assertEquals(LocalDate(2026, 11, 29), en.weekContaining(LocalDate(2026, 11, 29)).first())
+        assertEquals(LocalDate(2026, 11, 30), ru.weekContaining(LocalDate(2026, 11, 30)).first())
+        assertEquals(LocalDate(2026, 11, 30), ru.weekContaining(LocalDate(2026, 12, 6)).first())
     }
 }
