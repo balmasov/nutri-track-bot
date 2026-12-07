@@ -70,4 +70,63 @@
     <string name="date_next_day">Следующий день, %1$s</string>
     <string name="date_open_calendar">Открыть календарь</string>
     <string name="date_has_entries">%1$s, есть записи</string>
+
+    <!-- First run (onboarding, UX foundation 5.1) and backup (3.12, 6.5) -->
+    <string name="welcome_title">Записывайте, что едите, в том числе то, что готовите сами.</string>
+    <string name="welcome_point_local">Без аккаунта. Дневник хранится на этом телефоне и в его собственной резервной копии.</string>
+    <string name="welcome_point_free">Бесплатно и без рекламы.</string>
+    <string name="welcome_system_backup">Android может сохранять копию приложения в вашем аккаунте Google со сквозным шифрованием по блокировке экрана. Это можно отключить в настройках телефона.</string>
+    <string name="welcome_language">Язык</string>
+    <string name="welcome_units">Единицы</string>
+    <string name="welcome_language_en">English</string>
+    <string name="welcome_language_ru">Русский</string>
+    <string name="welcome_units_grams">Граммы</string>
+    <string name="welcome_units_ounces">Унции</string>
+    <string name="welcome_start">Начать</string>
+    <string name="welcome_restore">Восстановить из копии</string>
+    <string name="first_log_title">Что вы ели в последний раз?</string>
+    <string name="first_log_search">Найти продукт…</string>
+    <string name="first_log_scan">Сканировать штрихкод</string>
+    <string name="first_log_quick_add">Только калории</string>
+    <string name="first_log_cooked_hint">Готовили сами? Взвешивайте сухим или готовым, разницу мы учтём.</string>
+    <!-- %1$s: the entry as the diary shows it, e.g. "Овсяные хлопья · 60 г · 228 ккал" -->
+    <string name="goal_offer_logged">Добавлено: %1$s</string>
+    <string name="goal_offer_question">Задать цель по калориям на день?</string>
+    <string name="goal_offer_field">ккал в день</string>
+    <string name="goal_offer_error">Введите целое число ккал</string>
+    <string name="goal_offer_skip">Пропустить</string>
+    <string name="goal_offer_save">Сохранить цель</string>
+    <string name="goal_offer_more">БЖУ и подробности: Ещё → Цели</string>
+    <string name="backup_title">Резервная копия</string>
+    <string name="backup_automatic">Автоматическое копирование</string>
+    <string name="backup_automatic_on">Вкл.</string>
+    <!-- %1$s: when the last backup ran, backup_when_today or backup_when_date -->
+    <string name="backup_automatic_last">Каждый день, на этом телефоне. Последняя: %1$s</string>
+    <string name="backup_automatic_none">Каждый день, на этом телефоне. Первая копия появится после первой записи.</string>
+    <!-- %1$s: a time, "03:10" -->
+    <string name="backup_when_today">сегодня, %1$s</string>
+    <!-- %1$s: a date, %2$s: a time -->
+    <string name="backup_when_date">%1$s, %2$s</string>
+    <string name="backup_lost_phone">Эти копии хранятся на телефоне и не помогут, если его потерять. Поможет резервная копия телефона в аккаунте Google или копия, сохранённая в другом месте.</string>
+    <string name="backup_failed">Не удалось сохранить копию. Дневник на телефоне в порядке.</string>
+    <string name="backup_row_state">Автоматически · только на этом телефоне</string>
+    <string name="backup_row_failed">Не удалось сохранить последнюю копию</string>
+    <string name="backup_now">Сохранить копию сейчас</string>
+    <string name="backup_save_copy">Сохранить копию в файл</string>
+    <string name="backup_restore_file">Восстановить из файла</string>
+    <string name="backup_snapshots">Копии на этом телефоне</string>
+    <string name="backup_restore_title">Восстановить эту копию?</string>
+    <!-- %1$s: date and time of the backup; %2$s, %3$s, %4$s: numbers -->
+    <string name="backup_restore_body">Копия от %1$s. Записей: %2$s. Дней: %3$s. Рецептов: %4$s.\n\nОна заменит дневник на этом телефоне. Текущий дневник сначала будет сохранён в копию.</string>
+    <string name="backup_restore_confirm">Восстановить</string>
+    <string name="backup_cancel">Отмена</string>
+    <string name="backup_ok">ОК</string>
+    <string name="backup_open_not_a_backup">Этот файл не копия NutriTrack.</string>
+    <string name="backup_open_too_new">Копия сделана в более новой версии приложения. Обновите приложение и попробуйте снова.</string>
+    <string name="backup_open_damaged">Не удалось прочитать копию. Возможно, файл повреждён.</string>
+    <string name="backup_done_backed_up">Копия сохранена</string>
+    <string name="backup_done_restored">Восстановлено</string>
+    <string name="backup_done_copy_saved">Файл сохранён</string>
+    <string name="backup_done_copy_failed">Не удалось сохранить файл</string>
+    <string name="backup_done_restore_failed">Не удалось восстановить. Ничего не изменилось.</string>
 </resources>
