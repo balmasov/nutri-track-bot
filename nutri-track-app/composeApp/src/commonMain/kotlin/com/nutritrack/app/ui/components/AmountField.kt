@@ -12,12 +12,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.amount_error
@@ -84,10 +88,20 @@ fun AmountField(
     onDone: (() -> Unit)? = null,
 ) {
     val isError = state.isError || errorText != null
+    // The field keeps its own selection: a prefilled amount is selected when the field gets the focus, so the
+    // first digit typed replaces it (UX 3.3 "preselected amount").
+    var value by remember { mutableStateOf(TextFieldValue(state.text, TextRange(state.text.length))) }
+    if (value.text != state.text) value = TextFieldValue(state.text, TextRange(state.text.length))
     OutlinedTextField(
-        value = state.text,
-        onValueChange = state::updateText,
-        modifier = modifier,
+        value = value,
+        onValueChange = { typed ->
+            state.updateText(typed.text)
+            val clean = state.text
+            value = if (clean == typed.text) typed else TextFieldValue(clean, TextRange(minOf(typed.selection.end, clean.length)))
+        },
+        modifier = modifier.onFocusChanged { focus ->
+            if (focus.isFocused) value = value.copy(selection = TextRange(0, value.text.length))
+        },
         enabled = enabled,
         label = { Text(label) },
         suffix = { Text(unitSymbol) },

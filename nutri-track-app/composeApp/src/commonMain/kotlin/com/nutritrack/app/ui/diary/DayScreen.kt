@@ -387,10 +387,10 @@ private fun SummaryCard(summary: DaySummary, format: Formatters, onSetGoal: (() 
     }
 }
 
-/** "at least 1,450" when some entries lack the value, otherwise the number. */
+/** "at least 1,450" when some entries lack the value, otherwise the number (or the dash when no entry has it). */
 @Composable
 private fun atLeast(progress: GoalProgress, number: String): String =
-    if (progress.atLeast) stringResource(Res.string.diary_at_least, number) else number
+    if (progress.atLeast && progress.consumed != null) stringResource(Res.string.diary_at_least, number) else number
 
 @Composable
 private fun status(progress: GoalProgress, remaining: String, over: String): String? = when {
