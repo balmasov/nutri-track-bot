@@ -47,14 +47,14 @@ class GoalServiceTest {
     }
 
     @Test
-    fun gramGoalsShowPercentOfTheMacroEnergyAndWhatTheyAddUpTo() {
+    fun gramGoalsShowPercentOfTheKcalGoalAndWhatTheyAddUpTo() {
         val g = assertNotNull(goals.save(DailyGoals.grams(2000.0, 140.0, 70.0, 200.0)))
         assertEquals(MacroUnit.GRAMS, g.macroUnit)
         assertClose(1990.0, g.macrosKcal) // 560 + 630 + 800: information, not an error
-        assertClose(28.14, g.protein.percent, 0.01)
-        assertClose(31.66, g.fat.percent, 0.01)
-        assertClose(40.20, g.carbs.percent, 0.01)
-        assertClose(100.0, g.percentTotal)
+        assertClose(28.0, g.protein.percent) // of the kcal goal
+        assertClose(31.5, g.fat.percent)
+        assertClose(40.0, g.carbs.percent)
+        assertClose(99.5, g.percentTotal)
         assertEquals(Triple(140.0, 70.0, 200.0), g.typed)
     }
 
@@ -77,7 +77,7 @@ class GoalServiceTest {
     fun everyFieldIsOptionalAndAnEmptyGoalClearsIt() {
         val proteinOnly = assertNotNull(goals.save(DailyGoals.grams(null, 120.0, null, null)))
         assertNull(proteinOnly.kcal)
-        assertClose(100.0, proteinOnly.protein.percent)
+        assertClose(100.0, proteinOnly.protein.percent) // no kcal goal: share of the macro energy
         assertNull(goals.save(DailyGoals.grams(null, null, null, null)))
         assertNull(goals.get())
         goals.setKcal(2100.0)

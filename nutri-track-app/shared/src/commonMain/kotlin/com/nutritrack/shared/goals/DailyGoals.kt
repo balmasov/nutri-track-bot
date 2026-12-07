@@ -25,14 +25,14 @@ enum class GoalSetter {
     }
 }
 
-/** One macro goal in both forms: [grams] per day and [percent] of the macro energy. Either can be null. */
+/** One macro goal in both forms: [grams] per day and [percent] of the kcal goal. Either can be null. */
 data class MacroGoal(val grams: Double?, val percent: Double?)
 
 /**
  * The one daily goal. Every value is optional: a kcal-only goal is valid, and macros need not add up to [kcal]
  * (the "adds up to" line is information, not an error). The values the user typed are kept as typed:
- * [macroUnit] GRAMS stores grams, PERCENT stores percentages of the macro energy; the other form is computed with
- * the general Atwater factors (4/9/4 kcal per g).
+ * [macroUnit] GRAMS stores grams, PERCENT stores percentages of [kcal]; the other form is computed with the general
+ * Atwater factors (4/9/4 kcal per g). Without a kcal goal, gram goals show their share of the macro energy.
  */
 data class DailyGoals(
     val kcal: Double?,
@@ -75,8 +75,9 @@ data class DailyGoals(
 
     private fun macro(typed: Double?, kcalPerGram: Double): MacroGoal = when (macroUnit) {
         MacroUnit.GRAMS -> {
-            val total = gramsEnergy()
-            MacroGoal(typed, if (typed != null && total != null && total > 0) typed * kcalPerGram * 100.0 / total else null)
+            // Percent of the kcal goal, so grams → percent → grams round-trips; without one, of the macro energy.
+            val base = kcal ?: gramsEnergy()
+            MacroGoal(typed, if (typed != null && base != null && base > 0) typed * kcalPerGram * 100.0 / base else null)
         }
         MacroUnit.PERCENT -> MacroGoal(if (typed != null && kcal != null) kcal * typed / 100.0 / kcalPerGram else null, typed)
     }

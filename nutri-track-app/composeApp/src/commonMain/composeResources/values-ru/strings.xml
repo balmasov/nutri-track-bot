@@ -190,4 +190,22 @@
     <string name="backup_done_copy_saved">Файл сохранён</string>
     <string name="backup_done_copy_failed">Не удалось сохранить файл</string>
     <string name="backup_done_restore_failed">Не удалось восстановить. Ничего не изменилось.</string>
+
+    <!-- Goals (UX 3.6) -->
+    <string name="goals_title">Цели на день</string>
+    <string name="goals_optional">Все поля необязательны. Можно указать только калории.</string>
+    <string name="goals_macros_in">БЖУ в</string>
+    <string name="goals_unit_grams">Граммах</string>
+    <string name="goals_unit_percent">Процентах</string>
+    <string name="goals_percent_symbol">%</string>
+    <string name="goals_adds_up_to">БЖУ в сумме дают %1$s</string>
+    <string name="goals_percent_total">Сумма процентов: %1$s</string>
+    <string name="goals_percent_needs_kcal">Укажите калории, чтобы увидеть граммы.</string>
+    <string name="goals_switch_clears">Без цели по калориям переключение очистит поля БЖУ.</string>
+    <string name="goals_error_max">Введите число до %1$s</string>
+    <string name="goals_calculator_hint">Не знаете, что указать?</string>
+    <string name="goals_calculator_link">Открыть калькулятор USDA ↗</string>
+    <string name="goals_set_by_coach">Задано вашим тренером в текущем плане</string>
+    <string name="goals_save">Сохранить</string>
+    <string name="goals_save_failed">Не удалось сохранить цель</string>
 </resources>
