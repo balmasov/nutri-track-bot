@@ -40,8 +40,9 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup) {
     val firstRun = FirstRunController(core, scope)
 
     val backup = BackupController(automaticBackup, core.backup, scope, onRestored = {
+        // Not changed(): its firstRun.refresh() could finish after restored() and show Welcome again.
+        _changes.update { it + 1 }
         firstRun.restored()
-        changed()
     })
 
     init {
