@@ -17,6 +17,9 @@ import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.navigation.DiaryGraph
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.FirstRunStage
+import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.shared.diary.model.DiaryEntry
+import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import kotlinx.serialization.Serializable
 
@@ -56,8 +59,14 @@ fun NavGraphBuilder.diaryGraph(navController: NavHostController, onSetGoal: (() 
                     header = { mealNow ->
                         val stage = app.firstRun.stage
                         if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
-                            val lastLogged by androidx.compose.runtime.produceState<String?>(null, stage) {
-                                value = app.io { diary.day(diary.today()).lastOrNull()?.description }
+                            val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage) {
+                                value = app.io { diary.day(diary.today()).lastOrNull()?.let { it to profiles.get().displayUnit } }
+                            }
+                            val format = LocalFormatters.current
+                            // "Oatmeal, dry · 60 g · 228 kcal"
+                            val lastLogged = last?.let { (e, unit) ->
+                                listOfNotNull(entryName(e), e.grams?.let { format.amountWithUnit(it, unit) }, format.kcalWithUnit(e.kcal))
+                                    .joinToString(" · ")
                             }
                             FirstRunCard(
                                 stage = stage,
