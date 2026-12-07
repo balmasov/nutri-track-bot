@@ -86,7 +86,8 @@ class AutomaticBackupTest {
         auto.onAppStop()
 
         val reinstalled = Phone()
-        val autoThere = AutomaticBackup(reinstalled.backup, MemoryStorage(), system, reinstalled.clock, { Phone.ZONE })
+        val autoThere = AutomaticBackup(reinstalled.backup, MemoryStorage(), system, reinstalled.clock, { Phone.ZONE },
+            isFreshDatabase = { !reinstalled.core.appState.get().onboarded })
         assertTrue(autoThere.restoreSystemCopyIfEmpty())
         assertEquals(phone.core.diary.day(today), reinstalled.core.diary.day(today))
         // Data exists now: it is never overwritten by the copy again.
@@ -129,6 +130,23 @@ class AutomaticBackupTest {
         auto.onAppStart()
         assertEquals(1, auto.snapshots().size)
         assertTrue("notes.txt" in local.files)
+    }
+
+    @Test
+    fun aDiaryEmptiedOnPurposeIsNotRefilledFromTheCopy() {
+        val entry = log().entries.single()
+        phone.core.appState.markOnboarded()
+        auto.onAppStop()
+        phone.core.diary.delete(entry.id)
+        phone.clock.advance(1.hours)
+        assertEquals(AutomaticBackup.Outcome.CREATED, auto.onAppStop()) // the copy follows the deletion
+
+        val onPhone = AutomaticBackup(phone.backup, local, system, phone.clock, { Phone.ZONE },
+            isFreshDatabase = { !phone.core.appState.get().onboarded })
+        assertFalse(onPhone.restoreSystemCopyIfEmpty())
+        assertTrue(phone.core.diary.day(today).isEmpty())
+        val copy = phone.backup.read(system.files.values.single().decodeToString())
+        assertEquals(0, copy.preview.entries)
     }
 
     private fun restoreInto(file: BackupFile) = Phone().also { it.backup.restore(file) }.core.diary.day(today)

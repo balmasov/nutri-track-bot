@@ -41,6 +41,11 @@ class AutomaticBackup(
     private val clock: Clock = Clock.System,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val keep: Int = DEFAULT_KEEP,
+    /**
+     * Whether this database is a fresh install (nothing made, Welcome not passed). Only then may
+     * [restoreSystemCopyIfEmpty] bring the copy back: a diary the user emptied on purpose is not "empty".
+     */
+    private val isFreshDatabase: () -> Boolean = { false },
 ) {
     /** What [onAppStart] did. */
     enum class Outcome { CREATED, NO_CHANGES, ALREADY_TODAY, NOTHING_TO_BACK_UP, FAILED }
@@ -68,9 +73,10 @@ class AutomaticBackup(
     /** Refreshes the system copy if the data changed; call when the app goes to the background. */
     fun onAppStop(): Outcome = guarded {
         val target = systemCopy ?: return@guarded Outcome.NO_CHANGES
-        if (!hasUserData()) return@guarded Outcome.NOTHING_TO_BACK_UP
-        val fingerprint = backup.fingerprint()
         val current = target.list().mapNotNull(::parse).maxByOrNull { it.createdAt }
+        // Once a copy exists it follows every change, also to an emptied diary, so it never brings back deleted data.
+        if (current == null && !hasUserData()) return@guarded Outcome.NOTHING_TO_BACK_UP
+        val fingerprint = backup.fingerprint()
         if (current?.fingerprint == fingerprint) return@guarded Outcome.NO_CHANGES
         writeSystemCopy(target, clock.now(), fingerprint, backup.exportJson())
         Outcome.CREATED
@@ -105,7 +111,7 @@ class AutomaticBackup(
      */
     fun restoreSystemCopyIfEmpty(): Boolean {
         val source = systemCopy ?: return false
-        if (hasUserData()) return false
+        if (hasUserData() || !isFreshDatabase()) return false
         val copy = source.list().mapNotNull(::parse).maxByOrNull { it.createdAt } ?: return false
         val file = try {
             backup.read(source.read(copy.name).decodeToString())

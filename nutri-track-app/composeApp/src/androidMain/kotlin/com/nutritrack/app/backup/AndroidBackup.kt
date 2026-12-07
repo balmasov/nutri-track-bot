@@ -27,6 +27,7 @@ object AndroidBackup {
             systemCopy = FileBackupStorage(File(files, SYSTEM_COPY_DIR)),
             clock = core.clock,
             zone = { core.profiles.get().zone },
+            isFreshDatabase = { !core.appState.get().onboarded && !core.appState.hasAnyEntry() },
         )
     }
 
