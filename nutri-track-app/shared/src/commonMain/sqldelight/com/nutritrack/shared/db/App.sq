@@ -2,7 +2,7 @@
 -- id = 1. Everything here is user data: it is part of the backup (BackupService).
 
 -- One daily goal (per-weekday goals are P3). Every value is optional; a kcal-only goal is valid. macro_unit says
--- what the user typed: grams (the *_g columns) or percent of the macro energy (the *_pct columns); the other form
+-- what the user typed: grams (the *_g columns) or percent of the kcal goal (the *_pct columns); the other form
 -- is derived, never stored.
 CREATE TABLE daily_goal (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
