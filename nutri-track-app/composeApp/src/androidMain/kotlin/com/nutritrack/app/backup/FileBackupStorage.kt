@@ -5,6 +5,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -55,9 +57,12 @@ class FileBackupStorage(private val directory: File, private val cipher: BytesCi
             out.fd.sync()
         }
         val target = File(directory, name)
-        if (!temp.renameTo(target)) {
+        try {
+            // not File.renameTo: it does not replace an existing file on every file system
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
             temp.delete()
-            throw IOException("Cannot write $target")
+            throw IOException("Cannot write $target", e)
         }
     }
 

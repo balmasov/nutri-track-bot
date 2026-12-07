@@ -88,7 +88,7 @@ internal fun NutriCore.loadTarget(target: AmountTarget): LoadedTarget = when (ta
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AmountSheet(
+internal fun AmountSheet(
     target: AmountTarget,
     initialGrams: Double?,
     initialMeal: Meal,

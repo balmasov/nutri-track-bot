@@ -119,11 +119,16 @@ internal fun FoodSearchResult.target(): AmountTarget =
     if (type == FoodSearchResult.Type.USER_RECIPE) AmountTarget.Recipe(id, name) else AmountTarget.Food(ProductRef.food(id), name)
 
 /** The amount sheet's target for a Recent/Frequent row. */
-internal fun RepeatCandidate.target(): AmountTarget? = when {
-    foodId != null -> AmountTarget.Food(ProductRef.food(foodId), description)
-    offCode != null -> AmountTarget.Food(ProductRef.off(offCode), description)
-    recipeId != null -> AmountTarget.Recipe(recipeId, description)
-    else -> null
+internal fun RepeatCandidate.target(): AmountTarget? {
+    val food = foodId
+    val off = offCode
+    val recipe = recipeId
+    return when {
+        food != null -> AmountTarget.Food(ProductRef.food(food), description)
+        off != null -> AmountTarget.Food(ProductRef.off(off), description)
+        recipe != null -> AmountTarget.Recipe(recipe, description)
+        else -> null
+    }
 }
 
 private const val SEARCH_LIMIT = 40
@@ -156,7 +161,7 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val undo = rememberUndoSnackbar()
-    val logger = remember(app, undo) { Logger(app, undo) }
+    val logger = remember(app, undo) { Logger(app, undo, onUndone = { if (added > 0) added-- }) }
     val unit = data?.unit ?: DisplayUnit.G
 
     val trimmed = query.trim()
@@ -367,7 +372,7 @@ private fun QuickAddRow(onClick: () -> Unit) {
 }
 
 /** Logs from Add food, each with its Undo snackbar, in the app scope (Done does not cancel the Undo). */
-private class Logger(private val app: AppCore, private val undo: UndoSnackbar) {
+private class Logger(private val app: AppCore, private val undo: UndoSnackbar, private val onUndone: () -> Unit) {
     fun repeat(candidate: RepeatCandidate, meal: Meal, date: LocalDate) =
         launchLog(candidate.description) { diary.repeat(candidate.entryId, meal, date) }
 
@@ -401,6 +406,7 @@ private class Logger(private val app: AppCore, private val undo: UndoSnackbar) {
         if (undo.show(getString(Res.string.snackbar_logged, name))) {
             app.io { diary.undo(logged.batchId) }
             app.changed()
+            onUndone() // "Done (n)" counts what is still in the diary
         }
     }
 }
