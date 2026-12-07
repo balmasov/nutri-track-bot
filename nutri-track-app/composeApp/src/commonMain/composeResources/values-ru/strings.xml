@@ -11,7 +11,7 @@
     <string name="nav_recipes">Рецепты</string>
     <string name="nav_report">Отчёт</string>
     <string name="nav_more">Ещё</string>
-    <string name="placeholder_screen">Этот экран ещё не готов</string>
+    <string name="placeholder_screen">Появится в следующей версии</string>
 
     <string name="unit_g">г</string>
     <string name="unit_oz">унц.</string>
@@ -56,4 +56,18 @@
         <item quantity="other">%1$s&#160;килокалории</item>
     </plurals>
     <string name="spoken_kcal_fraction">%1$s&#160;килокалории</string>
+    <!-- UI shell: top bars, the Diary FAB and scan action, the coach-mode destination -->
+    <string name="nav_students">Ученики</string>
+    <string name="action_back">Назад</string>
+    <string name="diary_add_food">Добавить еду</string>
+    <string name="diary_scan_barcode">Сканировать штрихкод</string>
+    <string name="add_food_title">Добавить еду</string>
+    <string name="scanner_title">Сканировать штрихкод</string>
+    <string name="date_today">Сегодня</string>
+    <string name="date_yesterday">Вчера</string>
+    <string name="date_tomorrow">Завтра</string>
+    <string name="date_previous_day">Предыдущий день, %1$s</string>
+    <string name="date_next_day">Следующий день, %1$s</string>
+    <string name="date_open_calendar">Открыть календарь</string>
+    <string name="date_has_entries">%1$s, есть записи</string>
 </resources>

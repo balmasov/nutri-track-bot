@@ -5,6 +5,7 @@
     <application
         android:allowBackup="false"
         android:label="NutriTrack"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity

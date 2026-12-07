@@ -1,8 +1,11 @@
 package com.nutritrack.app.ui.format
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /** Dates and times for display, written the way [conventions] say. Pure code, no platform formatter. */
 class DateFormatter(private val conventions: FormatConventions) {
@@ -24,6 +27,22 @@ class DateFormatter(private val conventions: FormatConventions) {
     fun weekdayShort(day: DayOfWeek): String = conventions.weekdaysShort[day.ordinal]
 
     fun weekdayShort(date: LocalDate): String = weekdayShort(date.dayOfWeek)
+
+    /** "Friday" / "пятница" */
+    fun weekdayLong(date: LocalDate): String = conventions.weekdaysLong[date.dayOfWeek.ordinal]
+
+    /** A day in a top bar: "Sat, Dec 5" / "сб, 5 дек." */
+    fun dayTitle(date: LocalDate): String = "${weekdayShort(date)}, ${shortDate(date)}"
+
+    /** A day for a screen reader, in full words: "Friday, December 4" / "пятница, 4 декабря". */
+    fun spokenDate(date: LocalDate): String = "${weekdayLong(date)}, ${longDate(date)}"
+
+    /** The week that contains [date], as a week strip shows it: from the first day of the week, seven dates. */
+    fun weekContaining(date: LocalDate): List<LocalDate> {
+        val offset = (date.dayOfWeek.ordinal - conventions.firstDayOfWeek.ordinal + DAYS_IN_WEEK) % DAYS_IN_WEEK
+        val start = date.minus(offset, DateTimeUnit.DAY)
+        return List(DAYS_IN_WEEK) { start.plus(it, DateTimeUnit.DAY) }
+    }
 
     /** The seven days in the order a week strip shows them: Sunday first in English, Monday first in Russian. */
     fun weekDays(): List<DayOfWeek> {
@@ -51,5 +70,6 @@ class DateFormatter(private val conventions: FormatConventions) {
 
     private companion object {
         const val HALF_DAY_HOURS = 12
+        const val DAYS_IN_WEEK = 7
     }
 }
