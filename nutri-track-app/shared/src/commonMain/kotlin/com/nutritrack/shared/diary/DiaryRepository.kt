@@ -65,6 +65,10 @@ class DiaryRepository(
 
     fun softDelete(entryId: Long): Boolean = q.softDelete(now(), entryId).value > 0
 
+    fun undelete(entryId: Long) {
+        q.undelete(entryId)
+    }
+
     fun updateMeal(entryId: Long, meal: Meal) {
         q.updateMeal(meal.dbValue, entryId)
     }
