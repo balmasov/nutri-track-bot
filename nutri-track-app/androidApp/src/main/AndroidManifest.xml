@@ -3,6 +3,7 @@
 
     <!-- No INTERNET permission: nothing in the app talks to a network yet. -->
     <application
+        android:name=".NutriTrackApplication"
         android:allowBackup="false"
         android:label="NutriTrack"
         android:localeConfig="@xml/locales_config"
