@@ -1,0 +1,111 @@
+package com.nutritrack.app.ui.more
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.more_about
+import com.nutritrack.app.resources.more_about_state
+import com.nutritrack.app.resources.more_backup
+import com.nutritrack.app.resources.more_goals
+import com.nutritrack.app.resources.more_goals_not_set
+import com.nutritrack.app.resources.nav_more
+import com.nutritrack.app.ui.components.FoundationPreviews
+import com.nutritrack.app.ui.components.NutriSnackbarHost
+import com.nutritrack.app.ui.components.NutriTopAppBar
+import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.theme.NutriTheme
+import org.jetbrains.compose.resources.stringResource
+
+/** What the More rows show. [goalKcal] null = no calorie goal; [backupState] is `backupRowState(...)`. */
+data class MoreRowsState(
+    val goalKcal: Double?,
+    val backupState: String,
+    val backupFailed: Boolean,
+    val appVersion: String,
+)
+
+/**
+ * The More tab (UX foundation 2.3, 8.2): one row per section, each with a state line so the user sees the state
+ * without opening it. Only sections that work are listed; Settings, Privacy and the others join when they exist.
+ * A failed backup is shown on its row in the `error` colour (a failed operation), never as a pop-up.
+ */
+@Composable
+fun MoreScreen(
+    state: MoreRowsState,
+    onGoals: () -> Unit,
+    onBackup: () -> Unit,
+    onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val format = LocalFormatters.current
+    Scaffold(
+        modifier = modifier,
+        topBar = { NutriTopAppBar(title = stringResource(Res.string.nav_more)) },
+        snackbarHost = { NutriSnackbarHost() },
+    ) { innerPadding ->
+        LazyColumn(contentPadding = innerPadding) {
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_goals),
+                    state = state.goalKcal?.let { format.kcalWithUnit(it) }
+                        ?: stringResource(Res.string.more_goals_not_set),
+                    onClick = onGoals,
+                )
+            }
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_backup),
+                    state = state.backupState,
+                    failed = state.backupFailed,
+                    onClick = onBackup,
+                )
+            }
+            item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_about),
+                    state = stringResource(Res.string.more_about_state, state.appVersion),
+                    onClick = onAbout,
+                )
+            }
+        }
+    }
+}
+
+/** A section row: title and its state line, read as one item. */
+@Composable
+private fun MoreRow(title: String, state: String, onClick: () -> Unit, failed: Boolean = false) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = {
+            Text(
+                state,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@FoundationPreviews
+@Composable
+private fun MoreScreenPreview() = NutriTheme {
+    MoreScreen(
+        state = MoreRowsState(
+            goalKcal = 2000.0,
+            backupState = "Automatic · this phone only",
+            backupFailed = false,
+            appVersion = "0.1",
+        ),
+        onGoals = {},
+        onBackup = {},
+        onAbout = {},
+    )
+}
