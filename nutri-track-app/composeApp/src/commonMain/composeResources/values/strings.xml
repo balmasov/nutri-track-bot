@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English texts. Every key must also be in values-ru/strings.xml (StringResourcesTest checks it).
+  Rules: docs/UI-CONVENTIONS.md, "Strings". A number and its unit are joined with a no-break space (&#160;).
+-->
+<resources>
+    <string name="app_name">NutriTrack</string>
+    <!-- Selects number and date conventions (ui/format). Do not translate the value: "en" here, "ru" in Russian. -->
+    <string name="locale_tag">en</string>
+
+    <!-- Navigation -->
+    <string name="nav_diary">Diary</string>
+    <string name="nav_recipes">Recipes</string>
+    <string name="nav_report">Report</string>
+    <string name="nav_more">More</string>
+    <string name="placeholder_screen">Coming in a later version</string>
+
+    <!-- Unit symbols: used after a number, never pluralised -->
+    <string name="unit_g">g</string>
+    <string name="unit_oz">oz</string>
+    <string name="unit_kcal">kcal</string>
+
+    <!-- Energy and macros, long names. Order in English: protein, fat, carbs -->
+    <string name="nutrient_calories">Calories</string>
+    <string name="macro_protein">Protein</string>
+    <string name="macro_fat">Fat</string>
+    <string name="macro_carbs">Carbs</string>
+
+    <!-- Progress against a goal. %1$s and %2$s are formatted numbers, with a unit where needed -->
+    <string name="progress_of_goal">%1$s of %2$s</string>
+    <string name="progress_left">%1$s left</string>
+    <string name="progress_over">%1$s over</string>
+    <!-- Read by a screen reader: "Protein, 92 of 140 grams". %1$s name, %2$s number, %3$s goal with a spoken unit -->
+    <string name="progress_description">%1$s, %2$s of %3$s</string>
+
+    <!-- Amount field -->
+    <string name="amount_label">Amount</string>
+    <string name="amount_error">Enter a number</string>
+
+    <!-- Actions -->
+    <string name="action_undo">Undo</string>
+    <string name="action_add">Add</string>
+
+    <!-- Spoken units for screen readers: whole numbers use the plural, decimals use the _fraction string -->
+    <plurals name="spoken_grams">
+        <item quantity="one">%1$s&#160;gram</item>
+        <item quantity="other">%1$s&#160;grams</item>
+    </plurals>
+    <string name="spoken_grams_fraction">%1$s&#160;grams</string>
+    <plurals name="spoken_ounces">
+        <item quantity="one">%1$s&#160;ounce</item>
+        <item quantity="other">%1$s&#160;ounces</item>
+    </plurals>
+    <string name="spoken_ounces_fraction">%1$s&#160;ounces</string>
+    <plurals name="spoken_kcal">
+        <item quantity="one">%1$s&#160;kilocalorie</item>
+        <item quantity="other">%1$s&#160;kilocalories</item>
+    </plurals>
+    <string name="spoken_kcal_fraction">%1$s&#160;kilocalories</string>
+    <!-- UI shell: top bars, the Diary FAB and scan action, the coach-mode destination -->
+    <string name="nav_students">Students</string>
+    <string name="action_back">Back</string>
+    <string name="diary_add_food">Add food</string>
+    <string name="diary_scan_barcode">Scan a barcode</string>
+    <string name="add_food_title">Add food</string>
+    <string name="scanner_title">Scan a barcode</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+    <string name="date_tomorrow">Tomorrow</string>
+    <string name="date_previous_day">Previous day, %1$s</string>
+    <string name="date_next_day">Next day, %1$s</string>
+    <string name="date_open_calendar">Open the calendar</string>
+    <string name="date_has_entries">%1$s, has entries</string>
+    <!-- Diary and add food (stage 1 lead): day view, entry sheet, add food, amount sheet, quick add -->
+    <string name="meal_breakfast">Breakfast</string>
+    <string name="meal_lunch">Lunch</string>
+    <string name="meal_dinner">Dinner</string>
+    <string name="meal_snack">Snack</string>
+    <string name="diary_add_to_breakfast">Add to breakfast</string>
+    <string name="diary_add_to_lunch">Add to lunch</string>
+    <string name="diary_add_to_dinner">Add to dinner</string>
+    <string name="diary_add_to_snack">Add to snack</string>
+    <string name="diary_total_kcal">%1$s eaten</string>
+    <string name="diary_at_least">at least %1$s</string>
+    <string name="diary_incomplete_note">Some entries have no value for this, so the real total is higher.</string>
+    <string name="diary_set_goal">Set a goal</string>
+    <string name="diary_quick_add_name">Quick add</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_repeat">Repeat</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="entry_meal">Meal</string>
+    <string name="entry_undo_log">Undo this log</string>
+    <string name="entry_undo_hint">Removes it as if it was never logged. Possible for 5 minutes after logging.</string>
+    <string name="snackbar_logged">Logged: %1$s</string>
+    <string name="snackbar_deleted">Deleted: %1$s</string>
+    <string name="snackbar_updated">Updated: %1$s</string>
+    <string name="snackbar_undone">Undone</string>
+    <string name="add_food_search_hint">Search foods</string>
+    <string name="add_food_clear_search">Clear the search</string>
+    <string name="add_food_tab_recent">Recent</string>
+    <string name="add_food_tab_frequent">Frequent</string>
+    <string name="add_food_done">Done</string>
+    <string name="add_food_done_count">Done (%1$d)</string>
+    <string name="add_food_meal_chip">Add to: %1$s</string>
+    <string name="add_food_log_last">Log %1$s again</string>
+    <string name="add_food_recent_empty">Foods you log show up here, so you can log them again with one tap.</string>
+    <string name="add_food_frequent_empty">Foods you log often in the last 30 days show up here.</string>
+    <string name="add_food_group_own">My recipes and products</string>
+    <string name="add_food_group_foods">Foods</string>
+    <string name="add_food_group_branded">Packaged products</string>
+    <string name="add_food_per_100">%1$s/100&#160;%2$s</string>
+    <string name="add_food_no_results">Nothing found for “%1$s”</string>
+    <string name="add_food_no_results_hint">Check the spelling or try a shorter word. You can also log the calories directly.</string>
+    <string name="add_food_quick_add">Quick add calories</string>
+    <string name="state_raw">raw</string>
+    <string name="state_dry">dry</string>
+    <string name="state_cooked">cooked</string>
+    <string name="source_fdc_foundation">USDA Foundation</string>
+    <string name="source_fdc_sr_legacy">USDA SR Legacy</string>
+    <string name="source_fdc_fndds">USDA survey (FNDDS)</string>
+    <string name="source_fdc_branded">Label (USDA Branded)</string>
+    <string name="source_off">Open Food Facts</string>
+    <string name="source_user">Added by you</string>
+    <string name="source_recipe">Your recipe, per 100&#160;g cooked</string>
+    <string name="amount_unit">Unit</string>
+    <string name="amount_log">Log</string>
+    <string name="amount_date">Date</string>
+    <string name="nutrients_line">%1$s · P&#160;%2$s · F&#160;%3$s · C&#160;%4$s</string>
+    <string name="quick_add_title">Quick add</string>
+    <string name="quick_add_kcal_required">Enter the calories</string>
+    <string name="quick_add_macros_optional">Protein, fat and carbs are optional.</string>
+
+    <!-- First run (onboarding, UX foundation 5.1) and backup (3.12, 6.5) -->
+    <string name="welcome_title">Track what you eat, including what you cook yourself.</string>
+    <string name="welcome_point_local">No account. Your diary stays on this phone and in your phone’s own backup.</string>
+    <string name="welcome_point_free">Free, with no ads.</string>
+    <string name="welcome_system_backup">Android may back up this app to your Google account, end-to-end encrypted with your screen lock. You can turn this off in your phone’s settings.</string>
+    <string name="welcome_language">Language</string>
+    <string name="welcome_units">Units</string>
+    <string name="welcome_language_en">English</string>
+    <string name="welcome_language_ru">Русский</string>
+    <string name="welcome_units_grams">Grams</string>
+    <string name="welcome_units_ounces">Ounces</string>
+    <string name="welcome_start">Start</string>
+    <string name="welcome_restore">Restore from a backup</string>
+    <string name="first_log_title">What did you eat last?</string>
+    <string name="first_log_search">Search foods…</string>
+    <string name="first_log_scan">Scan a barcode</string>
+    <string name="first_log_quick_add">Just the calories</string>
+    <string name="first_log_cooked_hint">Cooked it yourself? Weigh dry or cooked, we handle the difference.</string>
+    <!-- %1$s: the entry as the diary shows it, e.g. "Oatmeal, dry · 60 g · 228 kcal" -->
+    <string name="goal_offer_logged">Logged: %1$s</string>
+    <string name="goal_offer_question">Want a daily calorie goal?</string>
+    <string name="goal_offer_field">kcal per day</string>
+    <string name="goal_offer_error">Enter a whole number of kcal</string>
+    <string name="goal_offer_skip">Skip</string>
+    <string name="goal_offer_save">Save goal</string>
+    <string name="goal_offer_more">Macros and details: More → Goals</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_automatic">Automatic backup</string>
+    <string name="backup_automatic_on">On</string>
+    <!-- %1$s: when the last backup ran, backup_when_today or backup_when_date -->
+    <string name="backup_automatic_last">Every day, on this phone. Last: %1$s</string>
+    <string name="backup_automatic_none">Every day, on this phone. The first one is made after your first entry.</string>
+    <!-- %1$s: a time, "03:10" -->
+    <string name="backup_when_today">today, %1$s</string>
+    <!-- %1$s: a date, %2$s: a time -->
+    <string name="backup_when_date">%1$s, %2$s</string>
+    <string name="backup_lost_phone">These copies stay on this phone and don’t help if it is lost. Your phone’s own backup to your Google account, or a copy you save elsewhere, does.</string>
+    <string name="backup_failed">Couldn’t save the backup. Your diary is safe on this phone.</string>
+    <string name="backup_row_state">Automatic · this phone only</string>
+    <string name="backup_row_failed">Couldn’t save the last backup</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_save_copy">Save a copy to a file</string>
+    <string name="backup_restore_file">Restore from a file</string>
+    <string name="backup_snapshots">Backups on this phone</string>
+    <string name="backup_restore_title">Restore this backup?</string>
+    <!-- %1$s: date and time of the backup; %2$s, %3$s, %4$s: numbers -->
+    <string name="backup_restore_body">Backup from %1$s. Entries: %2$s. Days: %3$s. Recipes: %4$s.\n\nIt replaces the diary on this phone. The diary you have now is saved as a backup first.</string>
+    <string name="backup_restore_confirm">Restore</string>
+    <string name="backup_cancel">Cancel</string>
+    <string name="backup_ok">OK</string>
+    <string name="backup_open_not_a_backup">This file isn’t a NutriTrack backup.</string>
+    <string name="backup_open_too_new">This backup is from a newer version of the app. Update the app, then try again.</string>
+    <string name="backup_open_damaged">Couldn’t read this backup. The file may be damaged.</string>
+    <string name="backup_done_backed_up">Backed up</string>
+    <string name="backup_done_restored">Restored</string>
+    <string name="backup_done_copy_saved">Copy saved</string>
+    <string name="backup_done_copy_failed">Couldn’t save the copy</string>
+    <string name="backup_done_restore_failed">Couldn’t restore. Nothing was changed.</string>
+    <!-- More tab -->
+    <string name="more_goals">Goals</string>
+    <string name="more_goals_not_set">Not set</string>
+    <string name="more_backup">Backup</string>
+    <string name="more_about">About</string>
+    <string name="more_about_state">Version %1$s · free and open source</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_state">Open source; the licence will be published with the first release</string>
+    <string name="about_source">Source code</string>
+    <string name="about_free">Everything in the app is free. There is no account and no subscription.</string>
+    <string name="about_not_medical">NutriTrack is not a medical device. It does not diagnose, treat or give medical advice. For advice about your diet, talk to a doctor or a registered dietitian.</string>
+
+    <!-- Goals (UX 3.6) -->
+    <string name="goals_title">Daily goals</string>
+    <string name="goals_optional">Every field is optional. A calorie goal alone is fine.</string>
+    <string name="goals_macros_in">Macros in</string>
+    <string name="goals_unit_grams">Grams</string>
+    <string name="goals_unit_percent">Percent</string>
+    <string name="goals_percent_symbol">%</string>
+    <string name="goals_adds_up_to">Macros add up to %1$s</string>
+    <string name="goals_percent_total">Percentages add up to %1$s</string>
+    <string name="goals_percent_needs_kcal">Enter calories to see the grams.</string>
+    <string name="goals_switch_clears">Without a calorie goal, switching clears the macro fields.</string>
+    <string name="goals_error_max">Enter a number up to %1$s</string>
+    <string name="goals_calculator_hint">Not sure what to enter?</string>
+    <string name="goals_calculator_link">Open the USDA calculator ↗</string>
+    <string name="goals_set_by_coach">Set by your coach in the current plan</string>
+    <string name="goals_save">Save</string>
+    <string name="goals_save_failed">Couldn’t save the goal</string>
+</resources>

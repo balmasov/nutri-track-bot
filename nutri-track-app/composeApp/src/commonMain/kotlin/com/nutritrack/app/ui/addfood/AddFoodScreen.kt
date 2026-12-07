@@ -1,0 +1,412 @@
+package com.nutritrack.app.ui.addfood
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.core.LocalAppCore
+import com.nutritrack.app.core.rememberDataVersion
+import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.action_back
+import com.nutritrack.app.resources.add_food_clear_search
+import com.nutritrack.app.resources.add_food_done
+import com.nutritrack.app.resources.add_food_done_count
+import com.nutritrack.app.resources.add_food_frequent_empty
+import com.nutritrack.app.resources.add_food_group_branded
+import com.nutritrack.app.resources.add_food_group_foods
+import com.nutritrack.app.resources.add_food_group_own
+import com.nutritrack.app.resources.add_food_log_last
+import com.nutritrack.app.resources.add_food_meal_chip
+import com.nutritrack.app.resources.add_food_no_results
+import com.nutritrack.app.resources.add_food_no_results_hint
+import com.nutritrack.app.resources.add_food_per_100
+import com.nutritrack.app.resources.add_food_quick_add
+import com.nutritrack.app.resources.add_food_recent_empty
+import com.nutritrack.app.resources.add_food_search_hint
+import com.nutritrack.app.resources.add_food_tab_frequent
+import com.nutritrack.app.resources.add_food_tab_recent
+import com.nutritrack.app.resources.ic_add
+import com.nutritrack.app.resources.ic_arrow_back
+import com.nutritrack.app.resources.ic_close
+import com.nutritrack.app.resources.ic_search
+import com.nutritrack.app.resources.snackbar_logged
+import com.nutritrack.app.resources.unit_g
+import com.nutritrack.app.ui.components.NutriListRow
+import com.nutritrack.app.ui.components.NutriSnackbarHost
+import com.nutritrack.app.ui.components.RowActionButton
+import com.nutritrack.app.ui.components.UndoSnackbar
+import com.nutritrack.app.ui.components.rememberUndoSnackbar
+import com.nutritrack.app.ui.diary.DiaryTexts
+import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.shared.NutriCore
+import com.nutritrack.shared.diary.DiaryService
+import com.nutritrack.shared.diary.input.ParsedInput
+import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.diary.model.RepeatCandidate
+import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.food.search.FoodSearchResult
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Recent and Frequent, the user's unit and whether lite mode filters them. */
+internal data class AddFoodData(val recent: List<RepeatCandidate>, val frequent: List<RepeatCandidate>, val unit: DisplayUnit)
+
+internal fun NutriCore.loadAddFood(): AddFoodData {
+    val profile = profiles.get()
+    return AddFoodData(diary.recent(profile.lite), diary.frequent(profile.lite), profile.displayUnit)
+}
+
+/** Search results in the groups of UX foundation 3.2: the user's own, then foods, then packaged products. */
+internal data class ResultGroups(
+    val own: List<FoodSearchResult>,
+    val foods: List<FoodSearchResult>,
+    val branded: List<FoodSearchResult>,
+) {
+    val isEmpty: Boolean get() = own.isEmpty() && foods.isEmpty() && branded.isEmpty()
+
+    companion object {
+        fun of(results: List<FoodSearchResult>): ResultGroups = ResultGroups(
+            own = results.filter { it.type != FoodSearchResult.Type.REFERENCE_FOOD },
+            foods = results.filter { it.type == FoodSearchResult.Type.REFERENCE_FOOD && it.source.generic },
+            branded = results.filter { it.type == FoodSearchResult.Type.REFERENCE_FOOD && !it.source.generic },
+        )
+    }
+}
+
+/** The amount sheet's target for a search result. */
+internal fun FoodSearchResult.target(): AmountTarget =
+    if (type == FoodSearchResult.Type.USER_RECIPE) AmountTarget.Recipe(id, name) else AmountTarget.Food(ProductRef.food(id), name)
+
+/** The amount sheet's target for a Recent/Frequent row. */
+internal fun RepeatCandidate.target(): AmountTarget? {
+    val food = foodId
+    val off = offCode
+    val recipe = recipeId
+    return when {
+        food != null -> AmountTarget.Food(ProductRef.food(food), description)
+        off != null -> AmountTarget.Food(ProductRef.off(off), description)
+        recipe != null -> AmountTarget.Recipe(recipe, description)
+        else -> null
+    }
+}
+
+private const val SEARCH_LIMIT = 40
+private const val SEARCH_DEBOUNCE_MS = 200L
+
+private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean)
+
+/**
+ * Add food (UX foundation 3.2). Opens on Recent with the keyboard closed, unless Recent is empty; stays open after
+ * each add with "Done (n)". Row "+" logs the last amount; tapping a row opens the amount sheet.
+ *
+ * @param date the diary day to log to
+ * @param initialMeal the meal from the FAB (time of day) or a meal's "+ Add"
+ * @param openQuickAdd open the quick-add sheet at once (the first-log card's "Just the calories")
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean = false) {
+    val app = LocalAppCore.current
+    val format = LocalFormatters.current
+    val version by rememberDataVersion()
+    val data by produceState<AddFoodData?>(null, version) { value = app.io { loadAddFood() } }
+    var meal by rememberSaveable { mutableStateOf(initialMeal) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var added by rememberSaveable { mutableIntStateOf(0) }
+    var mealMenu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<SheetRequest?>(null) }
+    var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val undo = rememberUndoSnackbar()
+    val logger = remember(app, undo) { Logger(app, undo, onUndone = { if (added > 0) added-- }) }
+    val unit = data?.unit ?: DisplayUnit.G
+
+    val trimmed = query.trim()
+    val results by produceState<ResultGroups?>(null, trimmed, version) {
+        if (trimmed.isEmpty()) {
+            value = null
+        } else {
+            delay(SEARCH_DEBOUNCE_MS)
+            value = ResultGroups.of(app.io { search.search(trimmed, SEARCH_LIMIT) })
+        }
+    }
+
+    // The keyboard opens by itself only when there is nothing to repeat yet (first days).
+    val recentEmpty = data?.recent?.isEmpty()
+    LaunchedEffect(recentEmpty) {
+        if (recentEmpty == true) runCatching { searchFocus.requestFocus() }
+    }
+
+    fun logged(fromSearch: Boolean) {
+        added++
+        if (fromSearch) {
+            query = ""
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDone) {
+                        Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.action_back))
+                    }
+                },
+                title = {
+                    Box {
+                        TextButton(onClick = { mealMenu = true }) {
+                            Text(stringResource(Res.string.add_food_meal_chip, stringResource(DiaryTexts.mealName(meal))))
+                        }
+                        DropdownMenu(expanded = mealMenu, onDismissRequest = { mealMenu = false }) {
+                            Meal.entries.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(DiaryTexts.mealName(m))) },
+                                    onClick = { meal = m; mealMenu = false },
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onDone) {
+                        Text(
+                            if (added > 0) stringResource(Res.string.add_food_done_count, added)
+                            else stringResource(Res.string.add_food_done),
+                        )
+                    }
+                },
+            )
+        },
+        snackbarHost = { NutriSnackbarHost() },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(searchFocus),
+                placeholder = { Text(stringResource(Res.string.add_food_search_hint)) },
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.add_food_clear_search))
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+            )
+            val listPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp)
+            if (trimmed.isEmpty()) {
+                PrimaryTabRow(selectedTabIndex = tab) {
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(Res.string.add_food_tab_recent)) })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(Res.string.add_food_tab_frequent)) })
+                }
+                val rows = if (tab == 0) data?.recent else data?.frequent
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                    if (rows != null && rows.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(if (tab == 0) Res.string.add_food_recent_empty else Res.string.add_food_frequent_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                    items(rows.orEmpty(), key = { it.key }) { candidate ->
+                        val amount = format.amountWithUnit(candidate.grams, unit)
+                        NutriListRow(
+                            headline = candidate.description,
+                            valueSupporting = amount,
+                            onClick = { candidate.target()?.let { sheet = SheetRequest(it, candidate.grams, fromSearch = false) } },
+                            trailingAction = {
+                                RowActionButton(
+                                    painterResource(Res.drawable.ic_add),
+                                    stringResource(Res.string.add_food_log_last, amount),
+                                    onClick = { logger.repeat(candidate, meal, date); logged(fromSearch = false) },
+                                )
+                            },
+                        )
+                    }
+                    item { QuickAddRow { quickAdd = true } }
+                }
+            } else {
+                val groups = results
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                    if (groups != null && groups.isEmpty) {
+                        item {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(stringResource(Res.string.add_food_no_results, trimmed), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(Res.string.add_food_no_results_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        item { QuickAddRow { quickAdd = true } }
+                    } else if (groups != null) {
+                        resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                        resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                        resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                    }
+                }
+            }
+        }
+    }
+
+    sheet?.let { request ->
+        AmountSheet(
+            target = request.target,
+            initialGrams = request.grams,
+            initialMeal = meal,
+            unit = unit,
+            onLog = { target, grams, m ->
+                logger.log(target, grams, m, date)
+                sheet = null
+                logged(request.fromSearch)
+            },
+            onDismiss = { sheet = null },
+        )
+    }
+    if (quickAdd) {
+        QuickAddSheet(
+            initialMeal = meal,
+            onLog = { values, m ->
+                logger.quickAdd(values, m, date)
+                quickAdd = false
+                logged(fromSearch = trimmed.isNotEmpty())
+            },
+            onDismiss = { quickAdd = false },
+        )
+    }
+}
+
+private fun LazyListScope.resultGroup(
+    id: String,
+    title: org.jetbrains.compose.resources.StringResource,
+    results: List<FoodSearchResult>,
+    onOpen: (FoodSearchResult) -> Unit,
+) {
+    if (results.isEmpty()) return
+    item(key = "group-$id") {
+        Text(
+            stringResource(title).uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+        )
+    }
+    items(results, key = { "${it.type}-${it.id}" }) { result ->
+        val format = LocalFormatters.current
+        val state = DiaryTexts.stateChip(result.state)?.let { stringResource(it) }
+        val per100 = stringResource(
+            Res.string.add_food_per_100,
+            format.kcalWithUnit(result.kcalPer100),
+            if (result.basisUnit == "ml") "ml" else stringResource(Res.string.unit_g),
+        )
+        NutriListRow(
+            headline = result.brand?.let { "${result.name} · $it" } ?: result.name,
+            supporting = state,
+            value = per100,
+            onClick = { onOpen(result) },
+        )
+    }
+}
+
+@Composable
+private fun QuickAddRow(onClick: () -> Unit) {
+    NutriListRow(
+        headline = stringResource(Res.string.add_food_quick_add),
+        leading = { Icon(painterResource(Res.drawable.ic_add), contentDescription = null) },
+        onClick = onClick,
+    )
+}
+
+/** Logs from Add food, each with its Undo snackbar, in the app scope (Done does not cancel the Undo). */
+private class Logger(private val app: AppCore, private val undo: UndoSnackbar, private val onUndone: () -> Unit) {
+    fun repeat(candidate: RepeatCandidate, meal: Meal, date: LocalDate) =
+        launchLog(candidate.description) { diary.repeat(candidate.entryId, meal, date) }
+
+    fun log(target: LoadedTarget, grams: Double, meal: Meal, date: LocalDate) {
+        val name = target.name ?: return
+        launchLog(name) {
+            val product = target.product
+            val recipe = target.recipe
+            when {
+                product != null -> diary.logProduct(product, grams, null, meal, date)
+                recipe != null -> diary.logRecipe(recipe, grams, meal, date)
+                else -> null
+            }
+        }
+    }
+
+    fun quickAdd(values: ParsedInput.QuickAdd, meal: Meal, date: LocalDate) {
+        app.scope.launch {
+            val name = getString(Res.string.add_food_quick_add)
+            runLogged(name) { diary.logQuickAdd(values, meal, date) }
+        }
+    }
+
+    private fun launchLog(name: String, block: NutriCore.() -> DiaryService.Logged?) {
+        app.scope.launch { runLogged(name, block) }
+    }
+
+    private suspend fun runLogged(name: String, block: NutriCore.() -> DiaryService.Logged?) {
+        val logged = app.io(block) ?: return
+        app.changed()
+        if (undo.show(getString(Res.string.snackbar_logged, name))) {
+            app.io { diary.undo(logged.batchId) }
+            app.changed()
+            onUndone() // "Done (n)" counts what is still in the diary
+        }
+    }
+}
