@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.nutritrack.app.ui.backup.BackupController
+import com.nutritrack.app.ui.onboarding.FirstRunController
 import com.nutritrack.shared.NutriCore
+import com.nutritrack.shared.backup.AutomaticBackup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,8 +23,12 @@ import kotlinx.coroutines.withContext
  * snackbar, a save started right before navigating away), and a counter of data changes that screens reload on.
  *
  * NutriCore calls are synchronous database work, so screens call them through [io], never on the main thread.
+ *
+ * Also holds the first run ([firstRun]) and the backup ([backup], from the platform's [automaticBackup]). At start
+ * it restores the system backup copy if the database is empty (a reinstalled phone), then computes the first-run
+ * stage; until then [FirstRunController.stage] is null.
  */
-class AppCore(val core: NutriCore) {
+class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -30,9 +37,26 @@ class AppCore(val core: NutriCore) {
     /** Increases after every change of user data. Screens key their loading on it. */
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
+    val firstRun = FirstRunController(core, scope)
+
+    val backup = BackupController(automaticBackup, core.backup, scope, onRestored = {
+        firstRun.restored()
+        changed()
+    })
+
+    init {
+        scope.launch {
+            runCatching { backup.restoreSystemCopyIfEmpty() }
+            firstRun.refresh()
+            changed()
+        }
+    }
+
     /** Tell the screens that user data changed (after a log, an edit, a delete, an undo, a restore). */
     fun changed() {
         _changes.update { it + 1 }
+        // The first-log and goal cards depend on whether the diary has entries.
+        firstRun.refresh()
     }
 
     /** Runs [block] on a background thread with the domain. */

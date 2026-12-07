@@ -142,7 +142,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * @param date the day shown; [onDateChange] moves to another
  * @param onAddFood opens Add food for a meal (the FAB passes the meal for the time of day)
  * @param onSetGoal opens the Goals screen; null hides the "Set a goal" line
- * @param header first-run cards above the summary (onboarding), given the loaded day
+ * @param header first-run cards above the summary (onboarding), given the meal for the time of day
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,7 +151,7 @@ fun DayScreen(
     onDateChange: (LocalDate) -> Unit,
     onAddFood: (Meal) -> Unit,
     onSetGoal: (() -> Unit)? = null,
-    header: @Composable (hasEntries: Boolean) -> Unit = {},
+    header: @Composable (mealNow: Meal) -> Unit = {},
 ) {
     val app = LocalAppCore.current
     val version by rememberDataVersion()
@@ -210,7 +210,7 @@ fun DayScreen(
                 )
             }
             if (day != null) {
-                item(key = "header") { header(day.entries.isNotEmpty()) }
+                item(key = "header") { header(day.defaultMeal) }
                 item(key = "summary") { SummaryCard(day.summary, format, onSetGoal) }
                 Meal.entries.forEach { meal ->
                     item(key = "meal-${meal.name}") {

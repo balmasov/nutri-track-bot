@@ -5,7 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.LocalNutriCore
+import com.nutritrack.app.ui.backup.AutomaticBackupEffect
 import com.nutritrack.app.ui.navigation.NutriAppShell
+import com.nutritrack.app.ui.onboarding.FirstRunGate
 import com.nutritrack.app.ui.theme.AppearanceSettings
 import com.nutritrack.app.ui.theme.NutriTheme
 
@@ -23,6 +25,9 @@ fun NutriApp(
     coachMode: Boolean = false,
 ) {
     CompositionLocalProvider(LocalAppCore provides core, LocalNutriCore provides core.core) {
-        NutriTheme(appearance) { NutriAppShell(coachMode = coachMode) }
+        AutomaticBackupEffect(core.backup)
+        NutriTheme(appearance) {
+            FirstRunGate(core.firstRun, core.backup) { NutriAppShell(coachMode = coachMode) }
+        }
     }
 }

@@ -137,10 +137,11 @@ private data class SheetRequest(val target: AmountTarget, val grams: Double?, va
  *
  * @param date the diary day to log to
  * @param initialMeal the meal from the FAB (time of day) or a meal's "+ Add"
+ * @param openQuickAdd open the quick-add sheet at once (the first-log card's "Just the calories")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit) {
+fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean = false) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val version by rememberDataVersion()
@@ -151,7 +152,7 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit) {
     var added by rememberSaveable { mutableIntStateOf(0) }
     var mealMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<SheetRequest?>(null) }
-    var quickAdd by remember { mutableStateOf(false) }
+    var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val undo = rememberUndoSnackbar()

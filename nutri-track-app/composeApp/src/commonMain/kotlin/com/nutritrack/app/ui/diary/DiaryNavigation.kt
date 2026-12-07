@@ -1,24 +1,92 @@
 package com.nutritrack.app.ui.diary
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
-import com.nutritrack.app.resources.Res
-import com.nutritrack.app.resources.nav_diary
+import androidx.navigation.toRoute
+import com.nutritrack.app.core.LocalAppCore
+import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.navigation.DiaryGraph
-import com.nutritrack.app.ui.navigation.PlaceholderScreen
+import com.nutritrack.app.ui.onboarding.FirstRunCard
+import com.nutritrack.app.ui.onboarding.FirstRunStage
+import com.nutritrack.shared.diary.model.Meal
 import kotlinx.serialization.Serializable
-import org.jetbrains.compose.resources.stringResource
 
 /** The first screen of the Diary tab. */
 @Serializable
 data object DiaryHome
 
-/** Every screen of the Diary tab. Add this tab's routes and `composable` entries here. */
-@Suppress("UNUSED_PARAMETER") // used as soon as the tab has a second screen
-fun NavGraphBuilder.diaryGraph(navController: NavHostController) {
+/**
+ * Add food for a diary day and meal. [epochDay]: days since 1970-01-01; [meal]: `Meal.name`.
+ * [quickAdd]: open the quick-add sheet at once (the first-log card's "Just the calories").
+ */
+@Serializable
+data class AddFood(val epochDay: Long, val meal: String, val quickAdd: Boolean = false)
+
+/**
+ * Every screen of the Diary tab. [onSetGoal] opens the Goals screen (null while there is none: the "Set a goal"
+ * line is then hidden).
+ */
+fun NavGraphBuilder.diaryGraph(navController: NavHostController, onSetGoal: (() -> Unit)? = null) {
     navigation<DiaryGraph>(startDestination = DiaryHome) {
-        composable<DiaryHome> { PlaceholderScreen(stringResource(Res.string.nav_diary)) }
+        composable<DiaryHome> {
+            val app = LocalAppCore.current
+            var epochDay by rememberSaveable { mutableIntStateOf(-1) }
+            val today by androidx.compose.runtime.produceState<kotlinx.datetime.LocalDate?>(null) {
+                value = app.io { diary.today() }
+            }
+            val date = if (epochDay >= 0) epochDayToDate(epochDay.toLong()) else today
+            if (date != null) {
+                val openAddFood = { meal: Meal, quick: Boolean ->
+                    navController.navigate(AddFood(date.epochDay().toLong(), meal.name, quick))
+                }
+                DayScreen(
+                    date = date,
+                    onDateChange = { epochDay = it.epochDay() },
+                    onAddFood = { openAddFood(it, false) },
+                    onSetGoal = onSetGoal,
+                    header = { mealNow ->
+                        val stage = app.firstRun.stage
+                        if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
+                            val lastLogged by androidx.compose.runtime.produceState<String?>(null, stage) {
+                                value = app.io { diary.day(diary.today()).lastOrNull()?.description }
+                            }
+                            FirstRunCard(
+                                stage = stage,
+                                lastLogged = lastLogged,
+                                onSearch = { openAddFood(mealNow, false) },
+                                onScan = null,
+                                onQuickAdd = { openAddFood(mealNow, true) },
+                                onSaveGoal = { kcal ->
+                                    app.write({
+                                        goals.setKcal(kcal.toDouble())
+                                        appState.markGoalPrompted()
+                                    })
+                                },
+                                onSkipGoal = { app.write({ appState.markGoalPrompted() }) },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        composable<AddFood> { entry ->
+            val route = entry.toRoute<AddFood>()
+            AddFoodScreen(
+                date = epochDayToDate(route.epochDay),
+                initialMeal = Meal.valueOf(route.meal),
+                openQuickAdd = route.quickAdd,
+                onDone = { navController.popBackStack() },
+            )
+        }
     }
 }

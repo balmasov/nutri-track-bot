@@ -64,7 +64,7 @@ fun FirstRunCard(
     stage: FirstRunStage,
     lastLogged: String?,
     onSearch: () -> Unit,
-    onScan: () -> Unit,
+    onScan: (() -> Unit)?,
     onQuickAdd: () -> Unit,
     onSaveGoal: (kcal: Int) -> Unit,
     onSkipGoal: () -> Unit,
@@ -85,7 +85,7 @@ fun FirstRunCard(
 @Composable
 fun FirstLogCard(
     onSearch: () -> Unit,
-    onScan: () -> Unit,
+    onScan: (() -> Unit)?,
     onQuickAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -112,7 +112,8 @@ fun FirstLogCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilledTonalButton(onClick = onScan) { Text(stringResource(Res.string.first_log_scan)) }
+            // Hidden until the scanner exists: no button may lead to a feature that is not built.
+            if (onScan != null) FilledTonalButton(onClick = onScan) { Text(stringResource(Res.string.first_log_scan)) }
             OutlinedButton(onClick = onQuickAdd) { Text(stringResource(Res.string.first_log_quick_add)) }
         }
         Text(
