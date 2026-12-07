@@ -131,9 +131,14 @@ class RecipeServiceTest {
     }
 
     @Test
-    fun startingAnotherRecipeDropsTheUnfinishedOne() {
+    fun startingAnotherRecipeAsksBeforeDroppingTheUnfinishedOne() {
         recipes.start("First")
-        recipes.start("Second")
+        recipes.addIngredient(Fixtures.RICE_RAW, 100.0)
+        val e = assertFailsWith<UnfinishedRecipeException> { recipes.start("Second") }
+        assertEquals("First", e.unfinished.recipeName)
+        assertEquals("First", recipes.current()?.recipeName) // nothing was dropped
+        assertEquals(1, recipes.ingredients(assertNotNull(recipes.current()).id).size)
+        recipes.start("Second", discardUnfinished = true)
         assertEquals("Second", recipes.current()?.recipeName)
         clock.advance(1.days)
         assertTrue(recipes.recipes().isEmpty()) // nothing is ready
@@ -150,5 +155,48 @@ class RecipeServiceTest {
         assertNotNull(recipes.current())
         recipes.deleteCookware(assertNotNull(recipes.cookware().single()).id)
         assertEquals(emptyList(), recipes.cookware())
+    }
+
+    @Test
+    fun editAndCookAgainAlsoAskBeforeDroppingTheUnfinishedOne() {
+        val v = cookPot()
+        recipes.start("Draft")
+        assertFailsWith<UnfinishedRecipeException> { recipes.cookAgain(v.recipeId) }
+        assertFailsWith<UnfinishedRecipeException> { recipes.edit(v.recipeId) }
+        assertEquals("Draft", recipes.current()?.recipeName)
+        val again = assertNotNull(recipes.cookAgain(v.recipeId, discardUnfinished = true))
+        assertEquals(VersionStatus.COOKING, again.status)
+        recipes.cancel()
+        assertNull(recipes.current())
+        recipes.start("Next") // nothing unfinished: no question
+    }
+
+    @Test
+    fun aSingleIngredientRecipeReportsTheFactorItSaved() {
+        recipes.start("Rice")
+        recipes.addIngredient(Fixtures.RICE_RAW, 100.0)
+        recipes.finishIngredients()
+        val v = assertNotNull(recipes.finishCooking(280.0))
+        val saved = assertNotNull(recipes.savedYield(v.id))
+        assertEquals(Fixtures.RICE_RAW, saved.foodId)
+        assertClose(2.8, saved.factor)
+        assertNull(recipes.savedYield(cookPot().id)) // several ingredients: no factor
+    }
+
+    @Test
+    fun cookwareCanBeRenamedAndDeletedEvenWhenAReadyVersionUsedIt() {
+        val v = cookPot()
+        val pot = assertNotNull(v.cookwareId)
+        assertEquals(Cookware(pot, "Pot 24 cm", 1300.0), recipes.updateCookware(pot, " Pot 24 cm ", 1300.0))
+        recipes.deleteCookware(pot)
+        assertTrue(recipes.cookware().isEmpty())
+        assertNull(recipes.cookware(pot))
+        val kept = assertNotNull(recipes.version(v.id)) // the ready version is unchanged
+        assertEquals(pot, kept.cookwareId)
+        assertEquals(1250.0, kept.tareGrams)
+        assertNull(recipes.updateCookware(pot, "Gone", 1.0))
+        assertFailsWith<IllegalArgumentException> { recipes.updateCookware(pot, " ", 1.0) }
+        // Cook again does not reuse a deleted pot.
+        assertNull(recipes.cookAgain(v.recipeId).let { recipes.currentCookware() })
     }
 }

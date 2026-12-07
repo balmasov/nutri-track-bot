@@ -61,3 +61,6 @@ data class RecipeVersion(
 
 /** A recipe with its latest ready version. */
 data class ListedRecipe(val recipe: Recipe, val latest: RecipeVersion)
+
+/** A measured yield (cooked ÷ raw) that a single-ingredient version saved for [foodId]. */
+data class SavedYield(val foodId: Long, val factor: Double, val measuredAt: kotlin.time.Instant)

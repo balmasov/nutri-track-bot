@@ -42,6 +42,17 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |
 | `barcode`, `food.off`, `label` | `food/search/BarcodeLookupService`, `food/off`, `barcode/label` | Barcode lookup: FDC Branded → own products → cached Open Food Facts → live OFF API (rate limited, Ktor); add a product from its label with the Atwater check |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
+| `goals` | (app only) | One daily goal: kcal and macros in grams or percent (the other form derived, "adds up to" kcal); `DaySummary`/`GoalProgress` for the diary bars (neutral over-goal geometry, "at least" when values are missing, lite = kcal + protein) |
+| `app` | (app only) | `AppState` in the database so it survives a restore: onboarded, goal card answered, first-scan notice, Open Food Facts lookup switch, theme, off-phone copy offer; `hasAnyEntry`, `daysWithEntries`, `datesWithEntries` for first-run cards and the week strip |
+| `backup` | (app only) | Versioned JSON backup of the whole user database (`exportJson`, `read` → preview, `restore` in one transaction); reference foods it points at travel with it and are matched by `source`/`source_ref` |
+
+Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighPreferences`), and a barcode
+`NotFound` carries its reason (not found, offline, lookup off). Recipes never drop an unfinished version silently:
+`start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with `discardUnfinished = true`.
+Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
+
+The schema has no migrations yet (nothing is released): tables are edited in place. From the first release on,
+schema changes go into `.sqm` migration files and, when they add user data, into the backup format.
 
 Telegram-specific parts (bot dialogs, keyboards, callback data, reminders/scheduler, weekly chart, export, Mini App)
 were not ported: the app will do those in its UI or with platform APIs.

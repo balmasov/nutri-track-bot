@@ -4,6 +4,7 @@ import com.nutritrack.shared.barcode.BarcodeLookupService.FoundFood
 import com.nutritrack.shared.barcode.BarcodeLookupService.FoundOff
 import com.nutritrack.shared.barcode.BarcodeLookupService.FoundUserProduct
 import com.nutritrack.shared.barcode.BarcodeLookupService.NotFound
+import com.nutritrack.shared.barcode.BarcodeLookupService.NotFoundReason
 import com.nutritrack.shared.food.off.OffApiClient
 import com.nutritrack.shared.food.off.OffSettings
 import com.nutritrack.shared.label.LabelInput
@@ -85,11 +86,12 @@ class BarcodeLookupServiceTest {
     @Test
     fun offlineOrServerErrorsAreNotFoundAndTheBudgetIsRespected() = runTest {
         offline = true
-        assertIs<NotFound>(barcodes.lookup("96385074"))
+        assertEquals(NotFoundReason.OFFLINE, assertIs<NotFound>(barcodes.lookup("96385074")).reason)
         offline = false
-        assertIs<NotFound>(barcodes.lookup("500"))
-        assertIs<NotFound>(barcodes.lookup("12345670"))
-        assertIs<NotFound>(barcodes.lookup("42100005264")) // 4th live call in a minute: not asked
+        assertEquals(NotFoundReason.OFFLINE, assertIs<NotFound>(barcodes.lookup("500")).reason) // server error
+        assertEquals(NotFoundReason.NOT_FOUND, assertIs<NotFound>(barcodes.lookup("12345670")).reason)
+        // 4th live call in a minute: not asked
+        assertEquals(NotFoundReason.OFFLINE, assertIs<NotFound>(barcodes.lookup("42100005264")).reason)
         assertEquals(3, requests.size)
         assertFailsWith<IllegalArgumentException> { barcodes.lookup("abc") }
     }
@@ -130,5 +132,22 @@ class BarcodeLookupServiceTest {
         val saved = assertIs<UserProductService.Saved>(core.userProducts.submit(typo, userConfirmed = true))
         val food = core.foods.findById(saved.foodId) ?: error("saved")
         assertClose(14.4, core.catalog.of(food).serving?.perServing?.kcal) // 48 kcal per 100 g, 30 g serving
+    }
+
+    @Test
+    fun theLookupSwitchInPrivacyKeepsTheBarcodeOnThePhone() = runTest {
+        core.appState.setOffLookupEnabled(false)
+        assertEquals(NotFoundReason.LOOKUP_OFF, assertIs<NotFound>(barcodes.lookup("3017620422003")).reason)
+        assertEquals(emptyList(), requests)
+        assertIs<FoundFood>(barcodes.lookup("041143051603")) // the device is still searched
+        core.appState.setOffLookupEnabled(true)
+        assertIs<FoundOff>(barcodes.lookup("3017620422003"))
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun withoutAnApiClientTheReasonIsLookupOff() = runTest {
+        val local = testCore(clock).also(Fixtures::seed)
+        assertEquals(NotFoundReason.LOOKUP_OFF, assertIs<NotFound>(local.barcodes.lookup("3017620422003")).reason)
     }
 }
