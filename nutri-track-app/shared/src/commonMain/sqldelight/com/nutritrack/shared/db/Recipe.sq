@@ -4,7 +4,8 @@ CREATE TABLE cookware (
     id         INTEGER PRIMARY KEY,
     name       TEXT    NOT NULL,
     tare_g     REAL    NOT NULL CHECK (tare_g >= 0),
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
 );
 
 CREATE TABLE recipe (
@@ -56,6 +57,7 @@ END;
 
 CREATE TRIGGER trg_recipe_ingredient_insert BEFORE INSERT ON recipe_ingredient
 WHEN (SELECT status FROM recipe_version WHERE id = new.recipe_version_id) = 'ready'
+  AND NOT EXISTS (SELECT 1 FROM restore_lock)
 BEGIN
     SELECT RAISE(ABORT, 'ingredients of a ready recipe_version cannot be changed');
 END;
@@ -69,6 +71,7 @@ END;
 
 CREATE TRIGGER trg_recipe_ingredient_delete BEFORE DELETE ON recipe_ingredient
 WHEN (SELECT status FROM recipe_version WHERE id = old.recipe_version_id) = 'ready'
+  AND NOT EXISTS (SELECT 1 FROM restore_lock)
 BEGIN
     SELECT RAISE(ABORT, 'ingredients of a ready recipe_version cannot be changed');
 END;
@@ -193,16 +196,20 @@ INSERT OR REPLACE INTO recipe_pending (id, recipe_version_id, cookware_id) VALUE
 -- cookware ---------------------------------------------------------------------------------------------
 
 cookwareList:
-SELECT * FROM cookware ORDER BY id;
+SELECT * FROM cookware WHERE deleted_at IS NULL ORDER BY id;
 
 cookwareById:
-SELECT * FROM cookware WHERE id = ?;
+SELECT * FROM cookware WHERE id = ? AND deleted_at IS NULL;
 
 insertCookware:
 INSERT INTO cookware (name, tare_g, created_at) VALUES (?, ?, ?);
 
+-- Soft delete: ready versions keep pointing at the pot they were weighed in (they are immutable).
 deleteCookware:
-DELETE FROM cookware WHERE id = ?;
+UPDATE cookware SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL;
+
+updateCookware:
+UPDATE cookware SET name = :name, tare_g = :tare WHERE id = :id AND deleted_at IS NULL;
 
 -- yields -----------------------------------------------------------------------------------------------
 
@@ -219,3 +226,7 @@ SELECT count(*) FROM user_yield WHERE food_id = ?;
 
 insertYield:
 INSERT INTO user_yield (food_id, factor, source, measured_at, recipe_version_id) VALUES (?, ?, ?, ?, ?);
+
+yieldOfVersion:
+SELECT food_id, factor, measured_at FROM user_yield WHERE recipe_version_id = ? AND source = 'measured'
+ORDER BY id DESC LIMIT 1;

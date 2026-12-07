@@ -52,6 +52,10 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
 
     fun versions(recipeId: Long): List<RecipeVersion> = q.versions(recipeId, ::version).executeAsList()
 
+    fun savedYield(versionId: Long): SavedYield? = q.yieldOfVersion(versionId).executeAsOneOrNull()?.let {
+        SavedYield(it.food_id, it.factor, kotlin.time.Instant.fromEpochMilliseconds(it.measured_at))
+    }
+
     fun unfinished(): List<RecipeVersion> = q.unfinishedVersions(::version).executeAsList()
 
     fun deleteVersion(versionId: Long) {
@@ -121,7 +125,11 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
     }
 
     fun deleteCookware(cookwareId: Long) {
-        q.deleteCookware(cookwareId)
+        q.deleteCookware(now(), cookwareId)
+    }
+
+    fun updateCookware(cookwareId: Long, name: String, tareGrams: Double) {
+        q.updateCookware(name, tareGrams, cookwareId)
     }
 
     private fun lastId(): Long = db.diaryQueries.lastInsertId().executeAsOne()

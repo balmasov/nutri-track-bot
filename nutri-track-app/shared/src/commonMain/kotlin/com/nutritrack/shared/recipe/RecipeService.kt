@@ -9,7 +9,9 @@ import kotlin.time.Clock
 /**
  * Batch recipes: a recipe is cooked in versions. A new recipe, "Edit" and "Cook again" each build one new version
  * (draft → cooking → ready); a ready version is never changed, so diary entries that point at it keep their
- * meaning. There is at most one unfinished version at a time; starting another drops the previous one.
+ * meaning. There is at most one unfinished version at a time. Starting another while one exists throws
+ * [UnfinishedRecipeException] unless the caller passes `discardUnfinished = true` after the user confirmed
+ * (UX 8.2 F: no silent data loss); [current] tells the UI beforehand.
  */
 class RecipeService(
     private val repository: RecipeRepository,
@@ -33,10 +35,10 @@ class RecipeService(
     // --- building a version -------------------------------------------------------------------------------
 
     /** New recipe: a draft version 1 that the user adds ingredients to. */
-    fun start(name: String): RecipeVersion {
+    fun start(name: String, discardUnfinished: Boolean = false): RecipeVersion {
         require(name.isNotBlank() && name.length <= NAME_MAX) { "Recipe name must be 1..$NAME_MAX characters" }
         return repository.transaction {
-            dropUnfinished()
+            dropUnfinished(discardUnfinished)
             val recipeId = repository.createRecipe(name.trim())
             val versionId = repository.createVersion(recipeId, VersionStatus.DRAFT)
             repository.setPending(versionId, null)
@@ -45,17 +47,19 @@ class RecipeService(
     }
 
     /** Edit: a new draft version with the latest version's ingredients (the cooked weight is entered again). */
-    fun edit(recipeId: Long): RecipeVersion? = newVersionFrom(recipeId, VersionStatus.DRAFT)
+    fun edit(recipeId: Long, discardUnfinished: Boolean = false): RecipeVersion? =
+        newVersionFrom(recipeId, VersionStatus.DRAFT, discardUnfinished)
 
     /**
      * Cook again: a new version with the latest version's ingredients, waiting for the cooked weight (in the same
      * cookware as last time). A weight-only recipe asks for the raw weight first.
      */
-    fun cookAgain(recipeId: Long): RecipeVersion? = newVersionFrom(recipeId, VersionStatus.COOKING)
+    fun cookAgain(recipeId: Long, discardUnfinished: Boolean = false): RecipeVersion? =
+        newVersionFrom(recipeId, VersionStatus.COOKING, discardUnfinished)
 
-    private fun newVersionFrom(recipeId: Long, status: VersionStatus): RecipeVersion? = repository.transaction {
+    private fun newVersionFrom(recipeId: Long, status: VersionStatus, discard: Boolean): RecipeVersion? = repository.transaction {
         val from = repository.latestReady(recipeId) ?: return@transaction null
-        dropUnfinished()
+        dropUnfinished(discard)
         val versionId = repository.createVersion(recipeId, if (from.weightOnly) VersionStatus.DRAFT else status)
         repository.copyIngredients(from.id, versionId)
         val cookware = from.cookwareId?.takeIf { repository.cookware(it) != null }
@@ -167,13 +171,17 @@ class RecipeService(
     /** Cancel: drops the unfinished version (and a new recipe that has no other version). */
     fun cancel() {
         repository.transaction {
-            dropUnfinished()
+            dropUnfinished(discard = true)
             repository.setPending(null, null)
         }
     }
 
-    private fun dropUnfinished() {
-        for (v in repository.unfinished()) {
+    private fun dropUnfinished(discard: Boolean) {
+        val unfinished = repository.unfinished()
+        if (unfinished.isNotEmpty() && !discard) {
+            throw UnfinishedRecipeException(current() ?: unfinished.first())
+        }
+        for (v in unfinished) {
             repository.deleteVersion(v.id)
             if (!repository.hasVersions(v.recipeId)) repository.deleteRecipe(v.recipeId)
         }
@@ -194,6 +202,12 @@ class RecipeService(
 
     fun archive(recipeId: Long) = repository.archive(recipeId)
 
+    /**
+     * The yield factor a ready single-ingredient version saved for its food ("Saved your factor" after cooking),
+     * or null when the version saved none.
+     */
+    fun savedYield(versionId: Long): SavedYield? = repository.savedYield(versionId)
+
     // --- logging portions ---------------------------------------------------------------------------------
 
     /** Logs a portion of a version that has calories. */
@@ -211,7 +225,16 @@ class RecipeService(
         return repository.addCookware(name.trim(), tareGrams)
     }
 
+    /** Removes a pot from the list; ready versions weighed in it keep their tare. */
     fun deleteCookware(cookwareId: Long) = repository.deleteCookware(cookwareId)
+
+    /** Renames a pot or corrects its tare; ready versions keep the tare they were weighed with. */
+    fun updateCookware(cookwareId: Long, name: String, tareGrams: Double): Cookware? {
+        require(name.isNotBlank()) { "Cookware needs a name" }
+        require(tareGrams >= 0) { "Tare must not be negative: $tareGrams" }
+        repository.updateCookware(cookwareId, name.trim(), tareGrams)
+        return repository.cookware(cookwareId)
+    }
 
     companion object {
         const val NAME_MAX = 64
@@ -231,3 +254,7 @@ class RecipeService(
         }
     }
 }
+
+/** An unfinished version exists; ask the user, then retry with `discardUnfinished = true`. */
+class UnfinishedRecipeException(val unfinished: RecipeVersion) :
+    IllegalStateException("Recipe '${unfinished.recipeName}' v${unfinished.versionNo} is not finished")

@@ -1,0 +1,195 @@
+-- Backup and restore of the user database (BackupService). The food database itself is not backed up: only the
+-- user's own foods and the reference foods that user data points at, so a restore works on a fresh install.
+
+-- A row here lets a restore delete and re-insert the ingredients of ready recipe versions (the immutability
+-- triggers in Recipe.sq skip while it exists). Only BackupService writes it, inside its restore transaction.
+CREATE TABLE restore_lock (
+    id INTEGER PRIMARY KEY CHECK (id = 1)
+);
+
+lockRestore:
+INSERT OR IGNORE INTO restore_lock (id) VALUES (1);
+
+unlockRestore:
+DELETE FROM restore_lock;
+
+-- export -----------------------------------------------------------------------------------------------
+
+allProfiles:
+SELECT * FROM user_profile;
+
+allGoals:
+SELECT * FROM daily_goal;
+
+allAppStates:
+SELECT * FROM app_state;
+
+allWeighPrefs:
+SELECT * FROM food_weigh_pref ORDER BY food_id;
+
+allEntries:
+SELECT * FROM diary_entry ORDER BY id;
+
+allSavedMeals:
+SELECT * FROM saved_meal ORDER BY id;
+
+allSavedMealItems:
+SELECT * FROM saved_meal_item ORDER BY id;
+
+allCookware:
+SELECT * FROM cookware ORDER BY id;
+
+allRecipes:
+SELECT * FROM recipe ORDER BY id;
+
+allVersions:
+SELECT * FROM recipe_version ORDER BY id;
+
+allIngredients:
+SELECT * FROM recipe_ingredient ORDER BY id;
+
+allUserYields:
+SELECT * FROM user_yield ORDER BY id;
+
+allPending:
+SELECT * FROM recipe_pending;
+
+allUserBarcodes:
+SELECT * FROM food_barcode_user ORDER BY gtin;
+
+-- The user's own foods and every food that user data points at.
+backupFoods:
+SELECT * FROM food
+WHERE source IN ('user', 'label_ocr', 'ai_estimate')
+   OR id IN (SELECT food_id FROM diary_entry WHERE food_id IS NOT NULL
+             UNION SELECT food_id FROM saved_meal_item WHERE food_id IS NOT NULL
+             UNION SELECT food_id FROM recipe_ingredient
+             UNION SELECT food_id FROM user_yield
+             UNION SELECT food_id FROM food_weigh_pref
+             UNION SELECT food_id FROM food_barcode_user)
+ORDER BY id;
+
+brandedServingsOf:
+SELECT * FROM branded_serving WHERE food_id IN ? ORDER BY food_id;
+
+portionsOf:
+SELECT * FROM food_portion WHERE food_id IN ? ORDER BY id;
+
+-- Open Food Facts products that user data points at.
+backupOffProducts:
+SELECT * FROM off_product
+WHERE code IN (SELECT off_code FROM diary_entry WHERE off_code IS NOT NULL
+               UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL)
+ORDER BY code;
+
+-- restore: wipe (children first) -----------------------------------------------------------------------
+
+wipePending:
+DELETE FROM recipe_pending;
+
+wipeWeighPrefs:
+DELETE FROM food_weigh_pref;
+
+wipeUserYields:
+DELETE FROM user_yield;
+
+wipeEntries:
+DELETE FROM diary_entry;
+
+wipeSavedMealItems:
+DELETE FROM saved_meal_item;
+
+wipeSavedMeals:
+DELETE FROM saved_meal;
+
+wipeIngredients:
+DELETE FROM recipe_ingredient;
+
+wipeVersions:
+DELETE FROM recipe_version;
+
+wipeRecipes:
+DELETE FROM recipe;
+
+wipeCookware:
+DELETE FROM cookware;
+
+wipeUserBarcodes:
+DELETE FROM food_barcode_user;
+
+wipeUserFoods:
+DELETE FROM food WHERE source IN ('user', 'label_ocr', 'ai_estimate');
+
+wipeProfile:
+DELETE FROM user_profile;
+
+wipeGoal:
+DELETE FROM daily_goal;
+
+wipeAppState:
+DELETE FROM app_state;
+
+-- restore: insert --------------------------------------------------------------------------------------
+
+foodIdBySourceRef:
+SELECT id FROM food WHERE source = ? AND source_ref = ?;
+
+foodIdExists:
+SELECT EXISTS (SELECT 1 FROM food WHERE id = ?);
+
+maxFoodId:
+SELECT coalesce(max(id), 0) FROM food;
+
+restoreFood:
+INSERT INTO food VALUES ?;
+
+restoreBrandedServing:
+INSERT OR REPLACE INTO branded_serving VALUES ?;
+
+restorePortion:
+INSERT INTO food_portion (food_id, description, gram_weight, is_default, seq) VALUES (?, ?, ?, ?, ?);
+
+restoreUserBarcode:
+INSERT OR REPLACE INTO food_barcode_user VALUES ?;
+
+restoreOffProduct:
+INSERT OR IGNORE INTO off_product VALUES ?;
+
+restoreProfile:
+INSERT INTO user_profile VALUES ?;
+
+restoreGoal:
+INSERT INTO daily_goal VALUES ?;
+
+restoreAppState:
+INSERT INTO app_state VALUES ?;
+
+restoreCookware:
+INSERT INTO cookware VALUES ?;
+
+restoreRecipe:
+INSERT INTO recipe VALUES ?;
+
+restoreVersion:
+INSERT INTO recipe_version VALUES ?;
+
+restoreIngredient:
+INSERT INTO recipe_ingredient VALUES ?;
+
+restoreUserYield:
+INSERT INTO user_yield VALUES ?;
+
+restorePending:
+INSERT INTO recipe_pending VALUES ?;
+
+restoreSavedMeal:
+INSERT INTO saved_meal VALUES ?;
+
+restoreSavedMealItem:
+INSERT INTO saved_meal_item VALUES ?;
+
+restoreEntry:
+INSERT INTO diary_entry VALUES ?;
+
+restoreWeighPref:
+INSERT INTO food_weigh_pref VALUES ?;

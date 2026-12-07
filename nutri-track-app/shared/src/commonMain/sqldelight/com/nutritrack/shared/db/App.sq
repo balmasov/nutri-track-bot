@@ -1,0 +1,96 @@
+-- Goals, app state and per-food preferences (app only, not in the bot). One user per device, so single rows have
+-- id = 1. Everything here is user data: it is part of the backup (BackupService).
+
+-- One daily goal (per-weekday goals are P3). Every value is optional; a kcal-only goal is valid. macro_unit says
+-- what the user typed: grams (the *_g columns) or percent of the macro energy (the *_pct columns); the other form
+-- is derived, never stored.
+CREATE TABLE daily_goal (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    kcal        REAL CHECK (kcal IS NULL OR kcal > 0),
+    macro_unit  TEXT    NOT NULL DEFAULT 'grams' CHECK (macro_unit IN ('grams', 'percent')),
+    protein_g   REAL CHECK (protein_g IS NULL OR protein_g >= 0),
+    fat_g       REAL CHECK (fat_g IS NULL OR fat_g >= 0),
+    carbs_g     REAL CHECK (carbs_g IS NULL OR carbs_g >= 0),
+    protein_pct REAL CHECK (protein_pct IS NULL OR protein_pct BETWEEN 0 AND 100),
+    fat_pct     REAL CHECK (fat_pct IS NULL OR fat_pct BETWEEN 0 AND 100),
+    carbs_pct   REAL CHECK (carbs_pct IS NULL OR carbs_pct BETWEEN 0 AND 100),
+    set_by      TEXT    NOT NULL DEFAULT 'user' CHECK (set_by IN ('user', 'coach')),
+    updated_at  INTEGER NOT NULL
+);
+
+-- First-run and one-time states, and app settings that must come back with a restore.
+CREATE TABLE app_state (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    onboarded_at        INTEGER,
+    goal_prompted_at    INTEGER,
+    off_notice_shown_at INTEGER,
+    off_lookup_enabled  INTEGER NOT NULL DEFAULT 1,
+    theme               TEXT    NOT NULL DEFAULT 'system' CHECK (theme IN ('system', 'light', 'dark')),
+    offsite_offered_at  INTEGER
+);
+
+-- "I weighed it: dry / cooked", remembered per food.
+CREATE TABLE food_weigh_pref (
+    food_id    INTEGER PRIMARY KEY REFERENCES food (id) ON DELETE CASCADE,
+    weighed_as TEXT    NOT NULL CHECK (weighed_as IN ('raw', 'cooked')),
+    updated_at INTEGER NOT NULL
+);
+
+-- goals ------------------------------------------------------------------------------------------------
+
+goal:
+SELECT * FROM daily_goal WHERE id = 1;
+
+saveGoal:
+INSERT OR REPLACE INTO daily_goal (id, kcal, macro_unit, protein_g, fat_g, carbs_g, protein_pct, fat_pct, carbs_pct,
+    set_by, updated_at)
+VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+clearGoal:
+DELETE FROM daily_goal;
+
+-- app state --------------------------------------------------------------------------------------------
+
+appState:
+SELECT * FROM app_state WHERE id = 1;
+
+ensureAppState:
+INSERT OR IGNORE INTO app_state (id) VALUES (1);
+
+setOnboardedAt:
+UPDATE app_state SET onboarded_at = ? WHERE id = 1;
+
+setGoalPromptedAt:
+UPDATE app_state SET goal_prompted_at = ? WHERE id = 1;
+
+setOffNoticeShownAt:
+UPDATE app_state SET off_notice_shown_at = ? WHERE id = 1;
+
+setOffLookupEnabled:
+UPDATE app_state SET off_lookup_enabled = ? WHERE id = 1;
+
+setTheme:
+UPDATE app_state SET theme = ? WHERE id = 1;
+
+setOffsiteOfferedAt:
+UPDATE app_state SET offsite_offered_at = ? WHERE id = 1;
+
+-- diary facts for first-run cards ----------------------------------------------------------------------
+
+hasAnyEntry:
+SELECT EXISTS (SELECT 1 FROM diary_entry WHERE deleted_at IS NULL);
+
+countDaysWithEntries:
+SELECT count(DISTINCT local_date) FROM diary_entry WHERE deleted_at IS NULL;
+
+datesWithEntries:
+SELECT DISTINCT local_date FROM diary_entry
+WHERE local_date BETWEEN ? AND ? AND deleted_at IS NULL ORDER BY local_date;
+
+-- weigh preference -------------------------------------------------------------------------------------
+
+weighPref:
+SELECT weighed_as FROM food_weigh_pref WHERE food_id = ?;
+
+saveWeighPref:
+INSERT OR REPLACE INTO food_weigh_pref (food_id, weighed_as, updated_at) VALUES (?, ?, ?);
