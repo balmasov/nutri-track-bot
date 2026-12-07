@@ -22,6 +22,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.diary.diaryGraph
+import com.nutritrack.app.ui.more.Goals
 import com.nutritrack.app.ui.more.moreGraph
 import com.nutritrack.app.ui.recipes.recipesGraph
 import com.nutritrack.app.ui.report.reportGraph
@@ -63,7 +64,7 @@ fun NutriAppShell(
             },
         ) {
             NavHost(navController = navController, startDestination = DiaryGraph) {
-                diaryGraph(navController)
+                diaryGraph(navController, onSetGoal = { navController.navigate(Goals) })
                 recipesGraph(navController)
                 reportGraph(navController)
                 studentsGraph(navController)

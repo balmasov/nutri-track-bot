@@ -190,4 +190,17 @@
     <string name="backup_done_copy_saved">Файл сохранён</string>
     <string name="backup_done_copy_failed">Не удалось сохранить файл</string>
     <string name="backup_done_restore_failed">Не удалось восстановить. Ничего не изменилось.</string>
+    <!-- More tab -->
+    <string name="more_goals">Цели</string>
+    <string name="more_goals_not_set">Не заданы</string>
+    <string name="more_backup">Резервная копия</string>
+    <string name="more_about">О приложении</string>
+    <string name="more_about_state">Версия %1$s · бесплатно, открытый код</string>
+    <string name="about_title">О приложении</string>
+    <string name="about_version">Версия</string>
+    <string name="about_licence">Лицензия</string>
+    <string name="about_licence_state">Открытый код; лицензия будет опубликована с первым выпуском</string>
+    <string name="about_source">Исходный код</string>
+    <string name="about_free">Всё в приложении бесплатно. Без аккаунта и без подписки.</string>
+    <string name="about_not_medical">NutriTrack не является медицинским изделием. Приложение не ставит диагнозы, не лечит и не даёт медицинских советов. По вопросам питания обратитесь к врачу или диетологу.</string>
 </resources>
