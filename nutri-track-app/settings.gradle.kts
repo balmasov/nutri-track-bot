@@ -2,6 +2,7 @@ rootProject.name = "nutri-track-app"
 
 pluginManagement {
     repositories {
+        google()
         gradlePluginPortal()
         mavenCentral()
     }
@@ -9,8 +10,11 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        google()
         mavenCentral()
     }
 }
 
 include(":shared")
+include(":composeApp")
+include(":androidApp")

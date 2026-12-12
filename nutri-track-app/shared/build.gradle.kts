@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
 }
@@ -9,7 +10,13 @@ kotlin {
         optIn.add("kotlin.time.ExperimentalTime")
     }
 
-    // JVM: the tests run here; Android consumes the same code (an androidTarget comes with the app module).
+    android {
+        namespace = "com.nutritrack.shared"
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
+        minSdk = 26
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+    }
+    // JVM: the tests run here (and a desktop build could use it).
     jvm {
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
@@ -28,6 +35,10 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)
             implementation(libs.ktor.client.mock)
+        }
+        androidMain.dependencies {
+            implementation(libs.sqldelight.android.driver)
+            implementation(libs.ktor.client.okhttp)
         }
         jvmMain.dependencies {
             implementation(libs.sqldelight.sqlite.driver)
