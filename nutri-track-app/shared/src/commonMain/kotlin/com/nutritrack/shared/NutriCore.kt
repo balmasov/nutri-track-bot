@@ -1,5 +1,7 @@
 package com.nutritrack.shared
 
+import com.nutritrack.shared.app.AppStateRepository
+import com.nutritrack.shared.backup.BackupService
 import com.nutritrack.shared.barcode.BarcodeLookupService
 import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.data.FoodRepository
@@ -12,10 +14,12 @@ import com.nutritrack.shared.diary.profile.ProfileRepository
 import com.nutritrack.shared.food.off.OffApiClient
 import com.nutritrack.shared.food.product.ProductCatalog
 import com.nutritrack.shared.food.rawcooked.RawCookedService
+import com.nutritrack.shared.food.rawcooked.WeighPreferences
 import com.nutritrack.shared.food.rawcooked.YieldConversionService
 import com.nutritrack.shared.food.rawcooked.YieldRepository
 import com.nutritrack.shared.food.search.FoodSearchRepository
 import com.nutritrack.shared.food.search.FoodSearchService
+import com.nutritrack.shared.goals.GoalService
 import com.nutritrack.shared.lite.EnergyDensity
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeSearchProvider
@@ -48,7 +52,11 @@ class NutriCore(
     val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
     val recipes = RecipeService(recipeRepository, diary, rawCooked, yieldRepository, clock)
     val search = FoodSearchService(FoodSearchRepository(foods), listOf(RecipeSearchProvider(recipeRepository)))
-    val barcodes = BarcodeLookupService(foods, offProducts, offApi, clock)
+    val appState = AppStateRepository(database, clock)
+    val goals = GoalService(database, diary, profiles, clock)
+    val weighPreferences = WeighPreferences(database, clock)
+    val backup = BackupService(database, clock)
+    val barcodes = BarcodeLookupService(foods, offProducts, offApi, clock) { appState.get().offLookupEnabled }
     val userProducts = UserProductService(database, clock, energyDenseKcal)
     val referenceData = ReferenceDataWriter(database, energyDenseKcal)
 }

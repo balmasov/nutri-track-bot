@@ -38,6 +38,10 @@ kotlin {
             implementation(libs.navigation.compose)
             implementation(libs.serialization.json)
         }
+        androidMain.dependencies {
+            // The system file picker for backup files (ActivityResultContracts.OpenDocument / CreateDocument).
+            implementation(libs.activity.compose)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

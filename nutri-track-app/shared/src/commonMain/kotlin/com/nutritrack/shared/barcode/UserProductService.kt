@@ -85,7 +85,7 @@ class UserProductService(
         return Saved(foodId, gtin)
     }
 
-    private companion object {
+    companion object {
         /**
          * User products get ids from here on, so they never collide with reference foods of a later bundled
          * database (FDC ids are far below).
@@ -93,7 +93,7 @@ class UserProductService(
         const val USER_ID_BASE = 1_000_000_000_000L
 
         /** Per-serving values to 0.01 (as typed); derived per-100 values to 0.0001 (no double rounding on display). */
-        fun round(n: Nutrients, scale: Double) =
+        private fun round(n: Nutrients, scale: Double) =
             Nutrients(roundTo(n.kcal, scale), roundTo(n.protein, scale), roundTo(n.fat, scale), roundTo(n.carbs, scale))
     }
 }

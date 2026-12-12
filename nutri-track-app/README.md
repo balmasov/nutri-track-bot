@@ -8,7 +8,7 @@ Three modules:
 | Module | What it is |
 |---|---|
 | `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
-| `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme, navigation shell with four placeholder destinations, formatting, EN/RU strings, shared components. |
+| `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme (light, dark, system; optional wallpaper colours), navigation shell with four placeholder destinations (five with coach mode), formatting, EN/RU strings, shared components (top bar, FAB, date navigation, week strip, goal bars, rows, amount field, Undo snackbar). |
 | `androidApp` | A thin Android application: `MainActivity` and the manifest. |
 
 Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).
@@ -42,9 +42,44 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |
 | `barcode`, `food.off`, `label` | `food/search/BarcodeLookupService`, `food/off`, `barcode/label` | Barcode lookup: FDC Branded → own products → cached Open Food Facts → live OFF API (rate limited, Ktor); add a product from its label with the Atwater check |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
+| `goals` | (app only) | One daily goal: kcal and macros in grams or percent (the other form derived, "adds up to" kcal); `DaySummary`/`GoalProgress` for the diary bars (neutral over-goal geometry, "at least" when values are missing, lite = kcal + protein) |
+| `app` | (app only) | `AppState` in the database so it survives a restore: onboarded, goal card answered, first-scan notice, Open Food Facts lookup switch, theme, off-phone copy offer; `hasAnyEntry`, `daysWithEntries`, `datesWithEntries` for first-run cards and the week strip |
+| `backup` | (app only) | Versioned JSON backup of the whole user database (`exportJson`, `read` → preview, `restore` in one transaction); reference foods it points at travel with it and are matched by `source`/`source_ref` |
+
+Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighPreferences`), and a barcode
+`NotFound` carries its reason (not found, offline, lookup off). Recipes never drop an unfinished version silently:
+`start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with `discardUnfinished = true`.
+Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
+
+The schema has no migrations yet (nothing is released): tables are edited in place. From the first release on,
+schema changes go into `.sqm` migration files and, when they add user data, into the backup format.
 
 Telegram-specific parts (bot dialogs, keyboards, callback data, reminders/scheduler, weekly chart, export, Mini App)
 were not ported: the app will do those in its UI or with platform APIs.
+
+## Automatic backup and the first run
+
+UX foundation 5.1 (onboarding), 3.12 and 6.5 (backup). The backup format and restore are `shared/backup/BackupService`;
+`shared/backup/AutomaticBackup` decides when and where copies are written:
+
+| Copy | Where | When | Leaves the phone |
+|---|---|---|---|
+| Local snapshots, last 7 | `files/snapshots/`, gzip, AES-GCM with an Android Keystore key | First start of a day with changed data; before every restore; "Back up now" | No |
+| System copy, 1 file | `files/autobackup/`, gzip JSON, not encrypted by the app | With the snapshot, and when the app goes to the background with changed data | Android Auto Backup (end to end encrypted with the screen lock) |
+| Saved copy | Where the user picks (system file picker) | "Save a copy to a file" | Only where the user puts it |
+
+Only `files/autobackup/` is in Android Auto Backup (`androidApp/src/main/res/xml/*_rules.xml`): the databases with the
+reference foods are reinstalled with the app, which keeps the backup far below the 25 MB limit. Nothing that leaves
+the phone is sealed with a device-bound key, so every copy restores on a new phone.
+
+Wiring (Android): `AndroidBackup.automatic(context, core)` → `BackupController(automatic, core.backup, scope,
+onRestored = firstRun::restored)` and `FirstRunController(core, scope)`. At start, off the main thread:
+`backup.restoreSystemCopyIfEmpty()` (a reinstalled phone gets its diary back), then `firstRun.refresh()`.
+`AutomaticBackupEffect(backup)` once near the root runs the daily snapshot and the system copy with the app's
+lifecycle. `FirstRunGate(firstRun, backup) { shell }` shows Welcome until Start (or a restore); the diary puts
+`FirstRunCard(firstRun.stage, …)` in place of its summary and calls `firstRun.refresh()` after logging. More →
+Backup is `BackupScreen(backup.state, …)` with `rememberBackupFileActions` for the file picker; the More row text
+is `backupRowState(backup.state)`.
 
 ## Differences from the bot
 

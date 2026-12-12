@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Auto Backup, Android 11 and lower (android:fullBackupContent). Only the app's own backup copy goes to the
+  user's Google account: files/autobackup/ (see AndroidBackup.SYSTEM_COPY_DIR). The databases (with the reference
+  food database, reinstalled with the app), the encrypted local snapshots and preferences stay on the phone.
+  UX foundation 6.5: stay far below the 25 MB limit.
+-->
+<full-backup-content>
+    <include domain="file" path="autobackup/" />
+</full-backup-content>

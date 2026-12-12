@@ -70,18 +70,18 @@ class DiaryService(
         return log(date, listOf(NewEntry(meal, null, null, null, QUICK_ADD_DESCRIPTION, null, nutrients, FoodSource.USER.dbValue)))
     }
 
-    /** Logs the food and amount of an earlier entry again (a quick add: its snapshot). */
-    fun repeat(entryId: Long, meal: Meal): Logged? {
+    /** Logs the food and amount of an earlier entry again on [date] (a quick add: its snapshot). */
+    fun repeat(entryId: Long, meal: Meal, date: LocalDate = today()): Logged? {
         val entry = repository.find(entryId) ?: return null
         val grams = entry.grams
         if (entry.recipeVersionId != null && grams != null) {
-            latestOf(entry.recipeVersionId)?.let { return log(today(), listOf(recipeEntry(it, grams, meal, null))) }
+            latestOf(entry.recipeVersionId)?.let { return log(date, listOf(recipeEntry(it, grams, meal, null))) }
         }
         val product = productOf(entry.foodId, entry.offCode)
         if (product != null && grams != null) {
-            return log(today(), listOf(productEntry(product, grams, entry.servings, meal, null)))
+            return log(date, listOf(productEntry(product, grams, entry.servings, meal, null)))
         }
-        return copyEntries(listOf(entry), meal)
+        return copyEntries(listOf(entry), meal, date)
     }
 
     /** Copies a meal (or the whole day when [meal] is null) of [from] to today. */
@@ -90,12 +90,11 @@ class DiaryService(
         return if (entries.isEmpty()) null else copyEntries(entries, toMeal)
     }
 
-    private fun copyEntries(entries: List<DiaryEntry>, toMeal: Meal?): Logged {
-        val today = today()
+    private fun copyEntries(entries: List<DiaryEntry>, toMeal: Meal?, date: LocalDate = today()): Logged {
         return repository.transaction {
             val batch = repository.nextBatchId()
-            repository.copy(entries, today, toMeal, batch)
-            Logged(batch, today, repository.batch(batch))
+            repository.copy(entries, date, toMeal, batch)
+            Logged(batch, date, repository.batch(batch))
         }
     }
 
@@ -162,6 +161,20 @@ class DiaryService(
         val entry = repository.find(entryId) ?: return null
         repository.softDelete(entryId)
         return entry
+    }
+
+    /**
+     * Undoes an edit or a delete: [previous] is the entry as it was before (what [changeGrams], [changeMeal] or
+     * [delete] was called on). Its amount, snapshot and meal come back, and a deleted entry is visible again.
+     */
+    fun revert(previous: DiaryEntry): DiaryEntry? = repository.transaction {
+        repository.undelete(previous.id)
+        val grams = previous.grams
+        if (grams != null) {
+            repository.updateAmount(previous.id, grams, previous.kcal, previous.protein, previous.fat, previous.carbs)
+        }
+        repository.updateMeal(previous.id, previous.meal)
+        repository.find(previous.id)
     }
 
     fun entry(entryId: Long): DiaryEntry? = repository.find(entryId)

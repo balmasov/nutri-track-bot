@@ -89,6 +89,9 @@ WHERE batch_id = :batchId AND deleted_at IS NULL AND created_at > :since;
 softDelete:
 UPDATE diary_entry SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL;
 
+undelete:
+UPDATE diary_entry SET deleted_at = NULL WHERE id = ?;
+
 updateMeal:
 UPDATE diary_entry SET meal = ? WHERE id = ? AND deleted_at IS NULL;
 

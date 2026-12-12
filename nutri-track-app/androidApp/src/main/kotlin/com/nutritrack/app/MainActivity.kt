@@ -9,6 +9,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { NutriApp() }
+        val core = (application as NutriTrackApplication).appCore
+        setContent { NutriApp(core) }
     }
 }

@@ -19,6 +19,7 @@ class BarcodeLookupService(
     private val offProducts: OffProductRepository,
     private val offApi: OffApiClient?,
     private val clock: Clock,
+    private val offLookupEnabled: () -> Boolean = { true },
 ) {
     sealed interface Result {
         val gtin: String
@@ -29,7 +30,19 @@ class BarcodeLookupService(
 
     /** A product the user added from its label (food.source = user). */
     data class FoundUserProduct(override val gtin: String, val food: FoodItem) : Result
-    data class NotFound(override val gtin: String) : Result
+    data class NotFound(override val gtin: String, val reason: NotFoundReason = NotFoundReason.NOT_FOUND) : Result
+
+    /** Why a code was not found, for the scanner's not-found, offline and lookup-off states. */
+    enum class NotFoundReason {
+        /** Not on the device, and Open Food Facts does not know it (or was asked recently). */
+        NOT_FOUND,
+
+        /** The Open Food Facts lookup is turned off in Privacy (or the app has no network client). */
+        LOOKUP_OFF,
+
+        /** Open Food Facts could not be reached (offline, server error or the app's own rate limit). */
+        OFFLINE,
+    }
 
     /** @param barcode digits as typed; leading zeros do not matter */
     suspend fun lookup(barcode: String): Result {
@@ -51,8 +64,7 @@ class BarcodeLookupService(
         }
         val gtin = candidates[0]
         val lastLiveCheck = offProducts.recordRequest(gtin)
-        val live = liveLookup(gtin, lastLiveCheck)
-        return if (live != null) FoundOff(gtin, live) else NotFound(gtin)
+        return liveLookup(gtin, lastLiveCheck)
     }
 
     private fun local(gtin: String): Result? {
@@ -61,18 +73,18 @@ class BarcodeLookupService(
         return offProducts.find(gtin)?.let { FoundOff(gtin, it) }
     }
 
-    private suspend fun liveLookup(gtin: String, lastCheck: kotlin.time.Instant?): OffProduct? {
-        val api = offApi ?: return null
-        if (!api.enabled) return null
-        if (lastCheck != null && lastCheck + api.settings.recheckAfter > clock.now()) return null // asked recently, unknown
-        if (!api.tryAcquire()) return null
+    private suspend fun liveLookup(gtin: String, lastCheck: kotlin.time.Instant?): Result {
+        val api = offApi
+        if (api == null || !api.enabled || !offLookupEnabled()) return NotFound(gtin, NotFoundReason.LOOKUP_OFF)
+        if (lastCheck != null && lastCheck + api.settings.recheckAfter > clock.now()) return NotFound(gtin) // asked recently, unknown
+        if (!api.tryAcquire()) return NotFound(gtin, NotFoundReason.OFFLINE)
         offProducts.markLiveChecked(gtin)
         return try {
-            val product = api.fetch(Gtin.toEan13(gtin)) ?: return null
+            val product = api.fetch(Gtin.toEan13(gtin)) ?: return NotFound(gtin)
             offProducts.upsert(listOf(product))
-            offProducts.find(product.code)
+            offProducts.find(product.code)?.let { FoundOff(gtin, it) } ?: NotFound(gtin)
         } catch (e: OffApiException) {
-            null // offline or OFF down: the user can add the product from its label
+            NotFound(gtin, NotFoundReason.OFFLINE) // offline or OFF down: the user can add the product from its label
         }
     }
 }

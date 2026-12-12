@@ -23,6 +23,8 @@ data class FormatConventions(
     val monthsStandalone: List<String>,
     /** Seven short names, Monday first. */
     val weekdaysShort: List<String>,
+    /** Seven full names, Monday first, as used inside a date: "Friday, December 4" / "пятница, 4 декабря". */
+    val weekdaysLong: List<String>,
     val firstDayOfWeek: DayOfWeek,
     /** true: "5 дек."; false: "Dec 5". */
     val dayBeforeMonth: Boolean,
@@ -44,6 +46,7 @@ data class FormatConventions(
                 "July", "August", "September", "October", "November", "December",
             ),
             weekdaysShort = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+            weekdaysLong = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
             firstDayOfWeek = DayOfWeek.SUNDAY,
             dayBeforeMonth = false,
             uses24Hour = false,
@@ -66,6 +69,7 @@ data class FormatConventions(
                 "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
             ),
             weekdaysShort = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс"),
+            weekdaysLong = listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"),
             firstDayOfWeek = DayOfWeek.MONDAY,
             dayBeforeMonth = true,
             uses24Hour = true,

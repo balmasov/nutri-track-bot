@@ -128,6 +128,22 @@ class DiaryServiceTest {
     }
 
     @Test
+    fun revertUndoesAnEditAndADelete() {
+        val entry = diary.logFood(Fixtures.RICE_COOKED, 150.0, Meal.LUNCH).entries.single()
+        diary.changeGrams(entry.id, 300.0)
+        diary.changeMeal(entry.id, Meal.DINNER)
+        val back = assertNotNull(diary.revert(entry))
+        assertEquals(150.0, back.grams)
+        assertEquals(Meal.LUNCH, back.meal)
+        assertClose(entry.kcal ?: 0.0, back.kcal)
+        // a deleted entry comes back
+        assertNotNull(diary.delete(entry.id))
+        assertNull(diary.entry(entry.id))
+        assertEquals(entry.id, diary.revert(entry)?.id)
+        assertEquals(listOf(entry.id), diary.day(today).map { it.id })
+    }
+
+    @Test
     fun repeatCopyAndSavedMeals() {
         diary.logFood(Fixtures.BUCKWHEAT_COOKED, 150.0, Meal.LUNCH)
         diary.logQuickAdd(ParsedInput.QuickAdd(120.0, null, null, null), Meal.LUNCH)
@@ -138,6 +154,13 @@ class DiaryServiceTest {
         assertEquals(150.0, repeated.grams)
         // a quick add is copied
         assertEquals(120.0, diary.repeat(lunch[1].id, Meal.SNACK)?.entries?.single()?.kcal)
+        // a repeat from the diary of another day logs on that day
+        val earlier = LocalDate(2026, 11, 30)
+        val back = assertNotNull(diary.repeat(lunch[0].id, Meal.LUNCH, earlier))
+        assertEquals(earlier, back.date)
+        assertEquals(earlier, back.entries.single().localDate)
+        assertEquals(earlier, diary.repeat(lunch[1].id, Meal.LUNCH, earlier)?.entries?.single()?.localDate)
+        diary.undo(back.batchId)
         // yesterday's lunch to today's breakfast
         clock.advance(1.days)
         val copied = assertNotNull(diary.copyToToday(today, Meal.LUNCH, Meal.BREAKFAST))

@@ -66,7 +66,7 @@ to `ui/components` in a separate PR.
 
    ```kotlin
    Scaffold(
-       topBar = { TopAppBar(title = { Text(stringResource(Res.string.nav_diary)) }) },
+       topBar = { NutriTopAppBar(title = stringResource(Res.string.nav_diary), onBack = onBack) },
        snackbarHost = { NutriSnackbarHost() },
        floatingActionButton = { /* at most one per screen */ },
    ) { innerPadding ->
@@ -97,7 +97,8 @@ Each tab is a nested graph, so screens inside it keep the tab selected and each 
 
 ## Adding a top-level destination
 
-Rare: the bar holds three to five destinations, and the fifth is reserved for "Students" (coach mode). It is a
+Rare: the bar holds three to five destinations. The fifth, "Students", exists already and shows only with coach
+mode on (`NutriApp(coachMode = true)`, `visibleDestinations`); its tab is `ui/students`. It is a
 shared-file change, so a separate PR: add the graph route and an entry to `TopLevelDestination`
 (`ui/navigation/TopLevelDestination.kt`), a label in both `strings.xml`, a 24 dp vector icon in `drawable/`, a
 `<name>Graph()` function in the feature package, and one call in `NutriAppShell`.
@@ -108,6 +109,9 @@ build your own bar or rail.
 ## Theme
 
 - Wrap nothing yourself: `NutriApp` already applies `NutriTheme`. Previews use `PreviewSurface { }`.
+- The user's theme choice is `AppearanceSettings` (`ThemeMode` system / light / dark, and `dynamicColor` for
+  wallpaper colours on Android 12+, off by default), passed to `NutriApp(appearance = …)` by whoever stores
+  settings.
 - Colours come from roles, never from literals: `MaterialTheme.colorScheme.surface`, not `Color(0xFF…)`.
 
   | Element | Role |
@@ -156,7 +160,10 @@ format.withUnit(number, symbol)             // joins with a no-break space
 format.dates.shortDate(date)                // "Dec 5"        ru: "5 дек."
 format.dates.longDate(date)                 // "December 5"   ru: "5 декабря"
 format.dates.monthHeader(date)              // "December 2026" ru: "Декабрь 2026"
+format.dates.dayTitle(date)                 // "Sat, Dec 5"   ru: "сб, 5 дек."
+format.dates.spokenDate(date)               // "Saturday, December 5" ru: "суббота, 5 декабря" (screen readers)
 format.dates.weekDays()                     // Sunday first in English, Monday first in Russian
+format.dates.weekContaining(date)           // the seven dates of that week, in the same order
 format.dates.time(time)                     // "1:05 PM"      ru: "13:05"
 ```
 
@@ -201,6 +208,11 @@ All in `ui/components`. Each file has previews that show the intended use.
 | `RowActionButton` | The "+" or menu button of a row | 48 dp target. Every swipe or long-press action must also be available through it or a menu. |
 | `AmountField` + `rememberAmountFieldState` | Typing an amount | Decimal keyboard, "," and ".". Read `state.grams(unit)`; `null` means not a valid number yet. |
 | `rememberUndoSnackbar()` | "Logged · Undo" after every logging action | `if (undo.show(message)) { /* undo it */ }`. One at a time. Needs `NutriSnackbarHost()` in the screen's `Scaffold`. |
+| `NutriTopAppBar`, `TopBarAction` | Every screen's top bar | Back button only when `onBack` is given (not on a tab's first screen). An action always has a spoken label. |
+| `ScanBarcodeAction` | The Diary's scan icon | Goes straight to the scanner (UX 2.2). |
+| `PrimaryActionFab`, `AddFoodFab` | The one FAB of a screen | Extended with a label; `expanded = false` shrinks it to the icon. |
+| `DateNavigationTitle` | "‹ Sat, Dec 5 ›" in the Diary's top bar | Arrows labelled with the day they lead to; tap the date for the calendar; announced as a live region. The screen owns the swipe and the date picker. |
+| `WeekStrip` | The week under the Diary's top bar | Starts on the language's first day; a dot plus spoken "has entries". |
 | `spokenQuantity`, `spokenAmount` | Units as words for screen readers | "92 grams" / «92 грамма». Not for on-screen text. |
 
 Use the Material 3 component for everything else (sheets, tabs, chips, dialogs, date picker) with its defaults.
