@@ -46,13 +46,18 @@ Food Facts as barcode fallback). It is loaded by a one-off importer, not on ever
 ```sh
 docker compose run --rm importer                       # downloads and imports FDC_IMPORT_SOURCES
 docker compose run --rm importer --import-off          # optional: Open Food Facts dump (~14 GB download)
+docker compose run --rm importer --refresh-data        # everything that changed + the mobile app's packs
 ```
+
+After the first import the **weekly data refresh** keeps the database current by itself (new FDC releases,
+the Open Food Facts dump) and publishes the offline packs of the mobile app: see [App API](#app-api).
 
 - The importer is the same image started with `--import-fdc`: it reads the FDC CSV zips (URLs are
   downloaded once into the `import-cache` volume; local paths and extracted directories work too), loads
-  them into staging tables and upserts the app tables. It is idempotent: run it again for the monthly
-  Branded release by setting `FDC_IMPORT_SOURCES` (or `--import-fdc=<url>`) to the new zip from
-  https://fdc.nal.usda.gov/download-datasets. Foods missing from a new release are deactivated, not deleted.
+  them into staging tables and upserts the app tables. It is idempotent. A new release (e.g. the monthly
+  Branded one) is picked up by the weekly data refresh; to load one by hand, set `FDC_IMPORT_SOURCES` (or
+  `--import-fdc=<url>`) to the new zip from https://fdc.nal.usda.gov/download-datasets. Foods missing from a
+  new release are deactivated, not deleted.
 - A full import (SR Legacy + FNDDS + Foundation ≈ 15 s, Branded ≈ 4–7 min on 4 cores) needs ~2 GB RAM for the Branded
   GTIN deduplication; the Branded zip is ~450 MB (3 GB unzipped, read directly from the zip).
 - Result of the current releases: 7,793 SR Legacy, 5,431 FNDDS, 429 Foundation foods (197 SR foods
@@ -60,8 +65,9 @@ docker compose run --rm importer --import-off          # optional: Open Food Fac
   911 raw/cooked pairs, 1,936 Russian aliases; ~1.3 GB of database. [docs/data/fdc-mapping.md](docs/data/fdc-mapping.md)
   documents the verified field and nutrient mapping and caveats (label rounding, Foundation gaps, OFF
   confidence, ODbL attribution).
-- Open Food Facts: `OFF_IMPORT_ENABLED=true` runs the dump import nightly (`OFF_IMPORT_CRON`); a barcode in
-  neither FDC nor the dump is looked up live as a last resort (max 10/min, cached).
+- Open Food Facts: the weekly data refresh imports the dump (`DATA_REFRESH_OFF_ENABLED`); alternatively
+  `OFF_IMPORT_ENABLED=true` runs the dump import nightly (`OFF_IMPORT_CRON`; leave it off when the weekly
+  refresh is on). A barcode in neither FDC nor the dump is looked up live as a last resort (max 10/min, cached).
 - Russian search uses `src/main/resources/db/seed/food_alias_ru.csv` (generated with
   `nutri-track-bot/tools/alias-seed/`, **needs human review**), loaded by every import.
 
@@ -441,6 +447,97 @@ list every client where the camera does not work:
 If the camera fails on a client, the scanner shows "The camera is not available here" and the photo and digits
 fallbacks still work; the chat's photo scanning is always available.
 
+### App API
+
+The mobile app (`nutri-track-app`) has no food database after a clean install and talks only to this server.
+The server gives it the same food data the bot uses through a public, read-only API under `/api/app/v1`,
+keeps that data current with a weekly job, and publishes it as downloadable offline packs. There are **no
+accounts and no user data** behind this API. Contract: [docs/api/app-food-api.yaml](docs/api/app-food-api.yaml)
+(OpenAPI 3; version 1 only changes additively); field mapping and pack contents:
+[docs/api/README.md](docs/api/README.md).
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /api/app/v1/foods/search?q=&lang=en\|ru&limit=` | Foods ranked as in the bot (`q` 2–100 characters, `limit` up to 50) |
+| `GET /api/app/v1/foods/{id}` | One food with portions, label serving, aliases, barcodes and raw ↔ cooked pairs (with the other food of each pair) |
+| `GET /api/app/v1/barcodes/{gtin}` | FDC Branded → Open Food Facts dump → live Open Food Facts lookup; says which source answered; Open Food Facts results carry the ODbL attribution; `404` with a JSON reason |
+| `GET /api/app/v1/packs/manifest` | The published packs (version, size, sha256, row counts, source releases, licence) |
+| `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | A pack file (`Range`, `ETag`, cacheable forever) |
+
+```sh
+curl "http://localhost:8080/api/app/v1/foods/search?q=гречка&lang=ru"
+curl  http://localhost:8080/api/app/v1/barcodes/041143051603
+curl  http://localhost:8080/api/app/v1/packs/manifest
+```
+
+(The query text is UTF-8, percent-encoded, as every HTTP client library sends it. A Windows console may turn
+the Cyrillic letters into `?` before `curl` sees them; there use `q=%D0%B3%D1%80%D0%B5%D1%87%D0%BA%D0%B0`.)
+
+- Values are per 100 g (or ml); `null` means unknown, never 0. Rows have the shape of the app's local tables,
+  and food ids are the server's `food.id` (always below 1 000 000 000 000, checked at startup: the app numbers
+  the user's own products from there). Products that bot users typed in from a label are never served.
+- **Abuse protection.** Per client address a token bucket: `APP_API_RATE_LIMIT_PER_MINUTE` (300) with bursts of
+  `APP_API_RATE_LIMIT_BURST` (60); over the limit the answer is `429` with `Retry-After`. Requests with a body
+  get `413`, query strings over 2048 characters `414`. No CORS headers (the client is a native app).
+  `APP_API_KEY` (empty by default) makes the server require that string in the `X-App-Key` header: it ships
+  inside the app, so it only filters casual scraping. **It is not a secret and not authentication.**
+- **Public URL.** The app is built with the server's public HTTPS address as its `APP_API_BASE_URL`, e.g.
+  `https://bot.example.com`. That is the `MINIAPP_DOMAIN` of the Caddy proxy (compose profile `miniapp`, see
+  [Mini App](#mini-app-optional-companion)), which publishes `/api/app/*` next to the Mini App. Behind the
+  proxy the app takes the client address from `X-Forwarded-For`; it believes that header only when the
+  connection comes from a local or private address (the proxy), never from a public one.
+
+**Packs.** Three gzipped SQLite files in exactly the app's local schema, plus a `pack_meta` table:
+`generic` (Foundation, SR Legacy, FNDDS foods with portions, Russian aliases, raw ↔ cooked pairs and brand
+words) and `branded` (FDC Branded with label servings and barcodes) are CC0; `off_us` (Open Food Facts) is
+ODbL and therefore a separate file with the licence notice and attribution inside the pack and in the
+manifest. Ids are the same as in the API; foods that left a release stay in the pack with `active = 0`. A
+pack gets a new version (`YYYY-MM-DD.N`) only when its content changed; the previous version is kept for
+downloads in flight (`APP_PACKS_KEEP_VERSIONS`). A new pack becomes visible atomically: built under a
+temporary name, verified (size, sha256, SQLite integrity, row counts), moved into place, then the manifest is
+switched. Files live in `APP_PACKS_DIR` (compose: the `packs` volume). The application serves them itself;
+behind Caddy the pack files are served straight from the volume and only the manifest comes from the
+application.
+
+**Data refresh.** A job in the app runs once a week (`DATA_REFRESH_CRON`, default Sunday 03:00 UTC):
+
+1. It reads the FDC download page and takes the newest release of each dataset. A release whose file name,
+   `ETag` and size are unchanged is skipped; if the page cannot be read, `FDC_IMPORT_SOURCES` is used. An
+   older release than the loaded one is never imported.
+2. Changed FDC releases are downloaded, checked and imported with the importer described above; then the
+   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`).
+3. The packs are rebuilt, and published only if their content changed.
+4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
+   updated / deactivated) and ends with one summary log line.
+
+A failed run publishes no pack and leaves the published ones as they were; each dataset is merged in its own
+transaction, so half-imported data is never visible. The next run starts again from what is loaded.
+
+```sh
+docker compose run --rm importer --refresh-data   # the same run on demand (exit code 1 if it failed)
+curl http://localhost:8080/actuator/datarefresh   # last run, its datasets, the published packs
+```
+
+A second run without new releases changes nothing (status `unchanged`, same manifest). **Resources:** a new
+Branded release needs about 2 GB of RAM for a few minutes, and a changed Open Food Facts dump is a ~14 GB
+download that is streamed, not stored. On a small server set `DATA_REFRESH_ENABLED=false` and start the
+on-demand command above from the host's cron instead, so the import runs in a container of its own and not
+inside the bot.
+
+#### Privacy
+
+- The app sends no user id, device id or account; no endpoint under `/api/app/**` asks for, reads or stores
+  any identity. There are no cookies or sessions.
+- Search text and barcodes are never logged together with a client address. The access log of `/api/app/**`
+  keeps only the method, the **path template** (e.g. `/api/app/v1/barcodes/{gtin}`, without the value and
+  without the query string), the status and the latency:
+  `… com.nutritrack.bot.appapi.access … - GET /api/app/v1/foods/search 200 7 ms`.
+- The client address is used only as the key of an in-memory rate-limit bucket (IPv6: the /64 prefix). It is
+  not logged and not written to the database. The Caddy proxy is configured without an access log.
+- An unknown barcode may be looked up at Open Food Facts by the server (rate-limited, cached): Open Food
+  Facts sees the server and the barcode, never the app's user. The server's log line of such a lookup names
+  the barcode, without any client address.
+
 ### Development without Docker for the app
 
 Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL and the Testcontainers tests).
@@ -487,7 +584,14 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `MINIAPP_DOMAIN` | `localhost` | Domain of the optional Caddy proxy (compose profile `miniapp`) |
 | `MINIAPP_AUTH_MAX_AGE` | `24h` | Oldest accepted `auth_date` of Telegram initData |
 | `MINIAPP_MAX_UPLOAD_SIZE`, `MINIAPP_DECODE_CONCURRENCY` | `10MB`, `2` | Scanner photo fallback: max upload; photos decoded at once |
-| `MANAGEMENT_ENDPOINTS` | `health,foodlog` | Actuator endpoints on the localhost-only port |
+| `APP_API_RATE_LIMIT_PER_MINUTE`, `APP_API_RATE_LIMIT_BURST` | `300`, `60` | App API: requests per client address (refill per minute, burst); `429` + `Retry-After` beyond |
+| `APP_API_KEY` | empty (no check) | App API: static `X-App-Key` the app must send; filters casual scraping, **not** authentication |
+| `APP_PACKS_DIR` | temp dir (`/data/packs` in compose) | Where the app's offline packs and their manifest live |
+| `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
+| `DATA_REFRESH_ENABLED`, `DATA_REFRESH_CRON` | `true`, `0 0 3 * * SUN` | Weekly data refresh inside the app (cron with seconds, UTC) |
+| `FDC_DISCOVERY_URL` | FDC download page | Where new FDC releases are found (empty: only `FDC_IMPORT_SOURCES`) |
+| `DATA_REFRESH_OFF_ENABLED` | `true` | The refresh also imports the Open Food Facts dump |
+| `MANAGEMENT_ENDPOINTS` | `health,foodlog,datarefresh` | Actuator endpoints on the localhost-only port |
 
 ### Deployment
 
@@ -497,6 +601,41 @@ check on every pull request. On a push to `master` it builds the image, pushes i
 (`BOT_TOKEN`, a strong `DB_PASSWORD`, `APP_IMAGE=ghcr.io/<owner>/nutri-track-bot:latest`) and these
 repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`.
 The one-time move from AWS Lambda is described in [docs/cutover.md](docs/cutover.md).
+
+#### Weekly data refresh on the server
+
+**After a deploy the weekly data refresh is on by default** (`DATA_REFRESH_ENABLED=true`): every Sunday at
+03:00 UTC (`DATA_REFRESH_CRON`) it runs **inside the bot's container** ([App API](#app-api)). Plan for what
+it costs:
+
+- **Open Food Facts: a download of about 14 GB whenever the dump changed.** Open Food Facts regenerates the
+  dump daily, so in practice that is every week. It is streamed and not stored on disk, but it is 14 GB of
+  traffic and a long import, running next to the bot's normal work.
+- **FDC Branded: about 2 GB of RAM for a few minutes when a new Branded release is out** (roughly monthly),
+  for the GTIN deduplication, plus a ~450 MB download kept in the `import-cache` volume (the previous release
+  is deleted). The other FDC datasets and the pack build are small (the packs are built with bounded memory).
+  The image runs Java with `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`: on a server with too little
+  memory the bot's container is killed and restarted in the middle of the import. Nothing half-imported
+  becomes visible and no pack is published, but the bot is down for that moment.
+
+On a small server, **move the refresh out of the bot into the importer container**, started by the host's
+cron. The importer is a separate, short-lived container with the same image; it shares the `import-cache`
+and `packs` volumes with the bot, so the packs it publishes are served at once.
+
+1. In `.env` on the server: `DATA_REFRESH_ENABLED=false` (then `docker compose up -d`). The job in the bot
+   now does nothing.
+2. In the crontab of the deploy user (`crontab -e`), with `VPS_DEPLOY_PATH` as the directory:
+   ```cron
+   # Sunday 03:00 (the host's time zone): new FDC releases, Open Food Facts dump, app packs
+   0 3 * * 0  cd /path/to/deploy && docker compose run --rm -T importer --refresh-data >> refresh.log 2>&1
+   ```
+   The command exits with a non-zero code when the run failed (or another refresh is still running) and
+   logs the same summary line as the scheduled job. `-T` is needed because cron has no terminal.
+3. Check the result at any time: `curl http://localhost:8080/actuator/datarefresh` on the server (last run,
+   its datasets, the published packs), or the table `nutri_bot.data_refresh_run`.
+
+To leave Open Food Facts out of the refresh altogether (FDC and the packs only): `DATA_REFRESH_OFF_ENABLED=false`.
+Only one refresh runs at a time, whichever way it was started.
 
 ## How to Contribute to This Project
 Find a task in the GitHub list of issues, code it, push it, and wait for approval. If you find something else you want to improve or fix, create an issue and code it.

@@ -14,6 +14,7 @@ cd nutri-track-bot && mvn test     # unit tests only, no Docker needed
 cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
 docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
+docker compose run --rm importer --refresh-data   # data refresh on demand: new FDC releases, OFF dump, app packs
 ```
 
 Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the capturing fake sender
@@ -91,6 +92,27 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   through `UserLane` (= `ChatOrderedExecutor`). SPA texts = `miniapp_*` keys of the message bundles (`MiniAppTexts`).
   "Open app" buttons only with `MINIAPP_URL` (`MiniAppButtons`). Tests: `support/TestInitData`, `MiniAppApiIT`;
   browser smoke test `frontend/e2e/smoke.cjs` (manual, Playwright).
+- `appapi/` (app stage 2, S2-01): public, account-free food API for the mobile app, `/api/app/v1/**` (search, food,
+  barcode, pack manifest and files). Contract first: `docs/api/app-food-api.yaml` (v1 changes only additively;
+  `AppApiIT` compares the responses with it) and `docs/api/README.md` (field mapping). `AppTables` is the single
+  definition of the app-shaped rows, used by the API **and** the pack builder; payload rows = the app's local tables
+  (booleans 0/1, epoch ms, `null` = unknown). Only FDC reference foods are served (`AppFoodRepository`), never user
+  products. `AppApiGuard` (interceptor): access log with path template, status and latency only, no request bodies,
+  optional `X-App-Key` (not auth), per-address token bucket (`AppApiRateLimiter`, `ClientIp`: `X-Forwarded-For` is
+  believed only from a local/private peer). **Never log query text, barcodes or client addresses there, and never
+  add user identity to these endpoints.** Food ids must stay below 1 000 000 000 000 (`FoodIdRange`, checked at startup).
+- `appapi/packs/`: offline packs `generic`, `branded` (CC0) and `off_us` (ODbL, separate file) as gzipped SQLite in
+  the app's schema + `pack_meta`. The DDL has one copy, `src/main/resources/packs/pack-schema.sql`; it must equal the
+  app's `Food.sq`/`Off.sq` (`PackSchemaTest`; a change the app cannot read bumps `PackSchema.MIN_APP_SCHEMA_VERSION`).
+  `PackBuilder` (read-only repeatable-read snapshot, fetch size, content digest) → `PackVerifier` → `PackStore`
+  (files in `APP_PACKS_DIR`, manifest switched atomically, last 2 versions kept); `PackService.rebuild` publishes a
+  new version only when the content changed.
+- `food/refresh/` (S2-01): `DataRefreshService` = FDC release discovery (`FdcReleaseDiscovery`, fallback
+  `FDC_IMPORT_SOURCES`) → change detection (`SourceProbe`/`SourceState`) → `FdcImporter` → `OffDumpImporter` → packs;
+  each run is a row in `data_refresh_run` (+ `data_refresh_dataset`), shown on `/actuator/datarefresh`. Runs weekly
+  as the db-scheduler recurring task `data-refresh` (`DataRefreshJob`, `DATA_REFRESH_CRON`, UTC) and on demand with
+  `--refresh-data`. A failed run publishes nothing. Tests switch the schedule off (`src/test/resources/config/application.yml`);
+  `DataRefreshIT` plays the FDC site with a local HTTP server.
 
 ## Rules of thumb
 

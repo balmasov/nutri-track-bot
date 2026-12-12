@@ -1,0 +1,673 @@
+openapi: 3.0.3
+info:
+  title: NutriTrack app food API
+  version: 1.0.0
+  description: |
+    Public food API for the NutriTrack mobile app: food search, one food, barcode lookup and the offline
+    packs. Read-only reference data; there are no accounts and no user data. The app sends no user id,
+    device id or account, and the server keeps none (see `README.md`, "Privacy").
+
+    Conventions
+    - JSON, UTF-8. Nutrition values are per 100 g (per 100 ml when `basis_unit` is `ml`).
+      `null` means unknown; it is never replaced by 0.
+    - Objects named after a table (`food`, `food_portion`, `branded_serving`, `food_alias`,
+      `raw_cooked_pair`, `food_barcode`, `off_product`) are rows of the app's local database: same field
+      names, same value domains (booleans are 0/1, timestamps are epoch milliseconds). The app can store
+      them without translation. Field mapping: `docs/api/README.md`.
+    - Food ids are the server's ids. They are stable, the same in every endpoint and in the packs, and
+      always below 1 000 000 000 000 (the app numbers the user's own products from there).
+    - Version 1 only gets additive changes: new optional fields, new endpoints, new enum values in
+      `source` / `reason` / `error`. Clients must ignore fields they do not know.
+
+    Limits
+    - Per client address: a token bucket (default 300 requests per minute, bursts of 60). Over the limit:
+      `429` with `Retry-After` (seconds).
+    - Requests have no body (`413` otherwise); the query string is at most 2048 characters (`414`).
+    - Optional header `X-App-Key`: only when the server operator set one. It is shipped inside the app,
+      so it is not a secret and not authentication.
+servers:
+  - url: https://{host}
+    description: The server's public address (APP_API_BASE_URL), e.g. the Mini App domain
+    variables:
+      host:
+        default: bot.example.com
+# Deliberately public: no accounts, no tokens. The optional X-App-Key header is a scraping filter, not a
+# security scheme, so it is documented as a plain header parameter.
+security: []
+tags:
+  - name: foods
+    description: Reference foods (USDA FoodData Central), by name or by id.
+  - name: barcodes
+    description: Product lookup by barcode (FDC Branded, then Open Food Facts).
+  - name: packs
+    description: Offline packs, gzipped SQLite files in the app's local schema, and their manifest.
+paths:
+  /api/app/v1/foods/search:
+    get:
+      tags: [foods]
+      operationId: searchFoods
+      summary: Search reference foods by name (English or Russian)
+      description: |
+        The server's ranking: generic foods (FDC Foundation, SR Legacy, FNDDS) by name and by Russian /
+        English aliases, with a fuzzy fallback for typos; branded foods first when the query contains a
+        brand word or the word "packaged". Only active foods are returned.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Food name, 2–100 characters after trimming.
+          schema: { type: string, minLength: 2, maxLength: 100 }
+          example: гречка
+        - name: lang
+          in: query
+          required: false
+          description: |
+            Language of the app's interface. Names and aliases of both languages are searched whatever
+            the value; the parameter is reserved for language-dependent ranking.
+          schema: { type: string, enum: [en, ru], default: en }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - $ref: '#/components/parameters/AppKey'
+      responses:
+        '200':
+          description: Ranked foods, best first (may be empty).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResponse' }
+              example:
+                foods:
+                  - id: 3
+                    source: fdc_sr_legacy
+                    source_ref: '170685'
+                    name_en: Buckwheat groats, roasted, dry
+                    brand: null
+                    search_name: buckwheat groats roasted dry
+                    state: dry
+                    cooking_method: null
+                    basis_unit: g
+                    kcal_100g: 346.0
+                    protein_100g: 11.73
+                    fat_100g: 2.71
+                    carbs_100g: 74.95
+                    fiber_100g: 10.3
+                    sugars_100g: null
+                    sodium_mg_100g: 11.0
+                    water_100g: 8.41
+                    energy_nutrient_id: 1008
+                    confidence: 4
+                    is_generic: 1
+                    energy_dense: 1
+                    superseded_by: null
+                    active: 1
+        '400':
+          description: '`bad_query` (length), `bad_lang`, `bad_limit` or `bad_request` (missing parameter).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad_query }
+        '401': { $ref: '#/components/responses/AppKeyRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/foods/{id}:
+    get:
+      tags: [foods]
+      operationId: getFood
+      summary: One food with its portions, label serving, aliases, barcodes and raw ↔ cooked pairs
+      description: |
+        Any FDC reference food by id, active or not (`active` tells). Other ids (unknown, or a product a
+        bot user added from a label) are `404`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+        - $ref: '#/components/parameters/AppKey'
+      responses:
+        '200':
+          description: The food and its related rows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FoodDetail' }
+              example:
+                food:
+                  id: 3
+                  source: fdc_sr_legacy
+                  source_ref: '170685'
+                  name_en: Buckwheat groats, roasted, dry
+                  brand: null
+                  search_name: buckwheat groats roasted dry
+                  state: dry
+                  cooking_method: null
+                  basis_unit: g
+                  kcal_100g: 346.0
+                  protein_100g: 11.73
+                  fat_100g: 2.71
+                  carbs_100g: 74.95
+                  fiber_100g: 10.3
+                  sugars_100g: null
+                  sodium_mg_100g: 11.0
+                  water_100g: 8.41
+                  energy_nutrient_id: 1008
+                  confidence: 4
+                  is_generic: 1
+                  energy_dense: 1
+                  superseded_by: null
+                  active: 1
+                food_portion:
+                  - { food_id: 3, description: 1 cup, gram_weight: 164.0, is_default: 1, seq: 1 }
+                branded_serving: null
+                food_alias:
+                  - { food_id: 3, lang: ru, alias: гречка }
+                food_barcode: []
+                raw_cooked_pair:
+                  - { raw_food_id: 3, cooked_food_id: 4, method: null, yield_factor: 3.76, source: water_ratio }
+                pair_foods:
+                  - id: 4
+                    source: fdc_sr_legacy
+                    source_ref: '170686'
+                    name_en: Buckwheat groats, roasted, cooked
+                    brand: null
+                    search_name: buckwheat groats roasted cooked
+                    state: cooked
+                    cooking_method: null
+                    basis_unit: g
+                    kcal_100g: 92.0
+                    protein_100g: 3.38
+                    fat_100g: 0.62
+                    carbs_100g: 19.94
+                    fiber_100g: 2.7
+                    sugars_100g: 0.9
+                    sodium_mg_100g: 4.0
+                    water_100g: 75.63
+                    energy_nutrient_id: 1008
+                    confidence: 4
+                    is_generic: 1
+                    energy_dense: 0
+                    superseded_by: null
+                    active: 1
+        '400':
+          description: '`bad_request`: the id is not a number.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/AppKeyRequired' }
+        '404':
+          description: No such reference food.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not_found }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/barcodes/{gtin}:
+    get:
+      tags: [barcodes]
+      operationId: lookupBarcode
+      summary: Look a barcode up
+      description: |
+        The server's lookup order: FDC Branded → the server's Open Food Facts table (US part of the
+        dump and products fetched earlier) → a live Open Food Facts call (rate limited by the server,
+        and "not found" answers are cached for a while). `source` says which one answered. The app
+        never calls Open Food Facts itself.
+
+        Open Food Facts answers are under the ODbL: show `attribution` with the product and keep the
+        row in `off_product`, apart from FDC foods.
+      parameters:
+        - name: gtin
+          in: path
+          required: true
+          description: The digits as scanned or typed (UPC-A, EAN-13, EAN-8, UPC-E, GTIN-14); leading zeros do not matter.
+          schema: { type: string, pattern: '^(\d{8}|\d{12,14})$' }
+          example: '041143051603'
+        - $ref: '#/components/parameters/AppKey'
+      responses:
+        '200':
+          description: The product.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BarcodeResponse' }
+              examples:
+                fdc_branded:
+                  summary: Found in FDC Branded
+                  value:
+                    gtin: '41143051603'
+                    source: fdc_branded
+                    food:
+                      food:
+                        id: 21
+                        source: fdc_branded
+                        source_ref: '2758802'
+                        name_en: Sun-Maid California Golden Raisins 15 oz Bag in a Box
+                        brand: Sun-Maid
+                        search_name: sun maid sun maid california golden raisins 15 oz bag in a box
+                        state: as_sold
+                        cooking_method: null
+                        basis_unit: g
+                        kcal_100g: 325.0
+                        protein_100g: 2.5
+                        fat_100g: 0.0
+                        carbs_100g: 80.0
+                        fiber_100g: 5.0
+                        sugars_100g: 72.5
+                        sodium_mg_100g: 25.0
+                        water_100g: null
+                        energy_nutrient_id: 1008
+                        confidence: 3
+                        is_generic: 0
+                        energy_dense: 1
+                        superseded_by: null
+                        active: 1
+                      food_portion: []
+                      branded_serving:
+                        food_id: 21
+                        serving_size: 40.0
+                        serving_unit: g
+                        household_text: 1/4 cup
+                        kcal: 130.0
+                        protein: 1.0
+                        fat: 0.0
+                        carbs: 32.0
+                        package_size: 425.0
+                      food_alias: []
+                      food_barcode:
+                        - { gtin: '41143051603', food_id: 21 }
+                      raw_cooked_pair: []
+                      pair_foods: []
+                    off_product: null
+                    licence: CC0-1.0
+                    licenceUrl: https://creativecommons.org/publicdomain/zero/1.0/
+                    attribution: U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov
+                off:
+                  summary: Found in Open Food Facts (the server's table)
+                  value:
+                    gtin: '70000000031'
+                    source: off_dump
+                    food: null
+                    off_product:
+                      code: '70000000031'
+                      product_name: Test oat bites
+                      brands: Acme
+                      kcal_100g: 400.0
+                      protein_100g: 10.0
+                      fat_100g: 15.0
+                      carbs_100g: 60.0
+                      fiber_100g: null
+                      sugars_100g: null
+                      sodium_mg_100g: null
+                      serving_size: 1 pouch (30 g)
+                      serving_quantity: 30.0
+                      countries_tags: en:united-states
+                      last_modified_t: 1733000000
+                      origin: dump
+                      package_quantity: null
+                      fetched_at: 1765500000000
+                    licence: ODbL-1.0
+                    licenceUrl: https://opendatacommons.org/licenses/odbl/1-0/
+                    attribution: 'Data: Open Food Facts (https://world.openfoodfacts.org), © Open Food Facts contributors, ODbL 1.0'
+        '400':
+          description: '`bad_barcode`: not 8, 12, 13 or 14 digits.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad_barcode }
+        '401': { $ref: '#/components/responses/AppKeyRequired' }
+        '404':
+          description: |
+            No source has the product. `reason`:
+            - `not_in_any_source`: Open Food Facts was asked (now or recently) and does not know it either;
+            - `live_lookup_unavailable`: the live Open Food Facts call could not be made (switched off,
+              out of budget, or it failed), so the product may still exist. Worth another try later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not_found, reason: not_in_any_source, gtin: '12345678905' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/packs/manifest:
+    get:
+      tags: [packs]
+      operationId: getPackManifest
+      summary: The current version of every offline pack
+      description: |
+        Three packs: `generic` (FDC Foundation, SR Legacy and FNDDS foods with portions, aliases, raw ↔
+        cooked pairs and brand words; CC0), `branded` (FDC Branded with barcodes and label servings; CC0)
+        and `off_us` (Open Food Facts products; ODbL, a file of its own). `packs` is empty until the
+        first refresh has built them. The app downloads a pack when `version` differs from the one it
+        has, and checks `sha256` and `size` after the download.
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      responses:
+        '200':
+          description: The manifest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackManifest' }
+              example:
+                generatedAt: '2026-12-13T03:11:42Z'
+                packs:
+                  - name: generic
+                    version: 2026-12-13.1
+                    path: /api/app/v1/packs/generic/2026-12-13.1.sqlite.gz
+                    builtAt: '2026-12-13T03:11:40Z'
+                    size: 1384231
+                    uncompressedSize: 5124096
+                    sha256: 9f2b6c1d0e8a47f35b6c9d2e1f0a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a
+                    rowCounts: { food: 14312, food_portion: 41877, food_alias: 2210, raw_cooked_pair: 96, brand_word: 5120 }
+                    sourceReleases:
+                      fdc_fndds: FoodData_Central_survey_food_csv_2024-10-31.zip
+                      fdc_foundation: FoodData_Central_foundation_food_csv_2026-10-29.zip
+                      fdc_sr_legacy: FoodData_Central_sr_legacy_food_csv_2018-04.zip
+                    licence: CC0-1.0
+                    licenceUrl: https://creativecommons.org/publicdomain/zero/1.0/
+                    licenceNotice: USDA FoodData Central data are in the public domain and published under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No permission is needed to use them.
+                    attribution: U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov
+                    minAppSchemaVersion: 1
+        '401': { $ref: '#/components/responses/AppKeyRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/packs/{name}/{version}.sqlite.gz:
+    get:
+      tags: [packs]
+      operationId: downloadPack
+      summary: Download a pack (gzipped SQLite file)
+      description: |
+        A published version never changes: the response has a strong `ETag` (the SHA-256 of the file),
+        `Cache-Control: public, max-age=31536000, immutable`, and supports `Range` (resume a broken
+        download with `Range: bytes=<received>-`) and `If-None-Match`. Besides the current version the
+        previous one stays downloadable, so a download that started before a refresh can finish.
+
+        The file is gzip data (`Content-Type: application/gzip`, no `Content-Encoding`): gunzip it to
+        get the SQLite database. Its tables are exactly the app's reference-food tables plus
+        `pack_meta`; see `docs/api/README.md`.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, enum: [generic, branded, off_us] }
+        - name: version
+          in: path
+          required: true
+          description: As in the manifest.
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}\.\d+$' }
+          example: 2026-12-13.1
+        - name: Range
+          in: header
+          required: false
+          schema: { type: string }
+          example: bytes=1048576-
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: The whole file.
+          headers:
+            ETag: { schema: { type: string }, description: '"<sha256 of the file>"' }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
+        '206':
+          description: The requested byte range (`Content-Range`).
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
+        '304':
+          description: Not modified (`If-None-Match` matched).
+        '404':
+          description: No such pack version (unknown, or older than the versions kept).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '416':
+          description: The range cannot be satisfied.
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  parameters:
+    AppKey:
+      name: X-App-Key
+      in: header
+      required: false
+      description: Only when the server has APP_API_KEY set. Not a secret, not authentication.
+      schema: { type: string }
+  responses:
+    RateLimited:
+      description: Too many requests from this address.
+      headers:
+        Retry-After:
+          description: Seconds to wait before the next request.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: rate_limited }
+    AppKeyRequired:
+      description: The server expects `X-App-Key` and the request had none or another one.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: app_key }
+  schemas:
+    'Null':
+      description: |
+        JSON `null`. OpenAPI 3.0 has no null type, and `nullable` next to a `$ref` does not allow null, so
+        an object that may be absent is written as `oneOf: [<the object>, Null]`.
+      type: string
+      nullable: true
+      enum: [null]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: |
+            Machine-readable code: `bad_query`, `bad_lang`, `bad_limit`, `bad_barcode`, `bad_request`,
+            `not_found`, `rate_limited`, `app_key`, `body_not_allowed`, `uri_too_long`, `server`.
+        reason:
+          type: string
+          description: Only for a barcode that was not found.
+          enum: [not_in_any_source, live_lookup_unavailable]
+        gtin:
+          type: string
+          description: Only for a barcode that was not found; the normalized barcode.
+    SearchResponse:
+      type: object
+      required: [foods]
+      properties:
+        foods:
+          type: array
+          items: { $ref: '#/components/schemas/Food' }
+    FoodDetail:
+      type: object
+      required: [food, food_portion, branded_serving, food_alias, food_barcode, raw_cooked_pair, pair_foods]
+      properties:
+        food: { $ref: '#/components/schemas/Food' }
+        food_portion:
+          description: Household portions, the default one first.
+          type: array
+          items: { $ref: '#/components/schemas/FoodPortion' }
+        branded_serving:
+          description: The label serving of a branded food; null for other foods.
+          oneOf:
+            - $ref: '#/components/schemas/BrandedServing'
+            - $ref: '#/components/schemas/Null'
+        food_alias:
+          type: array
+          items: { $ref: '#/components/schemas/FoodAlias' }
+        food_barcode:
+          type: array
+          items: { $ref: '#/components/schemas/FoodBarcode' }
+        raw_cooked_pair:
+          description: Pairs this food is the raw or the cooked side of (both foods in use).
+          type: array
+          items: { $ref: '#/components/schemas/RawCookedPair' }
+        pair_foods:
+          description: The `food` rows of the other foods of `raw_cooked_pair`, so the pairs can be stored at once.
+          type: array
+          items: { $ref: '#/components/schemas/Food' }
+    Food:
+      type: object
+      description: A row of the app's `food` table.
+      required: [id, source, source_ref, name_en, search_name, state, basis_unit, confidence, is_generic, energy_dense, active]
+      properties:
+        id: { type: integer, format: int64, description: Server food id; below 1 000 000 000 000. }
+        source: { type: string, enum: [fdc_foundation, fdc_sr_legacy, fdc_fndds, fdc_branded] }
+        source_ref: { type: string, description: The source's own id (FDC `fdc_id`). }
+        name_en: { type: string }
+        brand: { type: string, nullable: true }
+        search_name:
+          type: string
+          description: Normalized "brand name" text (lower case, ё→е, punctuation → space), as the app's SearchQuery.normalize gives.
+        state: { type: string, enum: [raw, dry, cooked, as_sold, prepared, unknown] }
+        cooking_method: { type: string, nullable: true }
+        basis_unit: { type: string, enum: [g, ml], description: Values are per 100 of this unit. }
+        kcal_100g: { type: number, nullable: true }
+        protein_100g: { type: number, nullable: true }
+        fat_100g: { type: number, nullable: true }
+        carbs_100g: { type: number, nullable: true }
+        fiber_100g: { type: number, nullable: true }
+        sugars_100g: { type: number, nullable: true }
+        sodium_mg_100g: { type: number, nullable: true }
+        water_100g: { type: number, nullable: true }
+        energy_nutrient_id:
+          type: integer
+          nullable: true
+          description: FDC nutrient the energy value came from (1008, 2047 or 2048).
+        confidence: { type: integer, description: 'Tier, higher is better: Foundation 5, SR Legacy and FNDDS 4, Branded 3.' }
+        is_generic: { type: integer, enum: [0, 1] }
+        energy_dense:
+          type: integer
+          enum: [0, 1]
+          description: By the server's threshold (LITE_ENERGY_DENSE_KCAL, default 250 kcal). The app has its own threshold and may recompute it.
+        superseded_by:
+          type: integer
+          format: int64
+          nullable: true
+          description: Id of the Foundation food that replaces this SR Legacy food.
+        active: { type: integer, enum: [0, 1], description: 0 when the food left its source. }
+    FoodPortion:
+      type: object
+      description: A row of the app's `food_portion` table, without `id` (the app assigns its own).
+      required: [food_id, description, gram_weight, is_default]
+      properties:
+        food_id: { type: integer, format: int64 }
+        description: { type: string }
+        gram_weight: { type: number, exclusiveMinimum: true, minimum: 0 }
+        is_default: { type: integer, enum: [0, 1] }
+        seq: { type: integer, nullable: true }
+    BrandedServing:
+      type: object
+      description: A row of the app's `branded_serving` table. Nutrient values are per serving.
+      required: [food_id]
+      properties:
+        food_id: { type: integer, format: int64 }
+        serving_size: { type: number, nullable: true }
+        serving_unit: { type: string, nullable: true }
+        household_text: { type: string, nullable: true }
+        kcal: { type: number, nullable: true }
+        protein: { type: number, nullable: true }
+        fat: { type: number, nullable: true }
+        carbs: { type: number, nullable: true }
+        package_size: { type: number, nullable: true, description: In the food's basis unit. }
+    FoodAlias:
+      type: object
+      description: A row of the app's `food_alias` table, without `id`. `alias` is normalized.
+      required: [food_id, lang, alias]
+      properties:
+        food_id: { type: integer, format: int64 }
+        lang: { type: string, enum: [en, ru] }
+        alias: { type: string }
+    FoodBarcode:
+      type: object
+      description: A row of the app's `food_barcode` table.
+      required: [gtin, food_id]
+      properties:
+        gtin: { type: string, description: Normalized (digits without leading zeros). }
+        food_id: { type: integer, format: int64 }
+    RawCookedPair:
+      type: object
+      description: A row of the app's `raw_cooked_pair` table, without `id`.
+      required: [raw_food_id, cooked_food_id, source]
+      properties:
+        raw_food_id: { type: integer, format: int64 }
+        cooked_food_id: { type: integer, format: int64 }
+        method: { type: string, nullable: true }
+        yield_factor: { type: number, nullable: true, description: Cooked weight / raw weight. }
+        source: { type: string }
+    OffProduct:
+      type: object
+      description: A row of the app's `off_product` table (Open Food Facts, ODbL).
+      required: [code, kcal_100g, origin, fetched_at]
+      properties:
+        code: { type: string, description: Normalized barcode. }
+        product_name: { type: string, nullable: true }
+        brands: { type: string, nullable: true }
+        kcal_100g: { type: number }
+        protein_100g: { type: number, nullable: true }
+        fat_100g: { type: number, nullable: true }
+        carbs_100g: { type: number, nullable: true }
+        fiber_100g: { type: number, nullable: true }
+        sugars_100g: { type: number, nullable: true }
+        sodium_mg_100g: { type: number, nullable: true }
+        serving_size: { type: string, nullable: true }
+        serving_quantity: { type: number, nullable: true }
+        countries_tags: { type: string, nullable: true }
+        last_modified_t: { type: integer, format: int64, nullable: true, description: Open Food Facts timestamp (epoch seconds). }
+        origin: { type: string, enum: [dump, api] }
+        package_quantity: { type: number, nullable: true }
+        fetched_at: { type: integer, format: int64, description: When the server got the product (epoch milliseconds). }
+    BarcodeResponse:
+      type: object
+      required: [gtin, source, food, off_product, licence, licenceUrl, attribution]
+      properties:
+        gtin: { type: string, description: The normalized barcode. }
+        source:
+          type: string
+          description: Which source answered.
+          enum: [fdc_branded, off_dump, off_live]
+        food:
+          description: Set when `source` is `fdc_branded`, else null.
+          oneOf:
+            - $ref: '#/components/schemas/FoodDetail'
+            - $ref: '#/components/schemas/Null'
+        off_product:
+          description: Set when Open Food Facts answered, else null.
+          oneOf:
+            - $ref: '#/components/schemas/OffProduct'
+            - $ref: '#/components/schemas/Null'
+        licence: { type: string, enum: [CC0-1.0, ODbL-1.0] }
+        licenceUrl: { type: string }
+        attribution: { type: string, description: Show it with an Open Food Facts product. }
+    PackManifest:
+      type: object
+      required: [packs]
+      properties:
+        generatedAt: { type: string, format: date-time, nullable: true }
+        packs:
+          type: array
+          items: { $ref: '#/components/schemas/PackEntry' }
+    PackEntry:
+      type: object
+      required: [name, version, path, builtAt, size, uncompressedSize, sha256, rowCounts, sourceReleases, licence, licenceUrl, licenceNotice, attribution, minAppSchemaVersion]
+      properties:
+        name: { type: string, enum: [generic, branded, off_us] }
+        version: { type: string, description: 'Build date (UTC) and a counter within the day, e.g. 2026-12-13.1.' }
+        path: { type: string, description: Download path on this host. }
+        builtAt: { type: string, format: date-time }
+        size: { type: integer, format: int64, description: Bytes of the .sqlite.gz file. }
+        uncompressedSize: { type: integer, format: int64, description: Bytes of the SQLite file inside. }
+        sha256: { type: string, description: 'Of the .sqlite.gz file, lower-case hex.' }
+        rowCounts:
+          type: object
+          description: Rows per table the pack fills.
+          additionalProperties: { type: integer, format: int64 }
+        sourceReleases:
+          type: object
+          description: Per source dataset, the release file the data came from.
+          additionalProperties: { type: string }
+        licence: { type: string, enum: [CC0-1.0, ODbL-1.0] }
+        licenceUrl: { type: string }
+        licenceNotice: { type: string, description: The notice that must travel with the data. }
+        attribution: { type: string }
+        minAppSchemaVersion: { type: integer, description: Lowest version of the app's local database schema that can read the pack. }
