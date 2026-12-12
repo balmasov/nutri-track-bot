@@ -510,8 +510,11 @@ application.
 4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
    updated / deactivated) and ends with one summary log line.
 
-A failed run publishes no pack and leaves the published ones as they were; each dataset is merged in its own
-transaction, so half-imported data is never visible. The next run starts again from what is loaded.
+A failed run publishes no pack and leaves the published ones as they were. Each FDC dataset is merged in its
+own transaction: it is loaded completely or not at all. Open Food Facts products are written in batches while
+the dump is read (the existing importer): an import that breaks off leaves products of the new dump next to
+products of the previous one, each row a complete product, and removes nothing; the `off_us` pack is not
+rebuilt from it. The next run starts again from what is loaded.
 
 ```sh
 docker compose run --rm importer --refresh-data   # the same run on demand (exit code 1 if it failed)
@@ -615,8 +618,9 @@ it costs:
   for the GTIN deduplication, plus a ~450 MB download kept in the `import-cache` volume (the previous release
   is deleted). The other FDC datasets and the pack build are small (the packs are built with bounded memory).
   The image runs Java with `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`: on a server with too little
-  memory the bot's container is killed and restarted in the middle of the import. Nothing half-imported
-  becomes visible and no pack is published, but the bot is down for that moment.
+  memory the bot's container is killed and restarted in the middle of the import. The Branded data stays
+  as it was and no pack is published, but the bot is down for that moment. The refresh is not repeated at
+  once, only at its next scheduled time.
 
 On a small server, **move the refresh out of the bot into the importer container**, started by the host's
 cron. The importer is a separate, short-lived container with the same image; it shares the `import-cache`
