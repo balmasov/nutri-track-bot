@@ -214,6 +214,7 @@ All in `ui/components`. Each file has previews that show the intended use.
 | `NutriTopAppBar`, `TopBarAction` | Every screen's top bar | Back button only when `onBack` is given (not on a tab's first screen). An action always has a spoken label. |
 | `ScanBarcodeAction` | The Diary's scan icon | Goes straight to the scanner (UX 2.2). |
 | `PrimaryActionFab`, `AddFoodFab` | The one FAB of a screen | Extended with a label; `expanded = false` shrinks it to the icon. |
+| `DatabaseBusyBanner` | "Updating the food database — new entries will appear in a few seconds", above every screen | Placed once, by `NutriAppShell`, while `PacksState.changingFoods` is true (a pack is imported or removed and writes wait for it). It takes the status bar's space; the screens below get that inset as consumed. Screens do not show it themselves. Announced as a live region. |
 | `DateNavigationTitle` | "‹ Sat, Dec 5 ›" in the Diary's top bar | Arrows labelled with the day they lead to; tap the date for the calendar; announced as a live region. The screen owns the swipe and the date picker. |
 | `WeekStrip` | The week under the Diary's top bar | Starts on the language's first day; a dot plus spoken "has entries". |
 | `spokenQuantity`, `spokenAmount` | Units as words for screen readers | "92 grams" / «92 грамма». Not for on-screen text. |

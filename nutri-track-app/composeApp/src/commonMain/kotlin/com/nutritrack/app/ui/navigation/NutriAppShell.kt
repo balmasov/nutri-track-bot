@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.navigation
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -7,8 +9,10 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -20,6 +24,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.nutritrack.app.core.LocalAppCore
+import com.nutritrack.app.ui.components.DatabaseBusyBanner
+import com.nutritrack.app.ui.components.DatabaseBusyBannerInsets
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.diary.diaryGraph
 import com.nutritrack.app.ui.more.Goals
@@ -33,6 +40,9 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The frame around every screen: a navigation bar when the window is compact, a rail otherwise, and the
  * navigation host. Screens draw edge to edge; each screen's own `Scaffold` handles the status bar and keyboard.
+ *
+ * While a food database is imported or removed, a banner above the screens says that new entries appear a little
+ * later ([DatabaseBusyBanner]); it then takes the status bar's place, so the screens do not leave it free again.
  */
 @Composable
 fun NutriAppShell(
@@ -43,6 +53,8 @@ fun NutriAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val destinations = visibleDestinations(coachMode)
+    val packs by LocalAppCore.current.core.packs.state.collectAsState()
+    val databaseBusy = packs.changingFoods
 
     // Coach mode turned off while Students is open: leave the tab that no longer exists.
     val onHiddenTab = TopLevelDestination.entries.any { it !in destinations && currentDestination.isIn(it) }
@@ -63,12 +75,20 @@ fun NutriAppShell(
                 }
             },
         ) {
-            NavHost(navController = navController, startDestination = DiaryGraph) {
-                diaryGraph(navController, onSetGoal = { navController.navigate(Goals) })
-                recipesGraph(navController)
-                reportGraph(navController)
-                studentsGraph(navController)
-                moreGraph(navController)
+            Column {
+                if (databaseBusy) DatabaseBusyBanner()
+                NavHost(
+                    navController = navController,
+                    startDestination = DiaryGraph,
+                    modifier = Modifier.weight(1f)
+                        .then(if (databaseBusy) Modifier.consumeWindowInsets(DatabaseBusyBannerInsets) else Modifier),
+                ) {
+                    diaryGraph(navController, onSetGoal = { navController.navigate(Goals) })
+                    recipesGraph(navController)
+                    reportGraph(navController)
+                    studentsGraph(navController)
+                    moreGraph(navController)
+                }
             }
         }
     }

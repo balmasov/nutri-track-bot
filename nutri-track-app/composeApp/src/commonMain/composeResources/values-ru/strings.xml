@@ -309,6 +309,7 @@
     <string name="fooddb_source_usda">USDA FoodData Central. Министерство сельского хозяйства США, Служба сельскохозяйственных исследований. Общественное достояние (CC0 1.0).</string>
     <string name="fooddb_source_off">Open Food Facts. © Участники Open Food Facts, лицензия Open Database License (ODbL) 1.0. Всё, что сделано на основе этой базы, остаётся под той же лицензией.</string>
     <string name="add_food_offline_line">Нет связи — показаны продукты с этого телефона</string>
+    <string name="database_busy_banner">Обновляем базу продуктов — новые записи появятся через несколько секунд</string>
     <string name="add_food_server_hint">Поиск идёт на нашем сервере. Чтобы пользоваться приложением без интернета, скачайте базу: Ещё → Базы продуктов.</string>
     <string name="add_food_searching_server">Поиск на нашем сервере</string>
     <string name="add_food_from_server">Онлайн</string>

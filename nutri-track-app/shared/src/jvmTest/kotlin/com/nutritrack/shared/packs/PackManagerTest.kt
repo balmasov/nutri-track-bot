@@ -732,6 +732,26 @@ class PackManagerTest {
     }
 
     @Test
+    fun theStateSaysThatTheFoodsAreChangingOnlyWhileThePackIsImported() = runTest {
+        val pack = genericV1()
+        publish(pack)
+        val seen = mutableMapOf<String, Boolean>()
+        var own: PackManager? = null
+        val openPack = { path: String ->
+            seen["import"] = own!!.state.value.changingFoods // the pack is opened: the import begins
+            DriverFactory().openPack(path)
+        }
+        val manager = testCore(clock, server.access(folder.absolutePath, openPack)).packs
+        own = manager
+        server.onRequest[pack.entry.path] = { seen["download"] = manager.state.value.changingFoods }
+
+        assertFalse(manager.state.value.changingFoods)
+        assertEquals(PackOutcome.INSTALLED, manager.install(PackKind.GENERIC))
+        assertEquals(mapOf("download" to false, "import" to true), seen)
+        assertFalse(manager.state.value.changingFoods) // done: the banner goes
+    }
+
+    @Test
     fun aQueuedInstallShowsAsWaitingUntilItStartsOrIsCancelled() = runTest {
         packs.markWaiting(PackKind.BRANDED, forWifi = true)
         assertEquals(PackActivity.Waiting(forWifi = true), state(PackKind.BRANDED).activity)

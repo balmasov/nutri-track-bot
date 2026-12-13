@@ -20,6 +20,7 @@ cd nutri-track-app
 ./gradlew :shared:jvmTest                              # domain tests, any OS with JDK 17+
 ./gradlew :shared:verifySqlDelightMigration            # the .sqm migrations against the schema snapshots
 ./gradlew :composeApp:testAndroidHostTest              # UI tests (formatting, strings, component and screen logic)
+                                                       # and the Android database driver (Robolectric)
 ./gradlew :composeApp:compileCommonMainKotlinMetadata  # the common code uses nothing that exists on the JVM only
 ./gradlew :androidApp:assembleDebug                    # the Android app; needs the Android SDK
 ./gradlew :androidApp:installDebug                     # onto a running emulator or device
@@ -31,7 +32,14 @@ accepted. It compiles against API 37.2 (required by the current AndroidX librari
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
 CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first five commands on every pull
-request into `mobile-app` or `master` that touches the app, the API contract or the pack schema.
+request into `mobile-app` or `master` that touches the app, the API contract or the pack schema. Its last step
+prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
+
+`composeApp/src/androidHostTest/.../data/AndroidDriverFactoryTest` tests the Android `DriverFactory` of `shared`
+with Android's own database helper and a real SQLite on the host JVM (Robolectric, which downloads the Android
+classes it runs on first use, about 150 MB): a pack file with a version number above the app's own is read and
+not refused as a downgrade, and the app's database answers queries while a long transaction writes. The tests of
+`shared` run on the desktop driver and cannot see that code, which is why this test lives in `composeApp`.
 
 ### The server address
 
@@ -54,10 +62,11 @@ as `APP_API_BASE_URL`.
 
 `ApiContractTest` and `PackSchemaDriftTest` (`shared/src/jvmTest/.../contract`) compare the app with the server's
 side of the repository: the examples and field names of `docs/api/app-food-api.yaml`, and the tables of
-`nutri-track-bot/src/main/resources/packs/pack-schema.sql`. They are **skipped** when these files are not in the
-checkout (a branch without the server's app API); `-Pnutritrack.server.checkout=<path>` points them at another
-checkout. `NoOtherHostsTest` fails on any URL, HTTP client or phone-home library in the app's code that is not on
-its short list.
+`nutri-track-bot/src/main/resources/packs/pack-schema.sql`. Both files are in this repository, so the tests run
+in every build. They are **skipped** only in a checkout without these files (a branch from before the server's
+app API was merged); `-Pnutritrack.server.checkout=<path>` points them at another checkout. CI does not accept a
+skipped test. `NoOtherHostsTest` fails on any URL, HTTP client or phone-home library in the app's code that is
+not on its short list.
 
 ## What is in `shared/`
 
@@ -217,8 +226,11 @@ size was not available for the test) took 23 to 36 seconds to import on the emul
 deleting it took about 40; a phone will need longer. In that time the screens go on reading, because the Android
 database is opened with **write-ahead logging** (`DriverFactory.android.kt`; without it every query waited and
 the diary stayed blank until the import was done). A write waits: a food logged during the import was saved when
-the import had finished, about 15 seconds later, with nothing on the screen in between. That follows from "one
-transaction, all or nothing"; importing into staging tables and swapping them in would remove it and is not done.
+the import had finished, about 15 seconds later. So that such an entry does not look lost, **a banner above every
+screen** says "Updating the food database — new entries will appear in a few seconds" for as long as a pack is
+imported or removed (`PacksState.changingFoods`, `ui/components/DatabaseBusyBanner`, placed by `NutriAppShell`).
+The wait itself follows from "one transaction, all or nothing"; importing into staging tables and swapping them
+in would remove it and is not done.
 The write-ahead log file keeps the size of the last import or delete (up to the pack's size) until the next
 write to the database, then it is cut back to 0.5 MB.
 
@@ -286,6 +298,13 @@ Screenshots: [`docs/screenshots/stage2`](docs/screenshots/stage2).
     (one request with `Range: bytes=5795561-`) and the pack was installed.
 11. The app was stopped by force while the pack was being imported: the system started the work again, which
     read the manifest, did not download the file a second time, imported it and left `files/packs` empty.
+
+12. A pack whose file carries a version number above the app's own (`PRAGMA user_version = 5`, 450 000 made-up
+    products) was downloaded and installed: Android's helper did not refuse it as a downgrade.
+13. The banner "Updating the food database — new entries will appear in a few seconds" was on the Food databases
+    screen, the diary and Add food while that pack was imported, and went when the import ended. A food logged
+    under the banner was in the diary afterwards (396 → 492 kcal). In Russian the banner was seen while the pack
+    was deleted.
 
 Not checked by hand: barcode lookups (the scanner screen does not exist yet; the lookup order has unit tests), a
 real phone (speed of a large import, a real mobile network), Android 8 to 11 (the limit of 999 parameters is held

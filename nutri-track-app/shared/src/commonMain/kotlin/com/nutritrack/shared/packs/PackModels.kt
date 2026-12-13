@@ -130,6 +130,14 @@ data class PacksState(
 
     val installedCount: Int get() = packs.count { it.installed != null }
 
+    /**
+     * A pack is being written into the app's database or removed from it. That is one long transaction: what the
+     * user saves in this time is written when it has ended, and the screens say so (a banner) so that a food logged
+     * now does not look lost. A download or a check of the file does not touch the database.
+     */
+    val changingFoods: Boolean
+        get() = packs.any { it.activity is PackActivity.Installing || it.activity is PackActivity.Removing }
+
     companion object {
         val EMPTY = PacksState(PackKind.entries.map { PackState(it, null, null, it.wifiOnlyByDefault) })
     }
