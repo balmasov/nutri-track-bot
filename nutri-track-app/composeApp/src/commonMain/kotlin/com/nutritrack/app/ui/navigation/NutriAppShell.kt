@@ -31,6 +31,7 @@ import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.diary.diaryGraph
 import com.nutritrack.app.ui.more.Goals
 import com.nutritrack.app.ui.more.moreGraph
+import com.nutritrack.app.ui.recipes.RecipeCookedWeight
 import com.nutritrack.app.ui.recipes.recipesGraph
 import com.nutritrack.app.ui.report.reportGraph
 import com.nutritrack.app.ui.students.studentsGraph
@@ -83,7 +84,11 @@ fun NutriAppShell(
                     modifier = Modifier.weight(1f)
                         .then(if (databaseBusy) Modifier.consumeWindowInsets(DatabaseBusyBannerInsets) else Modifier),
                 ) {
-                    diaryGraph(navController, onSetGoal = { navController.navigate(Goals) })
+                    diaryGraph(
+                        navController,
+                        onSetGoal = { navController.navigate(Goals) },
+                        onEnterCookedWeight = { navController.navigate(RecipeCookedWeight) },
+                    )
                     recipesGraph(navController)
                     reportGraph(navController)
                     studentsGraph(navController)

@@ -17,6 +17,7 @@ import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.navigation.DiaryGraph
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.FirstRunStage
+import com.nutritrack.app.ui.recipes.CookingBanner
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -36,9 +37,14 @@ data class AddFood(val epochDay: Long, val meal: String, val quickAdd: Boolean =
 
 /**
  * Every screen of the Diary tab. [onSetGoal] opens the Goals screen (null while there is none: the "Set a goal"
- * line is then hidden).
+ * line is then hidden). [onEnterCookedWeight] opens the cooked weight of the recipe that is cooking, from the
+ * "cooking" banner (null: no banner).
  */
-fun NavGraphBuilder.diaryGraph(navController: NavHostController, onSetGoal: (() -> Unit)? = null) {
+fun NavGraphBuilder.diaryGraph(
+    navController: NavHostController,
+    onSetGoal: (() -> Unit)? = null,
+    onEnterCookedWeight: (() -> Unit)? = null,
+) {
     navigation<DiaryGraph>(startDestination = DiaryHome) {
         composable<DiaryHome> {
             val app = LocalAppCore.current
@@ -57,6 +63,10 @@ fun NavGraphBuilder.diaryGraph(navController: NavHostController, onSetGoal: (() 
                     onAddFood = { openAddFood(it, false) },
                     onSetGoal = onSetGoal,
                     header = { mealNow ->
+                        // A recipe that waits for its cooked weight: the way back to it, hours later.
+                        if (onEnterCookedWeight != null) {
+                            CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                        }
                         val stage = app.firstRun.stage
                         if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
                             val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage) {

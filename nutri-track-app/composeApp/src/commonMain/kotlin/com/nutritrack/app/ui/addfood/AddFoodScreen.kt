@@ -44,6 +44,10 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_back
+import com.nutritrack.app.resources.recipe_add_ingredient
+import com.nutritrack.app.resources.recipe_ingredient_added
+import com.nutritrack.app.resources.recipe_picker_add_last
+import com.nutritrack.app.resources.recipe_picker_no_results_hint
 import com.nutritrack.app.resources.add_food_clear_search
 import com.nutritrack.app.resources.add_food_done
 import com.nutritrack.app.resources.add_food_done_count
@@ -79,6 +83,11 @@ import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.recipes.Loaded
+import com.nutritrack.app.ui.recipes.PortionTarget
+import com.nutritrack.app.ui.recipes.RecipePortionSheet
+import com.nutritrack.app.ui.recipes.loadPortionTarget
+import com.nutritrack.app.ui.recipes.logPortion
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.input.ParsedInput
@@ -89,6 +98,7 @@ import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.search.FoodSearchResult
 import com.nutritrack.shared.food.source.FoodSearchState
 import com.nutritrack.shared.packs.PackKind
+import com.nutritrack.shared.recipe.RecipeService
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.getString
@@ -176,6 +186,22 @@ internal data class SearchNotes(val offline: Boolean, val searchingServer: Boole
 private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean)
 
 /**
+ * Makes Add food the picker of a recipe's ingredients: the same search, online and offline, and a food from our
+ * server is stored on the phone when it is opened. What is chosen goes to [add] instead of the diary.
+ *
+ * @param add stores the food with its amount in grams; returns how to take it back (the snackbar's Undo), or null
+ * when nothing was stored
+ */
+class IngredientPicker(val add: suspend (foodId: Long, grams: Double) -> (suspend () -> Unit)?)
+
+/** What can be an ingredient among the search results: foods, the user's own included, but not other recipes. */
+internal fun pickableResults(results: List<FoodSearchResult>): List<FoodSearchResult> =
+    results.filter { it.type != FoodSearchResult.Type.USER_RECIPE }
+
+/** What can be an ingredient among Recent and Frequent: rows of a food, not recipes and not scanned products. */
+internal fun pickableCandidates(rows: List<RepeatCandidate>): List<RepeatCandidate> = rows.filter { it.foodId != null }
+
+/**
  * Add food (UX foundation 3.2). Opens on Recent with the keyboard closed, unless Recent is empty; stays open after
  * each add with "Done (n)". Row "+" logs the last amount; tapping a row opens the amount sheet.
  *
@@ -183,9 +209,25 @@ private data class SheetRequest(val target: AmountTarget, val grams: Double?, va
  * @param initialMeal the meal from the FAB (time of day) or a meal's "+ Add"
  * @param openQuickAdd open the quick-add sheet at once (the first-log card's "Just the calories")
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean = false) {
+    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null)
+}
+
+/**
+ * Add food as the picker of ingredients for a recipe (UX foundation 3.5 "Ingredient search reuses Add food"): the
+ * same Recent, Frequent and search, with the amount sheet saying "Add". Recipes, scanned products and quick add
+ * are not offered: an ingredient is a food with its weight.
+ */
+@Composable
+fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit) {
+    FoodSearchScreen(date = null, initialMeal = Meal.BREAKFAST, onDone = onDone, openQuickAdd = false, picker = picker)
+}
+
+/** @param date the diary day to log to; null with a [picker], which logs nothing */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FoodSearchScreen(date: LocalDate?, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean, picker: IngredientPicker?) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val version by rememberDataVersion()
@@ -238,16 +280,20 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                     }
                 },
                 title = {
-                    Box {
-                        TextButton(onClick = { mealMenu = true }) {
-                            Text(stringResource(Res.string.add_food_meal_chip, stringResource(DiaryTexts.mealName(meal))))
-                        }
-                        DropdownMenu(expanded = mealMenu, onDismissRequest = { mealMenu = false }) {
-                            Meal.entries.forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(DiaryTexts.mealName(m))) },
-                                    onClick = { meal = m; mealMenu = false },
-                                )
+                    if (picker != null) {
+                        Text(stringResource(Res.string.recipe_add_ingredient))
+                    } else {
+                        Box {
+                            TextButton(onClick = { mealMenu = true }) {
+                                Text(stringResource(Res.string.add_food_meal_chip, stringResource(DiaryTexts.mealName(meal))))
+                            }
+                            DropdownMenu(expanded = mealMenu, onDismissRequest = { mealMenu = false }) {
+                                Meal.entries.forEach { m ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(DiaryTexts.mealName(m))) },
+                                        onClick = { meal = m; mealMenu = false },
+                                    )
+                                }
                             }
                         }
                     }
@@ -298,7 +344,7 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(Res.string.add_food_tab_recent)) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(Res.string.add_food_tab_frequent)) })
                 }
-                val rows = if (tab == 0) data?.recent else data?.frequent
+                val rows = (if (tab == 0) data?.recent else data?.frequent)?.let { if (picker != null) pickableCandidates(it) else it }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                     if (rows != null && rows.isEmpty()) {
                         item {
@@ -319,16 +365,23 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                             trailingAction = {
                                 RowActionButton(
                                     painterResource(Res.drawable.ic_add),
-                                    stringResource(Res.string.add_food_log_last, amount),
-                                    onClick = { logger.repeat(candidate, meal, date); logged(fromSearch = false) },
+                                    stringResource(if (picker != null) Res.string.recipe_picker_add_last else Res.string.add_food_log_last, amount),
+                                    onClick = {
+                                        val foodId = candidate.foodId
+                                        when {
+                                            picker == null -> if (date != null) logger.repeat(candidate, meal, date)
+                                            foodId != null -> logger.pick(picker, foodId, candidate.description, candidate.grams)
+                                        }
+                                        logged(fromSearch = false)
+                                    },
                                 )
                             },
                         )
                     }
-                    item { QuickAddRow { quickAdd = true } }
+                    if (picker == null) item { QuickAddRow { quickAdd = true } }
                 }
             } else {
-                val found = search
+                val found = search?.let { if (picker != null) it.copy(results = pickableResults(it.results)) else it }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                     if (found != null) {
                         val notes = SearchNotes.of(found)
@@ -340,13 +393,15 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                                 Column(Modifier.padding(16.dp)) {
                                     Text(stringResource(Res.string.add_food_no_results, trimmed), style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        stringResource(Res.string.add_food_no_results_hint),
+                                        stringResource(
+                                            if (picker != null) Res.string.recipe_picker_no_results_hint else Res.string.add_food_no_results_hint,
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                            item { QuickAddRow { quickAdd = true } }
+                            if (picker == null) item { QuickAddRow { quickAdd = true } }
                         } else {
                             resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
                             resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
@@ -360,20 +415,45 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
     }
 
     sheet?.let { request ->
-        AmountSheet(
-            target = request.target,
-            initialGrams = request.grams,
-            initialMeal = meal,
-            unit = unit,
-            onLog = { target, grams, m ->
-                logger.log(target, grams, m, date)
-                sheet = null
-                logged(request.fromSearch)
-            },
-            onDismiss = { sheet = null },
-        )
+        val target = request.target
+        if (target is AmountTarget.Recipe && picker == null && date != null) {
+            // The user's recipe: its own sheet, with a portion as cooked grams, a part of the pot or "as raw".
+            RecipeSheet(
+                target = target,
+                grams = request.grams,
+                meal = meal,
+                date = date,
+                unit = unit,
+                onLog = { portion, m, day ->
+                    logger.portion(portion, m, day)
+                    sheet = null
+                    logged(request.fromSearch)
+                },
+                onDismiss = { sheet = null },
+            )
+        } else {
+            AmountSheet(
+                target = target,
+                initialGrams = request.grams,
+                initialMeal = meal,
+                unit = unit,
+                onLog = { loaded, grams, m ->
+                    if (picker != null) {
+                        val foodId = (loaded.product?.ref as? ProductRef.Food)?.foodId
+                        val name = loaded.name
+                        if (foodId != null && name != null) logger.pick(picker, foodId, name, grams)
+                    } else if (date != null) {
+                        logger.log(loaded, grams, m, date)
+                    }
+                    sheet = null
+                    logged(request.fromSearch)
+                },
+                onDismiss = { sheet = null },
+                forIngredient = picker != null,
+            )
+        }
     }
-    if (quickAdd) {
+    if (quickAdd && date != null) {
         QuickAddSheet(
             initialMeal = meal,
             onLog = { values, m ->
@@ -383,6 +463,40 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
             },
             onDismiss = { quickAdd = false },
         )
+    }
+}
+
+/**
+ * The sheet of the user's recipe: the portion sheet of its latest cooking. A recipe that cannot be logged (weight
+ * only, no calories) gets the plain sheet, whose Log button stays off.
+ */
+@Composable
+private fun RecipeSheet(
+    target: AmountTarget.Recipe,
+    grams: Double?,
+    meal: Meal,
+    date: LocalDate,
+    unit: DisplayUnit,
+    onLog: (RecipeService.Portion, Meal, LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val app = LocalAppCore.current
+    val loaded by produceState<Loaded<PortionTarget>?>(null, target.recipeId) {
+        value = Loaded(app.io { loadPortionTarget(target.recipeId) })
+    }
+    val finished = loaded ?: return
+    val portionTarget = finished.value
+    if (portionTarget != null) {
+        RecipePortionSheet(
+            target = portionTarget,
+            initialMeal = meal,
+            initialDate = date,
+            onLog = onLog,
+            onDismiss = onDismiss,
+            initialGrams = grams ?: portionTarget.lastGrams,
+        )
+    } else {
+        AmountSheet(target, grams, meal, unit, onLog = { _, _, _ -> }, onDismiss = onDismiss)
     }
 }
 
@@ -453,6 +567,22 @@ private class Logger(private val app: AppCore, private val undo: UndoSnackbar, p
                 product != null -> diary.logProduct(product, grams, null, meal, date)
                 recipe != null -> diary.logRecipe(recipe, grams, meal, date)
                 else -> null
+            }
+        }
+    }
+
+    /** A portion of a recipe, from its portion sheet. */
+    fun portion(portion: RecipeService.Portion, meal: Meal, date: LocalDate) = app.logPortion(undo, portion, meal, date, onUndone)
+
+    /** An ingredient for the recipe that is being built; Undo takes it out again. */
+    fun pick(picker: IngredientPicker, foodId: Long, name: String, grams: Double) {
+        app.scope.launch {
+            val takeBack = picker.add(foodId, grams) ?: return@launch
+            app.changed()
+            if (undo.show(getString(Res.string.recipe_ingredient_added, name))) {
+                takeBack()
+                app.changed()
+                onUndone()
             }
         }
     }
