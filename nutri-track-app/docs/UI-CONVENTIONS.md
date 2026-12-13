@@ -15,7 +15,10 @@ Write UI in `composeApp/src/commonMain`. Use `androidMain` only for something An
 permissions), behind an `expect`/`actual` or an interface, and say why in the PR. No `java.*` or `android.*` imports
 in `commonMain`; `./gradlew :composeApp:compileCommonMainKotlinMetadata` fails if one slips in.
 
-Local-first: with coach features off the app never contacts our server. UI code does not open network connections.
+Local-first: the diary, recipes, goals and backups stay on the phone. The only network use is the food data, and
+only through the domain: `NutriCore.foodSearch`, `cacheFood`, `barcodes` and `packs` talk to our server (nothing
+else, and nothing at all in offline-only mode, see the README "Food data"). **UI code does not open network
+connections** and contains no URLs of other hosts; `NoOtherHostsTest` in `shared` fails the build if it does.
 
 ## Package layout
 

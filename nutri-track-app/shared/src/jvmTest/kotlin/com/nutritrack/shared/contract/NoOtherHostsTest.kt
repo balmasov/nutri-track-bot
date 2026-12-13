@@ -1,0 +1,140 @@
+package com.nutritrack.shared.contract
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The app talks to one host, the `APP_API_BASE_URL` of its build, and through one HTTP client
+ * (`shared/net/AppHttp`, which also refuses every request in offline-only mode). This test reads the app's own
+ * sources and fails when
+ * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
+ * - a second HTTP client is built, or another way to open a connection is used,
+ * - a library that phones home (analytics, crash reports, remote images) is added to the build.
+ *
+ * New link for the user to open in their browser? Add it to [ALLOWED] with its reason. New request? It goes to our
+ * server through `AppHttp`; there is nothing to add here.
+ */
+class NoOtherHostsTest {
+    private class Allowed(val file: Regex, val url: Regex, val why: String)
+
+    private class Found(val file: String, val line: Int, val text: String) {
+        override fun toString() = "$file:$line  $text"
+    }
+
+    private val root = ServerFiles.appRoot
+
+    /** Main sources and resources of every module (no tests, no build output) and the build scripts. */
+    private val files: List<File> by lazy {
+        val modules = listOf("shared", "composeApp", "androidApp").map { File(root, it) }
+        val sources = modules.flatMap { module ->
+            File(module, "src").listFiles().orEmpty()
+                .filter { it.isDirectory && !it.name.endsWith("Test") && it.name != "test" }
+                .flatMap { set -> set.walkTopDown().filter { it.isFile && it.extension.lowercase() !in BINARY }.toList() }
+        }
+        val scripts = modules.map { File(it, "build.gradle.kts") } +
+            listOf("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradle/libs.versions.toml").map { File(root, it) }
+        sources + scripts.filter { it.isFile }
+    }
+
+    private fun path(file: File) = file.relativeTo(root).invariantSeparatorsPath
+
+    private fun find(pattern: Regex, among: List<File> = files): List<Found> = among.flatMap { file ->
+        file.readLines().flatMapIndexed { index, line -> pattern.findAll(line).map { Found(path(file), index + 1, it.value) } }
+    }
+
+    @Test
+    fun theSourcesAreReallyRead() {
+        // A wrong folder would make every check below pass on nothing.
+        assertTrue(files.size > 150, "only ${files.size} files found under $root")
+        for (expected in listOf("shared/src/commonMain/kotlin/com/nutritrack/shared/net/AppHttp.kt", "androidApp/build.gradle.kts",
+            "androidApp/src/main/AndroidManifest.xml", "gradle/libs.versions.toml")) {
+            assertTrue(files.any { path(it) == expected }, "$expected is not among the files that are checked")
+        }
+        assertTrue(files.none { path(it).contains("Test/") || path(it).contains("/build/") })
+        assertEquals(listOf("http://a.example/x", "https://b.example"), URL.findAll("""see "http://a.example/x" and (https://b.example)""").map { it.value }.toList())
+    }
+
+    @Test
+    fun noUrlIsHardCodedExceptTheListedOnes() {
+        val urls = find(URL)
+        val strangers = urls.filter { found -> ALLOWED.none { it.file.containsMatchIn(found.file) && it.url.matches(found.text) } }
+        assertEquals(emptyList(), strangers.map { it.toString() }, "URLs written into the app that are not on the list of this test")
+        // The debug default of the server address is the one and only address in the build.
+        assertEquals(listOf("androidApp/build.gradle.kts"), urls.filter { it.text.startsWith("http://10.0.2.2") }.map { it.file }.distinct())
+    }
+
+    @Test
+    fun thereIsOneHttpClientAndNoOtherWayOut() {
+        val kotlin = files.filter { it.extension == "kt" }
+        assertEquals(
+            listOf("shared/src/commonMain/kotlin/com/nutritrack/shared/net/AppHttp.kt"),
+            find(Regex("""\bHttpClient\s*[({]"""), kotlin).map { it.file },
+            "HttpClient is built in one place, where offline-only mode and the host are enforced",
+        )
+        // The platform engines are handed to that one client and to nothing else.
+        assertEquals(
+            listOf("HttpEngine.android.kt", "HttpEngine.ios.kt", "HttpEngine.jvm.kt"),
+            find(Regex("""\b(OkHttp|Darwin|CIO|Android|Java|Curl|WinHttp)\.create\b|\bOkHttpClient\b"""), kotlin).map { it.file.substringAfterLast('/') }.distinct().sorted(),
+        )
+        val otherWays = Regex(
+            """\bHttpURLConnection\b|\bHttpsURLConnection\b|\bjava\.net\.(URL|Socket|URI)\b|\bopenConnection\s*\(|\bopenStream\s*\(|""" +
+                """\bNSURLSession\b|\bNSURLConnection\b|\bWebView\b|\bDownloadManager\b|\bDatagramSocket\b|\bWebSocket""",
+        )
+        assertEquals(emptyList(), find(otherWays, kotlin).map { it.toString() }, "connections that do not go through AppHttp")
+    }
+
+    @Test
+    fun theBuildHasNoLibraryThatPhonesHome() {
+        val scripts = files.filter { it.name.endsWith(".kts") || it.name.endsWith(".toml") }
+        val phoningHome = Regex(
+            "firebase|crashlytics|sentry|bugsnag|appcenter|analytics|play-services|\\bgms\\b|amplitude|mixpanel|datadog|" +
+                "retrofit|volley|\\bcoil\\b|glide|picasso|admob|facebook",
+            RegexOption.IGNORE_CASE,
+        )
+        assertEquals(emptyList(), find(phoningHome, scripts).map { it.toString() })
+        // The only network libraries are Ktor's client and its engines.
+        val catalog = File(root, "gradle/libs.versions.toml").readLines().filter { it.contains("module =") }
+        assertEquals(
+            listOf("ktor-client-core", "ktor-client-darwin", "ktor-client-mock", "ktor-client-okhttp"),
+            catalog.filter { it.contains("ktor") || it.contains("okhttp") || it.contains("http") }.map { it.substringBefore(" =").trim() }.sorted(),
+        )
+    }
+
+    @Test
+    fun theManifestAsksForTheNetworkAndNothingElseOfThatKind() {
+        val manifest = File(root, "androidApp/src/main/AndroidManifest.xml").readText()
+        val permissions = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toList()
+        // INTERNET for our server; ACCESS_NETWORK_STATE is what WorkManager needs for "Wi-Fi only".
+        assertTrue("android.permission.INTERNET" in permissions)
+        assertEquals(
+            emptyList(),
+            permissions.filter { it.contains("LOCATION") || it.contains("CONTACTS") || it.contains("PHONE_STATE") || it.contains("AD_ID") },
+        )
+        // Clear-text HTTP is for the debug build only (the emulator talks to the developer's machine).
+        assertTrue(!manifest.contains("usesCleartextTraffic"), "clear-text traffic must not be allowed in the release manifest")
+    }
+
+    private companion object {
+        val BINARY = setOf("png", "jpg", "jpeg", "webp", "gif", "ico", "db", "ttf", "otf", "jar", "keystore", "jks")
+
+        val URL = Regex("""https?://[^\s"'<>)\\`]+""")
+
+        val ALLOWED = listOf(
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""http://10\.0\.2\.2:8080"""),
+                "debug default of APP_API_BASE_URL: the developer's machine as the emulator sees it, i.e. our server",
+            ),
+            Allowed(Regex("""\.xml$"""), Regex("""http://schemas\.android\.com/\S+"""), "XML namespace, a name that is never requested"),
+            Allowed(
+                Regex("""ui/more/AboutScreen\.kt$"""), Regex("""https://github\.com/\S+"""),
+                "the source code link of the About screen: handed to the browser when the user taps it",
+            ),
+            Allowed(
+                Regex("""ui/goals/GoalsScreen\.kt$"""), Regex("""https://www\.nal\.usda\.gov/\S+"""),
+                "the USDA calculator link of the goal screen: handed to the browser when the user taps it",
+            ),
+        )
+    }
+}

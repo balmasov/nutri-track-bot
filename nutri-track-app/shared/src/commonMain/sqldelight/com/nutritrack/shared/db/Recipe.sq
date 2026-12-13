@@ -49,6 +49,8 @@ CREATE TABLE recipe_ingredient (
 
 CREATE INDEX idx_recipe_ingredient_version ON recipe_ingredient (recipe_version_id);
 
+CREATE INDEX idx_recipe_ingredient_food ON recipe_ingredient (food_id);
+
 CREATE TRIGGER trg_recipe_version_immutable BEFORE UPDATE ON recipe_version
 WHEN old.status = 'ready'
 BEGIN

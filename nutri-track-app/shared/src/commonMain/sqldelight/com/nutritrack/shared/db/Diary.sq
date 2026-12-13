@@ -28,6 +28,9 @@ CREATE TABLE saved_meal_item (
 
 CREATE INDEX idx_saved_meal_item_meal ON saved_meal_item (saved_meal_id);
 
+-- For the foreign key onto food (a deleted pack removes many foods; each delete looks its references up).
+CREATE INDEX idx_saved_meal_item_food ON saved_meal_item (food_id);
+
 CREATE TABLE diary_entry (
     id                INTEGER PRIMARY KEY,
     local_date        TEXT    NOT NULL,
@@ -52,6 +55,8 @@ CREATE TABLE diary_entry (
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
 CREATE INDEX idx_diary_entry_batch ON diary_entry (batch_id);
+
+CREATE INDEX idx_diary_entry_food ON diary_entry (food_id);
 
 -- profile ----------------------------------------------------------------------------------------------
 

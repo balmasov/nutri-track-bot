@@ -42,8 +42,8 @@ Files most likely to need compile fixes (never compiled): `core/AppCore.kt`, `ui
 
 ## Known gaps (not in this stage)
 
-- **No reference food database on the device**: search finds nothing on a clean phone until foods are shipped
-  (see README "Open question"). Recent, quick add and recipes work without it.
+- ~~No reference food database on the device~~ Solved in stage 2 (S2-02): search and barcodes go through our
+  server, and the databases can be downloaded in More → Food databases (README "Food data").
 - Scanner and Add from label (Scan buttons are hidden), raw/cooked switch and recipes (step 3), Settings and
   Privacy screens, "Copy off this phone" folder copy, Recipes and Meals tabs in Add food.
 - No LICENSE file and no privacy-policy URL yet (About shows neither).

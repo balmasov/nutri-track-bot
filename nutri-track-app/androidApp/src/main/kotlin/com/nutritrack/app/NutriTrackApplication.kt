@@ -3,14 +3,45 @@ package com.nutritrack.app
 import android.app.Application
 import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.packs.AppCoreOwner
+import com.nutritrack.app.packs.WorkManagerPackDownloads
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.data.DriverFactory
 import com.nutritrack.shared.data.createDatabase
+import com.nutritrack.shared.net.ServerAccess
+import com.nutritrack.shared.net.ServerConfig
+import com.nutritrack.shared.net.platformHttp
+import java.io.File
 
-/** Holds the app's one domain instance for the whole process. The database opens lazily, on first use. */
-class NutriTrackApplication : Application() {
-    val appCore: AppCore by lazy {
-        val core = NutriCore(createDatabase(DriverFactory(this).createDriver()))
-        AppCore(core, AndroidBackup.automatic(this, core))
+/**
+ * Holds the app's one domain instance for the whole process. The database opens lazily, on first use: by the
+ * activity, or by a pack download the system started without it ([AppCoreOwner]).
+ */
+class NutriTrackApplication : Application(), AppCoreOwner {
+    override val appCore: AppCore by lazy {
+        val drivers = DriverFactory(this)
+        val core = NutriCore(createDatabase(drivers.createDriver()), server(drivers))
+        AppCore(core, AndroidBackup.automatic(this, core), WorkManagerPackDownloads(this, core.packs))
+    }
+
+    /**
+     * Our server, the only host the app talks to: its address is a setting of the build (`APP_API_BASE_URL`).
+     * A build without one has no server and works on the phone's own data.
+     */
+    private fun server(drivers: DriverFactory): ServerAccess? {
+        val baseUrl = BuildConfig.APP_API_BASE_URL.takeIf { it.isNotBlank() } ?: return null
+        val http = platformHttp()
+        return ServerAccess(
+            config = ServerConfig(baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }),
+            engine = http.engine,
+            // Downloaded pack files are here only until they are imported; the folder is not in Android's backup.
+            packDirectory = File(filesDir, PACKS_DIR).path,
+            openPack = drivers::openPack,
+            closeConnections = http.closeConnections,
+        )
+    }
+
+    private companion object {
+        const val PACKS_DIR = "packs"
     }
 }

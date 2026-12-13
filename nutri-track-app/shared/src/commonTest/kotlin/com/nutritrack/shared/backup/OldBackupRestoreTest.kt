@@ -1,0 +1,118 @@
+package com.nutritrack.shared.backup
+
+import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.app.ThemeSetting
+import com.nutritrack.shared.data.ServerFoodStore
+import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.support.Fixtures
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Backups written before stage 2 (format 1) have `off_lookup_enabled` in `app_states` and no `food_mode`. They must
+ * still restore, and the switch becomes the mode.
+ */
+class OldBackupRestoreTest {
+    /** Rewrites a backup of today into what the stage 1 app wrote: format 1, the old column, no mode. */
+    private fun asFormat1(json: String, offLookupEnabled: Long?): String {
+        val root = Json.parseToJsonElement(json).jsonObject
+        assertEquals(2, root.getValue("format_version").jsonPrimitive.content.toInt())
+        val data = root.getValue("data").jsonObject
+        val states = data.getValue("app_states").jsonArray.map { state ->
+            val fields = state.jsonObject.toMutableMap()
+            assertNotNull(fields.remove("food_mode"))
+            if (offLookupEnabled != null) fields["off_lookup_enabled"] = JsonPrimitive(offLookupEnabled)
+            JsonObject(fields)
+        }
+        val oldData = JsonObject(data + ("app_states" to kotlinx.serialization.json.JsonArray(states)))
+        return JsonObject(root + ("format_version" to JsonPrimitive(1)) + ("data" to oldData)).toString()
+    }
+
+    private fun usedPhone() = Phone().also {
+        it.core.appState.markOnboarded()
+        it.core.appState.setTheme(ThemeSetting.DARK)
+        it.core.diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH)
+    }
+
+    @Test
+    fun aFormat1BackupWithTheLookupOnRestoresAsOnline() {
+        val old = asFormat1(usedPhone().backup.exportJson(), offLookupEnabled = 1)
+        val phone = Phone()
+        phone.core.appState.setFoodMode(FoodMode.OFFLINE_ONLY) // whatever the phone was set to before
+        val preview = phone.backup.restore(phone.backup.read(old))
+        assertEquals(1, preview.entries)
+        val state = phone.core.appState.get()
+        assertEquals(FoodMode.ONLINE, state.foodMode)
+        assertEquals(ThemeSetting.DARK, state.theme)
+        assertTrue(state.onboarded)
+        assertEquals(1, phone.core.diary.day(phone.core.diary.today()).size)
+    }
+
+    @Test
+    fun aFormat1BackupWithTheLookupOffRestoresAsOfflineOnly() {
+        // The old switch meant "barcodes do not leave this phone": such a user gets the mode with no network at all.
+        val old = asFormat1(usedPhone().backup.exportJson(), offLookupEnabled = 0)
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(old))
+        assertEquals(FoodMode.OFFLINE_ONLY, phone.core.appState.get().foodMode)
+        assertTrue(phone.core.appState.get().offlineOnly)
+    }
+
+    @Test
+    fun aBackupOfTodayKeepsTheMode() {
+        val source = usedPhone()
+        source.core.appState.setFoodMode(FoodMode.OFFLINE_ONLY)
+        val json = source.backup.exportJson()
+        assertTrue(json.contains("\"food_mode\":\"offline_only\""))
+        assertFalse(json.contains("off_lookup_enabled")) // the old column is not written any more
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(json))
+        assertEquals(FoodMode.OFFLINE_ONLY, phone.core.appState.get().foodMode)
+
+        source.core.appState.setFoodMode(FoodMode.ONLINE)
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        assertEquals(FoodMode.ONLINE, phone.core.appState.get().foodMode)
+    }
+
+    @Test
+    fun aBackupWithNeitherFieldOrAnUnknownModeNeverGoesOnlineByMistake() {
+        val neither = asFormat1(usedPhone().backup.exportJson(), offLookupEnabled = null)
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(neither))
+        assertEquals(FoodMode.ONLINE, phone.core.appState.get().foodMode) // the old default: the lookup was on
+
+        val unknown = usedPhone().backup.exportJson().replace("\"food_mode\":\"online\"", "\"food_mode\":\"mesh\"")
+        phone.backup.restore(phone.backup.read(unknown))
+        assertEquals(FoodMode.OFFLINE_ONLY, phone.core.appState.get().foodMode)
+    }
+
+    @Test
+    fun aBackupFromANewerAppIsStillRefused() {
+        val newer = usedPhone().backup.exportJson().replace("\"format_version\":2", "\"format_version\":3")
+        val error = assertFailsWith<BackupException> { Phone().backup.read(newer) }
+        assertEquals(BackupException.Reason.TOO_NEW, error.reason)
+    }
+
+    @Test
+    fun referenceFoodsThatComeBackWithABackupAreCompletedByTheServerLater() {
+        val source = usedPhone()
+        val phone = Phone(seed = false) // a new phone: no food database yet
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        assertEquals("Rice, white, long-grain, regular, enriched, cooked", phone.core.foods.findById(Fixtures.RICE_COOKED)?.name)
+        assertEquals(ServerFoodStore.Local.STUB, phone.core.serverFoods.local(Fixtures.RICE_COOKED))
+        // A food that was on the phone before the restore is left as it is.
+        val seeded = Phone()
+        seeded.backup.restore(seeded.backup.read(source.backup.exportJson()))
+        assertEquals(ServerFoodStore.Local.COMPLETE, seeded.core.serverFoods.local(Fixtures.RICE_COOKED))
+    }
+}

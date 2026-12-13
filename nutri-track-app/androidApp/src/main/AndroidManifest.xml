@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No INTERNET permission: nothing in the app talks to a network yet. -->
+    <!-- The network is used for one thing: our server (BuildConfig.APP_API_BASE_URL) for food search, barcodes and
+         the offline databases. In offline-only mode (More → Food databases) the app opens no connection at all. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Auto Backup takes only the app's backup copy (res/xml/*_rules.xml, UX foundation 6.5). -->
     <application
         android:name=".NutriTrackApplication"

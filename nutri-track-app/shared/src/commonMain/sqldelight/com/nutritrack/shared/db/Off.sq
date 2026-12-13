@@ -1,4 +1,5 @@
--- Open Food Facts products (ODbL), kept apart from the FDC tables; cached from the live API.
+-- Open Food Facts products (ODbL), kept apart from the FDC tables: rows of the off_us pack and products our server
+-- answered a barcode lookup with. The app itself never calls Open Food Facts.
 CREATE TABLE off_product (
     code             TEXT PRIMARY KEY,
     product_name     TEXT,
@@ -19,13 +20,14 @@ CREATE TABLE off_product (
     fetched_at       INTEGER NOT NULL
 );
 
--- Barcode lookups, and when Open Food Facts was last asked live for a barcode it did not know.
+-- Barcode lookups, and when our server last said that no source knows a barcode (it is not asked again for a
+-- while). A cache: not in the backup.
 CREATE TABLE barcode_request (
-    gtin                TEXT PRIMARY KEY,
-    first_requested_at  INTEGER NOT NULL,
-    last_requested_at   INTEGER NOT NULL,
-    request_count       INTEGER NOT NULL DEFAULT 1,
-    off_live_checked_at INTEGER
+    gtin               TEXT PRIMARY KEY,
+    first_requested_at INTEGER NOT NULL,
+    last_requested_at  INTEGER NOT NULL,
+    request_count      INTEGER NOT NULL DEFAULT 1,
+    server_unknown_at  INTEGER
 );
 
 offProduct:
@@ -43,5 +45,14 @@ INSERT INTO barcode_request (gtin, first_requested_at, last_requested_at, reques
 countBarcodeRequest:
 UPDATE barcode_request SET request_count = request_count + 1, last_requested_at = :now WHERE gtin = :gtin;
 
-markLiveChecked:
-UPDATE barcode_request SET off_live_checked_at = :now WHERE gtin = :gtin;
+markServerUnknown:
+UPDATE barcode_request SET server_unknown_at = :now WHERE gtin = :gtin;
+
+-- Deleting the off_us pack: products that no diary entry or saved meal refers to.
+deleteUnreferencedOffProducts:
+DELETE FROM off_product
+WHERE code NOT IN (SELECT off_code FROM diary_entry WHERE off_code IS NOT NULL
+                   UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL);
+
+countOffProducts:
+SELECT count(*) FROM off_product;

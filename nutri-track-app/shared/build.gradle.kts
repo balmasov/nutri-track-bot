@@ -28,8 +28,10 @@ kotlin {
             implementation(libs.coroutines.core)
             implementation(libs.serialization.json)
             api(libs.datetime)
-            implementation(libs.ktor.client.core)
-            implementation(libs.sqldelight.runtime)
+            // api: the app modules hand an HTTP engine and a database driver to NutriCore.
+            api(libs.ktor.client.core)
+            api(libs.sqldelight.runtime)
+            implementation(libs.io.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -44,6 +46,9 @@ kotlin {
             implementation(libs.sqldelight.sqlite.driver)
             implementation(libs.ktor.client.okhttp)
         }
+        jvmTest.dependencies {
+            implementation(libs.snakeyaml)
+        }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
             implementation(libs.ktor.client.darwin)
@@ -55,8 +60,23 @@ sqldelight {
     databases {
         create("NutriDatabase") {
             packageName.set("com.nutritrack.shared.db")
+            // Schema snapshots (<version>.db) for checking the .sqm migrations: verifySqlDelightMigration.
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+            verifyMigrations.set(true)
         }
     }
+}
+
+tasks.withType<Test>().configureEach {
+    // Where the tests find the app's sources (URL check, schema snapshots) and the server's files they compare the
+    // app with: the API contract and the pack schema. Those two are in the repository once the server part
+    // (S2-01) is merged; until then, or to test against another checkout: -Pnutritrack.server.checkout=<dir>.
+    // The tests that need them are skipped when the files are not there.
+    systemProperty("nutritrack.app.root", rootDir.absolutePath)
+    systemProperty(
+        "nutritrack.server.checkout",
+        providers.gradleProperty("nutritrack.server.checkout").orNull ?: rootDir.parentFile.absolutePath,
+    )
 }
 
 tasks.withType<JavaCompile>().configureEach {

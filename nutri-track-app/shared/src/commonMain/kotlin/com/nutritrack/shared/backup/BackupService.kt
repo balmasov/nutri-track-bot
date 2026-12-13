@@ -19,13 +19,17 @@ import kotlin.time.Instant
  * version and ingredient, cookware, yields, the unfinished recipe, per-food weigh preferences, the user's own
  * products (with label servings and barcodes), and copies of the reference foods and Open Food Facts products
  * that user data points at, so a restore works on a fresh install whatever food database it has.
- * Not in it: the reference food database itself and caches (barcode request log).
+ * Not in it: the reference food database itself, the offline packs and what is installed of them, and caches
+ * (barcode request log). A restored phone downloads its packs again; the online/offline mode does come back.
  */
 object BackupFormat {
     const val MAGIC = "nutritrack-backup"
 
-    /** 1: first version (Dec 2026). */
-    const val VERSION = 1
+    /**
+     * 1: first version (Dec 2026).
+     * 2: `app_states.food_mode` (online or offline-only) replaces `off_lookup_enabled`. Format 1 files restore.
+     */
+    const val VERSION = 2
 
     /** Suggested file name for a backup made at [at] (UTC date). */
     fun fileName(at: Instant): String = "nutritrack-backup-${at.toString().take(10)}.json"
@@ -188,6 +192,9 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             q.restoreFood(f.copy(id = id, superseded_by = null).toDb())
             servings[f.id]?.let { q.restoreBrandedServing(it.copy(food_id = id).toDb()) }
             portions[f.id]?.forEach { q.restorePortion(id, it.description, it.gram_weight, it.is_default, it.seq) }
+            // A reference food comes back without its aliases and raw/cooked pairs: the server completes it when
+            // it is next opened online (ServerFoodStore).
+            if (!userFood) db.packQueries.addStub(id)
             ids[f.id] = id
         }
         return ids

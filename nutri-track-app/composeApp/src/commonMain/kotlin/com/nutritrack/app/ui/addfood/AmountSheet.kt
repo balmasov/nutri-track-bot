@@ -29,8 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_log
 import com.nutritrack.app.resources.amount_unit
 import com.nutritrack.app.resources.entry_meal
@@ -49,6 +51,8 @@ import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.recipe.RecipeVersion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /** What the amount sheet logs: a food or product, or a portion of a recipe's latest cooking. */
@@ -64,8 +68,12 @@ sealed interface AmountTarget {
 internal data class LoadedTarget(val product: Product?, val recipe: RecipeVersion?) {
     val name: String? get() = product?.diaryName() ?: recipe?.recipeName
 
-    /** Values for [grams] (cooked grams for a recipe); unknown values stay null. */
+    /**
+     * Values for [grams] (cooked grams for a recipe); unknown values stay null. No amount yet (the field holds
+     * "0" while "0.5" is being typed): no values, and nothing is asked of the diary, which refuses such an entry.
+     */
     fun preview(grams: Double, meal: Meal): Nutrients? = when {
+        grams <= 0.0 -> null
         product != null -> DiaryService.productEntry(product, grams, null, meal, null).nutrients
         recipe != null && recipe.loggable -> DiaryService.recipeEntry(recipe, grams, meal, null).nutrients
         else -> null
@@ -77,6 +85,17 @@ internal data class LoadedTarget(val product: Product?, val recipe: RecipeVersio
 internal fun NutriCore.loadTarget(target: AmountTarget): LoadedTarget = when (target) {
     is AmountTarget.Food -> LoadedTarget(catalog.find(target.ref), null)
     is AmountTarget.Recipe -> LoadedTarget(null, recipeRepository.latestReady(target.recipeId))
+}
+
+/**
+ * Loads what the sheet logs. A food that our server found is first stored on the phone with its portions and label
+ * serving (cache-on-use), so that it can be logged and is there afterwards without a connection: in Recent, in the
+ * diary, in recipes. In offline-only mode, and for foods that are on the phone already, nothing is asked.
+ */
+internal suspend fun AppCore.loadForSheet(target: AmountTarget): LoadedTarget {
+    val foodId = ((target as? AmountTarget.Food)?.ref as? ProductRef.Food)?.foodId
+    if (foodId != null) withContext(Dispatchers.Default) { core.cacheFood(foodId) }
+    return io { loadTarget(target) }
 }
 
 /**
@@ -98,7 +117,7 @@ internal fun AmountSheet(
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
-    val loaded by produceState<LoadedTarget?>(null, target) { value = app.io { loadTarget(target) } }
+    val loaded by produceState<LoadedTarget?>(null, target) { value = app.loadForSheet(target) }
     var shownUnit by rememberSaveable { mutableStateOf(unit) }
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     val amount = rememberAmountFieldState(initialGrams ?: DEFAULT_GRAMS, shownUnit)
@@ -121,6 +140,14 @@ internal fun AmountSheet(
             }
             if (source != null) {
                 Text(source, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (item != null && item.product == null && target is AmountTarget.Food) {
+                // The food is not on the phone and the server gave no answer: a failed operation, said in place.
+                Text(
+                    stringResource(Res.string.add_food_not_loaded),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
 
             AmountField(

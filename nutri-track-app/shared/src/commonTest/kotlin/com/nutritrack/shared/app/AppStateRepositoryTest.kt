@@ -29,7 +29,8 @@ class AppStateRepositoryTest {
     fun aFreshInstallStartsWithDefaults() {
         assertEquals(AppState.DEFAULT, state.get())
         assertFalse(state.get().onboarded)
-        assertTrue(state.get().offLookupEnabled)
+        assertEquals(FoodMode.ONLINE, state.get().foodMode)
+        assertFalse(state.get().offlineOnly)
         assertEquals(ThemeSetting.SYSTEM, state.get().theme)
     }
 
@@ -48,9 +49,12 @@ class AppStateRepositoryTest {
     @Test
     fun settingsAreStored() {
         state.setTheme(ThemeSetting.DARK)
-        state.setOffLookupEnabled(false)
+        state.setFoodMode(FoodMode.OFFLINE_ONLY)
         assertEquals(ThemeSetting.DARK, state.get().theme)
-        assertFalse(state.get().offLookupEnabled)
+        assertEquals(FoodMode.OFFLINE_ONLY, state.get().foodMode)
+        assertTrue(state.get().offlineOnly)
+        state.setFoodMode(FoodMode.ONLINE)
+        assertFalse(state.get().offlineOnly)
         assertNull(state.get().onboardedAt) // settings do not mark anything
     }
 

@@ -2,6 +2,7 @@ package com.nutritrack.app.ui.more
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -15,11 +16,18 @@ import com.nutritrack.app.ui.backup.BackupController
 import com.nutritrack.app.ui.backup.BackupScreen
 import com.nutritrack.app.ui.backup.backupRowState
 import com.nutritrack.app.ui.backup.rememberBackupFileActions
+import com.nutritrack.app.ui.fooddb.FoodDatabasesRowState
+import com.nutritrack.app.ui.fooddb.FoodDatabasesScreen
+import com.nutritrack.app.ui.fooddb.FoodDatabasesState
+import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
+import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.packs.PackActivity
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 /** The first screen of the More tab. */
 @Serializable
@@ -37,6 +45,10 @@ data object Backup
 @Serializable
 data object About
 
+/** More → Food databases: online search or offline only, and the databases to download. */
+@Serializable
+data object FoodDatabases
+
 /** Every screen of the More tab. */
 fun NavGraphBuilder.moreGraph(navController: NavHostController) {
     navigation<MoreGraph>(startDestination = MoreHome) {
@@ -44,23 +56,30 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
             MoreHomeRoute(
                 onGoals = { navController.navigate(Goals) },
                 onBackup = { navController.navigate(Backup) },
+                onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onAbout = { navController.navigate(About) },
             )
         }
         composable<Goals> { GoalsScreen(onBack = { navController.popBackStack() }) }
         composable<Backup> { BackupRoute(onBack = { navController.popBackStack() }) }
         composable<About> { AboutScreen(onBack = { navController.popBackStack() }) }
+        composable<FoodDatabases> { FoodDatabasesRoute(onBack = { navController.popBackStack() }) }
     }
 }
 
-/** [MoreScreen] with its state: the calorie goal (reloaded after every data change) and the backup state. */
+/**
+ * [MoreScreen] with its state: the calorie goal and the food mode (reloaded after every data change), the packs on
+ * the phone and the backup state.
+ */
 @Composable
-private fun MoreHomeRoute(onGoals: () -> Unit, onBackup: () -> Unit, onAbout: () -> Unit) {
+private fun MoreHomeRoute(onGoals: () -> Unit, onBackup: () -> Unit, onFoodDatabases: () -> Unit, onAbout: () -> Unit) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
     val goalKcal by produceState<Double?>(null, dataVersion) {
         value = app.io { goals.get()?.kcal }
     }
+    val foodMode by produceState(FoodMode.ONLINE, dataVersion) { value = app.io { appState.get().foodMode } }
+    val packState by app.core.packs.state.collectAsState()
     LaunchedEffect(Unit) { app.backup.refresh() }
     val backupState = app.backup.state
     MoreScreen(
@@ -68,11 +87,67 @@ private fun MoreHomeRoute(onGoals: () -> Unit, onBackup: () -> Unit, onAbout: ()
             goalKcal = goalKcal,
             backupState = backupRowState(backupState),
             backupFailed = backupState.failed,
+            foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = APP_VERSION,
         ),
         onGoals = onGoals,
         onBackup = onBackup,
+        onFoodDatabases = onFoodDatabases,
         onAbout = onAbout,
+    )
+}
+
+/** After this long the screen looks at the server by itself when it is opened (online mode only). */
+private val MANIFEST_MAX_AGE = 24.hours
+
+/**
+ * [FoodDatabasesScreen] wired to the domain: the mode is in the app state, the packs in `NutriCore.packs`, and the
+ * installs run through `AppCore.packDownloads`, so they go on when the screen is left.
+ */
+@Composable
+private fun FoodDatabasesRoute(onBack: () -> Unit) {
+    val app = LocalAppCore.current
+    val scope = rememberCoroutineScope()
+    val dataVersion by rememberDataVersion()
+    val mode by produceState<FoodMode?>(null, dataVersion) { value = app.io { appState.get().foodMode } }
+    val packState by app.core.packs.state.collectAsState()
+
+    // Opening the screen in online mode looks for new versions, at most once a day; "Check for updates" does it now.
+    LaunchedEffect(mode) {
+        if (mode != FoodMode.ONLINE || !app.core.hasServer) return@LaunchedEffect
+        val checkedAt = app.io { packs.refresh().checkedAt }
+        if (checkedAt == null || Clock.System.now() - checkedAt > MANIFEST_MAX_AGE) app.core.packs.checkForUpdates()
+    }
+
+    val shownMode = mode ?: return
+    FoodDatabasesScreen(
+        state = FoodDatabasesState.of(shownMode, app.core.hasServer, packState),
+        onBack = onBack,
+        onMode = { target ->
+            // Offline-only: nothing may use the network from now on, a running download included.
+            if (target == FoodMode.OFFLINE_ONLY) app.packDownloads.cancelAll()
+            app.write({ setFoodMode(target) })
+        },
+        onDownload = { kind -> app.packDownloads.start(kind, packState.of(kind).wifiOnly) },
+        onCancel = { kind -> app.packDownloads.cancel(kind) },
+        onDelete = { kind ->
+            app.packDownloads.cancel(kind)
+            // In the app scope: leaving the screen must not stop a delete half-way through its clean-up.
+            app.scope.launch {
+                app.core.packs.remove(kind)
+                app.changed()
+            }
+        },
+        onWifiOnly = { kind, wifiOnly ->
+            val requeue = FoodDatabasesState.requeueOnWifiOnly(packState.of(kind).activity)
+            scope.launch {
+                app.io { packs.setWifiOnly(kind, wifiOnly) }
+                // A download that waits or runs goes on under the network rule the user has just chosen: turning
+                // "Wi-Fi only" on stops it on mobile data. What has arrived is kept.
+                if (requeue) app.packDownloads.start(kind, wifiOnly)
+            }
+        },
+        onCheck = { scope.launch { app.core.packs.checkForUpdates() } },
     )
 }
 

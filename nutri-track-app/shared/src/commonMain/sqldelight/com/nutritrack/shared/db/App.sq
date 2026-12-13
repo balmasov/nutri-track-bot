@@ -19,12 +19,14 @@ CREATE TABLE daily_goal (
 );
 
 -- First-run and one-time states, and app settings that must come back with a restore.
+-- food_mode: 'online' = food search and barcodes also ask our server; 'offline_only' = the app opens no network
+-- connection at all (it replaced off_lookup_enabled in schema version 2, see migrations/1.sqm).
 CREATE TABLE app_state (
     id                  INTEGER PRIMARY KEY CHECK (id = 1),
     onboarded_at        INTEGER,
     goal_prompted_at    INTEGER,
     off_notice_shown_at INTEGER,
-    off_lookup_enabled  INTEGER NOT NULL DEFAULT 1,
+    food_mode           TEXT    NOT NULL DEFAULT 'online' CHECK (food_mode IN ('online', 'offline_only')),
     theme               TEXT    NOT NULL DEFAULT 'system' CHECK (theme IN ('system', 'light', 'dark')),
     offsite_offered_at  INTEGER
 );
@@ -66,8 +68,8 @@ UPDATE app_state SET goal_prompted_at = ? WHERE id = 1;
 setOffNoticeShownAt:
 UPDATE app_state SET off_notice_shown_at = ? WHERE id = 1;
 
-setOffLookupEnabled:
-UPDATE app_state SET off_lookup_enabled = ? WHERE id = 1;
+setFoodMode:
+UPDATE app_state SET food_mode = ? WHERE id = 1;
 
 setTheme:
 UPDATE app_state SET theme = ? WHERE id = 1;

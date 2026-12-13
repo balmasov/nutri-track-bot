@@ -41,6 +41,8 @@ kotlin {
         androidMain.dependencies {
             // The system file picker for backup files (ActivityResultContracts.OpenDocument / CreateDocument).
             implementation(libs.activity.compose)
+            // Downloads of the offline food databases that go on when the app is left (packs/PackDownloadWorker).
+            implementation(libs.work.runtime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

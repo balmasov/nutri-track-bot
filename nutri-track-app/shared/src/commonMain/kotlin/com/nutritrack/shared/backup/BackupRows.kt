@@ -5,6 +5,7 @@
 
 package com.nutritrack.shared.backup
 
+import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.db.App_state
 import com.nutritrack.shared.db.Branded_serving
 import com.nutritrack.shared.db.Cookware
@@ -64,25 +65,37 @@ internal fun DailyGoalRow.toDb(
     updated_at,
 )
 
+/**
+ * @param off_lookup_enabled format 1 only (the Open Food Facts lookup switch): read to derive the mode, never written
+ * @param food_mode since format 2
+ */
 @Serializable
 internal data class AppStateRow(
     val id: Long,
     val onboarded_at: Long? = null,
     val goal_prompted_at: Long? = null,
     val off_notice_shown_at: Long? = null,
-    val off_lookup_enabled: Long,
+    val off_lookup_enabled: Long? = null,
+    val food_mode: String? = null,
     val theme: String,
     val offsite_offered_at: Long? = null,
 )
 
 internal fun App_state.toRow(
-    ) = AppStateRow(id, onboarded_at, goal_prompted_at, off_notice_shown_at, off_lookup_enabled, theme,
+    ) = AppStateRow(id, onboarded_at, goal_prompted_at, off_notice_shown_at, null, food_mode, theme,
     offsite_offered_at,
 )
 
+/**
+ * A format 1 backup has no mode. Its lookup switch off meant "barcodes do not leave this phone", so it restores as
+ * offline-only (the same rule as the database migration 1.sqm); everything else restores as online.
+ */
 internal fun AppStateRow.toDb(
-    ) = App_state(id, onboarded_at, goal_prompted_at, off_notice_shown_at, off_lookup_enabled, theme,
-    offsite_offered_at,
+    ) = App_state(
+    id, onboarded_at, goal_prompted_at, off_notice_shown_at,
+    food_mode?.let { FoodMode.fromDb(it).dbValue }
+        ?: (if (off_lookup_enabled == 0L) FoodMode.OFFLINE_ONLY else FoodMode.ONLINE).dbValue,
+    theme, offsite_offered_at,
 )
 
 @Serializable

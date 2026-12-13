@@ -1,0 +1,110 @@
+-- Offline packs (food databases downloaded from our server) and foods cached from the server. All of this is state
+-- of this phone, not user data: it is not in the backup, and a restored phone downloads its packs again.
+
+-- A pack that was imported into the food tables. The licence texts travel with the data (pack_meta of the file).
+CREATE TABLE installed_pack (
+    name            TEXT PRIMARY KEY,
+    version         TEXT    NOT NULL,
+    built_at        INTEGER NOT NULL,
+    installed_at    INTEGER NOT NULL,
+    size            INTEGER NOT NULL,
+    row_counts      TEXT    NOT NULL,
+    source_releases TEXT    NOT NULL,
+    licence         TEXT    NOT NULL,
+    licence_url     TEXT    NOT NULL,
+    licence_notice  TEXT    NOT NULL,
+    attribution     TEXT    NOT NULL
+);
+
+-- "Wi-Fi only" per pack; a pack without a row has its default (PackKind.wifiOnlyByDefault).
+CREATE TABLE pack_setting (
+    name      TEXT PRIMARY KEY,
+    wifi_only INTEGER NOT NULL
+);
+
+-- The manifest as the server last sent it, and when: the pack list is shown from it while offline.
+CREATE TABLE pack_manifest (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    json       TEXT    NOT NULL,
+    checked_at INTEGER NOT NULL
+);
+
+-- Reference foods stored as a bare row: the other food of a raw/cooked pair that came with a food from the server.
+-- Their portions, aliases and own pairs are fetched when they are opened (ServerFoodStore).
+CREATE TABLE food_stub (
+    food_id INTEGER PRIMARY KEY REFERENCES food (id) ON DELETE CASCADE
+);
+
+installedPacks:
+SELECT * FROM installed_pack ORDER BY name;
+
+installedPack:
+SELECT * FROM installed_pack WHERE name = ?;
+
+packSettings:
+SELECT * FROM pack_setting;
+
+savePackSetting:
+INSERT OR REPLACE INTO pack_setting (name, wifi_only) VALUES (?, ?);
+
+packManifest:
+SELECT * FROM pack_manifest WHERE id = 1;
+
+savePackManifest:
+INSERT OR REPLACE INTO pack_manifest (id, json, checked_at) VALUES (1, ?, ?);
+
+isStub:
+SELECT EXISTS (SELECT 1 FROM food_stub WHERE food_id = ?);
+
+addStub:
+INSERT OR IGNORE INTO food_stub (food_id) VALUES (?);
+
+removeStub:
+DELETE FROM food_stub WHERE food_id = ?;
+
+saveInstalledPack:
+INSERT OR REPLACE INTO installed_pack VALUES ?;
+
+deleteInstalledPack:
+DELETE FROM installed_pack WHERE name = ?;
+
+stubIds:
+SELECT food_id FROM food_stub WHERE food_id IN ?;
+
+removeStubsOfSources:
+DELETE FROM food_stub WHERE food_id IN (SELECT id FROM food WHERE source IN ?);
+
+-- Reading a pack file (the same tables as here; explicit columns, so the order in the file does not matter). --------
+-- Pages by primary key: a page is a list in memory, and a pack can hold hundreds of thousands of rows.
+
+packFoods:
+SELECT id, source, source_ref, name_en, brand, search_name, state, cooking_method, basis_unit, kcal_100g, protein_100g,
+    fat_100g, carbs_100g, fiber_100g, sugars_100g, sodium_mg_100g, water_100g, energy_nutrient_id, confidence,
+    is_generic, energy_dense, superseded_by, active
+FROM food WHERE id > :after ORDER BY id LIMIT :limit;
+
+packPortions:
+SELECT id, food_id, description, gram_weight, is_default, seq
+FROM food_portion WHERE id > :after ORDER BY id LIMIT :limit;
+
+packAliases:
+SELECT id, food_id, lang, alias FROM food_alias WHERE id > :after ORDER BY id LIMIT :limit;
+
+packBarcodes:
+SELECT gtin, food_id FROM food_barcode WHERE gtin > :after ORDER BY gtin LIMIT :limit;
+
+packBrandedServings:
+SELECT food_id, serving_size, serving_unit, household_text, kcal, protein, fat, carbs, package_size
+FROM branded_serving WHERE food_id > :after ORDER BY food_id LIMIT :limit;
+
+packPairs:
+SELECT id, raw_food_id, cooked_food_id, method, yield_factor, source
+FROM raw_cooked_pair WHERE id > :after ORDER BY id LIMIT :limit;
+
+packBrandWords:
+SELECT word FROM brand_word WHERE word > :after ORDER BY word LIMIT :limit;
+
+packOffProducts:
+SELECT code, product_name, brands, kcal_100g, protein_100g, fat_100g, carbs_100g, fiber_100g, sugars_100g,
+    sodium_mg_100g, serving_size, serving_quantity, countries_tags, last_modified_t, origin, package_quantity, fetched_at
+FROM off_product WHERE code > :after ORDER BY code LIMIT :limit;

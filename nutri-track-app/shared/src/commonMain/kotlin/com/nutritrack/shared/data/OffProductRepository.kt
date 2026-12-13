@@ -7,7 +7,10 @@ import com.nutritrack.shared.food.model.OffProduct
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** Open Food Facts products cached on the device (`off_product`) and barcode lookups (`barcode_request`). */
+/**
+ * Open Food Facts products on the device (`off_product`: the off_us pack and barcode answers of our server) and
+ * the log of barcode lookups (`barcode_request`).
+ */
 class OffProductRepository(private val db: NutriDatabase, private val clock: Clock) {
     private val q get() = db.offQueries
 
@@ -36,7 +39,7 @@ class OffProductRepository(private val db: NutriDatabase, private val clock: Clo
         }
     }
 
-    /** Counts a lookup of [gtin]; returns when Open Food Facts was last asked live for it (null: never). */
+    /** Counts a lookup of [gtin]; returns when our server last said that no source knows it (null: never). */
     fun recordRequest(gtin: String): Instant? = db.transactionWithResult {
         val now = clock.now().toEpochMilliseconds()
         val existing = q.barcodeRequest(gtin).executeAsOneOrNull()
@@ -45,11 +48,12 @@ class OffProductRepository(private val db: NutriDatabase, private val clock: Clo
             null
         } else {
             q.countBarcodeRequest(now, gtin)
-            existing.off_live_checked_at?.let(Instant::fromEpochMilliseconds)
+            existing.server_unknown_at?.let(Instant::fromEpochMilliseconds)
         }
     }
 
-    fun markLiveChecked(gtin: String) {
-        q.markLiveChecked(clock.now().toEpochMilliseconds(), gtin)
+    /** Our server knows no product for [gtin]: it is not asked again for a while. */
+    fun markServerUnknown(gtin: String) {
+        q.markServerUnknown(clock.now().toEpochMilliseconds(), gtin)
     }
 }
