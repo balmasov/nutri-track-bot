@@ -505,7 +505,15 @@ application.
    `ETag` and size are unchanged is skipped; if the page cannot be read, `FDC_IMPORT_SOURCES` is used. An
    older release than the loaded one is never imported.
 2. Changed FDC releases are downloaded, checked and imported with the importer described above; then the
-   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`).
+   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`). The check reads the zip: it must open, hold
+   the dataset's files (`food.csv`, `food_nutrient.csv` and the dataset's own file) with rows, and read to the end
+   without a damaged entry; a cut-off or damaged download is refused and deleted. What the HEAD request said
+   only decides whether to download: fdc.nal.usda.gov sits behind a load balancer whose servers can hold
+   different copies of a release under the same name (December 2026: the HEAD announced 1 127 612 bytes, the GET
+   sent the 4 209 875-byte file). The run therefore records the downloaded file (the GET's `ETag` and
+   `Last-Modified`, the size on disk). When a download has the name and size of the loaded release, it is the
+   same file and nothing is imported; an older copy under the same name never replaces the loaded one. While the
+   servers disagree, such a release is downloaded again each week (a Foundation zip is about 4 MB).
 3. The packs are rebuilt, and published only if their content changed.
 4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
    updated / deactivated) and ends with one summary log line.
