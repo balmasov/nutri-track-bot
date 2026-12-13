@@ -505,7 +505,18 @@ application.
    `ETag` and size are unchanged is skipped; if the page cannot be read, `FDC_IMPORT_SOURCES` is used. An
    older release than the loaded one is never imported.
 2. Changed FDC releases are downloaded, checked and imported with the importer described above; then the
-   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`).
+   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`). The check reads the zip: it must open, hold
+   the dataset's files (`food.csv`, `food_nutrient.csv` and the dataset's own file) with rows, and read to the end
+   without a damaged entry; a cut-off or damaged download is refused and deleted, then fetched again (4 attempts
+   before the run fails). What the HEAD request said only decides whether to download: fdc.nal.usda.gov sits
+   behind a load balancer whose servers can hold different copies of a release under the same name (December
+   2026: one server had a 1 127 612-byte Foundation zip without `food.csv` and `food_nutrient.csv`, another the
+   complete 4 209 875-byte file, and a HEAD and the following GET could reach different servers). The run
+   therefore records the downloaded file (the GET's `ETag` and `Last-Modified`, the size on disk). When a
+   download has the name and size of the loaded release, it is the same file and nothing is imported (the
+   record keeps the newer copy's `ETag` and date); an older copy under the same name never replaces the loaded one, and a HEAD
+   answer with an older `Last-Modified` than the loaded copy's (a server with a stale copy) is not downloaded.
+   A HEAD from a server whose copy is newer but different is downloaded and compared that way.
 3. The packs are rebuilt, and published only if their content changed.
 4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
    updated / deactivated) and ends with one summary log line.
@@ -520,6 +531,10 @@ rebuilt from it. The next run starts again from what is loaded.
 docker compose run --rm importer --refresh-data   # the same run on demand (exit code 1 if it failed)
 curl http://localhost:8080/actuator/datarefresh   # last run, its datasets, the published packs
 ```
+
+The importer (`--import-fdc`, `--import-off`, `--refresh-data`) always runs with `--bot.mode=none
+--off.import-job.enabled=false --scheduler.enabled=false`. Giving one of these again is harmless (it counts once);
+another value for them is ignored with a warning.
 
 A second run without new releases changes nothing (status `unchanged`, same manifest). **Resources:** a new
 Branded release needs about 2 GB of RAM for a few minutes, and a changed Open Food Facts dump is a ~14 GB

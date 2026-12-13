@@ -10,7 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
@@ -53,6 +56,44 @@ public final class FdcArchive implements Closeable {
             return new BufferedReader(new InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8), 1 << 16);
         }
         return Files.newBufferedReader((Path) found, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Reads {@code fileName} to the end and counts its lines after the header: a damaged entry fails here (an
+     * inflate error, or a CRC that does not match the zip's), so does a missing file. A quoted CSV field can span
+     * lines, so the count tells an empty file from a filled one, not the exact number of records.
+     */
+    public long dataLines(String fileName) throws IOException {
+        Object found = find(fileName).orElseThrow(() -> new IOException(fileName + " not found in " + location));
+        if (found instanceof ZipEntry entry) {
+            CheckedInputStream in = new CheckedInputStream(zip.getInputStream(entry), new CRC32());
+            long lines;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 1 << 16)) {
+                lines = countLines(reader);
+                in.skip(Long.MAX_VALUE); // whatever the reader left, so the checksum covers the whole entry
+                if (entry.getCrc() != -1 && in.getChecksum().getValue() != entry.getCrc()) {
+                    throw new ZipException(entry.getName() + " is damaged (CRC mismatch)");
+                }
+            }
+            return lines;
+        }
+        try (BufferedReader reader = Files.newBufferedReader((Path) found, StandardCharsets.UTF_8)) {
+            return countLines(reader);
+        }
+    }
+
+    private static long countLines(BufferedReader reader) throws IOException {
+        long lines = 0;
+        boolean header = true;
+        String line;
+        while ((line = reader.readLine()) != null) {
+            if (header) {
+                header = false;
+            } else if (!line.isBlank()) {
+                lines++;
+            }
+        }
+        return lines;
     }
 
     private Optional<?> find(String fileName) throws IOException {

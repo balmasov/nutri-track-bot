@@ -45,6 +45,11 @@ Rules that hold everywhere:
 
 - Nutrition values are per 100 g, or per 100 ml when `basis_unit` is `ml`. `null` means unknown and is never
   replaced by 0.
+- **Values are the source's numbers, unchanged, and can be slightly negative.** FDC computes some values "by
+  difference" (carbohydrate = 100 − water − protein − fat − ash), and the measurement error can put them below 0:
+  "Chicken, breast, meat and skin, raw" has −0.43 g carbohydrate. The server stores and sends them as they are
+  (data rules: never invent numbers); clients show a value below 0 as 0 and never change the stored value or a
+  diary snapshot. See `docs/data/fdc-mapping.md`.
 - **Food ids are the server's `food.id`**: stable, identical in every endpoint and in every pack, and always
   below 1 000 000 000 000, where the app starts numbering the user's own products (`USER_ID_BASE`). The
   server checks this at startup and when it builds a pack.
