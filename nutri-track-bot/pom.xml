@@ -167,6 +167,12 @@
             </exclusions>
         </dependency>
 
+        <!-- Offline packs for the mobile app are SQLite files (app stage 2, S2-01); version from the Boot BOM -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+        </dependency>
+
         <!-- Tests -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

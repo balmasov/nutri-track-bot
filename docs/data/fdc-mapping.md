@@ -162,6 +162,29 @@ with `gen.py` against the imported releases, then spot-checked. **Needs human re
 (e.g. "пельмени" has no exact FDC equivalent and points to pierogi/dumplings/meat ravioli). Loaded after
 every import (matched by FDC id, or by exact English name within the source if a new release changed ids).
 
+## Releases, the weekly refresh and the app packs
+
+App stage 2 (S2-01) keeps the data current without a manual step and hands it to the mobile app.
+
+- **Release discovery.** The FDC download page (`https://fdc.nal.usda.gov/download-datasets/`, checked
+  2026-12-12) lists the CSV downloads as plain links `/fdc-datasets/FoodData_Central_<type>_csv_<date>.zip`
+  with `<type>` = `foundation_food`, `sr_legacy_food`, `survey_food` (FNDDS) or `branded_food`; older releases
+  are listed too. Per dataset the newest date wins (SR Legacy is final: `2018-04`). Only links to
+  `/fdc-datasets/` on the page's own host are accepted; the "all data types" zip and the JSON downloads are
+  ignored. A dataset the page does not give falls back to `FDC_IMPORT_SOURCES`, and a release older than the
+  loaded one is never imported.
+- **Change detection.** A source is loaded again when its file name differs from the one loaded last time
+  (a new release) or, under the same name, when the strongest evidence both sides have differs: `ETag`, else
+  size, else `Last-Modified` (FDC has replaced a release under its old name before). The Open Food Facts dump
+  has one fixed name, so `ETag`/size/`Last-Modified` decide. What was loaded is recorded per run in
+  `data_refresh_run` / `data_refresh_dataset`.
+- **Packs.** The same rows the app API serves are published as three SQLite packs: `generic` (Foundation,
+  SR Legacy, FNDDS) and `branded` are CC0; `off_us` holds `off_product` only and is a separate file because
+  Open Food Facts is ODbL (share-alike): the licence notice and the attribution are stored inside the pack
+  (`pack_meta`) and in the manifest. Field mapping and pack contents: [`docs/api/README.md`](../api/README.md).
+- Food ids in the API and the packs are `nutri_bot.food.id`. They must stay below 1 000 000 000 000 (the app
+  numbers the user's own products from there); the server refuses to start otherwise.
+
 ## Caveats
 
 - **Label rounding**: US labels round calories to 5/10 kcal and show < 0.5 g as 0. FDC scales these
