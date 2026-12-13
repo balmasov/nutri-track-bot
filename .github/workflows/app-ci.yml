@@ -1,0 +1,57 @@
+name: App CI
+
+# The mobile app (nutri-track-app/): unit tests of the domain and of the UI logic, the common (iOS-facing) code
+# compiles, the database migrations are valid, and a debug APK builds. The server has its own workflow (ci.yml).
+on:
+  pull_request:
+    branches: [mobile-app, master]
+    paths:
+      - 'nutri-track-app/**'
+      # The app is tested against the server's contract and pack schema (shared/src/jvmTest/.../contract).
+      - 'docs/api/**'
+      - 'nutri-track-bot/src/main/resources/packs/**'
+      - '.github/workflows/app-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: App (tests, common code, debug APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: nutri-track-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      # Caches the Gradle distribution, dependencies and build cache between runs. The Android SDK is
+      # preinstalled on ubuntu-latest; a missing platform is downloaded by the Android Gradle plugin.
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests, common code, migrations, debug APK
+        run: >
+          ./gradlew
+          :shared:jvmTest
+          :shared:verifySqlDelightMigration
+          :composeApp:testAndroidHostTest
+          :composeApp:compileCommonMainKotlinMetadata
+          :androidApp:assembleDebug
+          --console=plain --stacktrace
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-reports
+          path: |
+            nutri-track-app/shared/build/reports/tests
+            nutri-track-app/composeApp/build/reports/tests
+          if-no-files-found: ignore
