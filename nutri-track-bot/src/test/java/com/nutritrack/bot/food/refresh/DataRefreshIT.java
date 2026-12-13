@@ -85,6 +85,11 @@ class DataRefreshIT {
     private static final String BRANDED_NEW_SERVING = "FoodData_Central_branded_food_csv_2027-04-29.zip";
     private static final String BRANDED_WITHOUT_YOGURT = "FoodData_Central_branded_food_csv_2027-10-28.zip";
     private static final String FOUNDATION_BROKEN = "FoodData_Central_foundation_food_csv_2027-04-29.zip";
+    private static final String FOUNDATION_NEGATIVE_CARBS = "FoodData_Central_foundation_food_csv_2027-10-28.zip";
+    private static final String FOUNDATION_TRUNCATED = "FoodData_Central_foundation_food_csv_2028-04-27.zip";
+    private static final String FOUNDATION_RETRIED = "FoodData_Central_foundation_food_csv_2028-10-26.zip";
+    /** The Foundation chicken breast ({@code fdc_id} 2646170): its "carbohydrate, by difference" row. */
+    private static final String CHICKEN_CARBS_ROW = "\"33295326\",\"2646170\",\"1005\",\"0\",";
     private static final String GENERIC_SOURCES = "('fdc_foundation', 'fdc_sr_legacy', 'fdc_fndds')";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -513,6 +518,141 @@ class DataRefreshIT {
         assertThat(packs.rebuild(Set.of(), Map.of())).isEmpty();
     }
 
+    // ---- 8 ------------------------------------------------------------------------------------------
+
+    /**
+     * fdc.nal.usda.gov, December 2026: the servers behind the load balancer hold two copies of the Foundation
+     * release under one name. The HEAD announced the older copy's size, the GET sent the newer file, and the refresh
+     * refused the download as incomplete. Now the download is verified as a zip and recorded as what the GET sent.
+     * The new copy also has a negative value from USDA (carbohydrate by difference), which is stored as it is.
+     */
+    @Test
+    @Order(8)
+    void aReleaseWhoseServersDisagreeIsDownloadedVerifiedAndImported() throws Exception {
+        Path fixtures = Path.of(FdcFixtures.class.getResource("/fdc").toURI());
+        byte[] stale = zip(fixtures.resolve("foundation"), lines -> lines);
+        byte[] current = zip(fixtures.resolve("foundation"), "food_nutrient.csv", lines -> lines.stream()
+                .map(line -> line.startsWith(CHICKEN_CARBS_ROW) ? line.replace(CHICKEN_CARBS_ROW,
+                        "\"33295326\",\"2646170\",\"1005\",\"-0.43\",") : line).toList());
+        assertThat(current.length).as("the two copies differ in size").isNotEqualTo(stale.length);
+        site.publish(FOUNDATION_NEGATIVE_CARBS, current);
+        site.getServes(FOUNDATION_NEGATIVE_CARBS, new Copy(current, "Fri, 19 Nov 2027 14:27:08 GMT"));
+        site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Thu, 28 Oct 2027 18:48:19 GMT"));
+        long chicken = foodId("fdc_foundation", "2646170");
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+
+        assertThat(report.error()).isNull();
+        assertThat(report.status()).isEqualTo("success");
+        DatasetResult foundation = dataset(report, "fdc_foundation");
+        assertThat(foundation.outcome()).isEqualTo(DatasetResult.Outcome.IMPORTED);
+        // recorded as what was downloaded, not as what the HEAD request announced
+        assertThat(foundation.source().fileName()).isEqualTo(FOUNDATION_NEGATIVE_CARBS);
+        assertThat(foundation.source().size()).isEqualTo(current.length);
+        assertThat(foundation.source().etag()).isEqualTo(FdcSite.etagOf(current));
+        assertThat(foundation.source().lastModified()).isEqualTo(java.time.Instant.parse("2027-11-19T14:27:08Z"));
+        assertThat(jdbc.queryForObject("""
+                SELECT size_bytes FROM nutri_bot.data_refresh_dataset WHERE run_id = ? AND dataset = 'fdc_foundation'""",
+                Long.class, report.runId())).isEqualTo(current.length);
+        // USDA's negative value is kept: in the food, its provenance and the app's generic pack
+        assertThat(jdbc.queryForObject("SELECT carbs_100g FROM nutri_bot.food WHERE id = ?", Double.class, chicken))
+                .isEqualTo(-0.43);
+        assertThat(jdbc.queryForObject("""
+                SELECT value FROM nutri_bot.food_nutrient_source WHERE food_id = ? AND nutrient = 'carbs'""",
+                Double.class, chicken)).isEqualTo(-0.43);
+        assertThat(report.packs()).extracting(PackService.Published::name).contains("generic");
+        try (Pack generic = open(PackName.GENERIC)) {
+            assertThat(((Number) generic.rows("SELECT carbs_100g FROM food WHERE id = " + chicken).get(0)
+                    .get("carbs_100g")).doubleValue()).isEqualTo(-0.43);
+        }
+
+        // Next week the HEAD reaches the server with the older copy: its Last-Modified is older than the loaded
+        // file's, so nothing is downloaded.
+        int downloadsBefore = site.downloads();
+        long importsBefore = serverCount("nutri_bot.food_import_run");
+        String foodsBefore = foodsState();
+        DataRefreshService.Report staleHead = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(staleHead.status()).isEqualTo("unchanged");
+        assertThat(dataset(staleHead, "fdc_foundation").note()).contains("older copy");
+        assertThat(site.downloads()).isEqualTo(downloadsBefore);
+
+        // The HEAD describes another copy with a later date: the file is downloaded again, and as it has the name
+        // and size of the loaded one, nothing is imported.
+        site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Sat, 20 Nov 2027 09:00:00 GMT"));
+        DataRefreshService.Report again = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(again.error()).isNull();
+        assertThat(again.status()).isEqualTo("unchanged");
+        assertThat(dataset(again, "fdc_foundation").outcome()).isEqualTo(DatasetResult.Outcome.UNCHANGED);
+        assertThat(dataset(again, "fdc_foundation").note()).contains("same file");
+        assertThat(site.downloads()).isEqualTo(downloadsBefore + 1);
+        assertThat(serverCount("nutri_bot.food_import_run")).isEqualTo(importsBefore);
+        assertThat(foodsState()).isEqualTo(foodsBefore);
+
+        // The GET lands on the server with the older copy: it does not replace the newer one that is loaded.
+        site.getServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Thu, 28 Oct 2027 18:48:19 GMT"));
+        DataRefreshService.Report stalePick = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(stalePick.error()).isNull();
+        assertThat(stalePick.status()).isEqualTo("unchanged");
+        assertThat(dataset(stalePick, "fdc_foundation").note()).contains("older copy");
+        assertThat(serverCount("nutri_bot.food_import_run")).isEqualTo(importsBefore);
+        assertThat(jdbc.queryForObject("SELECT carbs_100g FROM nutri_bot.food WHERE id = ?", Double.class, chicken))
+                .isEqualTo(-0.43);
+    }
+
+    // ---- 9 ------------------------------------------------------------------------------------------
+
+    @Test
+    @Order(9)
+    void aTruncatedZipIsRefusedAndNotKept() throws Exception {
+        // The transfer is complete (the server announces the length it sends), the file itself is cut off.
+        byte[] whole = zip(Path.of(FdcFixtures.class.getResource("/fdc").toURI()).resolve("foundation"), lines -> lines);
+        site.publish(FOUNDATION_TRUNCATED, java.util.Arrays.copyOf(whole, whole.length * 2 / 3));
+        String foodsBefore = foodsState();
+        byte[] manifestBefore = Files.readAllBytes(work.resolve("packs").resolve("manifest.json"));
+        int downloadsBefore = site.downloads();
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+
+        assertThat(report.status()).isEqualTo("failed");
+        assertThat(report.error()).contains(FOUNDATION_TRUNCATED).contains("not a usable FDC release");
+        assertThat(site.downloads()).as("every attempt got the cut-off file")
+                .isEqualTo(downloadsBefore + DataRefreshService.DOWNLOAD_ATTEMPTS);
+        assertThat(dataset(report, "fdc_foundation").outcome()).isEqualTo(DatasetResult.Outcome.FAILED);
+        assertThat(foodsState()).isEqualTo(foodsBefore);
+        assertThat(Files.readAllBytes(work.resolve("packs").resolve("manifest.json"))).isEqualTo(manifestBefore);
+        assertThat(work.resolve("cache").resolve(FOUNDATION_TRUNCATED)).doesNotExist();
+        site.withdraw(FOUNDATION_TRUNCATED);
+    }
+
+    // ---- 10 -----------------------------------------------------------------------------------------
+
+    /**
+     * fdc.nal.usda.gov, December 2026: one of the servers had a Foundation zip without food.csv and
+     * food_nutrient.csv under the current name. Such a download is refused and fetched again; the next server has
+     * the complete release.
+     */
+    @Test
+    @Order(10)
+    void aDownloadThatFailsTheCheckIsFetchedAgain() throws Exception {
+        Path foundation = Path.of(FdcFixtures.class.getResource("/fdc").toURI()).resolve("foundation");
+        byte[] complete = zip(foundation, lines -> lines);
+        byte[] incomplete = zipWithout(foundation, Set.of("food.csv", "food_nutrient.csv"));
+        site.publish(FOUNDATION_RETRIED, complete);
+        Copy bad = new Copy(incomplete, "Thu, 28 Oct 2027 18:48:19 GMT");
+        site.nextGetsServe(FOUNDATION_RETRIED, bad, bad);
+        int downloadsBefore = site.downloads();
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+
+        assertThat(report.error()).isNull();
+        assertThat(report.status()).isEqualTo("success");
+        DatasetResult result = dataset(report, "fdc_foundation");
+        assertThat(result.outcome()).isEqualTo(DatasetResult.Outcome.IMPORTED);
+        assertThat(result.source().fileName()).isEqualTo(FOUNDATION_RETRIED);
+        assertThat(result.source().size()).isEqualTo(complete.length);
+        assertThat(site.downloads()).isEqualTo(downloadsBefore + 3);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------
 
     private static DatasetResult dataset(DataRefreshService.Report report, String name) {
@@ -565,12 +705,30 @@ class DataRefreshIT {
 
     /** A release zip like the real download: a top-level folder with the CSV files. */
     private static byte[] zip(Path directory, UnaryOperator<List<String>> brandedFoodEdit) throws IOException {
+        return zip(directory, "branded_food.csv", brandedFoodEdit);
+    }
+
+    /** A release zip without some of its files. */
+    private static byte[] zipWithout(Path directory, Set<String> left) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes); Stream<Path> files = Files.list(directory)) {
+            for (Path file : files.sorted().filter(file -> !left.contains(file.getFileName().toString())).toList()) {
+                zip.putNextEntry(new ZipEntry("FoodData_Central_csv/" + file.getFileName()));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    /** A release zip whose {@code editedFile} is changed by {@code edit}. */
+    private static byte[] zip(Path directory, String editedFile, UnaryOperator<List<String>> edit) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes); Stream<Path> files = Files.list(directory)) {
             for (Path file : files.sorted().toList()) {
                 zip.putNextEntry(new ZipEntry("FoodData_Central_csv/" + file.getFileName()));
-                if (file.getFileName().toString().equals("branded_food.csv")) {
-                    List<String> lines = brandedFoodEdit.apply(Files.readAllLines(file, StandardCharsets.UTF_8));
+                if (file.getFileName().toString().equals(editedFile)) {
+                    List<String> lines = edit.apply(Files.readAllLines(file, StandardCharsets.UTF_8));
                     zip.write((String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
                 } else {
                     Files.copy(file, zip);
@@ -637,11 +795,22 @@ class DataRefreshIT {
         }
     }
 
+    /** One server's copy of a release file. */
+    private record Copy(byte[] content, String lastModified) {
+    }
+
     /** Plays fdc.nal.usda.gov: the download page with its links, and the zips with ETag and size. */
     private static final class FdcSite {
 
         private final HttpServer server;
+        private static final String LAST_MODIFIED = "Thu, 29 Oct 2026 12:00:00 GMT";
+
         private final Map<String, byte[]> files = new ConcurrentHashMap<>();
+        /** Like fdc.nal.usda.gov behind its load balancer: another server's copy answers HEAD or GET requests. */
+        private final Map<String, Copy> headCopies = new ConcurrentHashMap<>();
+        private final Map<String, Copy> getCopies = new ConcurrentHashMap<>();
+        /** Copies that answer the next GET requests, one each, before {@link #getCopies} or the file. */
+        private final Map<String, java.util.Queue<Copy>> nextGets = new ConcurrentHashMap<>();
         private final List<String> listed = new CopyOnWriteArrayList<>();
         private final List<String> requests = new CopyOnWriteArrayList<>();
         volatile boolean pageDown;
@@ -666,7 +835,27 @@ class DataRefreshIT {
         }
 
         String etag(String fileName) {
-            return "\"" + Integer.toHexString(java.util.Arrays.hashCode(files.get(fileName))) + "-" + files.get(fileName).length + "\"";
+            return etagOf(files.get(fileName));
+        }
+
+        static String etagOf(byte[] content) {
+            return "\"" + Integer.toHexString(java.util.Arrays.hashCode(content)) + "-" + content.length + "\"";
+        }
+
+        /** HEAD requests for {@code fileName} are answered by a server that has {@code copy}. */
+        void headServes(String fileName, Copy copy) {
+            headCopies.put(fileName, copy);
+        }
+
+        /** GET requests for {@code fileName} are answered by a server that has {@code copy}. */
+        void getServes(String fileName, Copy copy) {
+            getCopies.put(fileName, copy);
+        }
+
+        /** The next GET requests for {@code fileName} get these copies, one each, in order. */
+        void nextGetsServe(String fileName, Copy... copies) {
+            nextGets.computeIfAbsent(fileName, name -> new java.util.concurrent.ConcurrentLinkedQueue<>())
+                    .addAll(List.of(copies));
         }
 
         void publish(String fileName, byte[] content) {
@@ -677,6 +866,9 @@ class DataRefreshIT {
         void withdraw(String fileName) {
             listed.remove(fileName);
             files.remove(fileName);
+            headCopies.remove(fileName);
+            getCopies.remove(fileName);
+            nextGets.remove(fileName);
         }
 
         /** GET requests for release files so far. */
@@ -715,9 +907,14 @@ class DataRefreshIT {
                 respond(exchange, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            exchange.getResponseHeaders().set("ETag", etag(name));
-            exchange.getResponseHeaders().set("Last-Modified", "Thu, 29 Oct 2026 12:00:00 GMT");
-            respond(exchange, 200, "application/zip", content);
+            boolean head = "HEAD".equals(exchange.getRequestMethod());
+            java.util.Queue<Copy> queued = head ? null : nextGets.get(name);
+            Copy next = queued == null ? null : queued.poll();
+            Copy copy = next != null ? next
+                    : (head ? headCopies : getCopies).getOrDefault(name, new Copy(content, LAST_MODIFIED));
+            exchange.getResponseHeaders().set("ETag", etagOf(copy.content()));
+            exchange.getResponseHeaders().set("Last-Modified", copy.lastModified());
+            respond(exchange, 200, "application/zip", copy.content());
         }
 
         private static void respond(HttpExchange exchange, int status, String type, byte[] body) throws IOException {
