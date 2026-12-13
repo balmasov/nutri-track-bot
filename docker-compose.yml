@@ -1,6 +1,8 @@
 # Local:  cp .env.example .env, set BOT_TOKEN, then `docker compose up --build`.
 # Server: APP_IMAGE in .env points to the image built by CI; `docker compose pull && docker compose up -d`.
 # Food database (one-off, re-runnable): `docker compose run --rm importer` (see README "Food database").
+# Weekly data refresh + offline packs for the mobile app: README "App API"
+#   (on demand: `docker compose run --rm importer --refresh-data`).
 services:
   postgres:
     image: postgres:16-alpine
@@ -35,13 +37,21 @@ services:
       DB_USER: ${DB_USER:-nutri}
       DB_PASSWORD: ${DB_PASSWORD:-nutri}
       SERVER_PORT: "8080"
+      # The weekly data refresh runs inside the app (DATA_REFRESH_ENABLED): it downloads into the same cache
+      # as the importer and publishes the app's offline packs into the packs volume.
+      FDC_IMPORT_CACHE_DIR: /data/import
+      APP_PACKS_DIR: /data/packs
     ports:
       # Actuator health on the host: http://localhost:${SERVER_PORT:-8080}/actuator/health (localhost only)
       - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    volumes:
+      - import-cache:/data/import
+      - packs:/data/packs
     # Let in-flight updates finish on `docker compose down` (the app waits up to SHUTDOWN_TIMEOUT).
     stop_grace_period: 45s
 
-  # One-off food database import (USDA FoodData Central; Open Food Facts with `--import-off`).
+  # One-off food database import (USDA FoodData Central; Open Food Facts with `--import-off`), or the whole
+  # data refresh on demand (`--refresh-data`: new FDC releases, Open Food Facts dump, offline packs).
   # Not started by `docker compose up`; run it with `docker compose run --rm importer`.
   importer:
     image: ${APP_IMAGE:-nutri-track-bot:local}
@@ -60,14 +70,18 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-nutri}
       BOT_MODE: none
       FDC_IMPORT_CACHE_DIR: /data/import
+      APP_PACKS_DIR: /data/packs
     # Imports FDC_IMPORT_SOURCES (default: current SR Legacy, FNDDS, Foundation and Branded zips).
     # Override, e.g.: docker compose run --rm importer --import-fdc=https://.../FoodData_Central_branded_food_csv_<date>.zip
     command: ["--import-fdc"]
     volumes:
       # Downloaded zips are kept between runs (file names carry the FDC release date).
       - import-cache:/data/import
+      # Offline packs for the mobile app, built by `--refresh-data` (shared with app and caddy).
+      - packs:/data/packs
 
-  # HTTPS for the Telegram Mini App (optional; see README "Mini App"). Not started by a plain `docker compose up`:
+  # HTTPS for the Telegram Mini App and the mobile app's food API (optional; see README "Mini App" and "App API").
+  # Not started by a plain `docker compose up`:
   # `docker compose --profile miniapp up -d`, or set COMPOSE_PROFILES=miniapp in .env (also used by the deploy job).
   caddy:
     image: caddy:2-alpine
@@ -83,11 +97,14 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Pack files are served straight from the volume (read-only), not through the app.
+      - packs:/srv/packs:ro
       - caddy-data:/data
       - caddy-config:/config
 
 volumes:
   postgres-data:
   import-cache:
+  packs:
   caddy-data:
   caddy-config:

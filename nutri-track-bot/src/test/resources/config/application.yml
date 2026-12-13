@@ -1,0 +1,7 @@
+# Test-wide overrides: loaded on top of src/main/resources/application.yml (classpath:/config/ outranks classpath:/).
+#
+# The weekly data refresh must never start on its own while tests run (a test run that crosses Sunday 03:00 UTC
+# would otherwise try to download FDC releases and the Open Food Facts dump). DataRefreshIT calls the service
+# directly, with local sources.
+data-refresh:
+  enabled: false

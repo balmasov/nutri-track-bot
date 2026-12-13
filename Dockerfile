@@ -22,8 +22,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && fc-list | grep -qi dejavu
 
+# /data/import: download cache of the importer and the weekly refresh; /data/packs: offline packs for the mobile
+# app. Both are volumes in docker compose: a new named volume takes the owner of the directory in the image.
 RUN groupadd --system app && useradd --system --gid app --no-create-home app \
-    && mkdir -p /data/import && chown app:app /data/import
+    && mkdir -p /data/import /data/packs && chown app:app /data/import /data/packs
 WORKDIR /app
 COPY --from=build /build/target/nutri-track-bot.jar /app/app.jar
 

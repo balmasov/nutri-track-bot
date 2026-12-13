@@ -6,6 +6,7 @@ import com.nutritrack.bot.food.fdc.FdcImporter;
 import com.nutritrack.bot.food.fdc.FdcSourceResolver;
 import com.nutritrack.bot.food.off.OffDumpImporter;
 import com.nutritrack.bot.food.off.OffProperties;
+import com.nutritrack.bot.food.refresh.DataRefreshService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -24,7 +25,9 @@ import java.util.List;
  * <ul>
  *     <li>{@code --import-fdc[=<zip-or-dir-or-url>,...]} — FDC CSV releases; without a value the
  *         {@code fdc.import.sources} (FDC_IMPORT_SOURCES) are used;</li>
- *     <li>{@code --import-off[=<jsonl(.gz)-path-or-url>]} — Open Food Facts dump; default {@code off.dump-url}.</li>
+ *     <li>{@code --import-off[=<jsonl(.gz)-path-or-url>]} — Open Food Facts dump; default {@code off.dump-url};</li>
+ *     <li>{@code --refresh-data} — the weekly data refresh now ({@link DataRefreshService}): new FDC releases,
+ *         the Open Food Facts dump, then the offline packs; fails (non-zero exit code) when the refresh failed.</li>
  * </ul>
  * Does nothing in normal bot runs.
  */
@@ -38,12 +41,15 @@ public class ImportRunner implements ApplicationRunner {
     private final OffDumpImporter offImporter;
     private final OffProperties offProperties;
 
+    private final DataRefreshService dataRefresh;
+
     public ImportRunner(FdcImporter fdcImporter, FdcImportProperties fdcProperties, OffDumpImporter offImporter,
-                        OffProperties offProperties) {
+                        OffProperties offProperties, DataRefreshService dataRefresh) {
         this.fdcImporter = fdcImporter;
         this.fdcProperties = fdcProperties;
         this.offImporter = offImporter;
         this.offProperties = offProperties;
+        this.dataRefresh = dataRefresh;
     }
 
     @Override
@@ -71,6 +77,14 @@ public class ImportRunner implements ApplicationRunner {
         if (args.containsOption(ImportCommand.IMPORT_OFF)) {
             List<String> locations = values(args, ImportCommand.IMPORT_OFF);
             offImporter.importFrom(locations.isEmpty() ? offProperties.dumpUrl() : locations.get(0));
+        }
+        if (args.containsOption(ImportCommand.REFRESH_DATA)) {
+            DataRefreshService.Report report = dataRefresh.run(DataRefreshService.Trigger.MANUAL)
+                    .orElseThrow(() -> new IllegalStateException("Another data refresh is running; try again later"));
+            if (report.failed()) {
+                // A non-zero exit code for cron and CI; the details are in the log and in data_refresh_run.
+                throw new IllegalStateException("Data refresh #" + report.runId() + " failed: " + report.error());
+            }
         }
     }
 

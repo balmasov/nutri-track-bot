@@ -57,7 +57,26 @@ public class BarcodeLookupService {
     public record FoundUserProduct(String gtin, FoodItem food) implements Result {
     }
 
-    public record NotFound(String gtin) implements Result {
+    /**
+     * @param reason whether Open Food Facts was asked: {@link Reason#NOT_KNOWN} (asked now or recently, it does
+     *               not know the barcode) or {@link Reason#LIVE_UNAVAILABLE} (the live lookup is switched off,
+     *               out of budget or failed, so the product may still exist)
+     */
+    public record NotFound(String gtin, Reason reason) implements Result {
+
+        public enum Reason { NOT_KNOWN, LIVE_UNAVAILABLE }
+
+        public NotFound(String gtin) {
+            this(gtin, Reason.NOT_KNOWN);
+        }
+    }
+
+    /** Outcome of the last-resort live lookup. */
+    private record LiveAnswer(Optional<OffProduct> product, NotFound.Reason reason) {
+
+        static LiveAnswer none(NotFound.Reason reason) {
+            return new LiveAnswer(Optional.empty(), reason);
+        }
     }
 
     /** @param barcode digits as typed; leading zeros do not matter (no user products) */
@@ -92,7 +111,8 @@ public class BarcodeLookupService {
         }
         String gtin = candidates.get(0);
         OffsetDateTime lastLiveCheck = recordRequest(gtin);
-        return liveLookup(gtin, lastLiveCheck).<Result>map(p -> new FoundOff(gtin, p)).orElse(new NotFound(gtin));
+        LiveAnswer live = liveLookup(gtin, lastLiveCheck);
+        return live.product().<Result>map(p -> new FoundOff(gtin, p)).orElse(new NotFound(gtin, live.reason()));
     }
 
     private Optional<Result> local(Long userId, String gtin) {
@@ -109,25 +129,25 @@ public class BarcodeLookupService {
         return offProducts.find(gtin).map(off -> new FoundOff(gtin, off));
     }
 
-    private Optional<OffProduct> liveLookup(String gtin, OffsetDateTime lastCheck) {
+    private LiveAnswer liveLookup(String gtin, OffsetDateTime lastCheck) {
         if (!offLive.enabled()) {
-            return Optional.empty();
+            return LiveAnswer.none(NotFound.Reason.LIVE_UNAVAILABLE);
         }
         if (lastCheck != null && lastCheck.plus(offProperties.live().recheckAfter()).isAfter(OffsetDateTime.now())) {
-            return Optional.empty(); // asked recently and OFF did not know it
+            return LiveAnswer.none(NotFound.Reason.NOT_KNOWN); // asked recently and OFF did not know it
         }
         if (!offLive.tryAcquire()) {
             logger.info("Open Food Facts live lookup budget used up; {} not looked up", gtin);
-            return Optional.empty();
+            return LiveAnswer.none(NotFound.Reason.LIVE_UNAVAILABLE);
         }
         jdbc.update("UPDATE nutri_bot.barcode_request SET off_live_checked_at = now() WHERE gtin = ?", gtin);
         try {
             Optional<OffProduct> product = offLive.fetch(Gtin.toEan13(gtin));
             product.ifPresent(p -> offProducts.upsert(List.of(p)));
-            return product.flatMap(p -> offProducts.find(p.code()));
+            return new LiveAnswer(product.flatMap(p -> offProducts.find(p.code())), NotFound.Reason.NOT_KNOWN);
         } catch (IOException e) {
             logger.warn("Open Food Facts live lookup of {} failed: {}", gtin, e.getMessage());
-            return Optional.empty();
+            return LiveAnswer.none(NotFound.Reason.LIVE_UNAVAILABLE);
         }
     }
 
