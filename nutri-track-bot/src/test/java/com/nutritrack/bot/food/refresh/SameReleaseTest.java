@@ -36,6 +36,29 @@ class SameReleaseTest {
     }
 
     @Test
+    void aHeadAnsweredByAServerWithAnOlderCopyNeedsNoDownload() {
+        // Branded, December 2026: same size on both servers, another ETag and an older date on one of them
+        assertThat(DataRefreshService.olderThanLoaded(state(NAME, "\"6ae24372-1af04656\"", 4_209_875L, OCTOBER), LOADED))
+                .contains("older copy");
+        assertThat(DataRefreshService.olderThanLoaded(state(NAME, "\"7000-1af04656\"", 4_209_875L,
+                NOVEMBER.plusSeconds(60)), LOADED)).isNull();
+        assertThat(DataRefreshService.olderThanLoaded(state(NAME, "\"7000-1af04656\"", 4_209_875L, null), LOADED)).isNull();
+    }
+
+    @Test
+    void theSameFileFromANewerCopyIsRememberedWithTheNewerDate() {
+        SourceState loaded = state(NAME, "\"6ae24372-403cd3\"", 4_209_875L, OCTOBER);
+        SourceState newerCopy = state(NAME, "\"6aff073c-403cd3\"", 4_209_875L, NOVEMBER);
+        assertThat(DataRefreshService.newerRecord(newerCopy, loaded)).isEqualTo(newerCopy);
+        assertThat(DataRefreshService.newerRecord(loaded, newerCopy)).isEqualTo(newerCopy);
+        // a cached file has no date: the record stays
+        assertThat(DataRefreshService.newerRecord(state(NAME, null, 4_209_875L, null), loaded)).isEqualTo(loaded);
+        // another size is not the same file
+        SourceState other = state(NAME, "\"x\"", 1_127_612L, NOVEMBER);
+        assertThat(DataRefreshService.newerRecord(other, loaded)).isEqualTo(loaded);
+    }
+
+    @Test
     void aNewerCopyOrAnotherReleaseIsImported() {
         assertThat(DataRefreshService.sameAsLoaded(
                 state(NAME, "\"7000-403cd4\"", 4_209_876L, NOVEMBER.plusSeconds(86_400)), LOADED)).isNull();

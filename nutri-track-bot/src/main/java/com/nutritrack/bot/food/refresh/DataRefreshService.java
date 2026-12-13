@@ -98,6 +98,9 @@ public class DataRefreshService {
                            Map<String, SourceState> loaded) {
     }
 
+    /** Downloads of one FDC source before the run gives up on it (see {@link #downloadVerified}). */
+    static final int DOWNLOAD_ATTEMPTS = 4;
+
     private final DataSource dataSource;
     private final DataRefreshRepository repository;
     private final DataRefreshProperties properties;
@@ -228,9 +231,7 @@ public class DataRefreshService {
         for (Changed probed : changed) {
             Changed source = probed;
             try {
-                FdcSourceResolver.Download download = resolver.fetch(probed.candidate().location(),
-                        probed.replacedUnderSameName());
-                check(download.file(), probed.candidate());
+                FdcSourceResolver.Download download = downloadVerified(resolver, probed);
                 // From here on the source is what was downloaded, not what the HEAD request said.
                 source = new Changed(probed.candidate(), served(probed.state(), download), probed.replacedUnderSameName(),
                         probed.loaded());
@@ -241,7 +242,8 @@ public class DataRefreshService {
                 String same = sameAsLoaded(source.state(), source.loaded());
                 if (same != null) {
                     for (Map.Entry<String, SourceState> entry : source.loaded().entrySet()) {
-                        record(runId, results, DatasetResult.unchanged(entry.getKey(), entry.getValue(), same));
+                        record(runId, results, DatasetResult.unchanged(entry.getKey(),
+                                newerRecord(source.state(), entry.getValue()), same));
                     }
                     continue;
                 }
@@ -355,8 +357,19 @@ public class DataRefreshService {
         return loaded;
     }
 
-    /** A note when the source offers an older release than the loaded one (never go back), else null. */
-    private static String olderThanLoaded(SourceState offered, Map<String, SourceState> loaded) {
+    /**
+     * A note when the source offers an older release than the loaded one (never go back), else null. With the
+     * same file name, an older Last-Modified than the loaded copy's means the server that answered has a stale copy
+     * (fdc.nal.usda.gov's servers do not all hold the same one): nothing to download.
+     */
+    static String olderThanLoaded(SourceState offered, Map<String, SourceState> loaded) {
+        for (SourceState last : loaded.values()) {
+            if (offered.fileName().equals(last.fileName()) && offered.lastModified() != null
+                    && last.lastModified() != null && offered.lastModified().isBefore(last.lastModified())) {
+                return "the source's server has an older copy of " + offered.fileName() + " (" + offered.lastModified()
+                        + ") than the loaded one (" + last.lastModified() + ")";
+            }
+        }
         FdcReleaseName release = FdcReleaseName.parse(offered.fileName()).orElse(null);
         if (release == null) {
             return null;
@@ -403,6 +416,29 @@ public class DataRefreshService {
     }
 
     /**
+     * Downloads a source and checks it; a download that breaks off or fails the check is fetched again, up to
+     * {@link #DOWNLOAD_ATTEMPTS} times. fdc.nal.usda.gov's servers do not all hold the same copy of a release (in
+     * December 2026 one of them had a Foundation zip without food.csv and food_nutrient.csv under the current name),
+     * so another request can bring the good file. When every attempt fails, the last failure fails the run.
+     */
+    private static FdcSourceResolver.Download downloadVerified(FdcSourceResolver resolver, Changed source) throws IOException {
+        String location = source.candidate().location();
+        boolean url = FdcSourceResolver.isUrl(location);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                FdcSourceResolver.Download download = resolver.fetch(location, source.replacedUnderSameName() || attempt > 1);
+                check(download.file(), source.candidate());
+                return download;
+            } catch (IOException e) {
+                if (!url || attempt >= DOWNLOAD_ATTEMPTS) {
+                    throw e;
+                }
+                logger.warn("{} (attempt {} of {}); downloading it again", e.getMessage(), attempt, DOWNLOAD_ATTEMPTS);
+            }
+        }
+    }
+
+    /**
      * The source as downloaded: the GET's ETag and Last-Modified and the size of the file on disk. A local file is
      * what the probe said; a cached download has only its size.
      */
@@ -415,6 +451,18 @@ public class DataRefreshService {
             return new SourceState(probed.location(), probed.fileName(), null, download.size(), null);
         }
         return new SourceState(probed.location(), probed.fileName(), download.etag(), download.size(), download.lastModified());
+    }
+
+    /**
+     * What to remember for a download that turned out to be the loaded file: the download's ETag and date when its
+     * copy is the newer one, so the next runs skip servers with the older copy ({@link #olderThanLoaded}).
+     */
+    static SourceState newerRecord(SourceState served, SourceState loaded) {
+        boolean sameFile = served.fileName().equals(loaded.fileName()) && served.size() != null
+                && served.size().equals(loaded.size());
+        boolean newer = served.lastModified() != null
+                && (loaded.lastModified() == null || served.lastModified().isAfter(loaded.lastModified()));
+        return sameFile && newer ? served : loaded;
     }
 
     /**

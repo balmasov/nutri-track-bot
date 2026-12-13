@@ -87,6 +87,7 @@ class DataRefreshIT {
     private static final String FOUNDATION_BROKEN = "FoodData_Central_foundation_food_csv_2027-04-29.zip";
     private static final String FOUNDATION_NEGATIVE_CARBS = "FoodData_Central_foundation_food_csv_2027-10-28.zip";
     private static final String FOUNDATION_TRUNCATED = "FoodData_Central_foundation_food_csv_2028-04-27.zip";
+    private static final String FOUNDATION_RETRIED = "FoodData_Central_foundation_food_csv_2028-10-26.zip";
     /** The Foundation chicken breast ({@code fdc_id} 2646170): its "carbohydrate, by difference" row. */
     private static final String CHICKEN_CARBS_ROW = "\"33295326\",\"2646170\",\"1005\",\"0\",";
     private static final String GENERIC_SOURCES = "('fdc_foundation', 'fdc_sr_legacy', 'fdc_fndds')";
@@ -565,11 +566,19 @@ class DataRefreshIT {
                     .get("carbs_100g")).doubleValue()).isEqualTo(-0.43);
         }
 
-        // Next week the HEAD still describes the other copy: the file is downloaded again, and as it has the name
-        // and size of the loaded one, nothing is imported.
+        // Next week the HEAD reaches the server with the older copy: its Last-Modified is older than the loaded
+        // file's, so nothing is downloaded.
         int downloadsBefore = site.downloads();
         long importsBefore = serverCount("nutri_bot.food_import_run");
         String foodsBefore = foodsState();
+        DataRefreshService.Report staleHead = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(staleHead.status()).isEqualTo("unchanged");
+        assertThat(dataset(staleHead, "fdc_foundation").note()).contains("older copy");
+        assertThat(site.downloads()).isEqualTo(downloadsBefore);
+
+        // The HEAD describes another copy with a later date: the file is downloaded again, and as it has the name
+        // and size of the loaded one, nothing is imported.
+        site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Sat, 20 Nov 2027 09:00:00 GMT"));
         DataRefreshService.Report again = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
         assertThat(again.error()).isNull();
         assertThat(again.status()).isEqualTo("unchanged");
@@ -600,16 +609,48 @@ class DataRefreshIT {
         site.publish(FOUNDATION_TRUNCATED, java.util.Arrays.copyOf(whole, whole.length * 2 / 3));
         String foodsBefore = foodsState();
         byte[] manifestBefore = Files.readAllBytes(work.resolve("packs").resolve("manifest.json"));
+        int downloadsBefore = site.downloads();
 
         DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
 
         assertThat(report.status()).isEqualTo("failed");
         assertThat(report.error()).contains(FOUNDATION_TRUNCATED).contains("not a usable FDC release");
+        assertThat(site.downloads()).as("every attempt got the cut-off file")
+                .isEqualTo(downloadsBefore + DataRefreshService.DOWNLOAD_ATTEMPTS);
         assertThat(dataset(report, "fdc_foundation").outcome()).isEqualTo(DatasetResult.Outcome.FAILED);
         assertThat(foodsState()).isEqualTo(foodsBefore);
         assertThat(Files.readAllBytes(work.resolve("packs").resolve("manifest.json"))).isEqualTo(manifestBefore);
         assertThat(work.resolve("cache").resolve(FOUNDATION_TRUNCATED)).doesNotExist();
         site.withdraw(FOUNDATION_TRUNCATED);
+    }
+
+    // ---- 10 -----------------------------------------------------------------------------------------
+
+    /**
+     * fdc.nal.usda.gov, December 2026: one of the servers had a Foundation zip without food.csv and
+     * food_nutrient.csv under the current name. Such a download is refused and fetched again; the next server has
+     * the complete release.
+     */
+    @Test
+    @Order(10)
+    void aDownloadThatFailsTheCheckIsFetchedAgain() throws Exception {
+        Path foundation = Path.of(FdcFixtures.class.getResource("/fdc").toURI()).resolve("foundation");
+        byte[] complete = zip(foundation, lines -> lines);
+        byte[] incomplete = zipWithout(foundation, Set.of("food.csv", "food_nutrient.csv"));
+        site.publish(FOUNDATION_RETRIED, complete);
+        Copy bad = new Copy(incomplete, "Thu, 28 Oct 2027 18:48:19 GMT");
+        site.nextGetsServe(FOUNDATION_RETRIED, bad, bad);
+        int downloadsBefore = site.downloads();
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+
+        assertThat(report.error()).isNull();
+        assertThat(report.status()).isEqualTo("success");
+        DatasetResult result = dataset(report, "fdc_foundation");
+        assertThat(result.outcome()).isEqualTo(DatasetResult.Outcome.IMPORTED);
+        assertThat(result.source().fileName()).isEqualTo(FOUNDATION_RETRIED);
+        assertThat(result.source().size()).isEqualTo(complete.length);
+        assertThat(site.downloads()).isEqualTo(downloadsBefore + 3);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------
@@ -665,6 +706,19 @@ class DataRefreshIT {
     /** A release zip like the real download: a top-level folder with the CSV files. */
     private static byte[] zip(Path directory, UnaryOperator<List<String>> brandedFoodEdit) throws IOException {
         return zip(directory, "branded_food.csv", brandedFoodEdit);
+    }
+
+    /** A release zip without some of its files. */
+    private static byte[] zipWithout(Path directory, Set<String> left) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes); Stream<Path> files = Files.list(directory)) {
+            for (Path file : files.sorted().filter(file -> !left.contains(file.getFileName().toString())).toList()) {
+                zip.putNextEntry(new ZipEntry("FoodData_Central_csv/" + file.getFileName()));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
     }
 
     /** A release zip whose {@code editedFile} is changed by {@code edit}. */
@@ -755,6 +809,8 @@ class DataRefreshIT {
         /** Like fdc.nal.usda.gov behind its load balancer: another server's copy answers HEAD or GET requests. */
         private final Map<String, Copy> headCopies = new ConcurrentHashMap<>();
         private final Map<String, Copy> getCopies = new ConcurrentHashMap<>();
+        /** Copies that answer the next GET requests, one each, before {@link #getCopies} or the file. */
+        private final Map<String, java.util.Queue<Copy>> nextGets = new ConcurrentHashMap<>();
         private final List<String> listed = new CopyOnWriteArrayList<>();
         private final List<String> requests = new CopyOnWriteArrayList<>();
         volatile boolean pageDown;
@@ -796,6 +852,12 @@ class DataRefreshIT {
             getCopies.put(fileName, copy);
         }
 
+        /** The next GET requests for {@code fileName} get these copies, one each, in order. */
+        void nextGetsServe(String fileName, Copy... copies) {
+            nextGets.computeIfAbsent(fileName, name -> new java.util.concurrent.ConcurrentLinkedQueue<>())
+                    .addAll(List.of(copies));
+        }
+
         void publish(String fileName, byte[] content) {
             files.put(fileName, content);
             listed.add(fileName);
@@ -806,6 +868,7 @@ class DataRefreshIT {
             files.remove(fileName);
             headCopies.remove(fileName);
             getCopies.remove(fileName);
+            nextGets.remove(fileName);
         }
 
         /** GET requests for release files so far. */
@@ -844,8 +907,11 @@ class DataRefreshIT {
                 respond(exchange, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            Copy copy = ("HEAD".equals(exchange.getRequestMethod()) ? headCopies : getCopies)
-                    .getOrDefault(name, new Copy(content, LAST_MODIFIED));
+            boolean head = "HEAD".equals(exchange.getRequestMethod());
+            java.util.Queue<Copy> queued = head ? null : nextGets.get(name);
+            Copy next = queued == null ? null : queued.poll();
+            Copy copy = next != null ? next
+                    : (head ? headCopies : getCopies).getOrDefault(name, new Copy(content, LAST_MODIFIED));
             exchange.getResponseHeaders().set("ETag", etagOf(copy.content()));
             exchange.getResponseHeaders().set("Last-Modified", copy.lastModified());
             respond(exchange, 200, "application/zip", copy.content());
