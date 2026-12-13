@@ -42,16 +42,29 @@ public class FoodSearchService {
             results.addAll(provider.search(userId, query, lang, limit));
         }
 
+        for (FoodItem food : searchReference(query, limit)) {
+            results.add(toResult(food));
+        }
+        return results.size() > limit ? List.copyOf(results.subList(0, limit)) : results;
+    }
+
+    /**
+     * Reference foods only, for callers without a user (the mobile app API): branded foods first when
+     * the query contains a brand word or asks for packaged products, then the generic foods of
+     * {@link #referenceFoods}. Never the foods, products or recipes of a bot user.
+     */
+    public List<FoodItem> searchReference(SearchQuery query, int limit) {
+        if (query.isEmpty() || limit <= 0) {
+            return List.of();
+        }
         boolean brandFirst = query.packaged() || repository.containsBrandWord(query.tokens());
         List<FoodHit> branded = brandFirst ? repository.searchBranded(query, limit) : List.of();
         List<FoodHit> generic = referenceFoods(query, limit);
 
-        List<FoodHit> reference = new ArrayList<>(branded);
-        reference.addAll(generic);
-        for (FoodHit hit : reference) {
-            results.add(toResult(hit.food()));
-        }
-        return results.size() > limit ? List.copyOf(results.subList(0, limit)) : results;
+        List<FoodItem> reference = new ArrayList<>();
+        branded.forEach(hit -> reference.add(hit.food()));
+        generic.forEach(hit -> reference.add(hit.food()));
+        return reference.size() > limit ? List.copyOf(reference.subList(0, limit)) : reference;
     }
 
     /** Generic reference foods, ranked, collapsed and diversified. */

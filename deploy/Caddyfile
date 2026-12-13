@@ -1,14 +1,40 @@
-# HTTPS reverse proxy for the Telegram Mini App (prompt 08 C). Started only with the compose profile
-# "miniapp": `docker compose --profile miniapp up -d` (or COMPOSE_PROFILES=miniapp in .env).
+# HTTPS reverse proxy for the Telegram Mini App (prompt 08 C) and the mobile app's food API (app stage 2,
+# S2-01). Started only with the compose profile "miniapp": `docker compose --profile miniapp up -d` (or
+# COMPOSE_PROFILES=miniapp in .env).
 # Caddy gets and renews a Let's Encrypt certificate for MINIAPP_DOMAIN automatically (DNS A/AAAA record
 # pointing to this server and ports 80 + 443 open are required).
+#
+# Privacy: there is no `log` directive on purpose. Caddy then writes no access log, so no client address is
+# ever stored next to a search text or a barcode (README "Privacy").
 {$MINIAPP_DOMAIN} {
 	encode zstd gzip
 
-	# Only the Mini App is public: the SPA and its initData-checked API. Actuator and everything else stay
-	# private (the app port is published on 127.0.0.1 only).
-	@miniapp path /app /app/* /api/miniapp/*
-	handle @miniapp {
+	# Offline packs of the mobile app: big, immutable files, served straight from the packs volume (byte
+	# ranges for resumed downloads, ETag) without going through the app. Only well-formed names are looked up,
+	# so nothing else in the volume (manifest.json, files being built) can be fetched this way. The manifest
+	# itself comes from the app (/api/app/v1/packs/manifest) and names the sha256 of every file.
+	@pack path_regexp pack ^/api/app/v1/packs/([a-z0-9_]+)/([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)\.sqlite\.gz$
+	handle @pack {
+		root * /srv/packs
+		rewrite * /{re.pack.1}/{re.pack.2}.sqlite.gz
+
+		@published file
+		handle @published {
+			header Content-Type application/gzip
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Content-Type application/json
+			respond `{"error":"not_found"}` 404
+		}
+	}
+
+	# Public: the Mini App (the SPA and its initData-checked API) and the food API of the mobile app (no
+	# accounts; the app limits the request rate per client address, which it takes from the X-Forwarded-For
+	# header Caddy sets). Actuator and everything else stay private (the app port is published on 127.0.0.1 only).
+	@app path /app /app/* /api/miniapp/* /api/app/*
+	handle @app {
 		reverse_proxy app:8080
 	}
 	handle {
