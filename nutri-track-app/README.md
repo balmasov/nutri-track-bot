@@ -76,7 +76,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | Package | From the bot | What it does |
 |---|---|---|
 | `food.model`, `food.product` | `food/model`, `food/product` | Nutrients (null = unknown), sources and confidence, prep states, GTIN normalization and UPC-E, plausibility, products and label servings |
-| `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
+| `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, then the user's own products (added from a label), generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |

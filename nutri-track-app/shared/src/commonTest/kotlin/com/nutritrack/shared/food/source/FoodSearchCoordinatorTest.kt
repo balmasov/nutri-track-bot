@@ -1,11 +1,14 @@
 package com.nutritrack.shared.food.source
 
 import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.search.FoodSearchResult
 import com.nutritrack.shared.food.source.FoodSearchState.Server
+import com.nutritrack.shared.label.LabelInput
+import com.nutritrack.shared.label.ServingInput
 import com.nutritrack.shared.net.RemoteException
 import com.nutritrack.shared.support.FakeServer
 import com.nutritrack.shared.support.Fixtures
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -320,5 +324,39 @@ class FoodSearchCoordinatorTest {
         assertEquals(setOf(Fixtures.BUCKWHEAT_DRY, Fixtures.BUCKWHEAT_COOKED), states.first().results.map { it.id }.toSet())
         assertEquals(states.first().results.map { it.id } + 60L, states.last().results.map { it.id })
         assertEquals(listOf(true, true, false), states.last().results.map { it.onDevice })
+    }
+
+    @Test
+    fun theUsersOwnProductsAreFoundOnlineAndOffline() = runTest {
+        val server = FakeServer()
+        val core = testCore(server = server.access()).also(Fixtures::seed)
+        val product = UserProductService.LabelProduct(
+            gtin = "4607001234560", name = "Buckwheat crackers", serving = ServingInput.Serving(50.0, "g", "50 g"),
+            basis = UserProductService.Basis.PER_100, values = LabelInput.Values(380.0, 3.0, 75.0, 12.0),
+        )
+        val crackers = assertIs<UserProductService.Saved>(core.userProducts.submit(product)).foodId
+        server.search["buckwheat"] = FakeServer.searchAnswer(
+            FakeServer.food(Fixtures.BUCKWHEAT_DRY, "Buckwheat groats, roasted, dry", 346.0, state = "dry"),
+            FakeServer.food(60, "Buckwheat flour, whole-groat", 335.0),
+        )
+        val coordinator = FoodSearchCoordinator(core.localFoods, core.remoteFoods, { core.appState.get().offlineOnly },
+            core.serverFoods::onDevice, 250.milliseconds, StandardTestDispatcher(testScheduler))
+
+        val online = coordinator.search("buckwheat", "en", 40).toList().last()
+        assertEquals(Server.ANSWERED, online.server)
+        assertEquals(FoodSearchResult.Type.USER_FOOD, online.results.first().type)
+        assertEquals(crackers, online.results.first().id)
+        assertEquals(1, online.results.count { it.id == crackers })
+        assertEquals(60L, online.results.last().id) // the server's food that the phone has not, after the local ones
+
+        server.down = true
+        val unreachable = coordinator.search("buckwheat", "en", 40).toList().last()
+        assertEquals(Server.UNREACHABLE, unreachable.server)
+        assertEquals(crackers, unreachable.results.first().id)
+
+        core.appState.setFoodMode(FoodMode.OFFLINE_ONLY)
+        val offline = coordinator.search("buckwheat", "en", 40).toList()
+        assertEquals(listOf(Server.NOT_ASKED), offline.map { it.server })
+        assertEquals(crackers, offline.single().results.first().id)
     }
 }
