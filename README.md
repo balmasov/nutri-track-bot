@@ -529,6 +529,10 @@ docker compose run --rm importer --refresh-data   # the same run on demand (exit
 curl http://localhost:8080/actuator/datarefresh   # last run, its datasets, the published packs
 ```
 
+The importer (`--import-fdc`, `--import-off`, `--refresh-data`) always runs with `--bot.mode=none
+--off.import-job.enabled=false --scheduler.enabled=false`. Giving one of these again is harmless (it counts once);
+another value for them is ignored with a warning.
+
 A second run without new releases changes nothing (status `unchanged`, same manifest). **Resources:** a new
 Branded release needs about 2 GB of RAM for a few minutes, and a changed Open Food Facts dump is a ~14 GB
 download that is streamed, not stored. On a small server set `DATA_REFRESH_ENABLED=false` and start the
