@@ -50,7 +50,8 @@ fdc:
     cache-dir: ${FDC_IMPORT_CACHE_DIR:}
 
 # Open Food Facts (ODbL) barcode fallback.
-off:
+# The key is quoted on purpose: a bare `off` is the boolean false in YAML, and the block would not be read.
+"off":
   user-agent: ${OFF_USER_AGENT:NutriTrackBot/1.0 (Telegram food logging bot)}
   dump-url: ${OFF_DUMP_URL:https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz}
   import-job:
