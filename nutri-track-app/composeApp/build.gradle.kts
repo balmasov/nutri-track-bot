@@ -18,8 +18,9 @@ kotlin {
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
         // Compose Multiplatform resources (strings, fonts, drawables) are packaged as Android assets.
         androidResources { enable = true }
-        // commonTest runs on the host JVM: ./gradlew :composeApp:testAndroidHostTest
-        withHostTest {}
+        // commonTest runs on the host JVM: ./gradlew :composeApp:testAndroidHostTest. With the Android resources, so
+        // Robolectric can start an AppCompat activity (ui/onboarding/AppLanguageTest).
+        withHostTest { isIncludeAndroidResources = true }
     }
     // Declared so commonMain is compiled as real common code; they build on macOS only.
     iosArm64()
@@ -43,6 +44,8 @@ kotlin {
             implementation(libs.activity.compose)
             // Downloads of the offline food databases that go on when the app is left (packs/PackDownloadWorker).
             implementation(libs.work.runtime)
+            // The language chosen on Welcome on Android 8-12 (ui/onboarding/AppLanguage.android.kt).
+            implementation(libs.appcompat)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
