@@ -13,6 +13,7 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.more_about
 import com.nutritrack.app.resources.more_about_state
 import com.nutritrack.app.resources.more_backup
+import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.more_goals
 import com.nutritrack.app.resources.more_goals_not_set
 import com.nutritrack.app.resources.nav_more
@@ -23,11 +24,15 @@ import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.theme.NutriTheme
 import org.jetbrains.compose.resources.stringResource
 
-/** What the More rows show. [goalKcal] null = no calorie goal; [backupState] is `backupRowState(...)`. */
+/**
+ * What the More rows show. [goalKcal] null = no calorie goal; [backupState] is `backupRowState(...)`;
+ * [foodDatabases] is `foodDatabasesRowState(...)`, e.g. "Online · 1 pack on this phone".
+ */
 data class MoreRowsState(
     val goalKcal: Double?,
     val backupState: String,
     val backupFailed: Boolean,
+    val foodDatabases: String,
     val appVersion: String,
 )
 
@@ -41,6 +46,7 @@ fun MoreScreen(
     state: MoreRowsState,
     onGoals: () -> Unit,
     onBackup: () -> Unit,
+    onFoodDatabases: () -> Unit,
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -65,6 +71,13 @@ fun MoreScreen(
                     state = state.backupState,
                     failed = state.backupFailed,
                     onClick = onBackup,
+                )
+            }
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_food_databases),
+                    state = state.foodDatabases,
+                    onClick = onFoodDatabases,
                 )
             }
             item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
@@ -102,10 +115,12 @@ private fun MoreScreenPreview() = NutriTheme {
             goalKcal = 2000.0,
             backupState = "Automatic · this phone only",
             backupFailed = false,
+            foodDatabases = "Online · 1 pack on this phone",
             appVersion = "0.1",
         ),
         onGoals = {},
         onBackup = {},
+        onFoodDatabases = {},
         onAbout = {},
     )
 }

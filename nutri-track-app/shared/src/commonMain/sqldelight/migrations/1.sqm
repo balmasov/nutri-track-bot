@@ -1,0 +1,78 @@
+-- Schema version 1 -> 2 (app stage 2, S2-02): online food search through our server and offline packs.
+-- Written for the SQLite of Android 8 (3.18): no DROP COLUMN, no RENAME COLUMN, so a changed table is rebuilt.
+
+-- app_state: food_mode replaces off_lookup_enabled. The old switch only turned off the barcode lookup at Open Food
+-- Facts; whoever had it off did not want lookups to leave the phone, so they start in offline-only mode.
+CREATE TABLE app_state_v2 (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    onboarded_at        INTEGER,
+    goal_prompted_at    INTEGER,
+    off_notice_shown_at INTEGER,
+    food_mode           TEXT    NOT NULL DEFAULT 'online' CHECK (food_mode IN ('online', 'offline_only')),
+    theme               TEXT    NOT NULL DEFAULT 'system' CHECK (theme IN ('system', 'light', 'dark')),
+    offsite_offered_at  INTEGER
+);
+
+INSERT INTO app_state_v2 (id, onboarded_at, goal_prompted_at, off_notice_shown_at, food_mode, theme, offsite_offered_at)
+SELECT id, onboarded_at, goal_prompted_at, off_notice_shown_at,
+       CASE WHEN off_lookup_enabled = 0 THEN 'offline_only' ELSE 'online' END, theme, offsite_offered_at
+FROM app_state;
+
+DROP TABLE app_state;
+
+ALTER TABLE app_state_v2 RENAME TO app_state;
+
+-- barcode_request: server_unknown_at replaces off_live_checked_at. The table is a cache, so it starts empty.
+DROP TABLE barcode_request;
+
+CREATE TABLE barcode_request (
+    gtin               TEXT PRIMARY KEY,
+    first_requested_at INTEGER NOT NULL,
+    last_requested_at  INTEGER NOT NULL,
+    request_count      INTEGER NOT NULL DEFAULT 1,
+    server_unknown_at  INTEGER
+);
+
+-- Offline packs and foods cached from the server (Pack.sq).
+CREATE TABLE installed_pack (
+    name            TEXT PRIMARY KEY,
+    version         TEXT    NOT NULL,
+    built_at        INTEGER NOT NULL,
+    installed_at    INTEGER NOT NULL,
+    size            INTEGER NOT NULL,
+    row_counts      TEXT    NOT NULL,
+    source_releases TEXT    NOT NULL,
+    licence         TEXT    NOT NULL,
+    licence_url     TEXT    NOT NULL,
+    licence_notice  TEXT    NOT NULL,
+    attribution     TEXT    NOT NULL
+);
+
+CREATE TABLE pack_setting (
+    name      TEXT PRIMARY KEY,
+    wifi_only INTEGER NOT NULL
+);
+
+CREATE TABLE pack_manifest (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    json       TEXT    NOT NULL,
+    checked_at INTEGER NOT NULL
+);
+
+CREATE TABLE food_stub (
+    food_id INTEGER PRIMARY KEY REFERENCES food (id) ON DELETE CASCADE
+);
+
+-- Indexes for the foreign keys onto food: deleting a pack removes up to hundreds of thousands of foods, and each
+-- deleted food looks its references up in every one of these tables.
+CREATE INDEX idx_food_superseded ON food (superseded_by);
+
+CREATE INDEX idx_food_barcode_food ON food_barcode (food_id);
+
+CREATE INDEX idx_food_barcode_user_food ON food_barcode_user (food_id);
+
+CREATE INDEX idx_saved_meal_item_food ON saved_meal_item (food_id);
+
+CREATE INDEX idx_diary_entry_food ON diary_entry (food_id);
+
+CREATE INDEX idx_recipe_ingredient_food ON recipe_ingredient (food_id);

@@ -9,7 +9,7 @@ Three modules:
 |---|---|
 | `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
 | `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme (light, dark, system; optional wallpaper colours), navigation shell with four placeholder destinations (five with coach mode), formatting, EN/RU strings, shared components (top bar, FAB, date navigation, week strip, goal bars, rows, amount field, Undo snackbar). |
-| `androidApp` | A thin Android application: `MainActivity` and the manifest. |
+| `androidApp` | A thin Android application: `MainActivity`, the manifest and the build's server address (`APP_API_BASE_URL`). |
 
 Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).
 
@@ -17,16 +17,56 @@ Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md)
 
 ```sh
 cd nutri-track-app
-./gradlew :shared:jvmTest                 # domain tests, any OS with JDK 17+
-./gradlew :composeApp:testAndroidHostTest # UI foundation tests (formatting, strings, component logic)
-./gradlew :androidApp:assembleDebug       # the Android app; needs the Android SDK
-./gradlew :androidApp:installDebug        # onto a running emulator or device
-./gradlew :shared:iosSimulatorArm64Test   # macOS with Xcode only
+./gradlew :shared:jvmTest                              # domain tests, any OS with JDK 17+
+./gradlew :shared:verifySqlDelightMigration            # the .sqm migrations against the schema snapshots
+./gradlew :composeApp:testAndroidHostTest              # UI tests (formatting, strings, component and screen logic)
+                                                       # and the Android database driver (Robolectric)
+./gradlew :composeApp:compileCommonMainKotlinMetadata  # the common code uses nothing that exists on the JVM only
+./gradlew :androidApp:assembleDebug                    # the Android app; needs the Android SDK
+./gradlew :androidApp:installDebug                     # onto a running emulator or device
+./gradlew :shared:iosSimulatorArm64Test                # macOS with Xcode only
 ```
 
 The Android build needs the Android SDK (`ANDROID_HOME` or `sdk.dir` in `local.properties`) with its licenses
 accepted. It compiles against API 37.2 (required by the current AndroidX libraries); `targetSdk` is 36, `minSdk` 26.
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
+
+CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first five commands on every pull
+request into `mobile-app` or `master` that touches the app, the API contract or the pack schema. Its last step
+prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
+
+`composeApp/src/androidHostTest/.../data/AndroidDriverFactoryTest` tests the Android `DriverFactory` of `shared`
+with Android's own database helper and a real SQLite on the host JVM (Robolectric, which downloads the Android
+classes it runs on first use, about 150 MB): a pack file with a version number above the app's own is read and
+not refused as a downgrade, and the app's database answers queries while a long transaction writes. The tests of
+`shared` run on the desktop driver and cannot see that code, which is why this test lives in `composeApp`.
+
+### The server address
+
+The app talks to one host, our server with the app food API (`/api/app/v1`, contract:
+[`docs/api/app-food-api.yaml`](../docs/api/app-food-api.yaml)). Its address is a setting of the build, not of the
+code:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not an `https` address. | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
+| `APP_API_KEY` | empty | Only when the server has `APP_API_KEY` set: sent as `X-App-Key`. It ships inside the app, so it is not a secret. |
+
+Plain HTTP is allowed in debug builds only (`androidApp/src/debug/AndroidManifest.xml`); a release build needs an
+`https` address. To try the app against a local server: start the server from the repository root (`docker compose
+up`, see the root README), fill it and build the packs with `docker compose run --rm importer --refresh-data`, then
+`./gradlew :androidApp:installDebug` on the emulator. For a phone on the same network pass your machine's address
+as `APP_API_BASE_URL`.
+
+### Tests against the server's files
+
+`ApiContractTest` and `PackSchemaDriftTest` (`shared/src/jvmTest/.../contract`) compare the app with the server's
+side of the repository: the examples and field names of `docs/api/app-food-api.yaml`, and the tables of
+`nutri-track-bot/src/main/resources/packs/pack-schema.sql`. Both files are in this repository, so the tests run
+in every build. They are **skipped** only in a checkout without these files (a branch from before the server's
+app API was merged); `-Pnutritrack.server.checkout=<path>` points them at another checkout. CI does not accept a
+skipped test. `NoOtherHostsTest` fails on any URL, HTTP client or phone-home library in the app's code that is
+not on its short list.
 
 ## What is in `shared/`
 
@@ -40,19 +80,28 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |
-| `barcode`, `food.off`, `label` | `food/search/BarcodeLookupService`, `food/off`, `barcode/label` | Barcode lookup: FDC Branded → own products → cached Open Food Facts → live OFF API (rate limited, Ktor); add a product from its label with the Atwater check |
+| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (FDC Branded → own products → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
+| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
+| `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
+| `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
 | `goals` | (app only) | One daily goal: kcal and macros in grams or percent (the other form derived, "adds up to" kcal); `DaySummary`/`GoalProgress` for the diary bars (neutral over-goal geometry, "at least" when values are missing, lite = kcal + protein) |
-| `app` | (app only) | `AppState` in the database so it survives a restore: onboarded, goal card answered, first-scan notice, Open Food Facts lookup switch, theme, off-phone copy offer; `hasAnyEntry`, `daysWithEntries`, `datesWithEntries` for first-run cards and the week strip |
+| `app` | (app only) | `AppState` in the database so it survives a restore: onboarded, goal card answered, first-scan notice, food mode (online / offline only), theme, off-phone copy offer; `hasAnyEntry`, `daysWithEntries`, `datesWithEntries` for first-run cards and the week strip |
 | `backup` | (app only) | Versioned JSON backup of the whole user database (`exportJson`, `read` → preview, `restore` in one transaction); reference foods it points at travel with it and are matched by `source`/`source_ref` |
 
 Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighPreferences`), and a barcode
-`NotFound` carries its reason (not found, offline, lookup off). Recipes never drop an unfinished version silently:
-`start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with `discardUnfinished = true`.
-Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
+`NotFound` carries its reason (not found, server unreachable, offline-only mode). Recipes never drop an unfinished
+version silently: `start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with
+`discardUnfinished = true`. Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
 
-The schema has no migrations yet (nothing is released): tables are edited in place. From the first release on,
-schema changes go into `.sqm` migration files and, when they add user data, into the backup format.
+**Schema changes are migrations.** The schema version is 2: `sqldelight/migrations/1.sqm` takes a stage 1 database
+(version 1, snapshot in `sqldelight/databases/1.db`) to the current one, and `verifySqlDelightMigration` checks that
+the result equals a fresh database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it
+adds user data, also into the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore).
+Offline packs carry the app's tables, so a change of `food`, `food_portion`, `branded_serving`, `food_alias`,
+`raw_cooked_pair`, `food_barcode`, `brand_word` or `off_product` must be made on the server's
+`pack-schema.sql` too (`PackSchemaDriftTest`), and raises `minAppSchemaVersion` of the packs when old apps cannot
+read the new form.
 
 Telegram-specific parts (bot dialogs, keyboards, callback data, reminders/scheduler, weekly chart, export, Mini App)
 were not ported: the app will do those in its UI or with platform APIs.
@@ -91,13 +140,173 @@ is `backupRowState(backup.state)`.
   bucket and order; `similarity`/`word_similarity` are reimplemented like pg_trgm for the typo fallback.
 - **Day boundaries follow the phone's time zone** until the user picks one (the bot defaulted to America/New_York
   because Telegram does not tell a bot the user's zone).
-- **Barcode lookup is `suspend`** (network); the rest is synchronous database work, to be called off the main thread.
+- **Barcode lookup, the online search, `cacheFood` and the pack functions are `suspend`** (network); the rest is
+  synchronous database work, to be called off the main thread.
 - No Kotlin `!!` anywhere.
 
-## Open question for the next step: the reference food database
+## Food data: our server, offline packs, offline-only mode
 
-The bot imports USDA FDC (and optionally the Open Food Facts dump) into PostgreSQL on the server. The app needs these
-foods on the device: `ReferenceDataWriter` is the API to fill them in, but building and shipping the data (a prebuilt
-SQLite asset generated from the bot's importer, or a download on first start) is still to be decided. Branded FDC is
-large (~400k foods); generic foods (Foundation + SR Legacy + FNDDS, ~15k) with the Russian aliases are small enough to
-bundle.
+A clean install has no food database. The foods come from our server (the bot's PostgreSQL with USDA FDC and Open
+Food Facts, see the root README "App API"), in two ways, and the user chooses in **More → Food databases**:
+
+| Mode (`AppState.foodMode`) | Search and barcodes | Network |
+|---|---|---|
+| **Online** (default) | The phone first, then our server | Our server only |
+| **Offline only** | The phone only | None at all |
+
+**One host.** `net/AppHttp` is the only place where an HTTP client is created. It sends a request only to the
+host of `APP_API_BASE_URL` (anything else fails with `ForeignHostException`, redirects are not followed) and fails
+with `OfflineOnlyException` before a connection is opened when the mode is offline-only. Going offline-only
+(`NutriCore.setFoodMode`, or `applyFoodMode()` after a restore) also closes the connections that the online mode
+left open, so that not even the closing of an idle connection is exchanged later (Android and JVM; not yet on
+iOS). Requests carry no user
+identifier: `User-Agent: NutriTrack/<version>`, the optional `X-App-Key`, and the search text or barcode. The app
+never calls USDA, Open Food Facts or anyone else; the server does that. A build without `APP_API_BASE_URL` has no
+server at all (`NutriCore.hasServer` is false) and works on the phone's own data.
+
+**Search** (`NutriCore.foodSearch`, a `FoodSearchCoordinator`): the phone's results come first, without waiting
+for the server (the user's recipes, then local foods); in online mode the server is asked 250 ms after the last
+keystroke and its foods are appended without those already listed (same food id). The phone is searched 200 ms
+after the last keystroke, as before this stage: the search of the phone cannot be stopped once it runs, so a
+query that is replaced while it waits costs nothing, and fast typing starts one search, not one per key. A newer
+query cancels the request to the server. When the server gives no answer the list stays and the state says
+`UNREACHABLE`: the screen shows one quiet line, never a dialog.
+
+**Cache-on-use** (`NutriCore.cacheFood(id)`, `data/ServerFoodStore`): a server food the user opens is stored on
+the phone with its portions, label serving, aliases, barcodes and raw/cooked pairs before the amount sheet shows it,
+so Recent, Frequent, the diary, recipes and the offline mode work without the server afterwards. Server ids are
+used as they are (they are below `USER_ID_BASE`). A `food` row is updated or inserted, never replaced, and a row
+whose id belongs to another food on this phone is refused. Every barcode answer of the server is stored too; a
+barcode the server does not know is not asked again for a day.
+
+- A food that is on the phone already but incomplete (a bare row after a restored backup, a food kept after its
+  pack was deleted) can be logged as it is, so the server gets 2 seconds to complete it
+  (`RemoteFoodSource.REFRESH_TIMEOUT`); the amount sheet does not wait for a slow connection. A food the server
+  cannot complete is asked for once per app start, not on every opening.
+- An answer the local tables do not take (a value the app's schema does not allow, say from a newer server) is a
+  `ServerDataException`: nothing of it is stored and the sheet says "not loaded". An alias in a language other
+  than EN and RU is simply left out.
+
+**`energy_dense` is the app's.** The server marks foods energy-dense from 250 kcal per 100 g, the app from 400
+(`EnergyDensity.DEFAULT_KCAL`). The flag is recomputed with the app's threshold whenever a server row is stored
+and when a pack is imported; the server's value is never used. All other numbers are stored as they came, and
+`null` stays `null`.
+
+### Offline packs
+
+`NutriCore.packs` (`packs/PackManager`) handles the three packs of `GET /packs/manifest`:
+
+| Pack | Contents | "Wi-Fi only" by default |
+|---|---|---|
+| `generic` | Foundation, SR Legacy and FNDDS foods with portions, RU/EN aliases, raw/cooked pairs, brand words | off |
+| `branded` | USDA Branded foods with label servings and barcodes | on |
+| `off_us` | Open Food Facts products (ODbL; the attribution of the pack is shown with it) | on |
+
+Install and update are the same steps: read the manifest → download to `files/packs/` (continues a partial file
+with an HTTP `Range` request; a download that stops early keeps what it has) → check size and `sha256` → gunzip →
+check that the file is this pack and that `minAppSchemaVersion` is not above the app's schema version → import →
+delete the files. The import is **one transaction of the app's database**: rows are upserted by id, rows of the
+pack's sources that the pack no longer has become `active = 0` (nothing is deleted, the diary and recipes may refer
+to them), child rows of the pack's foods are rewritten. Any failure rolls the whole import back and leaves the
+previous data as it was. Deleting a pack deletes its foods that nothing refers to and deactivates the rest.
+
+What is kept and what is not:
+
+- An install that is **stopped** (the user cancels, the system ends the background work, the app is closed) keeps
+  what was downloaded, the complete file included: the next run checks it again and imports it without a new
+  download. Only the unpacked copy is removed.
+- A file that **failed to install** (damaged, not this pack, needs a newer app, does not fit the foods on the
+  phone) is deleted.
+- Changing "Wi-Fi only" while a download waits or runs queues it again under the new rule: turned on during a
+  download on mobile data, the download stops there and waits for Wi-Fi with what it has.
+
+**Known limit: the import holds the database's write transaction until it is done.** For the basic pack that is a
+few seconds. A made-up `branded` pack of 450 000 products (26 MB to download, 145 MB unpacked; the real pack's
+size was not available for the test) took 23 to 36 seconds to import on the emulator of a desktop computer, and
+deleting it took about 40; a phone will need longer. In that time the screens go on reading, because the Android
+database is opened with **write-ahead logging** (`DriverFactory.android.kt`; without it every query waited and
+the diary stayed blank until the import was done). A write waits: a food logged during the import was saved when
+the import had finished, about 15 seconds later. So that such an entry does not look lost, **a banner above every
+screen** says "Updating the food database — new entries will appear in a few seconds" for as long as a pack is
+imported or removed (`PacksState.changingFoods`, `ui/components/DatabaseBusyBanner`, placed by `NutriAppShell`).
+The wait itself follows from "one transaction, all or nothing"; importing into staging tables and swapping them
+in would remove it and is not done.
+The write-ahead log file keeps the size of the last import or delete (up to the pack's size) until the next
+write to the database, then it is cut back to 0.5 MB.
+
+SQLite before 3.32 (Android 8 to 11) takes at most 999 parameters in a statement, the desktop SQLite of the tests
+32 766. The JVM test database is therefore opened with the limit of 999 (`support/TestDatabase.jvm.kt`), so a list
+that is too long for an old phone fails in the tests too; lists of ids are passed in chunks of 500.
+
+Two deliberate differences from the prompt of this stage:
+
+- **No `ATTACH`.** The pack is opened as a second, read-only database (`DriverFactory.openPack`) and read in pages
+  while the rows are written inside the app database's transaction. `ATTACH` cannot run inside a transaction on
+  the SQLite of older Android versions, and the Android driver gives no way to attach on the connection that holds
+  the transaction. The guarantees are the same: one transaction, all or nothing.
+- **A pack never changes what a food is.** If a pack's food id is already used on the phone by a food of another
+  source or source reference, the import stops (`PackFailure.STORAGE`, "couldn't be saved on this phone") instead
+  of overwriting it.
+
+On Android the installs run in WorkManager (`composeApp/androidMain/.../packs/PackDownloadWorker`): the work needs
+a network (an unmetered one with "Wi-Fi only"), survives leaving the screen and the app, and is retried with a
+growing pause when the server cannot be reached. There is no foreground service and no notification: the system may
+stop a long download after about ten minutes, and the next run continues the file where it stopped. Pack files are
+not part of Android's Auto Backup (only `files/autobackup/` is). On other platforms `InAppPackDownloads` runs the
+install in the app's scope; **the iOS unpacking of a pack (`gunzip`) is not written yet** and throws, so packs
+cannot be installed on iOS, and the iOS code of this stage has not been compiled (it needs macOS).
+
+### Privacy
+
+- Online mode sends to our server what the user types into the food search, the barcodes they look up, and the
+  names of the packs they download. Nothing identifies the user or the phone; the server does not log query text
+  (root README "App API").
+- Offline-only mode makes no network request of any kind. `OfflineOnlyModeTest` and `AppHttpTest` hold this for the
+  domain, `PlatformHttpTest` for the open connections of the real engine; the app has no other network code
+  (`NoOtherHostsTest`).
+- The diary, recipes, goals and backups never leave the phone through this code.
+
+`docs/ux/UX-FOUNDATION.md` was written before this stage and still says that the app never contacts our server and
+that Open Food Facts is asked directly; where it differs, this section is the current behaviour.
+
+### Manual check (emulator, 2026-12-12)
+
+Pixel 7, API 35, against a local server filled by `--refresh-data` with the real SR Legacy, FNDDS and Foundation
+releases (13 653 basic foods, a 1.3 MB pack) and the server's small test sets for Branded and Open Food Facts.
+Screenshots: [`docs/screenshots/stage2`](docs/screenshots/stage2).
+
+1. A stage 1 install was updated in place: the database went from schema 1 to 2, the mode became `online`.
+2. Clean install: the line under the search; "chicken breast" and «гречка» find USDA foods from the server
+   ("Online" on each row); a server food opens (one `GET /foods/{id}`) and logs.
+3. Airplane mode: the logged food is in Recent and in search, with the quiet "Offline" line.
+4. More → Food databases: `generic` downloads (WorkManager), imports and shows its version date; the pack files
+   are gone from `files/packs` afterwards; `energy_dense` is set from 400 kcal only.
+5. Offline only: search (EN and RU), the amount sheet and logging work, also in airplane mode. From the switch
+   on, the app's traffic counters (`dumpsys netstats`, the app's uid) stayed exactly the same over 4.5 minutes of
+   use, and the server's access log got no line.
+6. A second refresh on the server published newer `generic` and `branded` packs: "Check for updates" → "Update
+   available" → Update; a product that the new pack no longer has stayed on the phone as inactive.
+7. Delete `generic`: the three foods in the diary stayed (inactive), everything else of it was removed; choosing
+   Offline only then asks to download the basic foods first.
+8. Russian UI (plural forms, dates, sizes).
+9. A large pack (a made-up `branded` pack of 450 000 products, published in the test server's folder): installed,
+   updated twice and deleted. While it was imported the diary stayed readable, and a food logged in that time was
+   saved when the import ended. After the delete the database file went from 176 MB back to 6 MB.
+10. An interrupted download, with the emulator's network marked as metered and the download slowed to 1 MB/s:
+    started with "Wi-Fi only" off, the switch was turned on at 18 % → the download stopped there, the row said
+    "Waiting for Wi-Fi" and stayed so; with the network unmetered again the download went on from where it was
+    (one request with `Range: bytes=5795561-`) and the pack was installed.
+11. The app was stopped by force while the pack was being imported: the system started the work again, which
+    read the manifest, did not download the file a second time, imported it and left `files/packs` empty.
+
+12. A pack whose file carries a version number above the app's own (`PRAGMA user_version = 5`, 450 000 made-up
+    products) was downloaded and installed: Android's helper did not refuse it as a downgrade.
+13. The banner "Updating the food database — new entries will appear in a few seconds" was on the Food databases
+    screen, the diary and Add food while that pack was imported, and went when the import ended. A food logged
+    under the banner was in the diary afterwards (396 → 492 kcal). In Russian the banner was seen while the pack
+    was deleted.
+
+Not checked by hand: barcode lookups (the scanner screen does not exist yet; the lookup order has unit tests), a
+real phone (speed of a large import, a real mobile network), Android 8 to 11 (the limit of 999 parameters is held
+by the tests only), and the real `branded` and `off_us` packs (the test server had small test sets and the made-up
+pack).

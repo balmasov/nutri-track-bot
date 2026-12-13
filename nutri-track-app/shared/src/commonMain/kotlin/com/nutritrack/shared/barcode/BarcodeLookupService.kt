@@ -1,25 +1,33 @@
 package com.nutritrack.shared.barcode
 
-import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.data.OffProductRepository
 import com.nutritrack.shared.food.model.FoodItem
 import com.nutritrack.shared.food.model.Gtin
 import com.nutritrack.shared.food.model.OffProduct
-import com.nutritrack.shared.food.off.OffApiClient
-import com.nutritrack.shared.food.off.OffApiException
+import com.nutritrack.shared.food.source.BarcodeHit
+import com.nutritrack.shared.food.source.FoodDataSource
+import com.nutritrack.shared.net.RemoteException
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 /**
- * Barcode lookup: `food_barcode` (FDC Branded) → the user's own products added from the label → `off_product`
- * (OFF products cached on the device) → live OFF API call (last resort, rate limited, answer cached) → not found.
- * A typed 8-digit code is tried as EAN-8 and then as UPC-E expanded to UPC-A.
+ * Barcode lookup: the phone first (`food_barcode` of FDC Branded → the user's own products added from the label →
+ * `off_product`), then our server (online mode only; its answer is stored on the phone), then not found. The app
+ * never asks Open Food Facts or any other host: the server does that. A typed 8-digit code is tried as EAN-8 and
+ * then as UPC-E expanded to UPC-A.
+ *
+ * @param remote       null: this build has no server
+ * @param offlineOnly  the mode, read for every lookup
+ * @param recheckAfter how long a barcode the server does not know is not asked again
  */
 class BarcodeLookupService(
-    private val foods: FoodRepository,
-    private val offProducts: OffProductRepository,
-    private val offApi: OffApiClient?,
+    private val local: FoodDataSource,
+    private val remote: FoodDataSource?,
+    private val requests: OffProductRepository,
     private val clock: Clock,
-    private val offLookupEnabled: () -> Boolean = { true },
+    private val offlineOnly: () -> Boolean = { false },
+    private val recheckAfter: Duration = RECHECK_AFTER,
 ) {
     sealed interface Result {
         val gtin: String
@@ -32,59 +40,71 @@ class BarcodeLookupService(
     data class FoundUserProduct(override val gtin: String, val food: FoodItem) : Result
     data class NotFound(override val gtin: String, val reason: NotFoundReason = NotFoundReason.NOT_FOUND) : Result
 
-    /** Why a code was not found, for the scanner's not-found, offline and lookup-off states. */
+    /** Why a code was not found, for the scanner's not-found, unreachable and offline-only states. */
     enum class NotFoundReason {
-        /** Not on the device, and Open Food Facts does not know it (or was asked recently). */
+        /** Not on the phone, and our server knows no product for it (or said so recently). */
         NOT_FOUND,
 
-        /** The Open Food Facts lookup is turned off in Privacy (or the app has no network client). */
-        LOOKUP_OFF,
+        /** Not on the phone, and the server is not asked: offline-only mode (or a build without a server). */
+        OFFLINE_ONLY,
 
-        /** Open Food Facts could not be reached (offline, server error or the app's own rate limit). */
-        OFFLINE,
+        /** Not on the phone, and the server gave no answer (no connection, busy, or its own lookup failed). */
+        UNREACHABLE,
     }
 
     /** @param barcode digits as typed; leading zeros do not matter */
     suspend fun lookup(barcode: String): Result {
         val candidates = Gtin.candidates(barcode)
         require(candidates.isNotEmpty()) { "Not a barcode: $barcode" }
-        return lookupCandidates(candidates)
+        val typed = barcode.trim().replace(" ", "").replace("-", "")
+        // The server takes the digits as typed (8 or 12 to 14 of them) and tries EAN-8 and UPC-E itself.
+        return lookup(barcode, exact = false, candidates[0]) {
+            if (SERVER_DIGITS.matches(typed)) it.barcode(typed, exact = false) else it.barcode(candidates[0], exact = true)
+        }
     }
 
     /** A decoded symbol, already normalized (UPC-E expanded): exactly this GTIN. */
-    suspend fun lookupGtin(normalizedGtin: String): Result = lookupCandidates(listOf(normalizedGtin))
+    suspend fun lookupGtin(normalizedGtin: String): Result =
+        lookup(normalizedGtin, exact = true, normalizedGtin) { it.barcode(normalizedGtin, exact = true) }
 
-    private suspend fun lookupCandidates(candidates: List<String>): Result {
-        for (gtin in candidates) {
-            val local = local(gtin)
-            if (local != null) {
-                offProducts.recordRequest(gtin)
-                return local
-            }
+    private suspend fun lookup(
+        code: String,
+        exact: Boolean,
+        gtin: String,
+        ask: suspend (FoodDataSource) -> FoodDataSource.Found?,
+    ): Result {
+        local.barcode(code, exact)?.let {
+            requests.recordRequest(it.gtin)
+            return result(it)
         }
-        val gtin = candidates[0]
-        val lastLiveCheck = offProducts.recordRequest(gtin)
-        return liveLookup(gtin, lastLiveCheck)
-    }
-
-    private fun local(gtin: String): Result? {
-        foods.findByBarcode(gtin)?.let { return FoundFood(gtin, it) }
-        foods.findUserProduct(gtin)?.let { return FoundUserProduct(gtin, it) }
-        return offProducts.find(gtin)?.let { FoundOff(gtin, it) }
-    }
-
-    private suspend fun liveLookup(gtin: String, lastCheck: kotlin.time.Instant?): Result {
-        val api = offApi
-        if (api == null || !api.enabled || !offLookupEnabled()) return NotFound(gtin, NotFoundReason.LOOKUP_OFF)
-        if (lastCheck != null && lastCheck + api.settings.recheckAfter > clock.now()) return NotFound(gtin) // asked recently, unknown
-        if (!api.tryAcquire()) return NotFound(gtin, NotFoundReason.OFFLINE)
-        offProducts.markLiveChecked(gtin)
+        val unknownSince = requests.recordRequest(gtin)
+        val server = remote
+        if (server == null || offlineOnly()) return NotFound(gtin, NotFoundReason.OFFLINE_ONLY)
+        if (unknownSince != null && unknownSince + recheckAfter > clock.now()) return NotFound(gtin) // asked recently
         return try {
-            val product = api.fetch(Gtin.toEan13(gtin)) ?: return NotFound(gtin)
-            offProducts.upsert(listOf(product))
-            offProducts.find(product.code)?.let { FoundOff(gtin, it) } ?: NotFound(gtin)
-        } catch (e: OffApiException) {
-            NotFound(gtin, NotFoundReason.OFFLINE) // offline or OFF down: the user can add the product from its label
+            val found = ask(server)
+            if (found == null) {
+                requests.markServerUnknown(gtin)
+                NotFound(gtin)
+            } else {
+                result(found)
+            }
+        } catch (e: RemoteException) {
+            // The user can still add the product from its label.
+            NotFound(gtin, if (e.reason == RemoteException.Reason.OFFLINE_ONLY) NotFoundReason.OFFLINE_ONLY else NotFoundReason.UNREACHABLE)
         }
+    }
+
+    private fun result(found: FoodDataSource.Found): Result = when (val hit = found.hit) {
+        is BarcodeHit.Reference -> FoundFood(found.gtin, hit.food)
+        is BarcodeHit.UserProduct -> FoundUserProduct(found.gtin, hit.food)
+        is BarcodeHit.Off -> FoundOff(found.gtin, hit.product)
+    }
+
+    companion object {
+        /** The server's data changes weekly at most; a day keeps repeated scans of an unknown product off the network. */
+        val RECHECK_AFTER = 24.hours
+
+        private val SERVER_DIGITS = Regex("\\d{8}|\\d{12,14}")
     }
 }

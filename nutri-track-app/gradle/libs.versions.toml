@@ -5,10 +5,15 @@ ktor = "3.6.2"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 datetime = "0.8.0"
+# The version Ktor brings; named here because the pack files are written with it directly.
+io = "0.9.3"
 agp = "9.5.3"
 compose-multiplatform = "1.13.0"
 navigation-compose = "2.10.0"
 activity-compose = "1.13.0"
+work = "2.12.0"
+snakeyaml = "2.7"
+robolectric = "4.18.1"
 androidx-compose-ui-tooling = "1.13.1"
 
 [libraries]
@@ -16,6 +21,7 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
+io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "io" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
@@ -25,6 +31,10 @@ sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", 
 sqldelight-sqlite-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
 sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+# Tests only: reads the OpenAPI contract of the server
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+# Tests only: Android's own classes (the SQLite helper) on the host JVM, for composeApp/androidHostTest
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 # Compose Multiplatform (UI lives in composeApp/commonMain)
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
@@ -36,6 +46,7 @@ compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-pre
 navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "navigation-compose" }
 # Android only
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "androidx-compose-ui-tooling" }
 
 [plugins]

@@ -1,0 +1,84 @@
+name: App CI
+
+# The mobile app (nutri-track-app/): unit tests of the domain and of the UI logic, the common (iOS-facing) code
+# compiles, the database migrations are valid, and a debug APK builds. The server has its own workflow (ci.yml).
+on:
+  pull_request:
+    branches: [mobile-app, master]
+    paths:
+      - 'nutri-track-app/**'
+      # The app is tested against the server's contract and pack schema (shared/src/jvmTest/.../contract).
+      - 'docs/api/**'
+      - 'nutri-track-bot/src/main/resources/packs/**'
+      - '.github/workflows/app-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: App (tests, common code, debug APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: nutri-track-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      # Caches the Gradle distribution, dependencies and build cache between runs. The Android SDK is
+      # preinstalled on ubuntu-latest; a missing platform is downloaded by the Android Gradle plugin.
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests, common code, migrations, debug APK
+        run: >
+          ./gradlew
+          :shared:jvmTest
+          :shared:verifySqlDelightMigration
+          :composeApp:testAndroidHostTest
+          :composeApp:compileCommonMainKotlinMetadata
+          :androidApp:assembleDebug
+          --console=plain --stacktrace
+      # The tests that compare the app with the server's contract and pack schema skip themselves when those
+      # files are not in the checkout. Here they always are, so a skipped test means that something is not tested.
+      - name: Test summary (no test may be skipped)
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import glob, sys
+          import xml.etree.ElementTree as ET
+
+          total = failed = 0
+          skipped = []
+          for module, task in (("shared", "jvmTest"), ("composeApp", "testAndroidHostTest")):
+              tests = bad = 0
+              for path in sorted(glob.glob(f"{module}/build/test-results/{task}/*.xml")):
+                  suite = ET.parse(path).getroot()
+                  tests += int(suite.get("tests"))
+                  bad += int(suite.get("failures")) + int(suite.get("errors"))
+                  skipped += [f"{case.get('classname')}.{case.get('name')}" for case in suite.iter("testcase")
+                              if case.find("skipped") is not None]
+              print(f"{module}:{task}: {tests} tests, {bad} failed")
+              total += tests
+              failed += bad
+          print(f"Total: {total} tests, {failed} failed, {len(skipped)} skipped")
+          for name in skipped:
+              print(f"  skipped: {name}")
+          sys.exit(1 if skipped else 0)
+          EOF
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-reports
+          path: |
+            nutri-track-app/shared/build/reports/tests
+            nutri-track-app/composeApp/build/reports/tests
+          if-no-files-found: ignore

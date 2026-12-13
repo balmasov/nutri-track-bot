@@ -1,17 +1,18 @@
 package com.nutritrack.shared
 
 import com.nutritrack.shared.app.AppStateRepository
+import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.backup.BackupService
 import com.nutritrack.shared.barcode.BarcodeLookupService
 import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.data.OffProductRepository
 import com.nutritrack.shared.data.ReferenceDataWriter
+import com.nutritrack.shared.data.ServerFoodStore
 import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.diary.DiaryRepository
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.profile.ProfileRepository
-import com.nutritrack.shared.food.off.OffApiClient
 import com.nutritrack.shared.food.product.ProductCatalog
 import com.nutritrack.shared.food.rawcooked.RawCookedService
 import com.nutritrack.shared.food.rawcooked.WeighPreferences
@@ -19,8 +20,17 @@ import com.nutritrack.shared.food.rawcooked.YieldConversionService
 import com.nutritrack.shared.food.rawcooked.YieldRepository
 import com.nutritrack.shared.food.search.FoodSearchRepository
 import com.nutritrack.shared.food.search.FoodSearchService
+import com.nutritrack.shared.food.source.FoodSearchCoordinator
+import com.nutritrack.shared.food.source.LocalFoodSource
+import com.nutritrack.shared.food.source.RemoteFoodSource
 import com.nutritrack.shared.goals.GoalService
 import com.nutritrack.shared.lite.EnergyDensity
+import com.nutritrack.shared.net.AppHttp
+import com.nutritrack.shared.net.FoodApi
+import com.nutritrack.shared.net.ServerAccess
+import com.nutritrack.shared.packs.PackFiles
+import com.nutritrack.shared.packs.PackManager
+import com.nutritrack.shared.packs.PackRemote
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeSearchProvider
 import com.nutritrack.shared.recipe.RecipeService
@@ -29,14 +39,18 @@ import kotlin.time.Clock
 
 /**
  * The app's domain logic wired together over one local database: the entry point for the Android (and later
- * iOS) UI. Calls are synchronous database work except the barcode lookup, which may ask Open Food Facts; run them
- * off the main thread.
+ * iOS) UI. Calls are synchronous database work except those that may ask our server (food search, opening a
+ * food the server found, barcode lookup, packs); run them off the main thread.
  *
- * @param offApi null: barcodes are looked up only on the device
+ * The network: our server is the only host the app talks to, through the one HTTP client of [AppHttp]. In
+ * offline-only mode ([FoodMode.OFFLINE_ONLY]) that client refuses every request, so nothing here opens a
+ * connection.
+ *
+ * @param server null: a build (or test) without a server; everything works on the phone's own data
  */
 class NutriCore(
     val database: NutriDatabase,
-    offApi: OffApiClient? = null,
+    server: ServerAccess? = null,
     val clock: Clock = Clock.System,
     deviceZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
@@ -56,7 +70,56 @@ class NutriCore(
     val goals = GoalService(database, diary, profiles, clock)
     val weighPreferences = WeighPreferences(database, clock)
     val backup = BackupService(database, clock)
-    val barcodes = BarcodeLookupService(foods, offProducts, offApi, clock) { appState.get().offLookupEnabled }
     val userProducts = UserProductService(database, clock, energyDenseKcal)
     val referenceData = ReferenceDataWriter(database, energyDenseKcal)
+
+    private val offlineOnly: () -> Boolean = { appState.get().offlineOnly }
+    private val http = server?.let { AppHttp(it.config, it.engine, it.closeConnections, offlineOnly) }
+    private val api = http?.let(::FoodApi)
+
+    /** True when this build has a server address: online search and packs exist. */
+    val hasServer: Boolean = server != null
+
+    /** Rows from the server stored on the phone (cache-on-use). */
+    val serverFoods = ServerFoodStore(database, energyDenseKcal)
+    val localFoods = LocalFoodSource(search, foods, offProducts)
+    val remoteFoods: RemoteFoodSource? = api?.let { RemoteFoodSource(it, serverFoods, foods, offProducts) }
+
+    /** Food search for the screens: the phone first, then our server unless the app is offline-only. */
+    val foodSearch = FoodSearchCoordinator(localFoods, remoteFoods, offlineOnly, serverFoods::onDevice)
+    val barcodes = BarcodeLookupService(localFoods, remoteFoods, offProducts, clock, offlineOnly)
+    val packs = PackManager(
+        database,
+        if (server != null && api != null) PackRemote(api, PackFiles(server.packDirectory), server.openPack) else null,
+        clock, offlineOnly, energyDenseKcal,
+    )
+
+    /**
+     * Changes where foods are searched ([FoodMode]). Going offline-only also closes the connections to our server
+     * that are still open from the online mode, so nothing is exchanged from then on.
+     */
+    fun setFoodMode(mode: FoodMode) {
+        appState.setFoodMode(mode)
+        applyFoodMode()
+    }
+
+    /** To call after the mode may have changed in another way (a restored backup): offline-only closes connections. */
+    fun applyFoodMode() {
+        if (offlineOnly()) http?.disconnect()
+    }
+
+    /**
+     * Makes a food usable before it is opened or logged: a reference food our server found is stored on the phone
+     * with its portions, label serving, aliases and raw/cooked pairs (cache-on-use), so the diary, Recent, recipes
+     * and the offline mode work with it from then on. Foods that are on the phone completely cost nothing; in
+     * offline-only mode nothing is asked.
+     *
+     * @return false when the food is not on the phone and could not be fetched
+     */
+    suspend fun cacheFood(foodId: Long): Boolean {
+        if (foodId >= UserProductService.USER_ID_BASE) return foods.findById(foodId) != null
+        val remote = remoteFoods
+        if (remote == null || offlineOnly()) return serverFoods.local(foodId) != ServerFoodStore.Local.MISSING
+        return remote.cache(foodId)
+    }
 }

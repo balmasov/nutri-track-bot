@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds only: the default server of a debug build is the developer's machine over plain HTTP
+         (see APP_API_BASE_URL in build.gradle.kts). Release builds keep Android's default: HTTPS only. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

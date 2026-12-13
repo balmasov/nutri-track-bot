@@ -53,7 +53,12 @@ import com.nutritrack.app.resources.add_food_group_foods
 import com.nutritrack.app.resources.add_food_group_own
 import com.nutritrack.app.resources.add_food_log_last
 import com.nutritrack.app.resources.add_food_meal_chip
+import com.nutritrack.app.resources.add_food_from_server
 import com.nutritrack.app.resources.add_food_no_results
+import com.nutritrack.app.resources.add_food_offline_line
+import com.nutritrack.app.resources.add_food_searching_server
+import com.nutritrack.app.resources.add_food_server_hint
+import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.resources.add_food_no_results_hint
 import com.nutritrack.app.resources.add_food_per_100
 import com.nutritrack.app.resources.add_food_quick_add
@@ -82,20 +87,34 @@ import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.RepeatCandidate
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.search.FoodSearchResult
-import kotlinx.coroutines.delay
+import com.nutritrack.shared.food.source.FoodSearchState
+import com.nutritrack.shared.packs.PackKind
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Recent and Frequent, the user's unit and whether lite mode filters them. */
-internal data class AddFoodData(val recent: List<RepeatCandidate>, val frequent: List<RepeatCandidate>, val unit: DisplayUnit)
+/**
+ * Recent and Frequent (filtered in lite mode), the user's unit, and [serverHint]: on a clean install, where every
+ * food comes from our server, the search says so once and points to the offline databases.
+ */
+internal data class AddFoodData(
+    val recent: List<RepeatCandidate>,
+    val frequent: List<RepeatCandidate>,
+    val unit: DisplayUnit,
+    val serverHint: Boolean = false,
+)
 
 internal fun NutriCore.loadAddFood(): AddFoodData {
     val profile = profiles.get()
-    return AddFoodData(diary.recent(profile.lite), diary.frequent(profile.lite), profile.displayUnit)
+    val recent = diary.recent(profile.lite)
+    return AddFoodData(recent, diary.frequent(profile.lite), profile.displayUnit, showServerHint(recent.isEmpty()))
 }
+
+/** A clean install: online search, nothing logged yet and no database on the phone. */
+internal fun NutriCore.showServerHint(nothingLogged: Boolean): Boolean =
+    nothingLogged && hasServer && !appState.get().offlineOnly && PackKind.entries.none { packs.installed(it) }
 
 /** Search results in the groups of UX foundation 3.2: the user's own, then foods, then packaged products. */
 internal data class ResultGroups(
@@ -132,7 +151,27 @@ internal fun RepeatCandidate.target(): AmountTarget? {
 }
 
 private const val SEARCH_LIMIT = 40
-private const val SEARCH_DEBOUNCE_MS = 200L
+
+/** The second line of a result row: the state ("Raw"), and "Online" for a food that is not on the phone yet. */
+internal fun resultSupporting(state: String?, fromServer: String?): String? =
+    listOfNotNull(state, fromServer).joinToString(" · ").ifEmpty { null }
+
+/**
+ * What the search shows around the result groups: the quiet line when our server cannot be reached, the line
+ * while its answer is on the way, and "Nothing found" only when nobody can add anything any more.
+ */
+internal data class SearchNotes(val offline: Boolean, val searchingServer: Boolean, val nothingFound: Boolean) {
+    companion object {
+        fun of(state: FoodSearchState): SearchNotes {
+            val waiting = state.server == FoodSearchState.Server.LOADING
+            return SearchNotes(
+                offline = state.server == FoodSearchState.Server.UNREACHABLE,
+                searchingServer = waiting,
+                nothingFound = state.results.isEmpty() && !waiting,
+            )
+        }
+    }
+}
 
 private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean)
 
@@ -165,12 +204,14 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
     val unit = data?.unit ?: DisplayUnit.G
 
     val trimmed = query.trim()
-    val results by produceState<ResultGroups?>(null, trimmed, version) {
+    val language = stringResource(Res.string.locale_tag)
+    // The phone's foods come first; in online mode our server's are added when they arrive. NutriCore.foodSearch
+    // waits for a pause in typing before either, and a newer text drops the older one (this producer restarts).
+    val search by produceState<FoodSearchState?>(null, trimmed, version) {
         if (trimmed.isEmpty()) {
             value = null
         } else {
-            delay(SEARCH_DEBOUNCE_MS)
-            value = ResultGroups.of(app.io { search.search(trimmed, SEARCH_LIMIT) })
+            app.core.foodSearch.search(trimmed, language, SEARCH_LIMIT).collect { value = it }
         }
     }
 
@@ -243,6 +284,14 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
             )
+            if (data?.serverHint == true) {
+                Text(
+                    stringResource(Res.string.add_food_server_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             val listPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp)
             if (trimmed.isEmpty()) {
                 PrimaryTabRow(selectedTabIndex = tab) {
@@ -279,24 +328,31 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
                     item { QuickAddRow { quickAdd = true } }
                 }
             } else {
-                val groups = results
+                val found = search
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
-                    if (groups != null && groups.isEmpty) {
-                        item {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(stringResource(Res.string.add_food_no_results, trimmed), style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    stringResource(Res.string.add_food_no_results_hint),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    if (found != null) {
+                        val notes = SearchNotes.of(found)
+                        val groups = ResultGroups.of(found.results)
+                        // Never a dialog: without the server the phone's own foods are still here.
+                        if (notes.offline) item(key = "offline") { SearchNote(stringResource(Res.string.add_food_offline_line)) }
+                        if (notes.nothingFound) {
+                            item {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(stringResource(Res.string.add_food_no_results, trimmed), style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        stringResource(Res.string.add_food_no_results_hint),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                            item { QuickAddRow { quickAdd = true } }
+                        } else {
+                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
                         }
-                        item { QuickAddRow { quickAdd = true } }
-                    } else if (groups != null) {
-                        resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
-                        resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
-                        resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                        if (notes.searchingServer) item(key = "searching") { SearchNote(stringResource(Res.string.add_food_searching_server)) }
                     }
                 }
             }
@@ -355,11 +411,23 @@ private fun LazyListScope.resultGroup(
         )
         NutriListRow(
             headline = result.brand?.let { "${result.name} · $it" } ?: result.name,
-            supporting = state,
+            // "Online": the food came from our server and is stored on the phone when it is opened.
+            supporting = resultSupporting(state, if (result.onDevice) null else stringResource(Res.string.add_food_from_server)),
             value = per100,
             onClick = { onOpen(result) },
         )
     }
+}
+
+/** A quiet line among the results: the server cannot be reached, or its answer is on the way. */
+@Composable
+private fun SearchNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Composable

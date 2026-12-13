@@ -32,6 +32,10 @@ CREATE TABLE food (
 
 CREATE INDEX idx_food_generic ON food (is_generic, active);
 
+-- For the foreign key itself: without it every deleted food scans the whole table for rows it supersedes
+-- (deleting a pack removes hundreds of thousands of foods).
+CREATE INDEX idx_food_superseded ON food (superseded_by);
+
 CREATE TABLE food_portion (
     id          INTEGER PRIMARY KEY,
     food_id     INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
@@ -48,6 +52,8 @@ CREATE TABLE food_barcode (
     food_id INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE
 );
 
+CREATE INDEX idx_food_barcode_food ON food_barcode (food_id);
+
 -- Barcodes of products the user added from the label (bot: food_barcode_user without user_id).
 CREATE TABLE food_barcode_user (
     gtin           TEXT PRIMARY KEY,
@@ -55,6 +61,8 @@ CREATE TABLE food_barcode_user (
     user_confirmed INTEGER NOT NULL DEFAULT 0,
     created_at     INTEGER NOT NULL
 );
+
+CREATE INDEX idx_food_barcode_user_food ON food_barcode_user (food_id);
 
 CREATE TABLE branded_serving (
     food_id        INTEGER PRIMARY KEY REFERENCES food (id) ON DELETE CASCADE,
@@ -189,3 +197,101 @@ INSERT OR IGNORE INTO brand_word (word) VALUES (?);
 
 nextFoodId:
 SELECT coalesce(max(id), 0) + 1 FROM food;
+
+-- rows from our server: foods cached on use and offline packs (ServerFoodStore, PackImporter) ---------
+-- A food row is never replaced (INSERT OR REPLACE deletes the old row first, which would cascade to the diary's
+-- saved meals and clear diary_entry.food_id): it is updated in place, or inserted when it is new.
+
+foodIdentity:
+SELECT id, source, source_ref, active FROM food WHERE id = ?;
+
+foodIdentities:
+SELECT id, source, source_ref FROM food WHERE id IN ?;
+
+foodIdBySourceRef:
+SELECT id FROM food WHERE source = ? AND source_ref = ?;
+
+existingFoodIds:
+SELECT id FROM food WHERE id IN ?;
+
+activeFoodIds:
+SELECT id FROM food WHERE id IN ? AND active = 1;
+
+foodIdsOfSources:
+SELECT id FROM food WHERE source IN ? ORDER BY id;
+
+-- superseded_by is set separately (setSupersededBy): the food it points to may not be stored yet.
+updateServerFood:
+UPDATE food SET name_en = ?, brand = ?, search_name = ?, state = ?, cooking_method = ?, basis_unit = ?,
+    kcal_100g = ?, protein_100g = ?, fat_100g = ?, carbs_100g = ?, fiber_100g = ?, sugars_100g = ?,
+    sodium_mg_100g = ?, water_100g = ?, energy_nutrient_id = ?, confidence = ?, is_generic = ?, energy_dense = ?,
+    active = ?
+WHERE id = ?;
+
+-- NULL when the superseding food is not on this phone.
+setSupersededBy:
+UPDATE food SET superseded_by = (SELECT o.id FROM food o WHERE o.id = :supersededBy) WHERE id = :id;
+
+clearSupersededOfSources:
+UPDATE food SET superseded_by = NULL WHERE source IN ? AND superseded_by IS NOT NULL;
+
+deactivateFoods:
+UPDATE food SET active = 0 WHERE id IN ?;
+
+deactivateSources:
+UPDATE food SET active = 0 WHERE source IN ? AND active = 1;
+
+deletePortionsOf:
+DELETE FROM food_portion WHERE food_id = ?;
+
+deleteAliasesOf:
+DELETE FROM food_alias WHERE food_id = ?;
+
+deleteBarcodesOf:
+DELETE FROM food_barcode WHERE food_id = ?;
+
+deleteBrandedServingOf:
+DELETE FROM branded_serving WHERE food_id = ?;
+
+deletePairsOf:
+DELETE FROM raw_cooked_pair WHERE raw_food_id = :foodId OR cooked_food_id = :foodId;
+
+-- Only between foods that are on this phone.
+insertPairIfFoodsExist:
+INSERT OR REPLACE INTO raw_cooked_pair (raw_food_id, cooked_food_id, method, yield_factor, source)
+SELECT :raw, :cooked, :method, :yieldFactor, :source
+WHERE EXISTS (SELECT 1 FROM food WHERE id = :raw) AND EXISTS (SELECT 1 FROM food WHERE id = :cooked);
+
+deletePortionsOfSources:
+DELETE FROM food_portion WHERE food_id IN (SELECT id FROM food WHERE source IN ?);
+
+deleteAliasesOfSources:
+DELETE FROM food_alias WHERE food_id IN (SELECT id FROM food WHERE source IN ?);
+
+deleteBarcodesOfSources:
+DELETE FROM food_barcode WHERE food_id IN (SELECT id FROM food WHERE source IN ?);
+
+deleteBrandedServingsOfSources:
+DELETE FROM branded_serving WHERE food_id IN (SELECT id FROM food WHERE source IN ?);
+
+deletePairsOfSources:
+DELETE FROM raw_cooked_pair
+WHERE raw_food_id IN (SELECT id FROM food WHERE source IN :sources)
+   OR cooked_food_id IN (SELECT id FROM food WHERE source IN :sources);
+
+deleteBrandWords:
+DELETE FROM brand_word;
+
+-- Deleting a pack: its foods that nothing of the user's refers to (the same set as Backup.sq backupFoods keeps).
+deleteUnreferencedFoodsOfSources:
+DELETE FROM food
+WHERE source IN ?
+  AND id NOT IN (SELECT food_id FROM diary_entry WHERE food_id IS NOT NULL
+                 UNION SELECT food_id FROM saved_meal_item WHERE food_id IS NOT NULL
+                 UNION SELECT food_id FROM recipe_ingredient
+                 UNION SELECT food_id FROM user_yield
+                 UNION SELECT food_id FROM food_weigh_pref
+                 UNION SELECT food_id FROM food_barcode_user);
+
+countFoodsOfSources:
+SELECT count(*) FROM food WHERE source IN ?;

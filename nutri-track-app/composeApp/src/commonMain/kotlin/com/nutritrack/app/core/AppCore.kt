@@ -27,8 +27,11 @@ import kotlinx.coroutines.withContext
  * Also holds the first run ([firstRun]) and the backup ([backup], from the platform's [automaticBackup]). At start
  * it restores the system backup copy if the database is empty (a reinstalled phone), then computes the first-run
  * stage; until then [FirstRunController.stage] is null.
+ *
+ * The only network use of the app goes through [core] (`NutriCore.foodSearch`, `cacheFood`, `packs`), which talks
+ * to our server and to nothing else, and to nothing at all in offline-only mode. UI code opens no connections.
  */
-class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup) {
+class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloads: PackDownloads? = null) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -43,13 +46,30 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup) {
         // Not changed(): its firstRun.refresh() could finish after restored() and show Welcome again.
         _changes.update { it + 1 }
         firstRun.restored()
+        // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,
+        // the pack downloads that run or wait included.
+        scope.launch {
+            val offlineOnly = io {
+                applyFoodMode()
+                appState.get().offlineOnly
+            }
+            if (offlineOnly) this@AppCore.packDownloads.cancelAll()
+        }
     })
+
+    /**
+     * Starts and cancels pack downloads. The platform gives one that survives leaving the screen and the app
+     * (Android: WorkManager); without it the download runs in [scope] for as long as the process lives.
+     */
+    val packDownloads: PackDownloads = packDownloads ?: InAppPackDownloads(core.packs, scope, ::changed)
 
     init {
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
             firstRun.refresh()
             changed()
+            // The installed packs and the remembered manifest, for the More row and the Food databases screen.
+            runCatching { io { packs.refresh() } }
         }
     }
 

@@ -11,4 +11,6 @@ actual class DriverFactory(private val directory: String? = null, private val in
         val url = if (inMemory) JdbcSqliteDriver.IN_MEMORY else "jdbc:sqlite:" + (directory?.let { "$it/" } ?: "") + name
         return JdbcSqliteDriver(url, Properties().apply { put("foreign_keys", "true") }, NutriDatabase.Schema)
     }
+
+    actual fun openPack(path: String): SqlDriver = JdbcSqliteDriver("jdbc:sqlite:$path")
 }

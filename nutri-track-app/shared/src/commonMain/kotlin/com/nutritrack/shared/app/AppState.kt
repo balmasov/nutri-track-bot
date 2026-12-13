@@ -1,6 +1,5 @@
 package com.nutritrack.shared.app
 
-import com.nutritrack.shared.data.toLong
 import com.nutritrack.shared.db.NutriDatabase
 import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
@@ -17,25 +16,42 @@ enum class ThemeSetting {
     }
 }
 
+/** Where foods are looked up (More → Food databases). */
+enum class FoodMode(val dbValue: String) {
+    /** Food search and barcode lookups ask our server too (the default). */
+    ONLINE("online"),
+
+    /** Only what is on this phone: the app opens no network connection at all. */
+    OFFLINE_ONLY("offline_only");
+
+    companion object {
+        /** An unknown value means offline-only: the app must never go online by mistake. */
+        fun fromDb(value: String): FoodMode = entries.firstOrNull { it.dbValue == value } ?: OFFLINE_ONLY
+    }
+}
+
 /**
  * First-run and one-time states plus settings that live in the user database, so that they come back with a
  * restore (after a restore the welcome screen is skipped because [onboardedAt] is set).
  *
- * @param offLookupEnabled the Open Food Facts barcode lookup (the app's only default network call) is on
+ * @param offNoticeShownAt the scanner's one-time notice about the online barcode lookup was shown
+ * @param foodMode online search through our server, or offline-only (no network at all)
  * @param offsiteOfferedAt the "Copy off this phone" offer was shown (it is offered once, after the third day with entries)
  */
 data class AppState(
     val onboardedAt: Instant?,
     val goalPromptedAt: Instant?,
     val offNoticeShownAt: Instant?,
-    val offLookupEnabled: Boolean,
+    val foodMode: FoodMode,
     val theme: ThemeSetting,
     val offsiteOfferedAt: Instant?,
 ) {
     val onboarded: Boolean get() = onboardedAt != null
 
+    val offlineOnly: Boolean get() = foodMode == FoodMode.OFFLINE_ONLY
+
     companion object {
-        val DEFAULT = AppState(null, null, null, true, ThemeSetting.SYSTEM, null)
+        val DEFAULT = AppState(null, null, null, FoodMode.ONLINE, ThemeSetting.SYSTEM, null)
     }
 }
 
@@ -51,7 +67,7 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
             onboardedAt = it.onboarded_at?.let(Instant::fromEpochMilliseconds),
             goalPromptedAt = it.goal_prompted_at?.let(Instant::fromEpochMilliseconds),
             offNoticeShownAt = it.off_notice_shown_at?.let(Instant::fromEpochMilliseconds),
-            offLookupEnabled = it.off_lookup_enabled != 0L,
+            foodMode = FoodMode.fromDb(it.food_mode),
             theme = ThemeSetting.fromDb(it.theme),
             offsiteOfferedAt = it.offsite_offered_at?.let(Instant::fromEpochMilliseconds),
         )
@@ -63,15 +79,16 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
     /** The goal card after the first entry was answered (Save or Skip): it is not shown again. */
     fun markGoalPrompted() = mark(get().goalPromptedAt) { q.setGoalPromptedAt(it) }
 
-    /** The first-scan notice about Open Food Facts was shown. */
+    /** The first-scan notice about the online barcode lookup was shown. */
     fun markOffNoticeShown() = mark(get().offNoticeShownAt) { q.setOffNoticeShownAt(it) }
 
     /** The "Copy off this phone" offer was shown. */
     fun markOffsiteOffered() = mark(get().offsiteOfferedAt) { q.setOffsiteOfferedAt(it) }
 
-    fun setOffLookupEnabled(enabled: Boolean) = db.transaction {
+    /** Online search or offline-only. It takes effect at once: the next request is refused in offline-only mode. */
+    fun setFoodMode(mode: FoodMode) = db.transaction {
         q.ensureAppState()
-        q.setOffLookupEnabled(enabled.toLong())
+        q.setFoodMode(mode.dbValue)
     }
 
     fun setTheme(theme: ThemeSetting) = db.transaction {

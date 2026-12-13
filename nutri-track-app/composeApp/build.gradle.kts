@@ -41,9 +41,16 @@ kotlin {
         androidMain.dependencies {
             // The system file picker for backup files (ActivityResultContracts.OpenDocument / CreateDocument).
             implementation(libs.activity.compose)
+            // Downloads of the offline food databases that go on when the app is left (packs/PackDownloadWorker).
+            implementation(libs.work.runtime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+        }
+        // Tests of Android-only code on the host JVM: data/AndroidDriverFactoryTest opens databases with Android's
+        // own helper (Robolectric downloads the Android classes it runs once, about 150 MB).
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
         }
     }
 }

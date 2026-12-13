@@ -28,8 +28,9 @@ data class FoodHit(val food: FoodItem, val match: Int) {
 /**
  * One line of a search result list: the user's own recipes or a reference food.
  *
- * @param per100 energy and macros per 100 g (per 100 ml if [basisUnit] is ml; per 100 g cooked for a recipe);
- *               single values are null when unknown, the whole value is null for a weight-only recipe
+ * @param per100   energy and macros per 100 g (per 100 ml if [basisUnit] is ml; per 100 g cooked for a recipe);
+ *                 single values are null when unknown, the whole value is null for a weight-only recipe
+ * @param onDevice false for a food our server found that is not on this phone yet (it is stored when opened)
  */
 data class FoodSearchResult(
     val type: Type,
@@ -40,6 +41,7 @@ data class FoodSearchResult(
     val basisUnit: String,
     val source: FoodSource,
     val per100: Nutrients?,
+    val onDevice: Boolean = true,
 ) {
     /** Energy per 100 g (100 ml), null if unknown. */
     val kcalPer100: Double? get() = per100?.kcal
