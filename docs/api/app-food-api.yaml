@@ -9,7 +9,10 @@ info:
 
     Conventions
     - JSON, UTF-8. Nutrition values are per 100 g (per 100 ml when `basis_unit` is `ml`).
-      `null` means unknown; it is never replaced by 0.
+      `null` means unknown; it is never replaced by 0. Values are the source's numbers, unchanged: a value
+      FDC computes "by difference" (carbohydrate = 100 − water − protein − fat − ash) can be slightly below 0,
+      e.g. −0.43 g carbohydrate in "Chicken, breast, meat and skin, raw". Clients show a value below 0 as 0
+      and keep the number as it came (the server, the Mini App and the app do).
     - Objects named after a table (`food`, `food_portion`, `branded_serving`, `food_alias`,
       `raw_cooked_pair`, `food_barcode`, `off_product`) are rows of the app's local database: same field
       names, same value domains (booleans are 0/1, timestamps are epoch milliseconds). The app can store
@@ -277,7 +280,8 @@ paths:
                     licence: CC0-1.0
                     licenceUrl: https://creativecommons.org/publicdomain/zero/1.0/
                     attribution: U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov
-                off:
+                # Quoted on purpose: a bare `off` is the boolean false in YAML 1.1 (SnakeYAML and other parsers).
+                "off":
                   summary: Found in Open Food Facts (the server's table)
                   value:
                     gtin: '70000000031'
@@ -523,9 +527,9 @@ components:
         cooking_method: { type: string, nullable: true }
         basis_unit: { type: string, enum: [g, ml], description: Values are per 100 of this unit. }
         kcal_100g: { type: number, nullable: true }
-        protein_100g: { type: number, nullable: true }
-        fat_100g: { type: number, nullable: true }
-        carbs_100g: { type: number, nullable: true }
+        protein_100g: { type: number, nullable: true, description: 'Per 100 of `basis_unit`; can be slightly below 0 (an FDC "by difference" value, see Conventions); show it as 0.' }
+        fat_100g: { type: number, nullable: true, description: 'Per 100 of `basis_unit`; can be slightly below 0 (an FDC "by difference" value, see Conventions); show it as 0.' }
+        carbs_100g: { type: number, nullable: true, description: 'Per 100 of `basis_unit`; can be slightly below 0 (an FDC "by difference" value, see Conventions); show it as 0.' }
         fiber_100g: { type: number, nullable: true }
         sugars_100g: { type: number, nullable: true }
         sodium_mg_100g: { type: number, nullable: true }
