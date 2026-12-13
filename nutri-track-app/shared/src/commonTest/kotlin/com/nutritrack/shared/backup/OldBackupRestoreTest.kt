@@ -4,6 +4,7 @@ import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.app.ThemeSetting
 import com.nutritrack.shared.data.ServerFoodStore
 import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.recipe.VersionStatus
 import com.nutritrack.shared.support.Fixtures
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -16,7 +17,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Backups written before stage 2 (format 1) have `off_lookup_enabled` in `app_states` and no `food_mode`. They must
@@ -101,6 +104,48 @@ class OldBackupRestoreTest {
         val newer = usedPhone().backup.exportJson().replace("\"format_version\":2", "\"format_version\":3")
         val error = assertFailsWith<BackupException> { Phone().backup.read(newer) }
         assertEquals(BackupException.Reason.TOO_NEW, error.reason)
+    }
+
+    /** A phone with a pot on the stove: the draft was begun, and 20 minutes later cooking started. */
+    private fun cookingPhone() = Phone().also {
+        it.core.recipes.start("Borscht")
+        it.core.recipes.addIngredient(Fixtures.CHICKEN_RAW, 500.0)
+        it.clock.advance(20.minutes)
+        it.core.recipes.finishIngredients()
+    }
+
+    @Test
+    fun aBackupKeepsSinceWhenAPotIsCooking() {
+        val source = cookingPhone()
+        val cooking = assertNotNull(source.core.recipes.current())
+        assertEquals(cooking.createdAt + 20.minutes, cooking.cookingSince)
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        assertEquals(cooking, phone.core.recipes.current())
+    }
+
+    @Test
+    fun aBackupFromBeforeCookingTimesWereStoredRestoresAndThePotIsCookingSinceItWasBegun() {
+        // What the app wrote before schema version 3: recipe versions without `cooking_at` (same format version).
+        val source = cookingPhone()
+        val root = Json.parseToJsonElement(source.backup.exportJson()).jsonObject
+        val data = root.getValue("data").jsonObject
+        val versions = data.getValue("versions").jsonArray.map { version ->
+            val fields = version.jsonObject.toMutableMap()
+            assertNotNull(fields.remove("cooking_at"))
+            JsonObject(fields)
+        }
+        val old = JsonObject(root + ("data" to JsonObject(data + ("versions" to kotlinx.serialization.json.JsonArray(versions))))).toString()
+
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(old))
+        val cooking = assertNotNull(phone.core.recipes.current())
+        assertEquals(VersionStatus.COOKING, cooking.status)
+        assertNull(cooking.cookingAt)
+        assertEquals(cooking.createdAt, cooking.cookingSince) // the best time known
+        assertEquals(500.0, phone.core.recipes.ingredients(cooking.id).single().grams)
+        // And it finishes as usual.
+        assertEquals(1400.0, phone.core.recipes.finishCooking(1400.0)?.cookedWeightGrams)
     }
 
     @Test

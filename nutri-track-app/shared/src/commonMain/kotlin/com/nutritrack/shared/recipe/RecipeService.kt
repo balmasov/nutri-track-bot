@@ -4,6 +4,7 @@ import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.rawcooked.RawCookedService
 import com.nutritrack.shared.food.rawcooked.YieldRepository
+import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
 
 /**
@@ -148,7 +149,7 @@ class RecipeService(
         val cookware = if (ignoreCookware) null else currentCookware()?.let(repository::cookware)
         val tare = cookware?.tareGrams
         val cooked = RecipeMath.cookedWeight(scaleGrams, tare)
-        val ingredients = repository.ingredients(v.id).map { RecipeMath.Ingredient(it.foodId, it.grams, it.per100, it.state) }
+        val ingredients = repository.ingredients(v.id).map(RecipeIngredient::weighed)
         val gross = if (cookware != null) scaleGrams else null
         return repository.transaction {
             if (ingredients.isEmpty()) {
@@ -210,8 +211,9 @@ class RecipeService(
 
     // --- logging portions ---------------------------------------------------------------------------------
 
-    /** Logs a portion of a version that has calories. */
-    fun log(portion: Portion, meal: Meal): DiaryService.Logged = diary.logRecipe(portion.version, portion.cookedGrams, meal)
+    /** Logs a portion of a version that has calories to [date] (today when not given). */
+    fun log(portion: Portion, meal: Meal, date: LocalDate = diary.today()): DiaryService.Logged =
+        diary.logRecipe(portion.version, portion.cookedGrams, meal, date)
 
     // --- cookware -----------------------------------------------------------------------------------------
 

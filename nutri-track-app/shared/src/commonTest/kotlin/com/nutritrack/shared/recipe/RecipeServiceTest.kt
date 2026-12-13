@@ -6,6 +6,7 @@ import com.nutritrack.shared.support.Fixtures
 import com.nutritrack.shared.support.MutableClock
 import com.nutritrack.shared.support.assertClose
 import com.nutritrack.shared.support.testCore
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,6 +14,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 class RecipeServiceTest {
     private val clock = MutableClock()
@@ -198,5 +201,152 @@ class RecipeServiceTest {
         assertFailsWith<IllegalArgumentException> { recipes.updateCookware(pot, " ", 1.0) }
         // Cook again does not reuse a deleted pot.
         assertNull(recipes.cookAgain(v.recipeId).let { recipes.currentCookware() })
+    }
+
+    // --- app stage 2 (S2-03): what the recipe screens rely on -------------------------------------------------
+
+    @Test
+    fun cookAgainCopiesTheIngredientsAndThePotAndAmountsCanStillBeChanged() {
+        val v1 = cookPot()
+        val again = assertNotNull(recipes.cookAgain(v1.recipeId))
+        assertEquals(VersionStatus.COOKING, again.status)
+        assertEquals(v1.cookwareId, recipes.currentCookware()) // the pot of last time is chosen already
+        val copied = recipes.ingredients(again.id)
+        assertEquals(recipes.ingredients(v1.id).map { it.foodId to it.grams }, copied.map { it.foodId to it.grams })
+
+        // "Amounts can be adjusted before the weight is entered": the version is cooking, not ready.
+        val chicken = copied.first { it.foodId == Fixtures.CHICKEN_RAW }
+        assertEquals(500.0, recipes.setIngredientGrams(chicken.id, 500.0)?.grams)
+        recipes.removeIngredient(copied.first { it.foodId == Fixtures.OIL }.id)
+        val v2 = assertNotNull(recipes.finishCooking(2950.0))
+        assertEquals(1700.0, v2.cookedWeightGrams)
+        assertEquals(700.0, v2.rawTotalGrams)
+        assertClose(2 * 346.0 + 5 * 120.0, v2.totals?.kcal)
+        // The first cooking is as it was.
+        assertEquals(v1, recipes.version(v1.id))
+        assertEquals(400.0, recipes.ingredients(v1.id).first { it.foodId == Fixtures.CHICKEN_RAW }.grams)
+    }
+
+    @Test
+    fun aPartOfThePotIsThatShareOfItsCalories() {
+        val v = cookPot() // 1600 g cooked
+        val kcal = assertNotNull(v.totals?.kcal)
+        assertClose(800.0, RecipeService.fraction(v, 1.0 / 2).cookedGrams)
+        assertClose(1600.0 / 3, RecipeService.fraction(v, 1.0 / 3).cookedGrams)
+        assertClose(400.0, RecipeService.fraction(v, 1.0 / 4).cookedGrams)
+        assertClose(640.0, RecipeService.fraction(v, 2.0 / 5).cookedGrams) // a fraction of the user's own
+        val third = recipes.log(RecipeService.fraction(v, 1.0 / 3), Meal.DINNER).entries.single()
+        assertClose(kcal / 3, third.kcal)
+        assertClose(1600.0 / 3, third.grams)
+        assertFailsWith<IllegalArgumentException> { RecipeService.fraction(v, 0.0) }
+    }
+
+    @Test
+    fun aPortionGivenAsRawGramsIsTheSameShareOfThePot() {
+        val v = cookPot() // 615 g raw (water is not counted) became 1600 g cooked
+        val kcal = assertNotNull(v.totals?.kcal)
+        val portion = RecipeService.raw(v, 123.0) // a fifth of what went in
+        assertClose(320.0, portion.cookedGrams)
+        assertEquals(123.0, portion.rawGrams)
+        val entry = recipes.log(portion, Meal.LUNCH).entries.single()
+        assertClose(kcal / 5, entry.kcal)
+        assertClose(320.0, entry.grams) // the diary keeps cooked grams
+    }
+
+    @Test
+    fun aPortionIsLoggedToTheDayThatIsAskedFor() {
+        val v = cookPot()
+        val yesterday = LocalDate(2026, 12, 1)
+        val logged = recipes.log(RecipeService.cooked(v, 250.0), Meal.DINNER, yesterday)
+        assertEquals(yesterday, logged.date)
+        assertEquals(listOf(v.id), core.diary.day(yesterday).map { it.recipeVersionId })
+        assertTrue(core.diary.day(core.diary.today()).isEmpty())
+        // Without a date it is today, as before.
+        assertEquals(core.diary.today(), recipes.log(RecipeService.cooked(v, 100.0), Meal.SNACK).date)
+    }
+
+    @Test
+    fun editingMakesVersionTwoAndTheDiaryEntryOfVersionOneStaysAsItWas() {
+        val v1 = cookPot()
+        val entry = recipes.log(RecipeService.cooked(v1, 250.0), Meal.LUNCH).entries.single()
+        val draft = assertNotNull(recipes.edit(v1.recipeId))
+        assertEquals(VersionStatus.DRAFT, draft.status)
+        recipes.addIngredient(Fixtures.SALMON_RAW, 300.0)
+        assertEquals(RecipeService.Next.COOKWARE, recipes.finishIngredients())
+        val v2 = assertNotNull(recipes.finishCooking(3050.0)) // the pot of version 1 is still chosen
+        assertEquals(2, v2.versionNo)
+        assertEquals(1800.0, v2.cookedWeightGrams)
+        assertEquals(v1, recipes.version(v1.id))
+        val kept = assertNotNull(core.diary.entry(entry.id))
+        assertEquals(v1.id, kept.recipeVersionId)
+        assertEquals(entry.kcal, kept.kcal)
+        assertEquals(v2.id, recipes.latest(v1.recipeId)?.id)
+    }
+
+    @Test
+    fun aWeightOnlyRecipeGivesAYieldAndCanBeCookedAgain() {
+        recipes.start("Grandma's soup")
+        assertEquals(RecipeService.Next.RAW_WEIGHT, recipes.finishIngredients())
+        assertEquals(VersionStatus.COOKING, recipes.setRawWeight(1000.0)?.status)
+        recipes.chooseCookware(recipes.addCookware("Soup pot", 1500.0))
+        val v = assertNotNull(recipes.finishCooking(3800.0))
+        assertTrue(v.weightOnly && !v.loggable)
+        assertEquals(2300.0, v.cookedWeightGrams)
+        assertClose(2.3, RecipeMath.yield(assertNotNull(v.cookedWeightGrams), assertNotNull(v.rawTotalGrams)))
+        assertNull(v.per100Cooked)
+        assertNull(recipes.savedYield(v.id)) // no food to remember a factor for
+        // Cook again asks for the raw weight first (it is a draft), with the same pot.
+        val again = assertNotNull(recipes.cookAgain(v.recipeId))
+        assertEquals(VersionStatus.DRAFT, again.status)
+        assertEquals(v.cookwareId, recipes.currentCookware())
+        assertEquals(RecipeService.Next.RAW_WEIGHT, recipes.finishIngredients())
+    }
+
+    @Test
+    fun aReadingThatIsNotAboveTheTareIsRefusedAndNothingIsSaved() {
+        recipes.start("Rice")
+        recipes.addIngredient(Fixtures.RICE_RAW, 100.0)
+        recipes.finishIngredients()
+        recipes.chooseCookware(recipes.addCookware("Pan", 900.0))
+        assertFailsWith<IllegalArgumentException> { recipes.finishCooking(900.0) } // the empty pan
+        assertFailsWith<IllegalArgumentException> { recipes.finishCooking(0.0) }
+        assertEquals(VersionStatus.COOKING, recipes.current()?.status)
+        assertTrue(recipes.recipes().isEmpty())
+        // "No pot": the same number is the food's weight.
+        recipes.chooseCookware(null)
+        assertEquals(900.0, recipes.finishCooking(900.0)?.cookedWeightGrams)
+    }
+
+    @Test
+    fun aVersionRemembersWhenItWentToCookingAndWhenItWasReady() {
+        val begun = clock.now()
+        recipes.start("Borscht")
+        recipes.addIngredient(Fixtures.CHICKEN_RAW, 500.0)
+        val draft = assertNotNull(recipes.current())
+        assertEquals(begun, draft.createdAt)
+        assertNull(draft.cookingAt)
+        assertNull(draft.cookingSince) // a draft is not cooking yet
+
+        clock.advance(20.minutes) // the ingredients took a while
+        recipes.finishIngredients()
+        val cooking = assertNotNull(recipes.current())
+        assertEquals(begun + 20.minutes, cooking.cookingSince)
+        assertEquals(begun, cooking.createdAt)
+
+        clock.advance(2.hours)
+        val ready = assertNotNull(recipes.finishCooking(1400.0))
+        assertEquals(begun + 20.minutes + 2.hours, ready.readyAt)
+        assertEquals(begun + 20.minutes, ready.cookingAt)
+        assertNull(ready.cookingSince)
+
+        // Cook again is cooking at once.
+        clock.advance(7.days)
+        val again = assertNotNull(recipes.cookAgain(ready.recipeId))
+        assertEquals(clock.now(), again.cookingSince)
+        // A weight-only version is cooking from its raw weight on.
+        recipes.cancel()
+        recipes.start("Soup")
+        clock.advance(5.minutes)
+        assertEquals(clock.now(), recipes.setRawWeight(800.0)?.cookingSince)
     }
 }

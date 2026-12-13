@@ -31,6 +31,33 @@ class RecipeMathTest {
     }
 
     @Test
+    fun theEnergySoFarLeavesUnknownValuesOutAndSaysSo() {
+        assertEquals(RecipeMath.Partial(2 * 346 + 4 * 120 + 0.15 * 884, atLeast = false), RecipeMath.kcalSoFar(pot))
+        val unknown = RecipeMath.Ingredient(5, 300.0, Nutrients(null, 1.0, 1.0, 1.0), PrepState.RAW)
+        // One food without calories: the others are counted, and the sum is "at least".
+        assertEquals(RecipeMath.Partial(2 * 346.0, atLeast = true),
+            RecipeMath.kcalSoFar(listOf(pot[0], unknown)))
+        // Nothing known is unknown, never 0; and so is an empty pot.
+        assertEquals(RecipeMath.Partial(null, atLeast = false), RecipeMath.kcalSoFar(listOf(unknown)))
+        assertEquals(RecipeMath.Partial(null, atLeast = false), RecipeMath.kcalSoFar(emptyList()))
+        // Water is a known 0, not a missing value.
+        assertEquals(RecipeMath.Partial(0.0, atLeast = false), RecipeMath.kcalSoFar(listOf(pot[3])))
+        // The stored totals of the same pot stay unknown.
+        assertNull(RecipeMath.totals(listOf(pot[0], unknown)).kcal)
+    }
+
+    @Test
+    fun aReadingNotAboveTheTareHasNoCookedWeight() {
+        assertEquals(2340.0, RecipeMath.cookedWeightOrNull(3580.0, 1240.0))
+        assertEquals(3580.0, RecipeMath.cookedWeightOrNull(3580.0, null)) // no pot: the reading is the food
+        assertNull(RecipeMath.cookedWeightOrNull(1240.0, 1240.0)) // the empty pot
+        assertNull(RecipeMath.cookedWeightOrNull(1100.0, 1240.0))
+        assertNull(RecipeMath.cookedWeightOrNull(0.0, null))
+        assertFailsWith<IllegalArgumentException> { RecipeMath.cookedWeight(1240.0, 1240.0) }
+        assertEquals(2340.0, RecipeMath.cookedWeight(3580.0, 1240.0))
+    }
+
+    @Test
     fun aMissingValueOfOneIngredientMakesTheTotalUnknownNotZero() {
         val noCarbs = Nutrients(100.0, 1.0, 1.0, null)
         val totals = RecipeMath.totals(listOf(RecipeMath.Ingredient(1, 100.0, buckwheat, PrepState.DRY),

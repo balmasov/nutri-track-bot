@@ -218,18 +218,20 @@ internal data class RecipeVersionRow(
     val status: String,
     val created_at: Long,
     val ready_at: Long? = null,
+    /** Schema version 3. A nullable column: older backups simply do not have it, older apps ignore it. */
+    val cooking_at: Long? = null,
 )
 
 internal fun Recipe_version.toRow(
     ) = RecipeVersionRow(id, recipe_id, version_no, raw_total_g, cooked_weight_g, cookware_id, gross_weight_g, tare_g,
     kcal_total, protein_total, fat_total, carbs_total, kcal_100g_cooked, protein_100g_cooked, fat_100g_cooked,
-    carbs_100g_cooked, weight_only, status, created_at, ready_at,
+    carbs_100g_cooked, weight_only, status, created_at, ready_at, cooking_at,
 )
 
 internal fun RecipeVersionRow.toDb(
     ) = Recipe_version(id, recipe_id, version_no, raw_total_g, cooked_weight_g, cookware_id, gross_weight_g, tare_g,
     kcal_total, protein_total, fat_total, carbs_total, kcal_100g_cooked, protein_100g_cooked, fat_100g_cooked,
-    carbs_100g_cooked, weight_only, status, created_at, ready_at,
+    carbs_100g_cooked, weight_only, status, created_at, ready_at, cooking_at,
 )
 
 @Serializable

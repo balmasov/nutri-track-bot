@@ -444,12 +444,13 @@ class PackManagerTest {
         assertNull(name(1))
         assertEquals(emptyList(), filesLeft().filter { it.endsWith(".sqlite") })
 
-        // The app's schema version is what counts: version 2 reads packs that need 1 or 2.
-        val current = PackFixture(PackKind.GENERIC, "2027-01-10.1", minAppSchemaVersion = 2).build(work) {
+        // The app's schema version is what counts: the app reads packs that need its own version or an older one.
+        val appVersion = NutriDatabase.Schema.version.toInt()
+        val current = PackFixture(PackKind.GENERIC, "2027-01-10.1", minAppSchemaVersion = appVersion).build(work) {
             foods.transaction { food(food(1, "Rice", 365.0)) }
         }
         publish(current)
-        assertEquals(2L, NutriDatabase.Schema.version)
+        assertTrue(appVersion >= 2)
         assertEquals(PackOutcome.INSTALLED, packs.install(PackKind.GENERIC))
         assertEquals("Rice", name(1))
     }

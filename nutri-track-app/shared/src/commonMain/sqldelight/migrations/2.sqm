@@ -1,0 +1,8 @@
+-- Schema version 2 -> 3 (app stage 2, S2-03): recipes with pot weight.
+-- recipe_version.cooking_at: when the version went to "cooking" (Start cooking, Cook again), shown as "cooking since
+-- 14:20" on the Recipes list and the Diary banner. Until now only created_at was stored, the time the draft was begun.
+ALTER TABLE recipe_version ADD COLUMN cooking_at INTEGER;
+
+-- A version that is cooking right now: the best time known for it is when it was created. (Ready versions are
+-- immutable and need no time; the trigger on them does not fire for these rows.)
+UPDATE recipe_version SET cooking_at = created_at WHERE status = 'cooking';
