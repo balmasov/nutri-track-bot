@@ -79,7 +79,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
-| `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready), cookware tare, raw-equivalent / cooked / fraction portions, weight-only recipes, measured yields, weight parser |
+| `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
 | `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (FDC Branded → own products → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
 | `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
@@ -94,10 +94,12 @@ Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighP
 version silently: `start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with
 `discardUnfinished = true`. Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
 
-**Schema changes are migrations.** The schema version is 2: `sqldelight/migrations/1.sqm` takes a stage 1 database
-(version 1, snapshot in `sqldelight/databases/1.db`) to the current one, and `verifySqlDelightMigration` checks that
-the result equals a fresh database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it
-adds user data, also into the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore).
+**Schema changes are migrations.** The schema version is 3: `sqldelight/migrations/1.sqm` takes a stage 1 database
+(version 1, snapshot in `sqldelight/databases/1.db`) to version 2, `2.sqm` adds `recipe_version.cooking_at` (when
+"Start cooking" was tapped; snapshot `2.db`), and `verifySqlDelightMigration` checks that the result equals a fresh
+database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it adds user data, also into
+the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore). A new nullable column needs
+no new format version: `cooking_at` is in the backup, and a backup without it restores with `null`.
 Offline packs carry the app's tables, so a change of `food`, `food_portion`, `branded_serving`, `food_alias`,
 `raw_cooked_pair`, `food_barcode`, `brand_word` or `off_product` must be made on the server's
 `pack-schema.sql` too (`PackSchemaDriftTest`), and raises `minAppSchemaVersion` of the packs when old apps cannot
@@ -310,3 +312,97 @@ Not checked by hand: barcode lookups (the scanner screen does not exist yet; the
 real phone (speed of a large import, a real mobile network), Android 8 to 11 (the limit of 999 parameters is held
 by the tests only), and the real `branded` and `off_us` packs (the test server had small test sets and the made-up
 pack).
+
+## Recipes with pot weight
+
+UX foundation 3.5, 3.3 (the recipe variant of the amount sheet) and 5.2 (empty states). The domain is
+`shared/recipe` (`RecipeService`, `RecipeMath`); the screens are in `composeApp/.../ui/recipes` and are opened by
+`recipesGraph` (`RecipesNavigation.kt`).
+
+| Screen | File | What it does |
+|---|---|---|
+| Recipes tab | `RecipesScreen` | Tabs Recipes, Saved meals, My products, Cookware, My yields (three of them say "Coming in a later version"). The unfinished version is on top: "cooking since 14:20" with Enter weight, or a draft with Continue. A row has kcal per 100 g cooked, the date of the latest cooking, Log portion and Cook again |
+| Step 1, ingredients | `RecipeBuilderScreen` | Add ingredient (Add food as a picker), the amount in g or oz, raw ⇄ cooked for a food that has a pair, remove with Undo, the running raw total and kcal, Start cooking. The same screen changes the amounts while the recipe cooks |
+| Step 2, pot | `PotScreen` | A saved pot or "No pot (I'll enter the food weight)", add a pot in place. "Later, it's still cooking" leaves the builder |
+| Step 3, cooked weight | `CookedWeightScreen` | The scale reading, "− Big red pot 1,240 g = Food 2,340 g" (one sentence for a screen reader), the error when the reading is not above the empty pot, Save recipe |
+| Result | `RecipeResultScreen` | "2,340 g cooked from 1,640 g raw (×1.43)", the values per 100 g, the cooking factor saved by a single-ingredient recipe; for a weight-only recipe the yield and that it cannot be logged |
+| Recipe | `RecipeDetailScreen` | The latest ingredients, the versions newest first, Log portion, Cook again, Edit (a new version), Archive |
+| Portion | `RecipePortionSheet` | Cooked weight, a part of the pot (½, ⅓, ¼ or typed: "1/5", "0.2") or the weight "as raw"; meal, date, Undo |
+| Cookware | `CookwareTab` | The pots: add, rename, change the empty weight, delete |
+
+How the parts work together:
+
+- **One unfinished version at a time.** `RecipeStarter` begins a new recipe, a Cook again or an Edit. When the domain
+  refuses (`UnfinishedRecipeException`) it asks "Borscht is still waiting for its cooked weight. Finish it, or
+  discard it?" and does what the user chooses; nothing is dropped silently.
+- **Step 3 can come hours later.** Start cooking stores the time in `recipe_version.cooking_at`, and the version
+  waits in the database. The card on top of the Recipes list and `CookingBanner` on the Diary
+  (`diaryGraph(onEnterCookedWeight = …)`) open step 3; closing the app in between changes nothing.
+- **A ready version never changes.** Cook again copies the latest ingredients and the pot into a new version that is
+  cooking at once; Edit makes a draft from them. Diary entries keep the version they were logged from.
+- **Ingredient search is Add food.** `IngredientPickerScreen(IngredientPicker { foodId, grams -> … })` in
+  `ui/addfood` is the screen of `AddFoodScreen` with another purpose: the same Recent, Frequent and search, online
+  and offline, and a food from the server is stored on the phone when it is opened. Recipes, scanned products and
+  quick add are not offered, and the amount sheet says "Add".
+- **The user's recipe in Add food** (a search result or a Recent row) opens `RecipePortionSheet` for its latest
+  cooking, not the plain amount sheet.
+- **Weights** are typed in g or oz on every field (`WeightInput`, two unit chips) and stored in grams. Changing the
+  unit shows the same weight and keeps it exact (`WeightFieldState`): 300 g shown as 10.58 oz is still 300 g.
+- **Numbers** come from `RecipeMath` and the stored versions. A value that is not known stays `null`: the running
+  total says "at least", a missing value is "–".
+
+The logic of the screens is in plain classes with tests in `composeApp/src/commonTest/.../ui/recipes`:
+`BuilderStep` and `RecipeBuilderState` (steps, running totals, where the raw ⇄ cooked switch is shown),
+`CookedWeightForm` (the pot subtraction and its error), `PortionForm` (the three ways to say a portion),
+`RecipesState`, `CookwareForm`, `WeightFieldState`.
+
+Differences from the prompt of this stage:
+
+- **The pot is chosen after Start cooking**, not before: ingredients → Start cooking → pot → leave or go on to the
+  weight. This way "Enter weight" on the banner opens step 3 directly, with "Change the pot" on it.
+- **A schema change** (`cooking_at`), because "cooking since 14:20" needs the time of Start cooking and the
+  version only had the time it was created.
+- **The error about the empty pot appears when Save is asked for**, not while typing: "358" on the way to "3,580"
+  is not a mistake.
+- Not in this stage: the scanner in the ingredient search, the contents of Saved meals, My products and My yields,
+  renaming a recipe, taking a recipe out of the archive.
+
+### Manual check (emulator, 2026-12-12)
+
+Pixel 7, API 35, against a local server with the real SR Legacy release (7 793 foods). Screenshots 31 to 53 in
+[`docs/screenshots/stage2`](docs/screenshots/stage2).
+
+1. The install of the previous stage was updated in place: the database went from schema 2 to 3 and opened with
+   its data.
+2. Cookware: "Big red pot", 1,240 g. A second pot was added from inside the builder, renamed, shown in ounces
+   (31.39 oz, still 890 g afterwards) and deleted.
+3. "Buckwheat with chicken": 300 g dry buckwheat, 600 g raw chicken breast and 900 g water, found through the
+   server in the picker → "Raw total 900 g · 1,758 kcal", the water "not in the raw weight". Dry ⇄ cooked was
+   switched and switched back. Start cooking → the pot → "Later, it's still cooking".
+4. The card on the Recipes list and the banner on the Diary said "cooking since 8:37 PM", also after the app was
+   stopped and started again. Enter weight on the Diary banner: 900 g → "That is less than the empty pot
+   (1,240 g). Check the scale or the pot."; 3,040 g → "− Big red pot 1,240 g = Food 1,800 g" → Save → "1,800 g
+   cooked from 900 g raw (×2)", 98 kcal per 100 g.
+5. Log a portion: 250 g → 244 kcal; ¼ of the pot → 450 g; "1/5" → 360 g; 90 g as raw → 180 g cooked. 250 g was
+   logged to Dinner and is in the Diary with 244 kcal.
+6. Cook again went straight to "cooking" with the same ingredients and pot. New recipe in that state asked
+   "Buckwheat with chicken is still waiting for its cooked weight. Finish it, or discard it?"; Finish → 2,990 g
+   → version 2 (1,750 g, 100 kcal per 100 g).
+7. Edit with 700 g chicken → version 3 (1,910 g cooked from 1,000 g raw). The Diary entry of version 1 stayed
+   250 g · 244 kcal. In Add food the search "buckwheat" lists the recipe first; tapping it opens the portion sheet
+   of version 3 (250 g → 246 kcal), logged to Snack.
+8. A weight-only recipe: 400 g raw, no pot, 920 g → "×2.3" and "this recipe can't be logged"; its row has no Log
+   portion. It was archived and left the list.
+9. A single-ingredient recipe: 200 g raw rice → 540 g → "Saved your cooking factor for Rice, white, long-grain,
+   regular, raw, enriched: ×2.7."
+10. A draft that was left shows as "draft" with Continue; Discard removes it after a question.
+11. Airplane mode: the picker finds the foods that are already on the phone, under "Offline — showing foods on
+    this phone".
+12. Russian UI, and Russian at 200 % font size: the list, the ingredients, the cooked weight, the portion sheet.
+
+Two defects were found by this check and fixed: g → oz → g turned 300 g into 299.9 g (the rounded ounces were read
+back), and at 200 % font the list row broke a Russian word in the middle (kcal and date now share one line under
+the name, as in the UX drawing).
+
+Not checked by hand: TalkBack by ear (the spoken texts were read from the accessibility tree), a real phone, iOS
+(the iOS code cannot be compiled here).
