@@ -17,7 +17,15 @@ _Updated after each part. Latest update: Part 5.6 (typed shortcuts) done; that i
 | 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | green |
 | 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | green |
 | 5.5 Crash reports | [#30](https://github.com/balmasov/nutri-track-bot/pull/30) | `feature/app-crash-reports` | #29 | green |
-| 5.6 Typed shortcuts | PR_56 | `feature/app-search-shortcuts` | #30 | see PR |
+| 5.6 Typed shortcuts | [#31](https://github.com/balmasov/nutri-track-bot/pull/31) | `feature/app-search-shortcuts` | #30 | see PR |
+
+### Running for the morning
+- Local server on port 8080 (health 200), its Postgres container `nutri-s204-pg` (127.0.0.1:55440) and the
+  Pixel 7 API 35 emulator are running. The emulator has the latest APK (part 5.6), `adb reverse tcp:8080`, the RU
+  app language, font 100 %, no reminders on, no crash report. To continue the phone test: plug in the phone, then
+  `adb reverse tcp:8080 tcp:8080` and install `androidApp/build/outputs/apk/debug/androidApp-debug.apk` (built with
+  `-PAPP_API_BASE_URL=http://127.0.0.1:8080`).
+- The latest branch is `feature/app-search-shortcuts` (PR #31); it holds every part, and this file.
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
