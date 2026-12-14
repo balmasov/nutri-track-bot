@@ -634,3 +634,43 @@ Pixel 7 emulator, API 35. Screenshots 20–30 in [`docs/screenshots/stage3`](doc
 5. ⋮ → Delete → the empty state, Undo → the row is back.
 6. English at 200 %: both lists, the edit form and the factor dialog. Found and fixed: the barcode wrapped in the
    middle of the code; its groups are now joined with no-break spaces.
+
+## Settings
+
+UX foundation 3.12. More → Settings; the More row shows the language and the units ("English · grams").
+
+- **Language:** System default, English, Русский. It is the Android per-app language (the same as system
+  Settings → Apps → NutriTrack → Language; AppCompat stores it on Android 8–12). System default clears it, and the
+  row then reads "System default (English)". The profile keeps the choice too (`profiles.setLanguage`, null for
+  the system).
+- **Units:** grams or ounces.
+- **Calories in the day's summary:** what was eaten ("1,450 of 2,000 kcal", the default) or what is left ("550 kcal
+  left", "140 kcal over", or "up to 550 kcal left" when some entries have no calories). Either way the other number
+  follows in smaller text, and TalkBack reads both.
+- **Theme:** as in the system, light or dark. The theme was stored before but never applied; `NutriApp` now
+  reads it from `AppCore.appearance`, and the status and navigation bar icons follow the app's theme.
+- **Wallpaper colours:** dynamic colour, off by default, shown only on Android 12 and later.
+- **Diary time zone:** as on the phone (the default: diary days follow the phone when you travel) or a chosen
+  zone, found by typing part of its name ("mosc", "new york").
+
+Lite mode is not in Settings yet: the app has no lite-mode screens to switch to.
+
+Storage: `app_state.dynamic_color` and `app_state.kcal_display` (migration `3.sqm`, schema snapshot `3.db`). A
+backup carries both as optional fields, so older backups restore the defaults. Tests: `AppStateRepositoryTest`,
+`BackupServiceTest`, `DiaryServiceTest` (zone), `AppLanguageTest` (System default on API 26, 31 and 34),
+`ZoneSearchTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Pixel 7 emulator, API 35. Screenshots 31–41 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. More → "Настройки · Русский · граммы" → Settings shows the current values.
+2. Calories → Left: today (over the goal) reads "Сверх цели 3 422 ккал", then "5 422 из 2 000 ккал"; yesterday
+   reads "Осталось 1 510 ккал".
+3. Theme → Dark, Wallpaper colours on: the whole app turns dark with the wallpaper's blue. Found and fixed: the
+   status bar icons stayed dark on the dark bar, because edge-to-edge follows the system's mode; they now follow
+   the app's theme. The theme survives a restart.
+4. Time zone → "mosc" → Europe/Moscow is stored; "As on the phone" sets it back to NULL (follow the phone).
+5. Language → System default → the app turns English, with "System default (English)" (`get-app-locales` is
+   empty); → Русский → back in Russian.
+6. English at 200 %: Settings, the choice dialog and the day summary in dark mode.
