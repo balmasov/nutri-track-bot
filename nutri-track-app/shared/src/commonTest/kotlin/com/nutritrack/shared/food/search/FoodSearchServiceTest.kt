@@ -1,6 +1,10 @@
 package com.nutritrack.shared.food.search
 
+import com.nutritrack.shared.barcode.UserProductService
+import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.PrepState
+import com.nutritrack.shared.label.LabelInput
+import com.nutritrack.shared.label.ServingInput
 import com.nutritrack.shared.support.Fixtures
 import com.nutritrack.shared.support.Fixtures.BANANA_FOUNDATION
 import com.nutritrack.shared.support.Fixtures.BANANA_SR
@@ -13,6 +17,8 @@ import com.nutritrack.shared.support.Fixtures.RICE_RAW
 import com.nutritrack.shared.support.testCore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class FoodSearchServiceTest {
@@ -101,5 +107,50 @@ class FoodSearchServiceTest {
         assertEquals("Buckwheat with chicken", results.first().name)
         assertTrue(results.drop(1).all { it.type == FoodSearchResult.Type.REFERENCE_FOOD })
         assertEquals(emptyList(), search.search("  ", 5))
+    }
+
+    @Test
+    fun theUsersOwnProductsComeRightAfterTheirRecipes() {
+        core.recipes.start("Buckwheat with chicken")
+        core.recipes.addIngredient(BUCKWHEAT_DRY, 200.0)
+        core.recipes.finishIngredients()
+        core.recipes.finishCooking(600.0)
+        val crackers = addFromLabel("4607001234560", "Buckwheat crackers Хлебцы")
+
+        val results = search.search("buckwheat", 5)
+        assertEquals(FoodSearchResult.Type.USER_RECIPE, results[0].type)
+        assertEquals(FoodSearchResult.Type.USER_FOOD, results[1].type)
+        assertEquals(crackers, results[1].id)
+        assertEquals("Buckwheat crackers Хлебцы", results[1].name)
+        assertEquals(FoodSource.USER, results[1].source)
+        assertEquals(PrepState.AS_SOLD, results[1].state)
+        assertEquals(380.0, results[1].kcalPer100)
+        assertTrue(results.drop(2).all { it.type == FoodSearchResult.Type.REFERENCE_FOOD })
+        assertTrue(results.drop(2).isNotEmpty())
+
+        // Any word of the name, the start of a word, Russian too; a word that is not in the name finds nothing.
+        assertEquals(listOf(crackers), ids("crack"))
+        assertEquals(listOf(crackers), ids("хлебцы"))
+        assertEquals(listOf(crackers), ids("buckwheat crackers").take(1))
+        assertTrue(crackers !in ids("rice"))
+    }
+
+    @Test
+    fun anOwnProductFoundBySearchCanBeARecipeIngredient() {
+        val bread = addFromLabel("4607001234577", "Rye bread")
+        val found = search.search("rye bread", 5).first()
+        assertEquals(FoodSearchResult.Type.USER_FOOD, found.type)
+        assertEquals(bread, found.id)
+        core.recipes.start("Sandwich")
+        val ingredient = assertNotNull(core.recipes.addIngredient(found.id, 60.0))
+        assertEquals(bread, ingredient.foodId)
+    }
+
+    private fun addFromLabel(gtin: String, name: String): Long {
+        val product = UserProductService.LabelProduct(
+            gtin = gtin, name = name, serving = ServingInput.Serving(50.0, "g", "50 g"),
+            basis = UserProductService.Basis.PER_100, values = LabelInput.Values(380.0, 3.0, 75.0, 12.0),
+        )
+        return assertIs<UserProductService.Saved>(core.userProducts.submit(product)).foodId
     }
 }

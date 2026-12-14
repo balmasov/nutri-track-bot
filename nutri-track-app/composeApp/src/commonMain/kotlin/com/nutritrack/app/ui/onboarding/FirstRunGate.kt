@@ -116,7 +116,8 @@ fun FirstRunGate(
 
 /**
  * Switches the UI language for this app ("en" or "ru"). Android 13 and later: the per-app language of the system
- * (the same setting as Settings → Apps → NutriTrack → Language); earlier versions keep the device language.
+ * (the same setting as Settings → Apps → NutriTrack → Language); Android 8-12: AppCompat's app language, stored by
+ * the app.
  */
 @Composable
 expect fun rememberAppLanguageSetter(): (String) -> Unit

@@ -171,6 +171,8 @@ format.dates.time(time)                     // "1:05 PM"      ru: "13:05"
 ```
 
 - An unknown value (`null`) is shown as "–", never as 0. Pass the nullable value through; do not `?: 0.0`.
+- A nutrient below 0 is shown as 0 (USDA "carbohydrate by difference" can be slightly negative): `kcal`, `macro`
+  and their `…WithUnit` forms do it through `shownNutrient`. Never clamp stored values or diary snapshots.
 - Formats follow the UI language (English or Russian), not the device region.
 - Typed numbers: `AmountParser.parse(text)` accepts "," and "." in every language and returns `null` for
   anything that is not a number. For an amount of food use `AmountField`, which does this already.

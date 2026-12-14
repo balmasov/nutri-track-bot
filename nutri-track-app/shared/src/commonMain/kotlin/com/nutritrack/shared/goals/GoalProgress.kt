@@ -14,7 +14,11 @@ import kotlinx.datetime.LocalDate
 data class GoalProgress(val consumed: Double?, val goal: Double?, val atLeast: Boolean) {
     val hasGoal: Boolean get() = goal != null
 
-    private val eaten: Double get() = consumed ?: 0.0
+    /**
+     * What the bar counts as eaten: unknown is 0, and so is a total below 0 (USDA "carbohydrate by difference" can be
+     * slightly negative). [consumed] itself stays as stored; the number on screen is clamped by the formatter.
+     */
+    private val eaten: Double get() = maxOf(0.0, consumed ?: 0.0)
 
     /** Left to the goal (0 when reached or over); null without a goal. */
     val remaining: Double? get() = goal?.let { maxOf(0.0, it - eaten) }

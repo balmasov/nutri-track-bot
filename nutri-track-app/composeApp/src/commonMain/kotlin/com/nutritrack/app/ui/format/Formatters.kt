@@ -31,14 +31,14 @@ class Formatters(
     val numbers = NumberFormatter(conventions)
     val dates = DateFormatter(conventions)
 
-    /** "1,450" */
-    fun kcal(value: Double?): String = numbers.whole(value)
+    /** "1,450". A value below 0 is shown as 0 (see [shownNutrient]). */
+    fun kcal(value: Double?): String = numbers.whole(shownNutrient(value))
 
     /** "1,450 kcal" (no-break space) */
     fun kcalWithUnit(value: Double?): String = withUnit(kcal(value), units.kcal)
 
-    /** Grams of protein, fat or carbs: "92.5" */
-    fun macro(grams: Double?): String = numbers.decimal(grams, MACRO_FRACTION_DIGITS)
+    /** Grams of protein, fat or carbs: "92.5". A value below 0 is shown as 0 (see [shownNutrient]). */
+    fun macro(grams: Double?): String = numbers.decimal(shownNutrient(grams), MACRO_FRACTION_DIGITS)
 
     /** "92.5 g" */
     fun macroWithUnit(grams: Double?): String = withUnit(macro(grams), units.gram)
@@ -66,6 +66,16 @@ class Formatters(
         const val OUNCE_FRACTION_DIGITS = 2
     }
 }
+
+/**
+ * The nutrient value to show for a stored one: below 0 it is 0, anything else (including `null`, unknown) as is.
+ *
+ * USDA computes "carbohydrate by difference" as 100 g minus the other parts, which can come out slightly negative
+ * (-0.43 g for raw chicken breast with skin). The stored value and the diary snapshots keep it unchanged; only what
+ * the user sees is clamped, as in the Mini App. Every nutrient on screen goes through [Formatters.kcal] and
+ * [Formatters.macro], which call this.
+ */
+fun shownNutrient(value: Double?): Double? = if (value != null && value < 0.0) 0.0 else value
 
 /** Provided by `NutriTheme`. */
 val LocalFormatters = staticCompositionLocalOf<Formatters> {

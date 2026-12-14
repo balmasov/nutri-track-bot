@@ -65,6 +65,8 @@ kotlin {
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.activity.compose)
+    // MainActivity is an AppCompatActivity: the app's language on Android 8-12.
+    implementation(libs.appcompat)
     // Lets Android Studio render the @Preview functions of :composeApp.
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
