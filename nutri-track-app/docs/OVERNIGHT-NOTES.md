@@ -9,7 +9,7 @@ _Updated after each part. Latest update: Part 2 done._
 | Part | PR | Branch | Depends on | CI |
 |---|---|---|---|---|
 | 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | green |
-| 2. Copy and saved meals | PR_2 | `feature/app-copy-and-saved-meals` | #22 | see PR |
+| 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
