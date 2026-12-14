@@ -12,8 +12,8 @@ _Updated after each part. Latest update: Part 5.2 (Privacy) done._
 | 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | green |
 | 3. Weekly report | [#24](https://github.com/balmasov/nutri-track-bot/pull/24) | `feature/app-weekly-report` | #23 | green |
 | 4. My products and My yields | [#25](https://github.com/balmasov/nutri-track-bot/pull/25) | `feature/app-my-data` | #24 | green |
-| 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | see PR |
-| 5.2 Privacy | PR_52 | `feature/app-privacy` | #26 | see PR |
+| 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | green |
+| 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
