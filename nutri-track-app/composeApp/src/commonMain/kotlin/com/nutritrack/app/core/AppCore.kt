@@ -1,5 +1,6 @@
 package com.nutritrack.app.core
 
+import kotlinx.datetime.LocalDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -71,6 +72,19 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloa
             // The installed packs and the remembered manifest, for the More row and the Food databases screen.
             runCatching { io { packs.refresh() } }
         }
+    }
+
+    private val _openDay = MutableStateFlow<LocalDate?>(null)
+
+    /** A day another tab asked the Diary to show (the week's bars); the Diary takes it and calls [dayOpened]. */
+    val openDayRequest: StateFlow<LocalDate?> = _openDay.asStateFlow()
+
+    fun openDay(date: LocalDate) {
+        _openDay.value = date
+    }
+
+    fun dayOpened() {
+        _openDay.value = null
     }
 
     /** Tell the screens that user data changed (after a log, an edit, a delete, an undo, a restore). */

@@ -515,4 +515,20 @@
     <string name="saved_meal_log">Записать «%1$s»</string>
     <string name="saved_meal_actions">Действия: %1$s</string>
     <string name="saved_meal_nothing_left">Ни одного продукта из этого приёма пищи на телефоне больше нет.</string>
+
+    <!-- Stage 3, part 3: the week (UX foundation 3.7, U17) -->
+    <string name="report_week_range">%1$s – %2$s</string>
+    <string name="report_week_spoken">Неделя с %1$s по %2$s</string>
+    <string name="report_prev_week">Предыдущая неделя</string>
+    <string name="report_next_week">Следующая неделя</string>
+    <string name="report_kcal_per_day">Калории по дням</string>
+    <string name="report_goal_line">Цель %1$s</string>
+    <string name="report_chart_goal">Цель: %1$s</string>
+    <string name="report_no_entries">Нет записей</string>
+    <string name="report_average">В среднем за дни с записями</string>
+    <string name="report_days_with_entries">Дней с записями: %1$d из 7</string>
+    <string name="report_empty_week">На этой неделе записей нет.</string>
+    <string name="report_incomplete">У некоторых записей нет этого значения, поэтому на самом деле средние больше.</string>
+    <string name="report_days">Дни</string>
+    <string name="report_open_day">Открыть этот день</string>
 </resources>

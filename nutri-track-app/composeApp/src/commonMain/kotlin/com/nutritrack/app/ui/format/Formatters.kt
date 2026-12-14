@@ -82,7 +82,10 @@ val LocalFormatters = staticCompositionLocalOf<Formatters> {
     error("No Formatters: wrap the content in NutriTheme")
 }
 
-/** Formatters for the language the string resources resolve to. */
+/**
+ * Formatters for the language the string resources resolve to. The week starts as the phone's region says
+ * ([regionalFirstDayOfWeek]); without that, as the language does.
+ */
 @Composable
 fun rememberFormatters(): Formatters {
     val tag = stringResource(Res.string.locale_tag)
@@ -91,5 +94,10 @@ fun rememberFormatters(): Formatters {
         ounce = stringResource(Res.string.unit_oz),
         kcal = stringResource(Res.string.unit_kcal),
     )
-    return remember(tag, symbols) { Formatters(FormatConventions.forLocaleTag(tag), symbols) }
+    val regionalFirstDay = regionalFirstDayOfWeek()
+    return remember(tag, symbols, regionalFirstDay) {
+        val conventions = FormatConventions.forLocaleTag(tag)
+        val firstDay = regionalFirstDay ?: conventions.firstDayOfWeek
+        Formatters(conventions.copy(firstDayOfWeek = firstDay), symbols)
+    }
 }
