@@ -783,3 +783,34 @@ Screenshots 52–59 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 5. EN at 200 % with the permission revoked: "Notifications are off for NutriTrack, so reminders can't appear." and
    "Open notification settings"; times read "around 8:00 AM".
 6. Turning dinner off cancels its alarm.
+
+## Crash reports
+
+UX foundation 5.3. There is no crash SDK and the app sends nothing.
+
+- `crash/AndroidCrashLog`, installed first thing in `NutriTrackApplication.onCreate`, writes the report of an
+  uncaught exception to `files/crash/last-crash.txt` (the last one only; not in Auto Backup), then lets the crash
+  go on as before. The text (`CrashReportText`): app version, Android version and device model, the time in UTC,
+  the thread and the stack trace, cut at 64 KB. Nothing from the diary is added.
+- **The next start** asks once: "Something went wrong last time. See the report? It stays on this phone unless you
+  share it." Either answer marks it seen.
+- **The report** (also More → About → "Last crash report", shown only when there is one): the full text,
+  selectable, with Share (the share sheet), Copy (the clipboard), Save (the system file picker, `.txt`) and Delete.
+  It says: "The app sends nothing. Read the report before you share it: it may contain a food name or another bit
+  of text from the app."
+- Privacy now also links the source code (the address About already showed).
+- iOS: no crash recording yet (`CrashReports.None`).
+
+Tests: `CrashReportTextTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Screenshots 60–66 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. `adb shell am crash com.nutritrack.app` → `files/crash/last-crash.txt` (886 bytes) → the next start offers the
+   report (RU) → "Посмотреть отчёт" shows the text with `CrashedByAdbException`.
+2. Copy → "Скопировано"; Share → the share sheet with `nutritrack-crash-2026-12-14-03-52-36.txt`; Save → the file
+   picker with the same name.
+3. The next start does not ask again; About shows "Последний отчёт о сбое · 13 дек., 21:52 · только на этом
+   телефоне"; Delete removes the file and the row.
+4. EN at 200 %: the offer, the report and its buttons; Privacy shows the source code row.
