@@ -16,6 +16,16 @@ enum class ThemeSetting {
     }
 }
 
+/** What the day's calories headline shows: what was eaten (the default) or what is left of the goal. */
+enum class KcalDisplay(val dbValue: String) {
+    EATEN("eaten"),
+    LEFT("left");
+
+    companion object {
+        fun fromDb(value: String): KcalDisplay = entries.firstOrNull { it.dbValue == value } ?: EATEN
+    }
+}
+
 /** Where foods are looked up (More → Food databases). */
 enum class FoodMode(val dbValue: String) {
     /** Food search and barcode lookups ask our server too (the default). */
@@ -37,6 +47,8 @@ enum class FoodMode(val dbValue: String) {
  * @param offNoticeShownAt the scanner's one-time notice about the online barcode lookup was shown
  * @param foodMode online search through our server, or offline-only (no network at all)
  * @param offsiteOfferedAt the "Copy off this phone" offer was shown (it is offered once, after the third day with entries)
+ * @param dynamicColor wallpaper colours (Android 12 and later)
+ * @param kcalDisplay calories eaten or left in the day's headline
  */
 data class AppState(
     val onboardedAt: Instant?,
@@ -45,6 +57,8 @@ data class AppState(
     val foodMode: FoodMode,
     val theme: ThemeSetting,
     val offsiteOfferedAt: Instant?,
+    val dynamicColor: Boolean = false,
+    val kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
 ) {
     val onboarded: Boolean get() = onboardedAt != null
 
@@ -70,6 +84,8 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
             foodMode = FoodMode.fromDb(it.food_mode),
             theme = ThemeSetting.fromDb(it.theme),
             offsiteOfferedAt = it.offsite_offered_at?.let(Instant::fromEpochMilliseconds),
+            dynamicColor = it.dynamic_color != 0L,
+            kcalDisplay = KcalDisplay.fromDb(it.kcal_display),
         )
     } ?: AppState.DEFAULT
 
@@ -94,6 +110,16 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
     fun setTheme(theme: ThemeSetting) = db.transaction {
         q.ensureAppState()
         q.setTheme(theme.dbValue)
+    }
+
+    fun setDynamicColor(on: Boolean) = db.transaction {
+        q.ensureAppState()
+        q.setDynamicColor(if (on) 1 else 0)
+    }
+
+    fun setKcalDisplay(display: KcalDisplay) = db.transaction {
+        q.ensureAppState()
+        q.setKcalDisplay(display.dbValue)
     }
 
     /** Whether any diary entry exists (the first-log card shows until one does). */

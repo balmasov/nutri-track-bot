@@ -6,6 +6,7 @@
 package com.nutritrack.shared.backup
 
 import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.db.App_state
 import com.nutritrack.shared.db.Branded_serving
 import com.nutritrack.shared.db.Cookware
@@ -68,6 +69,7 @@ internal fun DailyGoalRow.toDb(
 /**
  * @param off_lookup_enabled format 1 only (the Open Food Facts lookup switch): read to derive the mode, never written
  * @param food_mode since format 2
+ * @param dynamic_color, kcal_display optional (Settings, stage 3): absent in older files, which restore the defaults
  */
 @Serializable
 internal data class AppStateRow(
@@ -79,11 +81,13 @@ internal data class AppStateRow(
     val food_mode: String? = null,
     val theme: String,
     val offsite_offered_at: Long? = null,
+    val dynamic_color: Long? = null,
+    val kcal_display: String? = null,
 )
 
 internal fun App_state.toRow(
     ) = AppStateRow(id, onboarded_at, goal_prompted_at, off_notice_shown_at, null, food_mode, theme,
-    offsite_offered_at,
+    offsite_offered_at, dynamic_color, kcal_display,
 )
 
 /**
@@ -95,7 +99,7 @@ internal fun AppStateRow.toDb(
     id, onboarded_at, goal_prompted_at, off_notice_shown_at,
     food_mode?.let { FoodMode.fromDb(it).dbValue }
         ?: (if (off_lookup_enabled == 0L) FoodMode.OFFLINE_ONLY else FoodMode.ONLINE).dbValue,
-    theme, offsite_offered_at,
+    theme, offsite_offered_at, dynamic_color ?: 0L, kcal_display?.let { KcalDisplay.fromDb(it).dbValue } ?: KcalDisplay.EATEN.dbValue,
 )
 
 @Serializable
