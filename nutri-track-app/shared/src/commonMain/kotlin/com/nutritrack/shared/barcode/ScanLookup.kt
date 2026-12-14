@@ -125,4 +125,15 @@ object BarcodeText {
         8 -> "${digits.substring(0, 4)} ${digits.substring(4)}"
         else -> digits
     }
+
+    /**
+     * A stored (normalized, leading zeros dropped) code as printed on the pack: 8 digits stay EAN-8, up to 12 are
+     * UPC-A, 13 are EAN-13. Spaced as in [spaced].
+     */
+    fun printed(normalized: String): String = spaced(
+        when {
+            normalized.length == 8 || normalized.length >= 13 -> normalized
+            else -> normalized.padStart(12, '0')
+        },
+    )
 }

@@ -26,14 +26,19 @@ import com.nutritrack.shared.label.ServingInput
  * @param prefill a product whose values looked wrong or that can't be an ingredient: its name, serving and values
  * per 100 g to start from (each value only when it is known)
  * @param number writes a prefilled value as field text (`Formatters.numbers.decimal`, no grouping)
+ * @param asTyped a product of the user's being edited: a product with a label serving starts per serving, with the
+ * values as the user typed them, so they are not rounded through per-100 values
  */
 @Stable
 class LabelFormState(
     val gtin: String,
     languageTag: String,
     prefill: Product? = null,
+    asTyped: Boolean = false,
     number: (Double) -> String = { it.toString() },
 ) {
+    private val perServing = if (asTyped) prefill?.serving?.perServing else null
+
     /** The four values in label order. */
     val order: List<LabelField> = LabelLayout.order(languageTag)
 
@@ -43,11 +48,17 @@ class LabelFormState(
         prefill?.serving?.let { s -> s.description?.takeIf { it.isNotBlank() } ?: "${number(s.size)} ${s.unit}" }.orEmpty(),
     )
 
-    /** Values of a prefilled product are per 100 g; otherwise the label's own basis for the language. */
-    var basis by mutableStateOf(if (prefill != null) Basis.PER_100 else LabelLayout.defaultBasis(languageTag))
+    /** Values of a prefilled product are per 100 g (per serving when [asTyped]); otherwise the label's own basis for the language. */
+    var basis by mutableStateOf(
+        when {
+            perServing != null -> Basis.PER_SERVING
+            prefill != null -> Basis.PER_100
+            else -> LabelLayout.defaultBasis(languageTag)
+        },
+    )
 
     private val fields: Map<LabelField, AmountFieldState> = LabelField.entries.associateWith { field ->
-        val value = prefill?.per100?.let {
+        val value = (perServing ?: prefill?.per100)?.let {
             when (field) {
                 LabelField.KCAL -> it.kcal
                 LabelField.FAT -> it.fat

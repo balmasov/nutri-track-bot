@@ -124,4 +124,23 @@ class LabelFormStateTest {
         assertEquals("6.3", form.field(LabelField.PROTEIN).text)
         assertEquals("", form.field(LabelField.CARBS).text) // unknown stays empty, never 0
     }
+
+    @Test
+    fun aProductOfTheUsersStartsPerServingWithTheValuesAsTyped() {
+        val mine = Product(
+            ProductRef.food(1_000_000_000_000L), "Trail mix", null, FoodSource.USER, 1, PrepState.AS_SOLD, "g",
+            Nutrients(500.0, 30.0, 45.0, 15.0), Product.LabelServing(40.0, "g", "1/4 cup (40g)", Nutrients(200.0, 12.0, 18.0, 6.0)),
+            null,
+        )
+        val number: (Double) -> String = { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+        val form = LabelFormState("12345678905", "en", mine, asTyped = true, number = number)
+        assertEquals(Basis.PER_SERVING, form.basis)
+        assertEquals("200", form.field(LabelField.KCAL).text)
+        assertEquals("12", form.field(LabelField.PROTEIN).text)
+        assertEquals("1/4 cup (40g)", form.servingText)
+        // Without a label serving: per 100 g, as before.
+        val noServing = LabelFormState("12345678905", "en", mine.copy(serving = null), asTyped = true, number = number)
+        assertEquals(Basis.PER_100, noServing.basis)
+        assertEquals("500", noServing.field(LabelField.KCAL).text)
+    }
 }

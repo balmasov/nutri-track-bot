@@ -47,7 +47,6 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.resources.nav_recipes
-import com.nutritrack.app.resources.placeholder_screen
 import com.nutritrack.app.resources.recipe_cook_again
 import com.nutritrack.app.resources.recipe_cook_again_of
 import com.nutritrack.app.resources.recipe_log_portion
@@ -81,7 +80,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
-/** The secondary tabs of the Recipes destination (UX foundation 3.5). Two of them are built in a later part. */
+/** The secondary tabs of the Recipes destination (UX foundation 3.5). */
 enum class RecipesTab(val title: StringResource) {
     RECIPES(Res.string.recipes_tab_recipes),
     SAVED_MEALS(Res.string.recipes_tab_saved_meals),
@@ -114,6 +113,7 @@ internal fun RecipesScreen(
     onSavePot: (CookwareForm) -> Unit,
     onDeletePot: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onEditProduct: (Long) -> Unit = {},
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     var addingPot by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +148,8 @@ internal fun RecipesScreen(
                     CookwareList(cookware, listPadding, onAdd = { addingPot = true }, onEdit = { editingPot = it.id })
                 }
                 RecipesTab.SAVED_MEALS -> SavedMealsList(listPadding)
-                else -> ComingLater()
+                RecipesTab.PRODUCTS -> MyProductsList(listPadding, onEditProduct)
+                RecipesTab.YIELDS -> MyYieldsList(listPadding)
             }
         }
     }
@@ -257,10 +258,6 @@ internal fun RecipesEmptyState(text: String, action: String, onAction: () -> Uni
         Button(onClick = onAction, modifier = Modifier.padding(top = 16.dp)) { Text(action) }
     }
 }
-
-/** A tab whose screen is built in a later stage. */
-@Composable
-private fun ComingLater() = RecipesEmptyStateText(stringResource(Res.string.placeholder_screen))
 
 /** What an empty tab is for, when there is no action to start it from here. */
 @Composable
