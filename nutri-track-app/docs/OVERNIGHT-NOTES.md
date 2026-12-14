@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 5.3 (Export CSV) done._
+_Updated after each part. Latest update: Part 5.4 (Reminders) done._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -15,6 +15,7 @@ _Updated after each part. Latest update: Part 5.3 (Export CSV) done._
 | 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | green |
 | 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | green |
 | 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | see PR |
+| 5.4 Reminders | PR_54 | `feature/app-reminders` | #28 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -39,6 +40,9 @@ _Updated after each part. Latest update: Part 5.3 (Export CSV) done._
 - **Part 5.3 Export CSV:** More → Backup and export → Export CSV: 7 days / 30 days / everything or two dates, the
   number of entries, Share CSV through the Android share sheet. The bot's diary columns; an empty cell is unknown.
   Local CI: 532 tests, 0 skipped. Screenshots 46–51.
+- **Part 5.4 Reminders:** More → Reminders: a switch and "around 13:00" per meal, all off; "Skip if I already
+  logged this meal" on; notifications asked on the first switch-on; inexact alarms set again after a reboot; the
+  notification is "Ужин?" / "Dinner?". Migration 4. Local CI: 537 tests, 0 skipped. Screenshots 52–58.
 - **Emulator note:** around 21:25 the emulator's display went black (the graphics stopped drawing, the app was
   fine). I restarted the emulator; it booted from its saved quick-boot snapshot, so the emulator's app data went
   back to an earlier state of the evening (test data only: some diary entries, the Granola edit and the yields
@@ -62,6 +66,9 @@ _Updated after each part. Latest update: Part 5.3 (Export CSV) done._
    Food databases → the text says nothing leaves the phone, and a new search adds nothing to the log.
 7. Export CSV on the phone: More → Backup and export → Export CSV → Share CSV → send it to Drive or Gmail, and
    open it in Google Sheets and in Excel (check the Cyrillic and that unknown values are empty cells).
+8. Reminders on the phone: turn on Lunch → allow notifications → set it a few minutes ahead → the "Lunch?"
+   notification comes within about 10 minutes. Log lunch, set it ahead again → no notification. Restart the phone
+   → the reminder still comes the next day.
 
 ### Open questions (most important first)
 1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
@@ -85,27 +92,47 @@ _Updated after each part. Latest update: Part 5.3 (Export CSV) done._
    BOM). Google Sheets and LibreOffice open it as it is; Russian Excel may expect semicolons and decimal commas and
    then puts everything in one column (Data → From Text fixes it). The alternative is a semicolon file for Russian.
    Confirm or change. I also renamed the More row to "Backup and export", as in UX 2.3.
-7. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+7. **Decided: reminders are not in the backup** (they are settings of this phone, and a new phone must ask for the
+   notification permission again anyway); the skip switch is. The notification uses Android's own reminder icon,
+   because the app has no icon of its own yet. Confirm or change.
+8. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
    instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
-8. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-9. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
-   repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
-   recompute, and the shared `logSavedMeal` already did. Confirm or change.
-10. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+9. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+10. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+    repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
+    recompute, and the shared `logSavedMeal` already did. Confirm or change.
+11. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
     entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
-11. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+12. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
     app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
-12. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+13. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
     recipes come first in search already.
-13. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+14. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
     locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
     week strip changed with it. Confirm or change.
-14. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+15. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
     gets in the way.
-15. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+16. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
     `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 5.4: Reminders
+
+**Already present:** nothing in the app (the bot has reminders, not ported). WorkManager is in the build for packs;
+reminders use `AlarmManager.setWindow` instead, as UX 5.4 asks (inexact, re-registered after reboot).
+
+**Built:** migration `4.sqm` (`meal_reminder`, `app_state.reminder_skip_logged`) with the `4.db` snapshot;
+`ReminderService`; `ReminderAlarms` in `AppCore` (set again after every change); `AndroidReminderAlarms`,
+`ReminderReceiver` (notification, boot, update, time and zone changes), `NotificationAccess`; the screen and its
+More row. Details: README "Reminders".
+
+**Checked on the emulator:** RU screen; permission asked on the first switch-on; the alarm (21:45, 10-minute
+window) brought "Ужин?" at 21:47 and set the next one; set again after a reboot; the "notifications off" line in EN
+at 200 %; switching off cancels the alarm. Not checked on a device: "skip if logged" when the alarm goes off (unit
+tested) and Android 8–12. The test reminder is off again.
 
 ---
 
