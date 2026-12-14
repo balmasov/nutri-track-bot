@@ -32,6 +32,9 @@ import com.nutritrack.app.ui.fooddb.FoodDatabasesState
 import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
+import com.nutritrack.app.ui.privacy.PrivacyScreen
+import com.nutritrack.app.ui.privacy.PrivacyState
+import com.nutritrack.app.ui.privacy.privacyRowState
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.packs.PackActivity
 import kotlinx.coroutines.launch
@@ -62,6 +65,10 @@ data object FoodDatabases
 @Serializable
 data object Settings
 
+/** More → Privacy: what leaves the phone, and the requests sent since the app started. */
+@Serializable
+data object Privacy
+
 /** Every screen of the More tab. */
 fun NavGraphBuilder.moreGraph(navController: NavHostController) {
     navigation<MoreGraph>(startDestination = MoreHome) {
@@ -72,6 +79,14 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
                 onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onAbout = { navController.navigate(About) },
                 onSettings = { navController.navigate(Settings) },
+                onPrivacy = { navController.navigate(Privacy) },
+            )
+        }
+        composable<Privacy> {
+            PrivacyRoute(
+                onBack = { navController.popBackStack() },
+                onFoodDatabases = { navController.navigate(FoodDatabases) },
+                onBackup = { navController.navigate(Backup) },
             )
         }
         composable<Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
@@ -93,6 +108,7 @@ private fun MoreHomeRoute(
     onFoodDatabases: () -> Unit,
     onAbout: () -> Unit,
     onSettings: () -> Unit,
+    onPrivacy: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
@@ -114,12 +130,37 @@ private fun MoreHomeRoute(
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = APP_VERSION,
             settings = stringResource(Res.string.more_settings_state, language, units),
+            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer)),
         ),
         onGoals = onGoals,
         onBackup = onBackup,
         onFoodDatabases = onFoodDatabases,
         onAbout = onAbout,
         onSettings = onSettings,
+        onPrivacy = onPrivacy,
+    )
+}
+
+/** [PrivacyScreen] with the food mode, the backup state and the request log of `NutriCore`. */
+@Composable
+private fun PrivacyRoute(onBack: () -> Unit, onFoodDatabases: () -> Unit, onBackup: () -> Unit) {
+    val app = LocalAppCore.current
+    val dataVersion by rememberDataVersion()
+    val mode by produceState<FoodMode?>(null, dataVersion) { value = app.io { appState.get().foodMode } }
+    val requests by app.core.requestLog.requests.collectAsState()
+    LaunchedEffect(Unit) { app.backup.refresh() }
+    val shownMode = mode ?: return
+    PrivacyScreen(
+        state = PrivacyState(
+            sendsToServer = PrivacyState.sendsToServer(shownMode, app.core.hasServer),
+            hasServer = app.core.hasServer,
+            backupState = backupRowState(app.backup.state),
+            requests = requests,
+        ),
+        onBack = onBack,
+        onFoodDatabases = onFoodDatabases,
+        onBackup = onBackup,
+        onClearLog = app.core.requestLog::clear,
     )
 }
 

@@ -592,4 +592,35 @@
     <string name="settings_zone_none">No time zone matches.</string>
     <!-- "up to 550 kcal left" when some entries have no calories -->
     <string name="progress_left_at_most">up to %1$s left</string>
+
+    <!-- Stage 3, part 5: Privacy -->
+    <string name="more_privacy">Privacy</string>
+    <string name="more_privacy_online">Food search: the NutriTrack server only</string>
+    <string name="more_privacy_offline">Nothing leaves this phone</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_what_leaves">What leaves this phone</string>
+    <string name="privacy_now_online">Right now: the food names and barcode numbers you look up, and the food databases you download, go to the NutriTrack server. Nothing else leaves this phone.</string>
+    <string name="privacy_now_offline">Right now: nothing leaves this phone. Food search and barcodes use only what is on it.</string>
+    <string name="privacy_diary">Your diary stays on this phone, and in your phone's own backup if that is on in Android settings.</string>
+    <string name="privacy_search_online">Online search</string>
+    <string name="privacy_search_online_on">On · change it in Food databases</string>
+    <string name="privacy_search_online_off">Off · change it in Food databases</string>
+    <string name="privacy_search_online_hint">Sends the food name or barcode number to the NutriTrack server when it is not on this phone.</string>
+    <string name="privacy_backup">Copy of my diary</string>
+    <string name="privacy_promises">No account. No analytics. No ads. No crash reports unless you send one yourself.</string>
+    <string name="privacy_log_title">Requests since the app started</string>
+    <string name="privacy_log_hint">Kept only until the app is closed, and only here.</string>
+    <string name="privacy_log_empty">No requests since the app started.</string>
+    <string name="privacy_log_clear">Clear</string>
+    <!-- %1$s: what the request carried -->
+    <string name="privacy_kind_search">Search: %1$s</string>
+    <string name="privacy_kind_food">Food details: no. %1$s</string>
+    <string name="privacy_kind_barcode">Barcode: %1$s</string>
+    <string name="privacy_kind_pack_list">List of food databases</string>
+    <string name="privacy_kind_pack_file">Food database download: %1$s</string>
+    <!-- %1$s: time, "14:05"; %2$s: privacy_outcome_* -->
+    <string name="privacy_request_line">%1$s · %2$s</string>
+    <string name="privacy_outcome_answered">answered</string>
+    <string name="privacy_outcome_not_found">not found</string>
+    <string name="privacy_outcome_failed">no answer</string>
 </resources>
