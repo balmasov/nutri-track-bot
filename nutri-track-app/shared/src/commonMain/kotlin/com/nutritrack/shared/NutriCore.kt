@@ -31,6 +31,7 @@ import com.nutritrack.shared.food.source.RemoteFoodSource
 import com.nutritrack.shared.goals.GoalService
 import com.nutritrack.shared.lite.EnergyDensity
 import com.nutritrack.shared.net.AppHttp
+import com.nutritrack.shared.export.DiaryCsvExport
 import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.RequestLog
 import com.nutritrack.shared.net.ServerAccess
@@ -73,6 +74,9 @@ class NutriCore(
     /** My yields: the user's raw → cooked factors, food by food. */
     val myYields = MyYieldsService(database, foods, clock)
     val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
+
+    /** Export CSV (U19): the diary of a date range as a spreadsheet file. */
+    val csvExport = DiaryCsvExport(database, profiles)
     val recipes = RecipeService(recipeRepository, diary, rawCooked, yieldRepository, clock)
     val search = FoodSearchService(
         FoodSearchRepository(foods),
