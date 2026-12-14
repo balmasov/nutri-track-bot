@@ -450,6 +450,15 @@ library. Its manifest asks for no permission; the release runtime classpath has 
 data-transport artifact (checked with `:androidApp:dependencies`), and `NoOtherHostsTest` fails if Firebase, Play
 services or ML Kit appears in the sources or build files.
 
+**Decoder test** (`androidApp/src/androidTest/.../DecoderRobustnessTest`, needs a device or emulator, not in the CI
+command): generated UPC-A, EAN-13, EAN-8 and UPC-E pictures, turned, blurred, faint, under glare, skewed, curved and
+small in a 1280×720 frame, fed to `RetailBarcodeDecoder` (the camera's exact settings). Everything a phone meets every
+day is read, down to 15 % of the frame width; not read: tilts of 45°, blur wider than half a bar, bars barely darker
+than the paper (195 on 215). It led to the 1280×720 analysis frames and the downscaled retry. Run it with
+`./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest`, install both APKs, then
+`adb shell am instrument -w com.nutritrack.app.test/androidx.test.runner.AndroidJUnitRunner`; the table is in logcat
+under `DecoderRobustness`.
+
 The logic of the screens is in plain classes with tests in `composeApp/src/commonTest/.../ui/scanner` (`ScannerState`,
 `StableRead`, `LabelFormState`) and `.../ui/addfood/AmountUnitTest`; the domain tests are `ScanLookupTest`,
 `LabelLayoutTest` and `BarcodeLookupServiceTest` in `shared`.
