@@ -77,6 +77,14 @@ data class RepeatCandidate(
 /** A saved meal with the number of its items. */
 data class SavedMeal(val id: Long, val name: String, val items: Int)
 
+/** What a deleted saved meal was, so that Undo brings it back as it was (also for the entries logged from it). */
+data class DeletedSavedMeal(
+    val meal: SavedMeal,
+    val createdAt: Long,
+    val items: List<SavedMealItem>,
+    val entryIds: List<Long>,
+)
+
 /** A saved-meal item: a food, an Open Food Facts product or a recipe; servings when logged as label servings. */
 data class SavedMealItem(
     val foodId: Long?,

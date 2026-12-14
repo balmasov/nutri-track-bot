@@ -100,6 +100,9 @@ UPDATE diary_entry SET deleted_at = NULL WHERE id = ?;
 updateMeal:
 UPDATE diary_entry SET meal = ? WHERE id = ? AND deleted_at IS NULL;
 
+updatePlace:
+UPDATE diary_entry SET local_date = ?, meal = ? WHERE id = ? AND deleted_at IS NULL;
+
 updateAmount:
 UPDATE diary_entry SET servings = servings * :grams / grams, grams = :grams, kcal = :kcal, protein = :protein,
     fat = :fat, carbs = :carbs
@@ -156,3 +159,19 @@ SELECT * FROM saved_meal_item WHERE saved_meal_id = ? ORDER BY id;
 
 deleteSavedMeal:
 DELETE FROM saved_meal WHERE id = ?;
+
+savedMeal:
+SELECT * FROM saved_meal WHERE id = ?;
+
+renameSavedMeal:
+UPDATE saved_meal SET name = ? WHERE id = ?;
+
+-- Undo of a delete: the saved meal comes back with its own id, so the entries logged from it point at it again.
+restoreSavedMeal:
+INSERT INTO saved_meal (id, name, created_at) VALUES (?, ?, ?);
+
+entriesOfSavedMeal:
+SELECT id FROM diary_entry WHERE saved_meal_id = ?;
+
+linkSavedMeal:
+UPDATE diary_entry SET saved_meal_id = ? WHERE id = ?;

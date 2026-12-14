@@ -3,6 +3,7 @@ package com.nutritrack.shared.diary
 import com.nutritrack.shared.db.Diary_entry
 import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.diary.model.DayTotal
+import com.nutritrack.shared.diary.model.DeletedSavedMeal
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.NewEntry
@@ -73,6 +74,11 @@ class DiaryRepository(
         q.updateMeal(meal.dbValue, entryId)
     }
 
+    /** Moves an entry to another day and meal. */
+    fun updatePlace(entryId: Long, date: LocalDate, meal: Meal) {
+        q.updatePlace(date.toString(), meal.dbValue, entryId)
+    }
+
     fun updateAmount(entryId: Long, grams: Double, kcal: Double?, protein: Double?, fat: Double?, carbs: Double?) {
         q.updateAmount(grams, kcal, protein, fat, carbs, entryId)
     }
@@ -123,6 +129,34 @@ class DiaryRepository(
 
     fun savedMealItems(savedMealId: Long): List<SavedMealItem> = q.savedMealItems(savedMealId).executeAsList()
         .map { SavedMealItem(it.food_id, it.recipe_version_id, it.grams, it.off_code, it.servings) }
+
+    fun savedMeal(savedMealId: Long): SavedMeal? = q.savedMeal(savedMealId).executeAsOneOrNull()?.let {
+        SavedMeal(it.id, it.name, q.savedMealItems(it.id).executeAsList().size)
+    }
+
+    fun renameSavedMeal(savedMealId: Long, name: String) {
+        q.renameSavedMeal(name, savedMealId)
+    }
+
+    /** Deletes a saved meal and returns what it was (its items, the entries logged from it) for [restoreSavedMeal]. */
+    fun removeSavedMeal(savedMealId: Long): DeletedSavedMeal? = db.transactionWithResult {
+        val row = q.savedMeal(savedMealId).executeAsOneOrNull() ?: return@transactionWithResult null
+        val items = savedMealItems(savedMealId)
+        val entries = q.entriesOfSavedMeal(savedMealId).executeAsList()
+        q.deleteSavedMeal(savedMealId)
+        DeletedSavedMeal(SavedMeal(row.id, row.name, items.size), row.created_at, items, entries)
+    }
+
+    fun restoreSavedMeal(deleted: DeletedSavedMeal) {
+        db.transaction {
+            val id = deleted.meal.id
+            q.restoreSavedMeal(id, deleted.meal.name, deleted.createdAt)
+            for (item in deleted.items) {
+                q.insertSavedMealItem(id, item.foodId, item.recipeVersionId, item.offCode, item.grams, item.servings)
+            }
+            for (entryId in deleted.entryIds) q.linkSavedMeal(id, entryId)
+        }
+    }
 
     fun deleteSavedMeal(savedMealId: Long) {
         q.deleteSavedMeal(savedMealId)
