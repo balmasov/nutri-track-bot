@@ -27,14 +27,21 @@ class UserProductService(
     /** Whether the typed values are per label serving or per 100 g/ml. */
     enum class Basis { PER_SERVING, PER_100 }
 
-    /** What the user typed from the label. */
+    /**
+     * What the user typed from the label. [serving] is null when the label prints none (common on Russian labels):
+     * then the values must be per 100 g, and the product gets no label serving and no "1 serving" portion.
+     */
     data class LabelProduct(
         val gtin: String,
         val name: String,
-        val serving: ServingInput.Serving,
+        val serving: ServingInput.Serving?,
         val basis: Basis,
         val values: LabelInput.Values,
-    )
+    ) {
+        init {
+            require(serving != null || basis == Basis.PER_100) { "Values per serving need the serving size" }
+        }
+    }
 
     sealed interface Outcome
 
@@ -54,7 +61,8 @@ class UserProductService(
     private fun save(p: LabelProduct, userConfirmed: Boolean): Saved {
         val gtin = Gtin.normalize(p.gtin) ?: throw IllegalArgumentException("Not a barcode: ${p.gtin}")
         require(p.name.isNotBlank()) { "A product needs a name" }
-        val size = p.serving.size
+        val serving = p.serving
+        val size = serving?.size ?: 100.0
         val typed = Nutrients(p.values.kcal, p.values.protein, p.values.fat, p.values.carbs)
         val perServing = if (p.basis == Basis.PER_100) typed.forGrams(size) else typed
         val per100 = if (p.basis == Basis.PER_100) typed else typed.scale(100.0 / size)
@@ -68,7 +76,7 @@ class UserProductService(
                 Food(
                     id = id, source = FoodSource.USER.dbValue, source_ref = "user:$id", name_en = name, brand = null,
                     search_name = SearchQuery.normalize(name), state = PrepState.AS_SOLD.dbValue, cooking_method = null,
-                    basis_unit = p.serving.unit, kcal_100g = per100Stored.kcal, protein_100g = per100Stored.protein,
+                    basis_unit = serving?.unit ?: "g", kcal_100g = per100Stored.kcal, protein_100g = per100Stored.protein,
                     fat_100g = per100Stored.fat, carbs_100g = per100Stored.carbs, fiber_100g = null, sugars_100g = null,
                     sodium_mg_100g = null, water_100g = null, energy_nutrient_id = null,
                     confidence = FoodSource.USER.confidence.toLong(), is_generic = 0,
@@ -76,9 +84,11 @@ class UserProductService(
                     superseded_by = null, active = 1,
                 ),
             )
-            q.insertBrandedServing(id, size, p.serving.unit, p.serving.text, perServingStored.kcal,
-                perServingStored.protein, perServingStored.fat, perServingStored.carbs, null)
-            q.insertPortion(id, "1 serving (${p.serving.text})", size, 1, 0)
+            if (serving != null) {
+                q.insertBrandedServing(id, size, serving.unit, serving.text, perServingStored.kcal,
+                    perServingStored.protein, perServingStored.fat, perServingStored.carbs, null)
+                q.insertPortion(id, "1 serving (${serving.text})", size, 1, 0)
+            }
             q.insertUserBarcode(gtin, id, userConfirmed.toLong(), clock.now().toEpochMilliseconds())
             id
         }
