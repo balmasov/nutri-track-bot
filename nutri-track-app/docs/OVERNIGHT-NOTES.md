@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 3 done._
+_Updated after each part. Latest update: Part 4 done._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -10,7 +10,8 @@ _Updated after each part. Latest update: Part 3 done._
 |---|---|---|---|---|
 | 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | green |
 | 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | green |
-| 3. Weekly report | [#24](https://github.com/balmasov/nutri-track-bot/pull/24) | `feature/app-weekly-report` | #23 | see PR |
+| 3. Weekly report | [#24](https://github.com/balmasov/nutri-track-bot/pull/24) | `feature/app-weekly-report` | #23 | green |
+| 4. My products and My yields | PR_4 | `feature/app-my-data` | #24 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -22,6 +23,10 @@ _Updated after each part. Latest update: Part 3 done._
 - **Part 3:** the Report tab shows the week: kcal bars with the goal line, averages on logged days, "Days with
   entries: N of 7", the days as a list, a bar opens the day. Week start from the phone's region and the Android 14
   preference. Local CI: 507 tests, 0 skipped. Screenshots 16–19.
+- **Part 4:** the Recipes tabs My products (edit in the label form, saved in place; delete is soft) and My yields
+  (each food's factor with its source; type a factor; forget a food's factors), all with Undo. Recipe detail,
+  versions, Edit, Archive and weight-only results were already there (S2-03). Local CI: 516 tests, 0 skipped.
+  Screenshots 20–30.
 
 ### What you must test by hand on the phone
 1. The scanner: see "Real-phone test script" below (about 20 minutes, with me driving over adb).
@@ -32,29 +37,57 @@ _Updated after each part. Latest update: Part 3 done._
    4. Breakfast menu → Copy from yesterday; the snackbar should be read out.
 3. The week with TalkBack: swipe through the bars; each should say the day and its kilocalories, or "No entries".
    Check that the week starts on the day your phone's region uses.
+4. My products with TalkBack: on a product row, swipe up/down for Edit and Delete; Delete → the snackbar is read
+   out → Undo. Edit a product you logged today → the diary entry keeps its old kcal; log it again → the new kcal.
 
 ### Open questions (most important first)
-1. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
+   one-ingredient recipe saves one ("We'll use it next time you log this food"), but no app screen converts a
+   single food between raw and cooked (the bot's "70 g dry rice → cooked"). The shared `YieldConversionService`
+   is ready. Decide whether this is a later part; I did not build it tonight.
+2. **Decided: editing a product of yours changes it in place**, not as a new version (the prompt left this to
+   me). Diary entries keep their snapshots and cooked recipe versions their totals, so no logged day changes; a
+   new row per edit would leave old rows that search, scans and Recent must hide. Delete is soft (`active = 0`),
+   so saved meals and recipes that use the product keep working. Confirm or change.
+3. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
    instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
-2. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-3. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+4. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+5. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
    repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
    recompute, and the shared `logSavedMeal` already did. Confirm or change.
-4. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+6. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
    entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
-5. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+7. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
    app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
-6. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+8. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
    recipes come first in search already.
-7. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+9. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
    locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
    week strip changed with it. Confirm or change.
-8. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
-   gets in the way.
-9. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
-   `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+10. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+    gets in the way.
+11. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+    `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 4: My products and My yields
+
+**Already present (S2-03):** recipe detail with versions, Edit (a new version), Archive, weight-only recipes with
+their own result state. Nothing to fix there.
+
+**Built:** `MyProductsService` (`shared/barcode`, 4 tests) and `MyYieldsService` (`shared/food/rawcooked`, 3
+tests); the My products and My yields tabs in place of "Coming in a later version"; the edit route reuses the
+label form, which opens per serving with the values as typed (`LabelFormState(asTyped = true)`, 1 test);
+`BarcodeText.printed` shows a stored code as printed on the pack (1 test). Details: README "My products and My
+yields".
+
+**Found on the emulator and fixed:** at 200 % the barcode wrapped in the middle of the code (no-break spaces now);
+a duplicate `snackbar_updated` string (the existing one is reused).
+
+**Not done:** the factors are not used by any logging screen yet (open question 1).
 
 ---
 
