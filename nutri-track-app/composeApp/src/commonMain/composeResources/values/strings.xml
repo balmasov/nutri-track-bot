@@ -428,4 +428,63 @@
     <string name="cookware_name">Name</string>
     <string name="cookware_tare">Empty weight</string>
     <string name="cookware_delete_question">Delete %1$s? Recipes cooked in it keep their weights.</string>
+    <!-- S2-04: the barcode scanner, "Add from label", label servings and packages in the amount sheet -->
+    <string name="amount_unit_serving">serving</string>
+    <string name="amount_unit_package">package</string>
+    <!-- %1$s: the label serving, "1/4 cup (40g) · 40 g" -->
+    <string name="amount_one_serving">1 serving = %1$s</string>
+    <!-- %1$s: a weight, "425 g" -->
+    <string name="amount_one_package">1 package = %1$s</string>
+    <string name="scanner_close">Close the scanner</string>
+    <string name="scanner_point">Point at the barcode</string>
+    <string name="scanner_camera_view">Camera view. Point it at a barcode; it is read without a button.</string>
+    <string name="scanner_torch_on">Turn on the flashlight</string>
+    <string name="scanner_torch_off">Turn off the flashlight</string>
+    <!-- The button that opens "Type the barcode": digits on a keyboard -->
+    <string name="scanner_type_button">123</string>
+    <string name="scanner_type">Type the barcode</string>
+    <string name="scanner_explain">The camera reads the barcode on the package. The picture stays on this phone.</string>
+    <string name="scanner_allow">Turn on the camera</string>
+    <string name="scanner_camera_off">Camera is off for this app</string>
+    <string name="scanner_camera_off_hint">Turn it on in the system settings, or type the barcode.</string>
+    <string name="scanner_open_settings">Open settings</string>
+    <string name="scanner_no_camera">There is no camera scanner here. Type the barcode instead.</string>
+    <string name="scanner_notice">To find this product, the app sends the barcode number to the NutriTrack server. Nothing else is sent.</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="scanner_looking">Looking up %1$s…</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="scanner_not_found">We couldn’t find %1$s.</string>
+    <string name="scanner_add_from_label">Add from label</string>
+    <string name="scanner_scan_again">Scan again</string>
+    <string name="scanner_unreachable">Couldn’t reach the server. You can add this product from its label now, or try again later.</string>
+    <string name="scanner_offline_only">The app is offline-only. Add this product from its label, or switch to online search in Food databases.</string>
+    <string name="scanner_implausible">These values look wrong</string>
+    <!-- %1$s: the values per 100 g, "1,200 kcal · P 6 g · F 57 g · C 30 g" -->
+    <string name="scanner_implausible_values">Per 100 g: %1$s</string>
+    <string name="scanner_enter_from_label">Enter from label</string>
+    <string name="scanner_use_anyway">Use anyway</string>
+    <string name="scanner_not_ingredient">This product comes from Open Food Facts, so it can’t be a recipe ingredient. Add it from its label to use it in recipes.</string>
+    <string name="scanner_code_label">Barcode digits</string>
+    <string name="scanner_code_hint">8, 12 or 13 digits under the bars</string>
+    <string name="scanner_code_wrong_length">A barcode has 8, 12 or 13 digits</string>
+    <string name="scanner_code_wrong_check">One digit looks mistyped. Check the number.</string>
+    <string name="scanner_code_find">Find</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="label_barcode">Barcode %1$s</string>
+    <string name="label_name">Name</string>
+    <string name="label_serving">Serving size</string>
+    <string name="label_serving_hint">As printed: 1/4 cup (40g), 8 fl oz, 30 g</string>
+    <string name="label_serving_error">Add the grams or ml, for example 1 cup (240 ml)</string>
+    <string name="label_per">Values are per</string>
+    <string name="label_per_serving">serving</string>
+    <string name="label_per_100">100 g</string>
+    <string name="label_kcal">Calories</string>
+    <string name="label_fat">Fat</string>
+    <string name="label_carbs">Carbs</string>
+    <string name="label_protein">Protein</string>
+    <!-- %1$s: kcal computed from the macros; %2$s: kcal typed from the label -->
+    <string name="label_mismatch">These numbers add up to %1$s kcal, the label says %2$s. Check the values, or save as they are.</string>
+    <string name="label_save_log">Save and log</string>
+    <string name="label_save_add">Save and add</string>
+    <string name="label_on_phone">Saved on this phone only.</string>
 </resources>

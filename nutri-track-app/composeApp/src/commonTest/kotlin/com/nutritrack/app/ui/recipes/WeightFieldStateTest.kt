@@ -20,7 +20,7 @@ class WeightFieldStateTest {
         return if (fraction.isEmpty()) "$whole" else "$whole.$fraction"
     }
 
-    private fun field(grams: Double?, unit: DisplayUnit = DisplayUnit.G) = WeightFieldState(grams, unit, ::shown)
+    private fun field(grams: Double?, unit: DisplayUnit = DisplayUnit.G) = weightFieldState(grams, unit, ::shown)
 
     @Test
     fun theOtherUnitShowsTheSameWeight() {

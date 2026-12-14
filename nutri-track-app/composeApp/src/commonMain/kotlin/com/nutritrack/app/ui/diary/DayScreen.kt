@@ -66,6 +66,7 @@ import com.nutritrack.app.resources.progress_of_goal
 import com.nutritrack.app.resources.progress_over
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.resources.snackbar_logged
+import com.nutritrack.app.ui.components.ScanBarcodeAction
 import com.nutritrack.app.ui.components.AddFoodFab
 import com.nutritrack.app.ui.components.DateNavigationTitle
 import com.nutritrack.app.ui.components.GoalProgressBarDefaults
@@ -141,6 +142,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * @param today the user's today, kept current by the caller (it changes at midnight)
  * @param onAddFood opens Add food for a meal (the FAB passes the meal for the time of day)
  * @param onSetGoal opens the Goals screen; null hides the "Set a goal" line
+ * @param onScan opens the scanner for a meal (UX foundation 2.2: a barcode goes straight to the scanner); null: none
  * @param header first-run cards above the summary (onboarding), given the meal for the time of day
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,6 +153,7 @@ fun DayScreen(
     onDateChange: (LocalDate) -> Unit,
     onAddFood: (Meal) -> Unit,
     onSetGoal: (() -> Unit)? = null,
+    onScan: ((Meal) -> Unit)? = null,
     header: @Composable (mealNow: Meal) -> Unit = {},
 ) {
     val app = LocalAppCore.current
@@ -173,6 +176,9 @@ fun DayScreen(
                         onDateChange = onDateChange,
                         onOpenCalendar = { showCalendar = true },
                     )
+                },
+                actions = {
+                    if (onScan != null) ScanBarcodeAction { onScan(data?.defaultMeal ?: Meal.BREAKFAST) }
                 },
             )
         },

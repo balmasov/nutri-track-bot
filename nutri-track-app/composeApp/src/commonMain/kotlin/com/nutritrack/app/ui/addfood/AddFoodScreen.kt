@@ -73,12 +73,15 @@ import com.nutritrack.app.resources.add_food_tab_recent
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.resources.ic_arrow_back
 import com.nutritrack.app.resources.ic_close
+import com.nutritrack.app.resources.ic_scan
 import com.nutritrack.app.resources.ic_search
+import com.nutritrack.app.resources.diary_scan_barcode
 import com.nutritrack.app.resources.snackbar_logged
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.RowActionButton
+import com.nutritrack.app.ui.components.ScanBarcodeAction
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.diary.DiaryTexts
@@ -210,8 +213,14 @@ internal fun pickableCandidates(rows: List<RepeatCandidate>): List<RepeatCandida
  * @param openQuickAdd open the quick-add sheet at once (the first-log card's "Just the calories")
  */
 @Composable
-fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean = false) {
-    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null)
+fun AddFoodScreen(
+    date: LocalDate,
+    initialMeal: Meal,
+    onDone: () -> Unit,
+    openQuickAdd: Boolean = false,
+    onScan: ((Meal) -> Unit)? = null,
+) {
+    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null, onScan = onScan)
 }
 
 /**
@@ -220,14 +229,27 @@ fun AddFoodScreen(date: LocalDate, initialMeal: Meal, onDone: () -> Unit, openQu
  * are not offered: an ingredient is a food with its weight.
  */
 @Composable
-fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit) {
-    FoodSearchScreen(date = null, initialMeal = Meal.BREAKFAST, onDone = onDone, openQuickAdd = false, picker = picker)
+fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit, onScan: (() -> Unit)? = null) {
+    FoodSearchScreen(
+        date = null, initialMeal = Meal.BREAKFAST, onDone = onDone, openQuickAdd = false, picker = picker,
+        onScan = onScan?.let { scan -> { _: Meal -> scan() } },
+    )
 }
 
-/** @param date the diary day to log to; null with a [picker], which logs nothing */
+/**
+ * @param date the diary day to log to; null with a [picker], which logs nothing
+ * @param onScan opens the scanner for the meal chosen here (UX foundation 3.4); null: no scan action
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoodSearchScreen(date: LocalDate?, initialMeal: Meal, onDone: () -> Unit, openQuickAdd: Boolean, picker: IngredientPicker?) {
+private fun FoodSearchScreen(
+    date: LocalDate?,
+    initialMeal: Meal,
+    onDone: () -> Unit,
+    openQuickAdd: Boolean,
+    picker: IngredientPicker?,
+    onScan: ((Meal) -> Unit)?,
+) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val version by rememberDataVersion()
@@ -299,6 +321,7 @@ private fun FoodSearchScreen(date: LocalDate?, initialMeal: Meal, onDone: () -> 
                     }
                 },
                 actions = {
+                    if (onScan != null) ScanBarcodeAction { onScan(meal) }
                     TextButton(onClick = onDone) {
                         Text(
                             if (added > 0) stringResource(Res.string.add_food_done_count, added)
@@ -401,6 +424,8 @@ private fun FoodSearchScreen(date: LocalDate?, initialMeal: Meal, onDone: () -> 
                                     )
                                 }
                             }
+                            // A packaged product is quicker by its barcode: scan it, or add it from its label there.
+                            if (onScan != null) item { ScanRow { onScan(meal) } }
                             if (picker == null) item { QuickAddRow { quickAdd = true } }
                         } else {
                             resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
@@ -436,14 +461,15 @@ private fun FoodSearchScreen(date: LocalDate?, initialMeal: Meal, onDone: () -> 
                 target = target,
                 initialGrams = request.grams,
                 initialMeal = meal,
+                initialDate = date,
                 unit = unit,
-                onLog = { loaded, grams, m ->
+                onLog = { loaded, choice, m, day ->
                     if (picker != null) {
                         val foodId = (loaded.product?.ref as? ProductRef.Food)?.foodId
                         val name = loaded.name
-                        if (foodId != null && name != null) logger.pick(picker, foodId, name, grams)
-                    } else if (date != null) {
-                        logger.log(loaded, grams, m, date)
+                        if (foodId != null && name != null) logger.pick(picker, foodId, name, choice.grams)
+                    } else if (day != null) {
+                        logger.log(loaded, choice, m, day)
                     }
                     sheet = null
                     logged(request.fromSearch)
@@ -496,7 +522,7 @@ private fun RecipeSheet(
             initialGrams = grams ?: portionTarget.lastGrams,
         )
     } else {
-        AmountSheet(target, grams, meal, unit, onLog = { _, _, _ -> }, onDismiss = onDismiss)
+        AmountSheet(target, grams, meal, date, unit, onLog = { _, _, _, _ -> }, onDismiss = onDismiss)
     }
 }
 
@@ -544,6 +570,16 @@ private fun SearchNote(text: String) {
     )
 }
 
+/** "Scan a barcode" under "Nothing found". */
+@Composable
+private fun ScanRow(onClick: () -> Unit) {
+    NutriListRow(
+        headline = stringResource(Res.string.diary_scan_barcode),
+        leading = { Icon(painterResource(Res.drawable.ic_scan), contentDescription = null) },
+        onClick = onClick,
+    )
+}
+
 @Composable
 private fun QuickAddRow(onClick: () -> Unit) {
     NutriListRow(
@@ -553,19 +589,22 @@ private fun QuickAddRow(onClick: () -> Unit) {
     )
 }
 
-/** Logs from Add food, each with its Undo snackbar, in the app scope (Done does not cancel the Undo). */
-private class Logger(private val app: AppCore, private val undo: UndoSnackbar, private val onUndone: () -> Unit) {
+/**
+ * Logs from Add food and the scanner, each with its Undo snackbar, in the app scope (Done does not cancel the
+ * Undo). [onUndone] is told after an Undo, for a "Done (n)" count.
+ */
+internal class Logger(private val app: AppCore, private val undo: UndoSnackbar, private val onUndone: () -> Unit = {}) {
     fun repeat(candidate: RepeatCandidate, meal: Meal, date: LocalDate) =
         launchLog(candidate.description) { diary.repeat(candidate.entryId, meal, date) }
 
-    fun log(target: LoadedTarget, grams: Double, meal: Meal, date: LocalDate) {
+    fun log(target: LoadedTarget, choice: AmountChoice, meal: Meal, date: LocalDate) {
         val name = target.name ?: return
         launchLog(name) {
             val product = target.product
             val recipe = target.recipe
             when {
-                product != null -> diary.logProduct(product, grams, null, meal, date)
-                recipe != null -> diary.logRecipe(recipe, grams, meal, date)
+                product != null -> diary.logProduct(product, choice.grams, choice.servings, meal, date)
+                recipe != null -> diary.logRecipe(recipe, choice.grams, meal, date)
                 else -> null
             }
         }
