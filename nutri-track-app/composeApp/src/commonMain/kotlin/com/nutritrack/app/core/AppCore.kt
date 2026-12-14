@@ -35,7 +35,12 @@ import kotlinx.coroutines.withContext
  * The only network use of the app goes through [core] (`NutriCore.foodSearch`, `cacheFood`, `packs`), which talks
  * to our server and to nothing else, and to nothing at all in offline-only mode. UI code opens no connections.
  */
-class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloads: PackDownloads? = null) {
+class AppCore(
+    val core: NutriCore,
+    automaticBackup: AutomaticBackup,
+    packDownloads: PackDownloads? = null,
+    val reminderAlarms: ReminderAlarms = ReminderAlarms.None,
+) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -109,6 +114,13 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloa
         // The first-log and goal cards depend on whether the diary has entries.
         firstRun.refresh()
         refreshAppearance()
+        // A reminder's next time follows the diary's zone, which Settings can change.
+        syncReminders()
+    }
+
+    /** Sets the platform's reminder alarms again from the stored reminders. */
+    fun syncReminders() {
+        scope.launch { withContext(Dispatchers.Default) { reminderAlarms.sync() } }
     }
 
     /** Runs [block] on a background thread with the domain. */

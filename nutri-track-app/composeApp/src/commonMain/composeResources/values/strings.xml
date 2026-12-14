@@ -639,4 +639,22 @@
     <string name="export_note">The file goes only to the app you choose. An empty cell means the value is unknown.</string>
     <!-- %1$s: label (From/To); %2$s: date -->
     <string name="export_date_row">%1$s: %2$s</string>
+
+    <!-- Stage 3, part 5: Reminders -->
+    <string name="more_reminders">Reminders</string>
+    <string name="more_reminders_off">Off</string>
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_intro">Off until you turn one on. A reminder comes around the time you set, not to the minute.</string>
+    <!-- %1$s: time, "13:00" or "1:00 PM" -->
+    <string name="reminders_around">around %1$s</string>
+    <string name="reminders_change_time">Change the time</string>
+    <string name="reminders_skip_logged">Skip if I already logged this meal</string>
+    <string name="reminders_notifications_off">Notifications are off for NutriTrack, so reminders can’t appear.</string>
+    <string name="reminders_open_settings">Open notification settings</string>
+    <string name="reminders_time_title">Time for %1$s</string>
+    <string name="reminder_channel">Meal reminders</string>
+    <string name="reminder_question_breakfast">Breakfast?</string>
+    <string name="reminder_question_lunch">Lunch?</string>
+    <string name="reminder_question_dinner">Dinner?</string>
+    <string name="reminder_question_snack">Snack?</string>
 </resources>

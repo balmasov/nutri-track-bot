@@ -41,6 +41,10 @@ import com.nutritrack.app.ui.export.ExportRange
 import com.nutritrack.app.ui.export.ExportScreen
 import com.nutritrack.app.ui.export.rememberFileSharer
 import com.nutritrack.app.ui.privacy.PrivacyScreen
+import com.nutritrack.app.ui.reminders.RemindersScreen
+import com.nutritrack.app.ui.reminders.rememberNotificationAccess
+import com.nutritrack.app.ui.reminders.remindersRowState
+import com.nutritrack.shared.reminder.ReminderSettings
 import com.nutritrack.app.ui.privacy.PrivacyState
 import com.nutritrack.app.ui.privacy.privacyRowState
 import com.nutritrack.shared.app.FoodMode
@@ -78,6 +82,10 @@ data object Settings
 @Serializable
 data object ExportCsv
 
+/** More → Reminders. */
+@Serializable
+data object Reminders
+
 /** More → Privacy: what leaves the phone, and the requests sent since the app started. */
 @Serializable
 data object Privacy
@@ -93,8 +101,10 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
                 onAbout = { navController.navigate(About) },
                 onSettings = { navController.navigate(Settings) },
                 onPrivacy = { navController.navigate(Privacy) },
+                onReminders = { navController.navigate(Reminders) },
             )
         }
+        composable<Reminders> { RemindersRoute(onBack = { navController.popBackStack() }) }
         composable<Privacy> {
             PrivacyRoute(
                 onBack = { navController.popBackStack() },
@@ -125,9 +135,11 @@ private fun MoreHomeRoute(
     onAbout: () -> Unit,
     onSettings: () -> Unit,
     onPrivacy: () -> Unit,
+    onReminders: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
+    val reminderSettings by produceState<ReminderSettings?>(null, dataVersion) { value = app.io { reminders.settings() } }
     val unit by produceState(DisplayUnit.G, dataVersion) { value = app.io { profiles.get().displayUnit } }
     val language = stringResource(if (stringResource(Res.string.locale_tag) == "ru") Res.string.welcome_language_ru else Res.string.welcome_language_en)
     val units = stringResource(if (unit == DisplayUnit.OZ) Res.string.settings_units_ounces_short else Res.string.settings_units_grams_short)
@@ -147,6 +159,7 @@ private fun MoreHomeRoute(
             appVersion = APP_VERSION,
             settings = stringResource(Res.string.more_settings_state, language, units),
             privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer)),
+            reminders = remindersRowState(reminderSettings),
         ),
         onGoals = onGoals,
         onBackup = onBackup,
@@ -154,6 +167,26 @@ private fun MoreHomeRoute(
         onAbout = onAbout,
         onSettings = onSettings,
         onPrivacy = onPrivacy,
+        onReminders = onReminders,
+    )
+}
+
+/** [RemindersScreen]: every change is stored, then the alarms are set again. */
+@Composable
+private fun RemindersRoute(onBack: () -> Unit) {
+    val app = LocalAppCore.current
+    val dataVersion by rememberDataVersion()
+    val settings by produceState<ReminderSettings?>(null, dataVersion) { value = app.io { reminders.settings() } }
+    val access = rememberNotificationAccess()
+    val shown = settings ?: return
+    RemindersScreen(
+        settings = shown,
+        notificationsEnabled = access.enabled,
+        onBack = onBack,
+        onChange = { reminder -> app.write({ reminders.set(reminder) }) },
+        onEnable = { if (!access.enabled) access.request() },
+        onSkipLogged = { skip -> app.write({ reminders.setSkipLogged(skip) }) },
+        onOpenNotificationSettings = access::openSettings,
     )
 }
 

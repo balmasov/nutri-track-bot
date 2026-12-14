@@ -5,6 +5,7 @@ import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.packs.AppCoreOwner
 import com.nutritrack.app.packs.WorkManagerPackDownloads
+import com.nutritrack.app.reminders.AndroidReminderAlarms
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.data.DriverFactory
 import com.nutritrack.shared.data.createDatabase
@@ -21,7 +22,12 @@ class NutriTrackApplication : Application(), AppCoreOwner {
     override val appCore: AppCore by lazy {
         val drivers = DriverFactory(this)
         val core = NutriCore(createDatabase(drivers.createDriver()), server(drivers))
-        AppCore(core, AndroidBackup.automatic(this, core), WorkManagerPackDownloads(this, core.packs))
+        AppCore(
+            core,
+            AndroidBackup.automatic(this, core),
+            WorkManagerPackDownloads(this, core.packs),
+            AndroidReminderAlarms(this, core),
+        )
     }
 
     /**

@@ -12,6 +12,12 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- Meal reminders (More → Reminders), off by default. Notifications are asked for when the user turns a reminder
+         on (Android 13 and later); the inexact alarms need no exact-alarm permission and are set again after a
+         reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Auto Backup takes only the app's backup copy (res/xml/*_rules.xml, UX foundation 6.5). -->
     <application
         android:name=".NutriTrackApplication"
@@ -31,6 +37,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Meal reminders: the alarms, and setting them again after a reboot, an update or a time or zone change
+             (reminders/ReminderReceiver.kt). -->
+        <receiver
+            android:name="com.nutritrack.app.reminders.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
 
         <!-- Sharing a file the app made (Export CSV): the share sheet gets a read-only URI, per share
              (ui/export/SharePlatform.android.kt). -->

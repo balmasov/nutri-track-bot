@@ -17,6 +17,7 @@ import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.more_goals
 import com.nutritrack.app.resources.more_goals_not_set
 import com.nutritrack.app.resources.more_privacy
+import com.nutritrack.app.resources.more_reminders
 import com.nutritrack.app.resources.more_settings
 import com.nutritrack.app.resources.nav_more
 import com.nutritrack.app.ui.components.FoundationPreviews
@@ -39,6 +40,7 @@ data class MoreRowsState(
     val appVersion: String,
     val settings: String = "",
     val privacy: String = "",
+    val reminders: String = "",
 )
 
 /**
@@ -56,6 +58,7 @@ fun MoreScreen(
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
     onPrivacy: () -> Unit = {},
+    onReminders: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     Scaffold(
@@ -85,6 +88,13 @@ fun MoreScreen(
                     title = stringResource(Res.string.more_food_databases),
                     state = state.foodDatabases,
                     onClick = onFoodDatabases,
+                )
+            }
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_reminders),
+                    state = state.reminders,
+                    onClick = onReminders,
                 )
             }
             item {
@@ -140,6 +150,7 @@ private fun MoreScreenPreview() = NutriTheme {
             appVersion = "0.1",
             settings = "English · grams",
             privacy = "Food search: the NutriTrack server only",
+            reminders = "Lunch, dinner",
         ),
         onGoals = {},
         onBackup = {},

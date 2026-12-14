@@ -613,4 +613,21 @@
     <string name="export_share">Поделиться CSV</string>
     <string name="export_note">Файл получит только приложение, которое вы выберете. Пустая ячейка значит, что значение неизвестно.</string>
     <string name="export_date_row">%1$s: %2$s</string>
+
+    <!-- Stage 3, part 5: Reminders -->
+    <string name="more_reminders">Напоминания</string>
+    <string name="more_reminders_off">Выключены</string>
+    <string name="reminders_title">Напоминания</string>
+    <string name="reminders_intro">Выключены, пока вы не включите. Напоминание приходит около выбранного времени, не минута в минуту.</string>
+    <string name="reminders_around">около %1$s</string>
+    <string name="reminders_change_time">Изменить время</string>
+    <string name="reminders_skip_logged">Не напоминать, если приём пищи уже записан</string>
+    <string name="reminders_notifications_off">Уведомления NutriTrack выключены, поэтому напоминания не появятся.</string>
+    <string name="reminders_open_settings">Открыть настройки уведомлений</string>
+    <string name="reminders_time_title">Время: %1$s</string>
+    <string name="reminder_channel">Напоминания о еде</string>
+    <string name="reminder_question_breakfast">Завтрак?</string>
+    <string name="reminder_question_lunch">Обед?</string>
+    <string name="reminder_question_dinner">Ужин?</string>
+    <string name="reminder_question_snack">Перекус?</string>
 </resources>
