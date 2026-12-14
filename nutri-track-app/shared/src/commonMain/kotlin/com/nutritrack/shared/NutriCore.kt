@@ -1,5 +1,6 @@
 package com.nutritrack.shared
 
+import com.nutritrack.shared.report.WeeklyReportService
 import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.backup.BackupService
@@ -73,6 +74,9 @@ class NutriCore(
     )
     val appState = AppStateRepository(database, clock)
     val goals = GoalService(database, diary, profiles, clock)
+
+    /** The week of the Report tab: aggregates over the days with entries. */
+    val report = WeeklyReportService(diary, goals, profiles)
     val weighPreferences = WeighPreferences(database, clock)
     val backup = BackupService(database, clock)
     val userProducts = UserProductService(database, clock, energyDenseKcal)
