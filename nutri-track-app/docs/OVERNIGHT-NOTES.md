@@ -2,21 +2,30 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 1 done._
+_Updated after each part. Latest update: Part 2 done._
 
 ### PRs (all into `mobile-app`, none merged)
 
 | Part | PR | Branch | Depends on | CI |
 |---|---|---|---|---|
-| 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | see PR |
+| 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | green |
+| 2. Copy and saved meals | PR_2 | `feature/app-copy-and-saved-meals` | #22 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
   changed two camera settings (1280×720 analysis frames, a downscaled retry); see "Decoder results" below. Local CI:
-  499 tests, 0 skipped.
+  499 tests, 0 skipped. PR CI green (the first run failed on a Gradle plugin portal timeout; the rerun passed).
+- **Part 2:** copy a meal, a day or chosen entries to any date, move and delete several entries, saved meals
+  (Meals tab in Add food, the Saved meals list in Recipes), all with Undo. Local CI: 503 tests, 0 skipped. Checked
+  on the emulator in RU and in EN at 200 %; screenshots in `docs/screenshots/stage3/` (01–15).
 
 ### What you must test by hand on the phone
-See "Real-phone test script" below. It takes about 20 minutes with me driving over adb.
+1. The scanner: see "Real-phone test script" below (about 20 minutes, with me driving over adb).
+2. Copy and saved meals with TalkBack on (the emulator check read the labels from the screen, not by ear):
+   1. On a diary row, swipe up/down for actions: Edit, Repeat, Delete, **Select**. Choose Select.
+   2. TalkBack should say "Selected: 1" and, on each row, "Selected" / "Not selected".
+   3. In the top bar: Copy, Move, Save as meal, Delete, and Cancel selection. Try Move → another day → Undo.
+   4. Breakfast menu → Copy from yesterday; the snackbar should be read out.
 
 ### Open questions (most important first)
 1. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
@@ -24,8 +33,36 @@ See "Real-phone test script" below. It takes about 20 minutes with me driving ov
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
 2. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-3. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+3. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+   repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
+   recompute, and the shared `logSavedMeal` already did. Confirm or change.
+4. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+   entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
+5. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+   app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
+6. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+   recipes come first in search already.
+7. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
    `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 2: copy and saved meals
+
+**Already present** (stage 1 and 2, not rebuilt): `DiaryService.repeat`, `copyToToday`, `saveMeal`,
+`logSavedMeal` (today only), `savedMeals`, `deleteSavedMeal` (no undo); the saved-meal tables (`saved_meal`,
+`saved_meal_item`) and their backup; the Undo snackbar; the entry sheet's Repeat and "Undo log"; the calendar
+behind the date title (now also "Go to date" in the day menu).
+
+**Gaps filled:**
+- *Domain* (`shared`, no schema change): `copy(from, meal, to, toMeal)` to any date; `copyEntries`, `move`,
+  `delete` for chosen entries and `revert(list)` (revert now also puts back the day); `saveAsMeal(ids, name)`;
+  `logSavedMeal(…, date)`; `savedMealTotals`; `renameSavedMeal`; `deleteSavedMeal` returns what it was and
+  `restoreSavedMeal` brings it back with the same id. Tests: `CopyAndSavedMealsTest` (4).
+- *UI:* meal menu, day menu, multi-select with "Select" as a TalkBack action, a Meals tab in Add food, and the
+  Saved meals tab of Recipes. Details and the manual check: README "Copy and saved meals".
+- *Defects found on the emulator and fixed:* the name field kept its suggestion while typing; the meal menus stayed
+  during multi-select.
 
 ---
 
