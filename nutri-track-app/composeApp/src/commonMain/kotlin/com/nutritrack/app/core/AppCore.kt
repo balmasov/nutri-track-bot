@@ -40,6 +40,7 @@ class AppCore(
     automaticBackup: AutomaticBackup,
     packDownloads: PackDownloads? = null,
     val reminderAlarms: ReminderAlarms = ReminderAlarms.None,
+    val crashReports: CrashReports = CrashReports.None,
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
