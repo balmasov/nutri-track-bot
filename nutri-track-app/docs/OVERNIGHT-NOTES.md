@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 5.2 (Privacy) done._
+_Updated after each part. Latest update: Part 5.3 (Export CSV) done._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -14,6 +14,7 @@ _Updated after each part. Latest update: Part 5.2 (Privacy) done._
 | 4. My products and My yields | [#25](https://github.com/balmasov/nutri-track-bot/pull/25) | `feature/app-my-data` | #24 | green |
 | 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | green |
 | 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | see PR |
+| 5.3 Export CSV | PR_53 | `feature/app-csv-export` | #27 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -35,6 +36,14 @@ _Updated after each part. Latest update: Part 5.2 (Privacy) done._
 - **Part 5.2 Privacy:** what leaves the phone in the current mode, the online search state (switch in Food
   databases), the backup state, and a memory-only log of the requests since the app started with what each
   carried. Local CI: 526 tests, 0 skipped. Screenshots 42–45.
+- **Part 5.3 Export CSV:** More → Backup and export → Export CSV: 7 days / 30 days / everything or two dates, the
+  number of entries, Share CSV through the Android share sheet. The bot's diary columns; an empty cell is unknown.
+  Local CI: 532 tests, 0 skipped. Screenshots 46–51.
+- **Emulator note:** around 21:25 the emulator's display went black (the graphics stopped drawing, the app was
+  fine). I restarted the emulator; it booted from its saved quick-boot snapshot, so the emulator's app data went
+  back to an earlier state of the evening (test data only: some diary entries, the Granola edit and the yields
+  from the part 4 checks are gone). The current APK is installed again, `adb reverse tcp:8080` is set, and the
+  screen now stays on.
 
 ### What you must test by hand on the phone
 1. The scanner: see "Real-phone test script" below (about 20 minutes, with me driving over adb).
@@ -51,6 +60,8 @@ _Updated after each part. Latest update: Part 5.2 (Privacy) done._
    Dark with Wallpaper colours on (check the status bar icons are light); Calories → Left on a day under the goal.
 6. Privacy on the phone: scan a product online → More → Privacy lists "Barcode: …"; switch to Only offline in
    Food databases → the text says nothing leaves the phone, and a new search adds nothing to the log.
+7. Export CSV on the phone: More → Backup and export → Export CSV → Share CSV → send it to Drive or Gmail, and
+   open it in Google Sheets and in Excel (check the Cyrillic and that unknown values are empty cells).
 
 ### Open questions (most important first)
 1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
@@ -70,27 +81,46 @@ _Updated after each part. Latest update: Part 5.2 (Privacy) done._
    no search text outlives the log, as the prompt asked. UX Revision 2 had made the log P3; the prompt asked for it,
    so it is built. The 3.12 sketch's "privacy policy" and "source code" links are not on the screen: there is no
    published address for either. Give me the URLs, or confirm leaving them out.
-6. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+6. **Decided: the CSV uses the bot's format** (comma separated, dot decimals, English column names, UTF-8 with a
+   BOM). Google Sheets and LibreOffice open it as it is; Russian Excel may expect semicolons and decimal commas and
+   then puts everything in one column (Data → From Text fixes it). The alternative is a semicolon file for Russian.
+   Confirm or change. I also renamed the More row to "Backup and export", as in UX 2.3.
+7. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
    instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
-7. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-8. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+8. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+9. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
    repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
    recompute, and the shared `logSavedMeal` already did. Confirm or change.
-9. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
-   entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
-10. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+10. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+    entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
+11. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
     app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
-11. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+12. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
     recipes come first in search already.
-12. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+13. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
     locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
     week strip changed with it. Confirm or change.
-13. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+14. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
     gets in the way.
-14. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+15. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
     `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 5.3: Export CSV
+
+**Already present:** the Backup screen (its "Save a copy to a file" writes the JSON backup, not a spreadsheet).
+Nothing exported a spreadsheet.
+
+**Built:** `shared/export/DiaryCsvExport` (format, count, first day; queries `exportEntries`,
+`countEntriesBetween`, `firstEntryDay` in `Diary.sq`, no schema change); `ExportRange`; the Export screen and its
+row in Backup; `FileSharer` (expect/actual) with a `FileProvider` in `androidApp` for `cache/shared/`. Details:
+README "Export CSV".
+
+**Checked on the emulator:** RU count, presets, date picker, share sheet with the file, the file's content; EN at
+200 %. Not checked: opening the file in a spreadsheet app (no Google account on the emulator); hand test 7.
 
 ---
 
