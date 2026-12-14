@@ -86,6 +86,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
 | `goals` | (app only) | One daily goal: kcal and macros in grams or percent (the other form derived, "adds up to" kcal); `DaySummary`/`GoalProgress` for the diary bars (neutral over-goal geometry, "at least" when values are missing, lite = kcal + protein) |
+| `report` | `report` (`WeeklyAggregator`) | The week: day totals or nothing for an empty day, averages over the days with entries, the kcal goal for the chart line, week start for any first day |
 | `app` | (app only) | `AppState` in the database so it survives a restore: onboarded, goal card answered, first-scan notice, food mode (online / offline only), theme, off-phone copy offer; `hasAnyEntry`, `daysWithEntries`, `datesWithEntries` for first-run cards and the week strip |
 | `backup` | (app only) | Versioned JSON backup of the whole user database (`exportJson`, `read` → preview, `restore` in one transaction); reference foods it points at travel with it and are matched by `source`/`source_ref` |
 
@@ -551,3 +552,41 @@ Pixel 7 emulator, API 35, Russian; then English at 200 % font size. Screenshots 
 
 Two defects were found by this check and fixed: the name field kept its suggestion when typing (now selected on
 open), and the meal menus stayed during multi-select.
+
+## Weekly report
+
+UX foundation 3.7, 8.3 "Report" (U17). The Report tab shows one week:
+
+- **Kcal bars** with a dashed line at the kcal goal. An empty day is a dot, never a zero bar; days after today
+  show nothing. The bars have one colour: over the goal is not "bad" (no verdicts, UX foundation 7).
+- **Average on logged days**: kcal, protein, fat and carbs (lite mode: kcal and protein), over the days with
+  entries only. If some logged entries lack a value, a note says the real averages are higher.
+- **Days with entries: N of 7**, a count, not a streak.
+- **Days**: the seven days as rows with their kcal or "No entries". This is the chart's text equivalent; each
+  bar also speaks "Saturday, December 12: 490 kilocalories".
+- A bar or a day row opens that day in the Diary tab. ‹ › move between weeks; › stops at the current week.
+  No body-weight chart.
+
+**Week start** comes from the phone, not from the app language: the Android 14+ regional preference "First day
+of week" (the `-u-fw-` extension of the system locale, read through `LocaleManager.systemLocales` so a per-app
+language does not hide it), otherwise the custom of the region (ICU: Sunday in the US, Monday in Russia); iOS
+uses `NSCalendar`. The Diary's week strip follows the same rule. A changed preference is picked up when the app
+restarts.
+
+Domain: `WeeklyReportService.week(start)` in `shared/report`; tests in `WeeklyReportTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Pixel 7 emulator, API 35, Russian app language, system locale en-US. Screenshots 16–19 in
+[`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. Report → the current week starts on Sunday (en-US region), although the app is in Russian. Previous week:
+   one bar (Saturday, 490 kcal), six dots, average 490 kcal, "Дней с записями: 1 из 7".
+2. Settings → Regional preferences → First day of week → Wednesday; after a restart the week starts on
+   Wednesday. Back to "Use default".
+3. With a 2,000 kcal goal: the dashed line and "Цель 2 000 ккал".
+4. Tapping Saturday's bar opens the Diary on Saturday ("Вчера", 490 kcal).
+5. English at 200 %: the range, the bars, the averages and the day list. Found and fixed: the weekday names
+   under the bars broke in the middle ("Mo/n"); their font scale is now capped at 1.3× like the navigation labels.
+6. Found and fixed: the week first started on Monday on an en-US phone because `Resources.getSystem()` already
+   carried the per-app language; `LocaleManager.systemLocales` gives the real one.
