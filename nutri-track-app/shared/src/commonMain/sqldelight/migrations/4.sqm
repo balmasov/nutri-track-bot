@@ -1,0 +1,9 @@
+-- Schema version 4 -> 5 (app stage 3, part 5): meal reminders.
+-- One row per meal whose reminder was ever set; a meal without a row has its reminder off at the default time.
+-- reminder_skip_logged: no reminder for a meal that already has an entry that day (on by default).
+CREATE TABLE meal_reminder (
+    meal          TEXT    PRIMARY KEY CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    enabled       INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+    minute_of_day INTEGER NOT NULL CHECK (minute_of_day BETWEEN 0 AND 1439)
+);
+ALTER TABLE app_state ADD COLUMN reminder_skip_logged INTEGER NOT NULL DEFAULT 1;

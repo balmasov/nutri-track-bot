@@ -70,6 +70,8 @@ internal fun DailyGoalRow.toDb(
  * @param off_lookup_enabled format 1 only (the Open Food Facts lookup switch): read to derive the mode, never written
  * @param food_mode since format 2
  * @param dynamic_color, kcal_display optional (Settings, stage 3): absent in older files, which restore the defaults
+ * @param reminder_skip_logged optional (reminders, stage 3); the reminders themselves are settings of this phone and
+ *                             are not in the backup
  */
 @Serializable
 internal data class AppStateRow(
@@ -83,11 +85,12 @@ internal data class AppStateRow(
     val offsite_offered_at: Long? = null,
     val dynamic_color: Long? = null,
     val kcal_display: String? = null,
+    val reminder_skip_logged: Long? = null,
 )
 
 internal fun App_state.toRow(
     ) = AppStateRow(id, onboarded_at, goal_prompted_at, off_notice_shown_at, null, food_mode, theme,
-    offsite_offered_at, dynamic_color, kcal_display,
+    offsite_offered_at, dynamic_color, kcal_display, reminder_skip_logged,
 )
 
 /**
@@ -100,6 +103,7 @@ internal fun AppStateRow.toDb(
     food_mode?.let { FoodMode.fromDb(it).dbValue }
         ?: (if (off_lookup_enabled == 0L) FoodMode.OFFLINE_ONLY else FoodMode.ONLINE).dbValue,
     theme, offsite_offered_at, dynamic_color ?: 0L, kcal_display?.let { KcalDisplay.fromDb(it).dbValue } ?: KcalDisplay.EATEN.dbValue,
+    reminder_skip_logged ?: 1L,
 )
 
 @Serializable
