@@ -48,6 +48,10 @@ Android Auto Backup facts in 6.5, which are **[R]**.
   My yields shows each food's factor in use with its source; Edit types a factor, which measured cooks still
   outrank; Delete forgets the food's factors. Recipe detail, versions, Edit, Archive and weight-only results were
   already built in stage 2.
+- *Privacy* (3.12, 6): the sentences follow the mode (online or offline-only); the online search row opens Food
+  databases. The activity log (P3 above) is built, as stage 3 asked: the requests since the app started, in memory
+  only, with what each carried; requests refused in offline-only mode are not listed. The policy and source links
+  of the sketch wait for published addresses.
 - *Settings* (3.12): language (system, English, Русский, as the Android per-app language), units, calories eaten
   or left, theme, wallpaper colours (Android 12+), diary time zone (the phone's by default, or a chosen one).
   Lite mode is not listed yet, since the app has no lite-mode screens. In "left" mode an incomplete day reads "up

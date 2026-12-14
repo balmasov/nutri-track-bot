@@ -674,3 +674,38 @@ Pixel 7 emulator, API 35. Screenshots 31–41 in [`docs/screenshots/stage3`](doc
 5. Language → System default → the app turns English, with "System default (English)" (`get-app-locales` is
    empty); → Русский → back in Russian.
 6. English at 200 %: Settings, the choice dialog and the day summary in dark mode.
+
+## Privacy screen
+
+UX foundation 3.12 and 6. More → Privacy. The More row shows what leaves the phone right now: "Food search: the
+NutriTrack server only" in online mode, "Nothing leaves this phone" in offline-only mode (or in a build without a
+server).
+
+- **What leaves this phone**, in sentences that change with the mode. Online: the food names and barcode numbers
+  you look up, and the databases you download, go to the NutriTrack server; nothing else. Offline-only: nothing.
+  The diary stays on the phone and in the phone's own backup (Android Auto Backup of `files/autobackup/` is on).
+  "No account. No analytics. No ads. No crash reports unless you send one yourself."
+- **Online search** shows the mode and opens Food databases, where the switch is (UX 6.2, 7: controls live where
+  the explanation is). **Copy of my diary** shows the backup state and opens Backup.
+- **Requests since the app started**: every request to our server, newest first, with what it carried ("Search:
+  oatmeal", "Barcode: 4006381333948", "Food details: no. 3", the pack file name), its time and its outcome (answered,
+  not found, no answer). `shared/net/RequestLog` keeps at most 100 requests **in memory only**, so a search text
+  lives exactly as long as the log can show it: until the app is closed, or Clear. `FoodApi` records every request;
+  one refused in offline-only mode never left the phone and is not listed. Tests: `RequestLogTest`,
+  `PrivacyStateTest`.
+
+The UX foundation had moved the activity log to P3 (Revision 2); it is built here because stage 3 asked for it.
+The 3.12 sketch also links the privacy policy and the source code; those links are not on the screen, because
+there is no published address for either yet.
+
+### Manual check (emulator, 2026-12-13)
+
+Screenshots 42–45 in [`docs/screenshots/stage3`](docs/screenshots/stage3) (42 and 43 still show the earlier row
+name "Поиск в интернете", now "Поиск онлайн" as in Food databases).
+
+1. RU, online: search "kefir" and look up 5449000000996 → Privacy lists "Штрихкод: 5449000000996 · ответ получен"
+   and "Поиск: kefir". A barcode of my own product was found on the phone and is not listed (no request).
+2. Online search → Food databases → Only offline → back: the text reads "Сейчас: ничего не покидает телефон", the
+   row "Выключен", the More row "Ничего не покидает телефон". Searching "milk" adds nothing to the log.
+3. Clear empties the log ("С момента запуска запросов не было.").
+4. EN at 200 %: an unknown barcode reads "Barcode: 4006381333948 · 9:19 PM · not found"; nothing is cut off.
