@@ -1,5 +1,6 @@
 -- Batch recipes (bot: V5). A recipe is cooked in versions (draft → cooking → ready); a ready version is immutable,
 -- enforced by triggers, so diary entries that point at it keep their meaning.
+-- cooking_at (schema version 3, migrations/2.sqm): when the version went to "cooking", for "cooking since 14:20".
 CREATE TABLE cookware (
     id         INTEGER PRIMARY KEY,
     name       TEXT    NOT NULL,
@@ -36,6 +37,7 @@ CREATE TABLE recipe_version (
     status              TEXT    NOT NULL CHECK (status IN ('draft', 'cooking', 'ready')),
     created_at          INTEGER NOT NULL,
     ready_at            INTEGER,
+    cooking_at          INTEGER,
     UNIQUE (recipe_id, version_no),
     CHECK (status <> 'ready' OR (raw_total_g IS NOT NULL AND cooked_weight_g IS NOT NULL))
 );
@@ -115,8 +117,8 @@ DELETE FROM recipe WHERE id = ?;
 -- versions ---------------------------------------------------------------------------------------------
 
 insertVersion:
-INSERT INTO recipe_version (recipe_id, version_no, status, created_at)
-SELECT :recipeId, coalesce(max(version_no), 0) + 1, :status, :now FROM recipe_version WHERE recipe_id = :recipeId;
+INSERT INTO recipe_version (recipe_id, version_no, status, created_at, cooking_at)
+SELECT :recipeId, coalesce(max(version_no), 0) + 1, :status, :now, :cookingAt FROM recipe_version WHERE recipe_id = :recipeId;
 
 versionById:
 SELECT v.*, r.name AS recipe_name FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id WHERE v.id = ?;
@@ -148,6 +150,10 @@ DELETE FROM recipe_version WHERE id = ? AND status <> 'ready';
 
 setStatus:
 UPDATE recipe_version SET status = :status WHERE id = :id;
+
+-- "Start cooking": the version waits for its cooked weight from now on.
+startCooking:
+UPDATE recipe_version SET status = 'cooking', cooking_at = :now WHERE id = :id;
 
 setRawTotal:
 UPDATE recipe_version SET raw_total_g = :rawTotal WHERE id = :id;

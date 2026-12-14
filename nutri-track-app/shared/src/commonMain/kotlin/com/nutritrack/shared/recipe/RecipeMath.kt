@@ -38,11 +38,32 @@ object RecipeMath {
     fun rawTotal(ingredients: List<Ingredient>): Double? =
         ingredients.filter { !it.zeroCalorie }.sumOf { it.grams }.takeIf { it > 0 }
 
+    /**
+     * A sum that leaves unknown values out, for a pot that is still being put together: [value] is what is known
+     * so far (null when nothing is), [atLeast] says that some ingredient's value is missing from it. The stored
+     * totals of a ready version ([totals]) stay unknown in that case.
+     */
+    data class Partial(val value: Double?, val atLeast: Boolean)
+
+    /** Energy of the ingredients entered so far: "1,980 kcal", or "at least 1,980 kcal" when a food lacks the value. */
+    fun kcalSoFar(ingredients: List<Ingredient>): Partial {
+        val known = ingredients.mapNotNull { it.per100.forGrams(it.grams).kcal }
+        return Partial(if (known.isEmpty()) null else known.sum(), known.isNotEmpty() && known.size < ingredients.size)
+    }
+
     /** Cooked (net) weight: gross weight minus the cookware's tare, or the gross weight itself without one. */
-    fun cookedWeight(grossGrams: Double, tareGrams: Double?): Double {
+    fun cookedWeight(grossGrams: Double, tareGrams: Double?): Double =
+        requireNotNull(cookedWeightOrNull(grossGrams, tareGrams)) {
+            "Cooked weight must be positive: gross $grossGrams, tare $tareGrams"
+        }
+
+    /**
+     * The same subtraction for a reading that is still being typed: null when it is not more than the tare (or
+     * not a positive weight), which the screen says under the field instead of failing.
+     */
+    fun cookedWeightOrNull(grossGrams: Double, tareGrams: Double?): Double? {
         val net = if (tareGrams == null) grossGrams else grossGrams - tareGrams
-        require(net > 0) { "Cooked weight must be positive: gross $grossGrams, tare $tareGrams" }
-        return net
+        return net.takeIf { it > 0 }
     }
 
     /** Values per 100 g of the cooked dish. */

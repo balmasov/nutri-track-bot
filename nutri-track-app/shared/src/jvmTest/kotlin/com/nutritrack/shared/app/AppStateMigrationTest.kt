@@ -116,7 +116,8 @@ class AppStateMigrationTest {
     fun theUsersDataIsKeptAndTheNewTablesWork() = runTest {
         stage1Database("data.db", offLookupEnabled = 1)
         val driver = open("data.db")
-        assertEquals("2", rows(driver, "PRAGMA user_version", 1).single()[0])
+        // Every migration since stage 1 has run (1.sqm of this stage, and those that came after it).
+        assertEquals(NutriDatabase.Schema.version.toString(), rows(driver, "PRAGMA user_version", 1).single()[0])
         assertEquals(emptyList(), rows(driver, "PRAGMA foreign_key_check", 4))
 
         val server = FakeServer()

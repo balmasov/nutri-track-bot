@@ -5,6 +5,7 @@ import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.model.PrepState
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** Recipes, their versions and ingredients, the unfinished version in progress, and cookware. */
 class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) {
@@ -41,8 +42,10 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
 
     // --- versions -----------------------------------------------------------------------------------------
 
+    /** A new version; one that starts as "cooking" (Cook again) is cooking from now. */
     fun createVersion(recipeId: Long, status: VersionStatus): Long = db.transactionWithResult {
-        q.insertVersion(recipeId, status.dbValue, now())
+        val now = now()
+        q.insertVersion(recipeId, status.dbValue, now, now.takeIf { status == VersionStatus.COOKING })
         lastId()
     }
 
@@ -53,7 +56,7 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
     fun versions(recipeId: Long): List<RecipeVersion> = q.versions(recipeId, ::version).executeAsList()
 
     fun savedYield(versionId: Long): SavedYield? = q.yieldOfVersion(versionId).executeAsOneOrNull()?.let {
-        SavedYield(it.food_id, it.factor, kotlin.time.Instant.fromEpochMilliseconds(it.measured_at))
+        SavedYield(it.food_id, it.factor, Instant.fromEpochMilliseconds(it.measured_at))
     }
 
     fun unfinished(): List<RecipeVersion> = q.unfinishedVersions(::version).executeAsList()
@@ -62,8 +65,9 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
         q.deleteVersion(versionId)
     }
 
+    /** Moves an unfinished version on; "cooking" also records since when it waits for its cooked weight. */
     fun setStatus(versionId: Long, status: VersionStatus) {
-        q.setStatus(status.dbValue, versionId)
+        if (status == VersionStatus.COOKING) q.startCooking(now(), versionId) else q.setStatus(status.dbValue, versionId)
     }
 
     fun setRawTotal(versionId: Long, rawGrams: Double) {
@@ -135,19 +139,20 @@ class RecipeRepository(private val db: NutriDatabase, private val clock: Clock) 
     private fun lastId(): Long = db.diaryQueries.lastInsertId().executeAsOne()
 
     private companion object {
-        @Suppress("LongParameterList", "UNUSED_PARAMETER")
+        @Suppress("LongParameterList")
         fun version(
             id: Long, recipeId: Long, versionNo: Long, rawTotal: Double?, cooked: Double?, cookwareId: Long?,
             gross: Double?, tare: Double?, kcalTotal: Double?, proteinTotal: Double?, fatTotal: Double?,
             carbsTotal: Double?, kcal100: Double?, protein100: Double?, fat100: Double?, carbs100: Double?,
-            weightOnly: Long, status: String, createdAt: Long, readyAt: Long?, recipeName: String,
+            weightOnly: Long, status: String, createdAt: Long, readyAt: Long?, cookingAt: Long?, recipeName: String,
         ): RecipeVersion {
             val weightOnlyVersion = weightOnly != 0L
             val ready = VersionStatus.fromDb(status) == VersionStatus.READY
             val totals = if (ready && !weightOnlyVersion) Nutrients(kcalTotal, proteinTotal, fatTotal, carbsTotal) else null
             val per100 = if (ready && !weightOnlyVersion) Nutrients(kcal100, protein100, fat100, carbs100) else null
             return RecipeVersion(id, recipeId, recipeName, versionNo.toInt(), rawTotal, cooked, cookwareId, gross, tare,
-                totals, per100, weightOnlyVersion, VersionStatus.fromDb(status))
+                totals, per100, weightOnlyVersion, VersionStatus.fromDb(status), Instant.fromEpochMilliseconds(createdAt),
+                cookingAt?.let(Instant::fromEpochMilliseconds), readyAt?.let(Instant::fromEpochMilliseconds))
         }
 
         fun ingredient(

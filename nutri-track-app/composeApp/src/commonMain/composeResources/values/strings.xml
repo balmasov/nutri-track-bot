@@ -310,4 +310,122 @@
     <string name="add_food_searching_server">Searching our server</string>
     <string name="add_food_from_server">Online</string>
     <string name="add_food_not_loaded">Couldn’t load this food. Check the connection and try again.</string>
+    <!-- Recipes with pot weight: list, builder (ingredients, pot, cooked weight), result, portions, cookware (app stage 2, S2-03) -->
+    <string name="recipes_tab_recipes">Recipes</string>
+    <string name="recipes_tab_saved_meals">Saved meals</string>
+    <string name="recipes_tab_products">My products</string>
+    <string name="recipes_tab_cookware">Cookware</string>
+    <string name="recipes_tab_yields">My yields</string>
+    <string name="recipes_empty_text">Cook a pot once, log portions all week. We do the maths from the pot’s weight.</string>
+    <string name="recipes_new">New recipe</string>
+    <string name="recipe_name_label">What are you cooking?</string>
+    <string name="recipe_name_next">Next</string>
+    <string name="recipe_log_portion">Log portion</string>
+    <!-- For a screen reader, on the button of one recipe in the list. %1$s: the recipe -->
+    <string name="recipe_log_portion_of">Log a portion of %1$s</string>
+    <string name="recipe_log_a_portion">Log a portion</string>
+    <string name="recipe_cook_again">Cook again</string>
+    <string name="recipe_cook_again_of">Cook %1$s again</string>
+    <string name="recipe_cooking_again">%1$s is cooking again. Enter the weight when it’s done.</string>
+    <string name="recipe_enter_weight">Enter weight</string>
+    <string name="recipe_continue">Continue</string>
+    <!-- %1$s: a date, "Dec 3" -->
+    <string name="recipe_cooked_on">cooked %1$s</string>
+    <!-- %1$s: a time, "2:20 PM" -->
+    <string name="recipe_cooking_since">cooking since %1$s</string>
+    <!-- %1$s: a date, "Dec 3"; %2$s: a time -->
+    <string name="recipe_cooking_since_date">cooking since %1$s, %2$s</string>
+    <string name="recipe_draft">draft</string>
+    <!-- %1$s: recipe_ingredients, "2 ingredients" -->
+    <string name="recipe_draft_with">draft, %1$s</string>
+    <plurals name="recipe_ingredients">
+        <item quantity="one">%1$s&#160;ingredient</item>
+        <item quantity="other">%1$s&#160;ingredients</item>
+    </plurals>
+    <string name="recipe_ingredients_fraction">%1$s&#160;ingredients</string>
+    <string name="recipe_weight_only">Weight only</string>
+    <!-- Cooked weight divided by raw weight. %1$s: a number, "1.43" -->
+    <string name="recipe_yield_factor">×%1$s</string>
+    <string name="recipe_unfinished_cooking">%1$s is still waiting for its cooked weight. Finish it, or discard it?</string>
+    <string name="recipe_unfinished_draft">%1$s is not finished yet. Finish it, or discard it?</string>
+    <string name="recipe_unfinished_finish">Finish</string>
+    <string name="recipe_discard">Discard</string>
+    <string name="recipe_discard_question">Discard %1$s? What you entered for this cooking will be lost.</string>
+    <string name="recipe_add_ingredient">Add ingredient</string>
+    <string name="recipe_ingredients_title">Ingredients</string>
+    <string name="recipe_ingredients_empty">Add what goes into the pot, each food with its weight as you put it in.</string>
+    <string name="recipe_ingredient_added">Added: %1$s</string>
+    <string name="recipe_ingredient_remove">Remove</string>
+    <!-- For a screen reader, on the "+" of a Recent row in the ingredient picker. %1$s: an amount, "200 g" -->
+    <string name="recipe_picker_add_last">Add %1$s</string>
+    <string name="recipe_picker_no_results_hint">Check the spelling or try a shorter word.</string>
+    <string name="recipe_weighed_as">I weighed it</string>
+    <!-- For a screen reader. %1$s: the ingredient; %2$s: state_raw, state_dry or state_cooked -->
+    <string name="recipe_switch_state">%1$s: change to %2$s</string>
+    <string name="recipe_not_in_raw_weight">not in the raw weight</string>
+    <!-- %1$s: a weight, "1,640 g"; %2$s: calories, "1,980 kcal" or "at least 1,980 kcal" -->
+    <string name="recipe_raw_total">Raw total %1$s · %2$s</string>
+    <string name="recipe_raw_total_note_water">Water and other zero-calorie ingredients don’t count toward the raw weight.</string>
+    <string name="recipe_kcal_incomplete_note">Some ingredients have no calorie value, so the real total is higher.</string>
+    <string name="recipe_start_cooking">Start cooking</string>
+    <string name="recipe_weigh_only">No ingredients: just the weight</string>
+    <string name="recipe_weigh_only_hint">You get raw → cooked grams for this dish, but no calories.</string>
+    <string name="recipe_enter_cooked_weight">Enter the cooked weight</string>
+    <string name="recipe_raw_weight_title">Raw weight</string>
+    <string name="recipe_raw_weight_text">Weigh the food before cooking, without the water. You get raw → cooked grams for it, but no calories.</string>
+    <string name="recipe_pot_title">What is it cooked in?</string>
+    <string name="recipe_pot_none">No pot (I’ll enter the food weight)</string>
+    <string name="recipe_pot_add">Add a pot</string>
+    <string name="recipe_pot_later">Later, it’s still cooking</string>
+    <string name="recipe_pot_later_hint">You can enter the weight later from the Diary or the Recipes list.</string>
+    <string name="recipe_done">Done</string>
+    <string name="recipe_weight_title">Cooked weight</string>
+    <string name="recipe_weight_with_pot">Put the pot with the food on the scale.</string>
+    <string name="recipe_weight_no_pot">Weigh the cooked food without the pot.</string>
+    <string name="recipe_weight_scale">Scale shows</string>
+    <!-- The subtraction under the scale reading. %1$s: the pot's name; its weight is shown on the right -->
+    <string name="recipe_weight_minus">− %1$s</string>
+    <string name="recipe_weight_food">= Food</string>
+    <!-- For a screen reader. %1$s scale reading, %2$s pot name, %3$s pot weight, %4$s food weight, with spoken units -->
+    <string name="recipe_weight_spoken">%1$s on the scale, minus %2$s, %3$s, leaves %4$s of food</string>
+    <string name="recipe_weight_spoken_pot">%1$s, %2$s, is subtracted from the scale reading</string>
+    <string name="recipe_weight_error_pot">That is less than the empty pot (%1$s). Check the scale or the pot.</string>
+    <string name="recipe_weight_change_pot">Change the pot</string>
+    <string name="recipe_weight_use_pot">Weigh it in a pot</string>
+    <string name="recipe_save">Save recipe</string>
+    <!-- %1$s: a date, "December 5" -->
+    <string name="recipe_result_cooked_on">Cooked %1$s</string>
+    <!-- "2,340 g cooked from 1,640 g raw (×1.43)". %1$s cooked weight, %2$s raw weight, %3$s recipe_yield_factor -->
+    <string name="recipe_result_yield">%1$s cooked from %2$s raw (%3$s)</string>
+    <string name="recipe_per_100_cooked">Per 100&#160;g cooked</string>
+    <!-- %1$s: the food's name; %2$s: recipe_yield_factor -->
+    <string name="recipe_result_saved_factor">Saved your cooking factor for %1$s: %2$s. We’ll use it next time you log this food.</string>
+    <string name="recipe_result_weight_only">No ingredients, so no calories: this recipe can’t be logged. It shows how much cooked food comes from the raw weight.</string>
+    <string name="recipe_versions_title">Versions</string>
+    <string name="recipe_version_no">Version %1$s</string>
+    <!-- %1$s: the version number; %2$s: a weight -->
+    <string name="recipe_version_summary">Version %1$s · %2$s cooked</string>
+    <string name="recipe_edit_note">Edit makes a new version. Earlier cookings and the diary entries logged from them stay as they are.</string>
+    <string name="recipe_archive">Archive</string>
+    <string name="recipe_archive_question">Archive %1$s? It will no longer show in Recipes, Recent and search. Entries in your diary stay.</string>
+    <!-- %1$s: a weight, "2,340 g" -->
+    <string name="recipe_cooked_amount">%1$s cooked</string>
+    <!-- The cooking a portion comes from. %1$s: a date, "Dec 3"; %2$s: recipe_cooked_amount -->
+    <string name="recipe_portion_pot">Pot of %1$s · %2$s</string>
+    <string name="recipe_portion_cooked">cooked weight</string>
+    <string name="recipe_portion_part">part of the pot</string>
+    <string name="recipe_portion_as_raw">as raw weight</string>
+    <string name="recipe_portion_half">Half of the pot</string>
+    <string name="recipe_portion_third">A third of the pot</string>
+    <string name="recipe_portion_quarter">A quarter of the pot</string>
+    <string name="recipe_portion_part_other">Other</string>
+    <string name="recipe_portion_part_label">Part of the pot</string>
+    <string name="recipe_portion_part_hint">For example 1/5 or 0.2</string>
+    <string name="recipe_portion_part_error">Enter a part of one pot, for example 1/5 or 0.2</string>
+    <!-- %1$s: a weight, "780 g" -->
+    <string name="recipe_portion_equals">= %1$s cooked</string>
+    <string name="cookware_empty_text">Add a pot with its empty weight, so you never subtract it yourself.</string>
+    <string name="cookware_name">Name</string>
+    <string name="cookware_tare">Empty weight</string>
+    <string name="cookware_delete_question">Delete %1$s? Recipes cooked in it keep their weights.</string>
 </resources>

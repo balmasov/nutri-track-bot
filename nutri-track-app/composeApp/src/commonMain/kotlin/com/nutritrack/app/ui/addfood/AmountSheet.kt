@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.action_add
 import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_log
 import com.nutritrack.app.resources.amount_unit
@@ -104,6 +105,7 @@ internal suspend fun AppCore.loadForSheet(target: AmountTarget): LoadedTarget {
  *
  * @param initialGrams the last-used amount, else the label serving, else 100 g
  * @param onLog logs the amount in grams for the meal; the caller shows the Undo snackbar
+ * @param forIngredient the amount of a recipe ingredient: there is no meal to choose and the button says "Add"
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +116,7 @@ internal fun AmountSheet(
     unit: DisplayUnit,
     onLog: (LoadedTarget, grams: Double, meal: Meal) -> Unit,
     onDismiss: () -> Unit,
+    forIngredient: Boolean = false,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -180,21 +183,23 @@ internal fun AmountSheet(
                 style = MaterialTheme.typography.bodyLarge.tabular,
             )
 
-            Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Meal.entries.forEach { m ->
-                    FilterChip(
-                        selected = m == meal,
-                        onClick = { meal = m },
-                        label = { Text(stringResource(DiaryTexts.mealName(m))) },
-                    )
+            if (!forIngredient) {
+                Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Meal.entries.forEach { m ->
+                        FilterChip(
+                            selected = m == meal,
+                            onClick = { meal = m },
+                            label = { Text(stringResource(DiaryTexts.mealName(m))) },
+                        )
+                    }
                 }
             }
             Button(
                 onClick = { if (item != null && grams != null) onLog(item, grams, meal) },
                 enabled = item?.loggable == true && grams != null && grams > 0,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(Res.string.amount_log)) }
+            ) { Text(stringResource(if (forIngredient) Res.string.action_add else Res.string.amount_log)) }
         }
     }
 }
