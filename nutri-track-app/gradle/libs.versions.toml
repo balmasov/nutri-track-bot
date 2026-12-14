@@ -17,6 +17,8 @@ camerax = "1.6.2"
 zxing-cpp = "3.2.2"
 snakeyaml = "2.7"
 robolectric = "4.18.1"
+androidx-test-runner = "1.7.0"
+junit4 = "4.13.2"
 androidx-compose-ui-tooling = "1.13.1"
 
 [libraries]
@@ -38,6 +40,9 @@ sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", ver
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 # Tests only: Android's own classes (the SQLite helper) on the host JVM, for composeApp/androidHostTest
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# The decoder test of :androidApp (androidTest): runs on a device or emulator, not in the CI command.
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
 # Compose Multiplatform (UI lives in composeApp/commonMain)
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }

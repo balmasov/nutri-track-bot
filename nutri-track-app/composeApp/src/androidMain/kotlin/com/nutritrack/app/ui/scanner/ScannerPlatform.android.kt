@@ -8,11 +8,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -31,7 +35,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import zxingcpp.BarcodeReader
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -113,23 +116,22 @@ actual fun BarcodeCamera(
             val cameraProvider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
             provider = cameraProvider
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val reader = BarcodeReader(
-                BarcodeReader.Options(
-                    formats = setOf(
-                        BarcodeReader.Format.EAN_13, BarcodeReader.Format.EAN_8,
-                        BarcodeReader.Format.UPC_A, BarcodeReader.Format.UPC_E,
-                    ),
-                    tryRotate = true,
-                    tryHarder = true,
-                ),
-            )
+            val decoder = RetailBarcodeDecoder()
+            // 1280×720 frames, not CameraX's 640×480: a barcode a third of the frame wide still has about three
+            // pixels a bar, and a slightly blurred one is read (DecoderRobustnessTest). The newest frame only.
             val imageAnalysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                        )
+                        .build(),
+                )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             imageAnalysis.setAnalyzer(analysis) { image ->
-                val symbol = image.use { proxy ->
-                    runCatching { reader.read(proxy) }.getOrDefault(emptyList()).firstNotNullOfOrNull { it.symbol() }
-                }
+                val symbol = image.use(decoder::read)
                 mainExecutor.execute { frame(symbol) }
             }
             val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
@@ -158,11 +160,4 @@ actual fun BarcodeCamera(
     }
 
     AndroidView(factory = { previewView }, modifier = modifier)
-}
-
-/** The digits of a retail symbol. A UPC-E may come as its 8 digits or already expanded to the 12 of its UPC-A. */
-private fun BarcodeReader.Result.symbol(): ScannedSymbol? {
-    if (error != null) return null
-    val digits = text?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
-    return ScannedSymbol(digits, upcE = format == BarcodeReader.Format.UPC_E && digits.length == 8)
 }
