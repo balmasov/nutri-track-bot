@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 5.6 (typed shortcuts) done; that is the last part of the list._
+_Updated after each part. Latest update: Part 5.6 (typed shortcuts) done; that is the last part of the list. All ten PRs (#22–#31) are open, unmerged and green._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -17,7 +17,7 @@ _Updated after each part. Latest update: Part 5.6 (typed shortcuts) done; that i
 | 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | green |
 | 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | green |
 | 5.5 Crash reports | [#30](https://github.com/balmasov/nutri-track-bot/pull/30) | `feature/app-crash-reports` | #29 | green |
-| 5.6 Typed shortcuts | [#31](https://github.com/balmasov/nutri-track-bot/pull/31) | `feature/app-search-shortcuts` | #30 | see PR |
+| 5.6 Typed shortcuts | [#31](https://github.com/balmasov/nutri-track-bot/pull/31) | `feature/app-search-shortcuts` | #30 | green |
 
 ### Running for the morning
 - Local server on port 8080 (health 200), its Postgres container `nutri-s204-pg` (127.0.0.1:55440) and the
