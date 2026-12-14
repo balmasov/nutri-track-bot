@@ -14,8 +14,8 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
 | 4. My products and My yields | [#25](https://github.com/balmasov/nutri-track-bot/pull/25) | `feature/app-my-data` | #24 | green |
 | 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | green |
 | 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | green |
-| 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | see PR |
-| 5.4 Reminders | PR_54 | `feature/app-reminders` | #28 | see PR |
+| 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | green |
+| 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
