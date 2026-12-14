@@ -48,6 +48,8 @@ Android Auto Backup facts in 6.5, which are **[R]**.
   My yields shows each food's factor in use with its source; Edit types a factor, which measured cooks still
   outrank; Delete forgets the food's factors. Recipe detail, versions, Edit, Archive and weight-only results were
   already built in stage 2.
+- *Export CSV* (U19): More → Backup and export → Export CSV: 7 days, 30 days, everything or two dates, the
+  number of entries, then the Android share sheet. The columns are the bot's diary export; an empty cell is unknown.
 - *Privacy* (3.12, 6): the sentences follow the mode (online or offline-only); the online search row opens Food
   databases. The activity log (P3 above) is built, as stage 3 asked: the requests since the app started, in memory
   only, with what each carried; requests refused in offline-only mode are not listed. The policy and source links
