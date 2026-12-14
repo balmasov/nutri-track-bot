@@ -475,4 +475,44 @@
     <string name="label_save_log">Сохранить и записать</string>
     <string name="label_save_add">Сохранить и добавить</string>
     <string name="label_on_phone">Сохраняется только на этом телефоне.</string>
+
+    <!-- Stage 3, part 2: copy and saved meals (UX foundation 8.3 "Copy and repeat") -->
+    <string name="diary_day_menu">Меню дня</string>
+    <string name="diary_meal_menu">Меню: %1$s</string>
+    <string name="copy_from_yesterday">Скопировать со вчера</string>
+    <string name="copy_to">Скопировать в…</string>
+    <string name="save_as_meal">Сохранить приём пищи</string>
+    <string name="copy_day_from">Скопировать день из…</string>
+    <string name="go_to_date">Перейти к дате</string>
+    <string name="copy_nothing_meal">%2$s: в разделе «%1$s» ничего нет.</string>
+    <string name="copy_nothing_day">%1$s: ничего не записано.</string>
+    <string name="copy_title">Скопировать в</string>
+    <string name="move_title">Перенести в</string>
+    <string name="copy_day_title">Скопировать день из</string>
+    <string name="copy_same_meals">Те же приёмы пищи</string>
+    <string name="copy_confirm">Скопировать</string>
+    <string name="move_confirm">Перенести</string>
+    <string name="snackbar_copied">Скопировано: %1$d · %2$s</string>
+    <string name="snackbar_moved">Перенесено: %1$d · %2$s</string>
+    <string name="snackbar_deleted_many">Удалено: %1$d</string>
+    <string name="selection_count">Выбрано: %1$d</string>
+    <string name="action_select">Выбрать</string>
+    <string name="action_deselect">Снять выбор</string>
+    <string name="action_copy">Скопировать</string>
+    <string name="action_move">Перенести</string>
+    <string name="action_rename">Переименовать</string>
+    <string name="selection_close">Отменить выбор</string>
+    <string name="selection_selected">Выбрано</string>
+    <string name="selection_not_selected">Не выбрано</string>
+    <string name="save_meal_title">Сохранить приём пищи</string>
+    <string name="rename_meal_title">Переименовать</string>
+    <string name="save_meal_nothing">Нечего сохранить: в быстрой записи нет продукта, который можно записать снова.</string>
+    <string name="snackbar_meal_saved">Сохранено: %1$s</string>
+    <string name="snackbar_renamed">Переименовано: %1$s</string>
+    <string name="add_food_tab_meals">Приёмы пищи</string>
+    <string name="saved_meals_empty">Сохраните приём пищи из дневника, чтобы записывать его снова в одно касание.</string>
+    <string name="saved_meal_items">Позиций: %1$d</string>
+    <string name="saved_meal_log">Записать «%1$s»</string>
+    <string name="saved_meal_actions">Действия: %1$s</string>
+    <string name="saved_meal_nothing_left">Ни одного продукта из этого приёма пищи на телефоне больше нет.</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.nutritrack.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import org.jetbrains.compose.resources.stringResource
  * @param value a formatted number with its unit, e.g. "228 kcal"
  * @param valueSupporting a second right-aligned line, e.g. "60 g"
  * @param trailingAction usually a [RowActionButton]
+ * @param onLongClick e.g. starts multi-select; whatever it does must also be a custom action or a menu item
  */
 @Composable
 fun NutriListRow(
@@ -46,8 +48,12 @@ fun NutriListRow(
     leading: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
-    val rowModifier = if (onClick != null) {
+    val rowModifier = if (onClick != null && onLongClick != null) {
+        modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
+    } else if (onClick != null) {
         modifier.clickable(onClick = onClick)
     } else {
         modifier.semantics(mergeDescendants = true) {}

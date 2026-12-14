@@ -1,5 +1,45 @@
 package com.nutritrack.app.ui.diary
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
+import com.nutritrack.app.resources.action_copy
+import com.nutritrack.app.resources.action_deselect
+import com.nutritrack.app.resources.action_move
+import com.nutritrack.app.resources.action_select
+import com.nutritrack.app.resources.copy_confirm
+import com.nutritrack.app.resources.copy_day_from
+import com.nutritrack.app.resources.copy_day_title
+import com.nutritrack.app.resources.copy_from_yesterday
+import com.nutritrack.app.resources.copy_title
+import com.nutritrack.app.resources.copy_to
+import com.nutritrack.app.resources.diary_day_menu
+import com.nutritrack.app.resources.diary_meal_menu
+import com.nutritrack.app.resources.go_to_date
+import com.nutritrack.app.resources.ic_bookmark_add
+import com.nutritrack.app.resources.ic_close
+import com.nutritrack.app.resources.ic_copy
+import com.nutritrack.app.resources.ic_delete
+import com.nutritrack.app.resources.ic_more_vert
+import com.nutritrack.app.resources.ic_move
+import com.nutritrack.app.resources.move_confirm
+import com.nutritrack.app.resources.move_title
+import com.nutritrack.app.resources.save_as_meal
+import com.nutritrack.app.resources.save_meal_title
+import com.nutritrack.app.resources.selection_close
+import com.nutritrack.app.resources.selection_count
+import com.nutritrack.app.resources.selection_not_selected
+import com.nutritrack.app.resources.selection_selected
+import com.nutritrack.app.ui.components.TopBarAction
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +49,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,7 +186,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * @param onScan opens the scanner for a meal (UX foundation 2.2: a barcode goes straight to the scanner); null: none
  * @param header first-run cards above the summary (onboarding), given the meal for the time of day
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun DayScreen(
     date: LocalDate,
@@ -164,26 +205,63 @@ fun DayScreen(
     val undo = rememberUndoSnackbar()
     val actions = remember(app, undo) { EntryActions(app, undo) }
     val format = LocalFormatters.current
+    val currentToday by rememberUpdatedState(today)
+    val copy = remember(app, undo, format) { CopyActions(app, undo, format) { currentToday } }
+    // Multi-select (UX foundation 3.1): long-press a row, or its "Select" action. Another day starts afresh.
+    var selected by remember(date) { mutableStateOf(emptySet<Long>()) }
+    var dialog by remember(date) { mutableStateOf<DayDialog?>(null) }
+    var dayMenu by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    fun toggle(entry: DiaryEntry) {
+        selected = if (entry.id in selected) selected - entry.id else selected + entry.id
+    }
+    BackHandler(enabled = selecting) { selected = emptySet() }
     val swipeThreshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    DateNavigationTitle(
-                        date = date,
-                        today = today,
-                        onDateChange = onDateChange,
-                        onOpenCalendar = { showCalendar = true },
-                    )
-                },
-                actions = {
-                    if (onScan != null) ScanBarcodeAction { onScan(data?.defaultMeal ?: Meal.BREAKFAST) }
-                },
-            )
+            if (selecting) {
+                SelectionTopBar(
+                    count = selected.size,
+                    onClose = { selected = emptySet() },
+                    onCopy = { dialog = DayDialog.CopySelection },
+                    onMove = { dialog = DayDialog.MoveSelection },
+                    onSaveAsMeal = { dialog = DayDialog.SaveSelection },
+                    onDelete = { copy.delete(selected); selected = emptySet() },
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        DateNavigationTitle(
+                            date = date,
+                            today = today,
+                            onDateChange = onDateChange,
+                            onOpenCalendar = { showCalendar = true },
+                        )
+                    },
+                    actions = {
+                        if (onScan != null) ScanBarcodeAction { onScan(data?.defaultMeal ?: Meal.BREAKFAST) }
+                        Box {
+                            TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.diary_day_menu)) { dayMenu = true }
+                            DropdownMenu(expanded = dayMenu, onDismissRequest = { dayMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.copy_day_from)) },
+                                    onClick = { dayMenu = false; dialog = DayDialog.CopyDayFrom },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.go_to_date)) },
+                                    onClick = { dayMenu = false; showCalendar = true },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { NutriSnackbarHost() },
-        floatingActionButton = { AddFoodFab(onClick = { onAddFood(data?.defaultMeal ?: Meal.BREAKFAST) }) },
+        floatingActionButton = {
+            if (!selecting) AddFoodFab(onClick = { onAddFood(data?.defaultMeal ?: Meal.BREAKFAST) })
+        },
     ) { innerPadding ->
         val day = data
         LazyColumn(
@@ -227,6 +305,11 @@ fun DayScreen(
                             onOpen = { openEntry = it },
                             onRepeat = { actions.repeat(it, day.date) },
                             onDelete = { actions.delete(it) },
+                            selected = selected,
+                            onToggle = ::toggle,
+                            onCopyFromYesterday = { copy.copyFromDayBefore(meal, day.date) },
+                            onCopyTo = { dialog = DayDialog.CopyMealTo(meal) },
+                            onSaveAsMeal = { dialog = DayDialog.SaveMeal(meal) },
                         )
                     }
                 }
@@ -244,20 +327,99 @@ fun DayScreen(
     }
 
     if (showCalendar) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = date.epochDay() * MILLIS_PER_DAY)
-        DatePickerDialog(
-            onDismissRequest = { showCalendar = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { onDateChange(epochDayToDate(it / MILLIS_PER_DAY)) }
-                    showCalendar = false
-                }) { Text(stringResource(Res.string.action_ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCalendar = false }) { Text(stringResource(Res.string.action_cancel)) }
-            },
-        ) { DatePicker(pickerState) }
+        DayPickerDialog(date, onPick = { onDateChange(it); showCalendar = false }, onDismiss = { showCalendar = false })
     }
+
+    val close = { dialog = null }
+    // Copy and move go to today by default; from today itself, to tomorrow (planning ahead).
+    val elsewhere = if (date == today) today.plus(1, DateTimeUnit.DAY) else today
+    when (val d = dialog) {
+        null -> Unit
+        DayDialog.CopyDayFrom -> DayPickerDialog(
+            initial = date.minus(1, DateTimeUnit.DAY),
+            onPick = { close(); copy.copyDay(it, date) },
+            onDismiss = close,
+            title = stringResource(Res.string.copy_day_title),
+        )
+        is DayDialog.CopyMealTo -> CopyTargetDialog(
+            title = stringResource(Res.string.copy_title),
+            confirm = stringResource(Res.string.copy_confirm),
+            initialDate = elsewhere,
+            initialMeal = d.meal,
+            keepMeals = false,
+            today = today,
+            onConfirm = { to, toMeal -> close(); copy.copyMeal(date, d.meal, to, toMeal) },
+            onDismiss = close,
+        )
+        is DayDialog.SaveMeal -> MealNameDialog(
+            title = stringResource(Res.string.save_meal_title),
+            initialName = stringResource(DiaryTexts.mealName(d.meal)),
+            onSave = { name -> close(); copy.saveAsMeal(data?.meal(d.meal).orEmpty().map { it.id }, name) },
+            onDismiss = close,
+        )
+        DayDialog.CopySelection, DayDialog.MoveSelection -> {
+            val moving = d == DayDialog.MoveSelection
+            CopyTargetDialog(
+                title = stringResource(if (moving) Res.string.move_title else Res.string.copy_title),
+                confirm = stringResource(if (moving) Res.string.move_confirm else Res.string.copy_confirm),
+                initialDate = if (moving) date else elsewhere,
+                initialMeal = null,
+                keepMeals = true,
+                today = today,
+                onConfirm = { to, toMeal ->
+                    close()
+                    if (moving) copy.move(selected, to, toMeal) else copy.copyEntries(selected, to, toMeal)
+                    selected = emptySet()
+                },
+                onDismiss = close,
+            )
+        }
+        DayDialog.SaveSelection -> MealNameDialog(
+            title = stringResource(Res.string.save_meal_title),
+            initialName = data?.entries?.firstOrNull { it.id in selected }?.let { stringResource(DiaryTexts.mealName(it.meal)) }.orEmpty(),
+            onSave = { name -> close(); copy.saveAsMeal(selected, name); selected = emptySet() },
+            onDismiss = close,
+        )
+    }
+}
+
+/** The dialogs the day opens from its menus and from multi-select. */
+private sealed interface DayDialog {
+    data object CopyDayFrom : DayDialog
+    data class CopyMealTo(val meal: Meal) : DayDialog
+    data class SaveMeal(val meal: Meal) : DayDialog
+    data object CopySelection : DayDialog
+    data object MoveSelection : DayDialog
+    data object SaveSelection : DayDialog
+}
+
+/** The top bar while entries are selected: how many, and what can be done with them. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    onClose: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onSaveAsMeal: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    TopAppBar(
+        navigationIcon = { TopBarAction(Res.drawable.ic_close, stringResource(Res.string.selection_close), onClose) },
+        title = {
+            Text(
+                stringResource(Res.string.selection_count, count),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        },
+        actions = {
+            TopBarAction(Res.drawable.ic_copy, stringResource(Res.string.action_copy), onCopy)
+            TopBarAction(Res.drawable.ic_move, stringResource(Res.string.action_move), onMove)
+            TopBarAction(Res.drawable.ic_bookmark_add, stringResource(Res.string.save_as_meal), onSaveAsMeal)
+            TopBarAction(Res.drawable.ic_delete, stringResource(Res.string.action_delete), onDelete)
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    )
 }
 
 private val SWIPE_THRESHOLD = 96.dp
@@ -413,47 +575,99 @@ private fun MealSection(
     onOpen: (DiaryEntry) -> Unit,
     onRepeat: (DiaryEntry) -> Unit,
     onDelete: (DiaryEntry) -> Unit,
+    selected: Set<Long>,
+    onToggle: (DiaryEntry) -> Unit,
+    onCopyFromYesterday: () -> Unit,
+    onCopyTo: () -> Unit,
+    onSaveAsMeal: () -> Unit,
 ) {
     val format = LocalFormatters.current
+    val selecting = selected.isNotEmpty()
+    var menu by remember { mutableStateOf(false) }
+    val mealLabel = stringResource(DiaryTexts.mealName(meal))
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            // The menu button brings its own 48 dp target and inner space; without it the text keeps 16 dp.
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = if (selecting) 16.dp else 4.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(DiaryTexts.mealName(meal)),
+                mealLabel,
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (entries.isNotEmpty()) {
                 val kcal = entries.mapNotNull { it.kcal }.takeIf { it.isNotEmpty() }?.sum()
                 Text(format.kcalWithUnit(kcal), style = MaterialTheme.typography.bodyMedium.tabular)
             }
+            // While entries are selected, the selection bar has the actions; a meal menu would compete with it.
+            if (!selecting) Box {
+                TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.diary_meal_menu, mealLabel)) { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.copy_from_yesterday)) },
+                        onClick = { menu = false; onCopyFromYesterday() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.copy_to)) },
+                        onClick = { menu = false; onCopyTo() },
+                        enabled = entries.isNotEmpty(),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.save_as_meal)) },
+                        onClick = { menu = false; onSaveAsMeal() },
+                        enabled = entries.any { it.repeatable },
+                    )
+                }
+            }
         }
         val editLabel = stringResource(Res.string.action_edit)
         val repeatLabel = stringResource(Res.string.action_repeat)
         val deleteLabel = stringResource(Res.string.action_delete)
+        val selectLabel = stringResource(Res.string.action_select)
+        val deselectLabel = stringResource(Res.string.action_deselect)
+        val selectedState = stringResource(Res.string.selection_selected)
+        val notSelectedState = stringResource(Res.string.selection_not_selected)
         entries.forEach { entry ->
+            val isSelected = entry.id in selected
             NutriListRow(
                 headline = entryName(entry),
                 value = format.kcalWithUnit(entry.kcal),
                 valueSupporting = entry.grams?.let { format.amountWithUnit(it, unit) },
-                onClick = { onOpen(entry) },
-                modifier = Modifier.semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(editLabel) { onOpen(entry); true },
-                        CustomAccessibilityAction(repeatLabel) { onRepeat(entry); true },
-                        CustomAccessibilityAction(deleteLabel) { onDelete(entry); true },
-                    )
+                // While selecting, a tap selects; the check box is drawn for the eye, the row says its state.
+                leading = if (selecting) {
+                    { Checkbox(checked = isSelected, onCheckedChange = null) }
+                } else {
+                    null
                 },
+                onClick = { if (selecting) onToggle(entry) else onOpen(entry) },
+                onLongClick = { onToggle(entry) },
+                onLongClickLabel = if (isSelected) deselectLabel else selectLabel,
+                modifier = Modifier
+                    .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                    .semantics {
+                        if (selecting) {
+                            stateDescription = if (isSelected) selectedState else notSelectedState
+                            customActions = listOf(
+                                CustomAccessibilityAction(if (isSelected) deselectLabel else selectLabel) { onToggle(entry); true },
+                            )
+                        } else {
+                            customActions = listOf(
+                                CustomAccessibilityAction(editLabel) { onOpen(entry); true },
+                                CustomAccessibilityAction(repeatLabel) { onRepeat(entry); true },
+                                CustomAccessibilityAction(deleteLabel) { onDelete(entry); true },
+                                CustomAccessibilityAction(selectLabel) { onToggle(entry); true },
+                            )
+                        }
+                    },
             )
         }
         if (entries.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = onAdd, enabled = !selecting, modifier = Modifier.padding(horizontal = 8.dp)) {
             Icon(painterResource(Res.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text(stringResource(DiaryTexts.addToMeal(meal)))

@@ -487,4 +487,44 @@
     <string name="label_save_log">Save and log</string>
     <string name="label_save_add">Save and add</string>
     <string name="label_on_phone">Saved on this phone only.</string>
+
+    <!-- Stage 3, part 2: copy and saved meals (UX foundation 8.3 "Copy and repeat") -->
+    <string name="diary_day_menu">Day menu</string>
+    <string name="diary_meal_menu">%1$s menu</string>
+    <string name="copy_from_yesterday">Copy from yesterday</string>
+    <string name="copy_to">Copy to…</string>
+    <string name="save_as_meal">Save as meal</string>
+    <string name="copy_day_from">Copy day from…</string>
+    <string name="go_to_date">Go to date</string>
+    <string name="copy_nothing_meal">Nothing in %1$s on %2$s.</string>
+    <string name="copy_nothing_day">Nothing logged on %1$s.</string>
+    <string name="copy_title">Copy to</string>
+    <string name="move_title">Move to</string>
+    <string name="copy_day_title">Copy day from</string>
+    <string name="copy_same_meals">Same meals</string>
+    <string name="copy_confirm">Copy</string>
+    <string name="move_confirm">Move</string>
+    <string name="snackbar_copied">Copied: %1$d · %2$s</string>
+    <string name="snackbar_moved">Moved: %1$d · %2$s</string>
+    <string name="snackbar_deleted_many">Deleted: %1$d</string>
+    <string name="selection_count">Selected: %1$d</string>
+    <string name="action_select">Select</string>
+    <string name="action_deselect">Deselect</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="action_rename">Rename</string>
+    <string name="selection_close">Cancel selection</string>
+    <string name="selection_selected">Selected</string>
+    <string name="selection_not_selected">Not selected</string>
+    <string name="save_meal_title">Save as meal</string>
+    <string name="rename_meal_title">Rename meal</string>
+    <string name="save_meal_nothing">Nothing to save: quick adds have no food to log again.</string>
+    <string name="snackbar_meal_saved">Saved meal: %1$s</string>
+    <string name="snackbar_renamed">Renamed: %1$s</string>
+    <string name="add_food_tab_meals">Meals</string>
+    <string name="saved_meals_empty">Save a meal from your diary to log it again in one tap.</string>
+    <string name="saved_meal_items">Items: %1$d</string>
+    <string name="saved_meal_log">Log %1$s</string>
+    <string name="saved_meal_actions">More actions for %1$s</string>
+    <string name="saved_meal_nothing_left">None of the foods in this meal is on the phone any more.</string>
 </resources>

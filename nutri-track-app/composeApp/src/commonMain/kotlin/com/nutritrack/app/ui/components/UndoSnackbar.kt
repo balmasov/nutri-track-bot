@@ -50,6 +50,12 @@ class UndoSnackbar internal constructor(
         )
         return result == SnackbarResult.ActionPerformed
     }
+
+    /** Shows [message] without an action (nothing changed, so there is nothing to undo). */
+    suspend fun inform(message: String) {
+        hostState.currentSnackbarData?.dismiss()
+        hostState.showSnackbar(message = message, withDismissAction = false, duration = SnackbarDuration.Short)
+    }
 }
 
 @Composable

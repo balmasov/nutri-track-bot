@@ -81,7 +81,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
-/** The secondary tabs of the Recipes destination (UX foundation 3.5). Three of them are built in later stages. */
+/** The secondary tabs of the Recipes destination (UX foundation 3.5). Two of them are built in a later part. */
 enum class RecipesTab(val title: StringResource) {
     RECIPES(Res.string.recipes_tab_recipes),
     SAVED_MEALS(Res.string.recipes_tab_saved_meals),
@@ -147,6 +147,7 @@ internal fun RecipesScreen(
                 RecipesTab.COOKWARE -> if (cookware != null) {
                     CookwareList(cookware, listPadding, onAdd = { addingPot = true }, onEdit = { editingPot = it.id })
                 }
+                RecipesTab.SAVED_MEALS -> SavedMealsList(listPadding)
                 else -> ComingLater()
             }
         }
@@ -259,10 +260,14 @@ internal fun RecipesEmptyState(text: String, action: String, onAction: () -> Uni
 
 /** A tab whose screen is built in a later stage. */
 @Composable
-private fun ComingLater() {
+private fun ComingLater() = RecipesEmptyStateText(stringResource(Res.string.placeholder_screen))
+
+/** What an empty tab is for, when there is no action to start it from here. */
+@Composable
+internal fun RecipesEmptyStateText(text: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(Res.string.placeholder_screen),
+            text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
