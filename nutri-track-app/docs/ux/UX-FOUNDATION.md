@@ -34,6 +34,15 @@ Android Auto Backup facts in 6.5, which are **[R]**.
 9. **Evidence note on action budgets** (1.1, 1.3): the speed benchmarks are vendor-run, so the budgets are design
    targets to check in testing, not acceptance criteria.
 
+**Implementation notes (stage 3, 13 Dec 2026).** Changes made while building, without a new revision:
+
+- *Copy and saved meals* (8.3, U8, U9): built as in 3.1 and 3.2. Copy targets any date now (the "only today" gap
+  below is closed). Copies keep the source snapshot; a saved meal is logged with current values, like a repeat.
+  Every copy, move, delete, save and saved-meal delete has Undo. Saved meals: log (day and meal), rename, delete.
+  Add food has a Meals tab; its Recipes tab is not built yet.
+- Count texts use the form "Copied: 2", "Selected: 2" in both languages instead of plurals: the app's plurals are
+  reserved for spoken units (5.5).
+
 ## How to read this document
 
 Every statement that comes from outside is tagged with how well it was checked:
@@ -87,7 +96,7 @@ These shape every screen, so they come first.
 | Logging | By grams, by label servings, by recipe portion, or quick add of kcal and macros. Each entry stores a nutrient snapshot. |
 | Undo | One undo per logging action, valid for 5 minutes (`UNDO_MINUTES`). Delete is a soft delete. |
 | Repeat | Recent (10) and Frequent (5 over 30 days) lists carry the last-used amount (`RepeatCandidate.grams`). |
-| Copy | Copy a meal or a whole day **to today**; saved meals; save a day's meal under a name. |
+| Copy | Copy a meal, a whole day or chosen entries to **any date** (snapshots kept); move and delete several entries; saved meals (save, log on any date, rename, delete), all with Undo. |
 | Search | The user's recipes first, then generic FDC foods; raw and cooked variants both on page one; branded only for a brand word; typo fallback. |
 | Raw and cooked | Yield factor by priority: measured (median of the last 3) → manual → USDA reference → none ("weigh once"). The factor carries its source and date. |
 | Recipes | Versions move draft → cooking → ready; a ready version never changes. Cookware has a stored tare. Portions by cooked grams, fraction, or raw-equivalent grams. Weight-only recipes. |
@@ -101,7 +110,7 @@ These shape every screen, so they come first.
 backlog as "Domain".
 
 - No goals at all: there is no kcal or macro goal in the profile or database.
-- Copy targets only today; there is no copy to an arbitrary date.
+- ~~Copy targets only today; there is no copy to an arbitrary date.~~ Done in stage 3: `DiaryService.copy(from, meal, to, toMeal)`.
 - Diary entries snapshot kcal, protein, fat and carbs only. Fibre, sugars and sodium exist on foods but are not
   carried into the diary.
 - Only one unfinished recipe version can exist; starting another silently drops the previous one.
