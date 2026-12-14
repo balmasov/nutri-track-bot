@@ -235,6 +235,19 @@ SELECT count(*) FROM user_yield WHERE food_id = ?;
 insertYield:
 INSERT INTO user_yield (food_id, factor, source, measured_at, recipe_version_id) VALUES (?, ?, ?, ?, ?);
 
+-- My yields: every food with a factor of the user's, all rows of one food, delete and restore (Undo).
+foodsWithUserYields:
+SELECT food_id, max(measured_at) AS latest FROM user_yield GROUP BY food_id ORDER BY latest DESC;
+
+userYieldsOf:
+SELECT * FROM user_yield WHERE food_id = ? ORDER BY id;
+
+deleteUserYieldsOf:
+DELETE FROM user_yield WHERE food_id = ?;
+
+restoreUserYield:
+INSERT INTO user_yield (id, food_id, factor, source, measured_at, recipe_version_id) VALUES (?, ?, ?, ?, ?, ?);
+
 yieldOfVersion:
 SELECT food_id, factor, measured_at FROM user_yield WHERE recipe_version_id = ? AND source = 'measured'
 ORDER BY id DESC LIMIT 1;

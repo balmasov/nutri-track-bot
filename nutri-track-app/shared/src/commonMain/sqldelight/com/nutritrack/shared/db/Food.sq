@@ -147,6 +147,18 @@ LIMIT :limit;
 userFoods:
 SELECT * FROM food WHERE source = 'user' AND active = 1 AND superseded_by IS NULL ORDER BY id DESC;
 
+-- My products: edit in place and delete (soft: diary entries and recipes keep pointing at the row).
+userBarcodeOf:
+SELECT gtin FROM food_barcode_user WHERE food_id = ? ORDER BY created_at DESC LIMIT 1;
+
+updateUserFood:
+UPDATE food SET name_en = ?, search_name = ?, basis_unit = ?, kcal_100g = ?, protein_100g = ?, fat_100g = ?,
+    carbs_100g = ?, energy_dense = ?
+WHERE id = ? AND source = 'user';
+
+setUserFoodActive:
+UPDATE food SET active = ? WHERE id = ? AND source = 'user';
+
 countBrandWords:
 SELECT count(*) FROM brand_word WHERE word IN ?;
 
