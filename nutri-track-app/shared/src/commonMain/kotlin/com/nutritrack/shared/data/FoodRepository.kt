@@ -49,6 +49,9 @@ class FoodRepository(private val db: NutriDatabase) {
     fun brandedCandidates(pattern: String, limit: Int): List<FoodItem> =
         q.brandedCandidates(pattern, limit.toLong()).executeAsList().map { it.toItem() }
 
+    /** The user's own products (`source = user`), newest first. */
+    fun userFoods(): List<FoodItem> = q.userFoods().executeAsList().map { it.toItem() }
+
     fun containsAnyBrandWord(phrases: Collection<String>): Boolean =
         phrases.isNotEmpty() && q.countBrandWords(phrases).executeAsOne() > 0
 

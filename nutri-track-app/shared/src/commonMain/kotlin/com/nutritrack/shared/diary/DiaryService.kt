@@ -20,10 +20,19 @@ import com.nutritrack.shared.recipe.RecipeMath
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeVersion
 import com.nutritrack.shared.util.round1
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -43,6 +52,29 @@ class DiaryService(
     data class Logged(val batchId: Long, val date: LocalDate, val entries: List<DiaryEntry>)
 
     fun today(): LocalDate = profiles.get().today(clock)
+
+    /**
+     * Time left until the user's next day starts: the next local midnight in the profile's zone (or the first moment
+     * of that day, where a daylight saving change skips midnight).
+     */
+    fun untilNextDay(): Duration {
+        val zone = profiles.get().zone
+        val now = clock.now()
+        val tomorrow = now.toLocalDateTime(zone).date.plus(1, DateTimeUnit.DAY)
+        return tomorrow.atStartOfDayIn(zone) - now
+    }
+
+    /**
+     * [today], and the new one each time a day starts while this is collected, so a screen left open over midnight
+     * moves on. Database work: collect it off the main thread. A change of the zone shows at the next midnight or
+     * when the collection starts again (the app comes back to the foreground).
+     */
+    fun todays(): Flow<LocalDate> = flow {
+        while (true) {
+            emit(today())
+            delay(untilNextDay())
+        }
+    }.distinctUntilChanged()
 
     fun defaultMeal(): Meal = profiles.get().defaultMeal(clock)
 

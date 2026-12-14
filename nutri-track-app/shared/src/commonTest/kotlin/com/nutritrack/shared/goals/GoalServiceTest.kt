@@ -148,4 +148,16 @@ class GoalServiceTest {
         assertEquals(0, s.entries)
         assertEquals(2000.0, s.kcal.remaining) // nothing eaten yet
     }
+
+    @Test
+    fun aNegativeTotalCountsAsNothingEatenForTheBar() {
+        // USDA "carbohydrate by difference" can be slightly negative; the stored total stays as it is.
+        val carbs = GoalProgress(consumed = -0.43, goal = 250.0, atLeast = false)
+        assertEquals(-0.43, carbs.consumed)
+        assertEquals(250.0, carbs.remaining) // not 250.43 left
+        assertEquals(0.0, carbs.over)
+        assertEquals(0.0, carbs.ratio)
+        assertEquals(0.0, carbs.filledFraction)
+        assertEquals(1.0, carbs.goalMarkFraction)
+    }
 }

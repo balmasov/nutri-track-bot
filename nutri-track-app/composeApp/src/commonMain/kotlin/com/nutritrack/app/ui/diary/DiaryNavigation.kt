@@ -1,7 +1,10 @@
 package com.nutritrack.app.ui.diary
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,6 +25,7 @@ import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
 /** The first screen of the Diary tab. */
@@ -48,18 +52,23 @@ fun NavGraphBuilder.diaryGraph(
     navigation<DiaryGraph>(startDestination = DiaryHome) {
         composable<DiaryHome> {
             val app = LocalAppCore.current
-            var epochDay by rememberSaveable { mutableIntStateOf(-1) }
-            val today by androidx.compose.runtime.produceState<kotlinx.datetime.LocalDate?>(null) {
-                value = app.io { diary.today() }
+            var selection by rememberSaveable { mutableIntStateOf(DiaryDay.FOLLOW_TODAY) }
+            val today by rememberToday()
+            var knownToday by remember { mutableStateOf<LocalDate?>(null) }
+            LaunchedEffect(today) {
+                selection = DiaryDay.afterTodayChanged(selection, knownToday, today)
+                knownToday = today
             }
-            val date = if (epochDay >= 0) epochDayToDate(epochDay.toLong()) else today
-            if (date != null) {
+            val date = DiaryDay.shown(selection, today)
+            val currentToday = today
+            if (date != null && currentToday != null) {
                 val openAddFood = { meal: Meal, quick: Boolean ->
                     navController.navigate(AddFood(date.epochDay().toLong(), meal.name, quick))
                 }
                 DayScreen(
                     date = date,
-                    onDateChange = { epochDay = it.epochDay() },
+                    today = currentToday,
+                    onDateChange = { selection = DiaryDay.select(it, currentToday) },
                     onAddFood = { openAddFood(it, false) },
                     onSetGoal = onSetGoal,
                     header = { mealNow ->
@@ -69,8 +78,8 @@ fun NavGraphBuilder.diaryGraph(
                         }
                         val stage = app.firstRun.stage
                         if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
-                            val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage) {
-                                value = app.io { diary.day(diary.today()).lastOrNull()?.let { it to profiles.get().displayUnit } }
+                            val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage, currentToday) {
+                                value = app.io { diary.day(currentToday).lastOrNull()?.let { it to profiles.get().displayUnit } }
                             }
                             val format = LocalFormatters.current
                             // "Oatmeal, dry · 60 g · 228 kcal"

@@ -59,6 +59,13 @@ Foundation foods 135 use 1008, 215 use 2048 and 79 use 2047. kJ (1062) is not us
 
 Missing values stay `NULL`; a reported `0` stays `0`.
 
+**Negative values are stored as they are.** FDC computes "carbohydrate, by difference" (1005) as
+100 − water − protein − fat − ash; with measurement error the result can be slightly below 0. Example (Foundation):
+"Chicken, breast, meat and skin, raw" has carbohydrate −0.43 g per 100 g. The importer keeps the number (data
+rules: never invent or correct values), so do `food_nutrient_source`, the app API and the packs
+(`docs/api/README.md`). Whatever displays a value shows anything below 0 as 0: the bot's weekly chart, the Mini App
+(`frontend/src/app.ts`) and the mobile app. Diary snapshots keep the stored number.
+
 `food_nutrient_source` keeps, per food, the chosen energy row and the other keys above with the FDC
 `nutrient_id`, `derivation_id` and the derivation code (e.g. `A` analytical, `NC` calculated, `LCCS`
 "calculated from value per serving size measure").

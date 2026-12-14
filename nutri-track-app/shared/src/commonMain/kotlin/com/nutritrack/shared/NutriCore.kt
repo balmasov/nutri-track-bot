@@ -4,6 +4,7 @@ import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.backup.BackupService
 import com.nutritrack.shared.barcode.BarcodeLookupService
+import com.nutritrack.shared.barcode.UserProductSearchProvider
 import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.data.OffProductRepository
@@ -65,7 +66,10 @@ class NutriCore(
     val yields = YieldConversionService(rawCooked, yieldRepository, foods, clock)
     val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
     val recipes = RecipeService(recipeRepository, diary, rawCooked, yieldRepository, clock)
-    val search = FoodSearchService(FoodSearchRepository(foods), listOf(RecipeSearchProvider(recipeRepository)))
+    val search = FoodSearchService(
+        FoodSearchRepository(foods),
+        listOf(RecipeSearchProvider(recipeRepository), UserProductSearchProvider(foods)),
+    )
     val appState = AppStateRepository(database, clock)
     val goals = GoalService(database, diary, profiles, clock)
     val weighPreferences = WeighPreferences(database, clock)

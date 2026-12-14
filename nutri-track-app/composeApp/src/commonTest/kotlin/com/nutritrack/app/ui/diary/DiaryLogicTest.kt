@@ -23,6 +23,56 @@ class DiaryLogicTest {
     }
 
     @Test
+    fun theDiaryFollowsTodayAcrossMidnightUnlessAnotherDayIsPicked() {
+        val dec2 = LocalDate(2026, 12, 2)
+        val dec3 = LocalDate(2026, 12, 3)
+        val nov30 = LocalDate(2026, 11, 30)
+        // At start the diary follows today.
+        var selection = DiaryDay.FOLLOW_TODAY
+        assertEquals(null, DiaryDay.shown(selection, null)) // today not known yet
+        assertEquals(dec2, DiaryDay.shown(selection, dec2))
+        // Midnight: the new today is shown.
+        selection = DiaryDay.afterTodayChanged(selection, dec2, dec3)
+        assertEquals(dec3, DiaryDay.shown(selection, dec3))
+
+        // The user looks at another day: it stays after midnight.
+        selection = DiaryDay.select(nov30, today = dec2)
+        selection = DiaryDay.afterTodayChanged(selection, dec2, dec3)
+        assertEquals(nov30, DiaryDay.shown(selection, dec3))
+
+        // Going back to today (arrows, week strip, calendar) follows today again.
+        selection = DiaryDay.select(dec2, today = dec2)
+        assertEquals(DiaryDay.FOLLOW_TODAY, selection)
+        assertEquals(dec3, DiaryDay.shown(DiaryDay.afterTodayChanged(selection, dec2, dec3), dec3))
+    }
+
+    @Test
+    fun aDayPickedBeforeItWasTodayFollowsTodayOnceItIs() {
+        val dec2 = LocalDate(2026, 12, 2)
+        val dec3 = LocalDate(2026, 12, 3)
+        val dec4 = LocalDate(2026, 12, 4)
+        // Before today was known, or tomorrow picked: a pinned date.
+        var selection = DiaryDay.select(dec3, today = dec2)
+        selection = DiaryDay.afterTodayChanged(selection, dec2, dec3) // was not looking at today: stays
+        assertEquals(dec3, DiaryDay.shown(selection, dec3))
+        selection = DiaryDay.afterTodayChanged(selection, dec3, dec4) // was looking at today: moves on
+        assertEquals(dec4, DiaryDay.shown(selection, dec4))
+    }
+
+    @Test
+    fun aTimeZoneChangeBackwardsMovesTodayToo() {
+        val dec2 = LocalDate(2026, 12, 2)
+        val dec3 = LocalDate(2026, 12, 3)
+        // Moscow → New York in the morning: today goes back a day; a user on today follows it.
+        assertEquals(dec2, DiaryDay.shown(DiaryDay.afterTodayChanged(DiaryDay.FOLLOW_TODAY, dec3, dec2), dec2))
+        val pinned = DiaryDay.select(dec3, today = null)
+        assertEquals(dec2, DiaryDay.shown(DiaryDay.afterTodayChanged(pinned, dec3, dec2), dec2))
+        // Nothing changes while today is the same or unknown.
+        assertEquals(pinned, DiaryDay.afterTodayChanged(pinned, dec3, dec3))
+        assertEquals(pinned, DiaryDay.afterTodayChanged(pinned, null, dec2))
+    }
+
+    @Test
     fun searchResultsAreGroupedOwnThenFoodsThenBranded() {
         fun result(id: Long, type: FoodSearchResult.Type, source: FoodSource) =
             FoodSearchResult(type, id, "f$id", null, PrepState.UNKNOWN, "g", source, null)

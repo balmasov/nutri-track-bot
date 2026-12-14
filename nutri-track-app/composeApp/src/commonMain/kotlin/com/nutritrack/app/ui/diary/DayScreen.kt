@@ -101,7 +101,6 @@ import kotlin.math.abs
 /** Everything the day view shows, loaded in one go off the main thread. */
 internal data class DayData(
     val date: LocalDate,
-    val today: LocalDate,
     val summary: DaySummary,
     val entries: List<DiaryEntry>,
     val daysWithEntries: Set<LocalDate>,
@@ -115,7 +114,6 @@ internal fun NutriCore.loadDay(date: LocalDate): DayData {
     val profile = profiles.get()
     return DayData(
         date = date,
-        today = diary.today(),
         summary = goals.daySummary(date),
         entries = diary.day(date),
         // Enough for the week strip in any week layout.
@@ -140,6 +138,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * the "Add food" button. A horizontal swipe on the content changes the day; rows have no swipe action.
  *
  * @param date the day shown; [onDateChange] moves to another
+ * @param today the user's today, kept current by the caller (it changes at midnight)
  * @param onAddFood opens Add food for a meal (the FAB passes the meal for the time of day)
  * @param onSetGoal opens the Goals screen; null hides the "Set a goal" line
  * @param header first-run cards above the summary (onboarding), given the meal for the time of day
@@ -148,6 +147,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
 @Composable
 fun DayScreen(
     date: LocalDate,
+    today: LocalDate,
     onDateChange: (LocalDate) -> Unit,
     onAddFood: (Meal) -> Unit,
     onSetGoal: (() -> Unit)? = null,
@@ -167,7 +167,6 @@ fun DayScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    val today = data?.today ?: date
                     DateNavigationTitle(
                         date = date,
                         today = today,
@@ -204,7 +203,7 @@ fun DayScreen(
             item(key = "week") {
                 WeekStrip(
                     selected = date,
-                    today = day?.today ?: date,
+                    today = today,
                     daysWithEntries = day?.daysWithEntries.orEmpty(),
                     onSelect = onDateChange,
                 )
