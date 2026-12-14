@@ -21,6 +21,7 @@ import com.nutritrack.app.ui.navigation.DiaryGraph
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.FirstRunStage
 import com.nutritrack.app.ui.recipes.CookingBanner
+import com.nutritrack.app.ui.scanner.ScannerScreen
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -38,6 +39,10 @@ data object DiaryHome
  */
 @Serializable
 data class AddFood(val epochDay: Long, val meal: String, val quickAdd: Boolean = false)
+
+/** The barcode scanner, logging to a diary day and meal. [epochDay]: days since 1970-01-01; [meal]: `Meal.name`. */
+@Serializable
+data class Scanner(val epochDay: Long, val meal: String)
 
 /**
  * Every screen of the Diary tab. [onSetGoal] opens the Goals screen (null while there is none: the "Set a goal"
@@ -65,12 +70,14 @@ fun NavGraphBuilder.diaryGraph(
                 val openAddFood = { meal: Meal, quick: Boolean ->
                     navController.navigate(AddFood(date.epochDay().toLong(), meal.name, quick))
                 }
+                val openScanner = { meal: Meal -> navController.navigate(Scanner(date.epochDay().toLong(), meal.name)) }
                 DayScreen(
                     date = date,
                     today = currentToday,
                     onDateChange = { selection = DiaryDay.select(it, currentToday) },
                     onAddFood = { openAddFood(it, false) },
                     onSetGoal = onSetGoal,
+                    onScan = openScanner,
                     header = { mealNow ->
                         // A recipe that waits for its cooked weight: the way back to it, hours later.
                         if (onEnterCookedWeight != null) {
@@ -91,7 +98,7 @@ fun NavGraphBuilder.diaryGraph(
                                 stage = stage,
                                 lastLogged = lastLogged,
                                 onSearch = { openAddFood(mealNow, false) },
-                                onScan = null,
+                                onScan = { openScanner(mealNow) },
                                 onQuickAdd = { openAddFood(mealNow, true) },
                                 onSaveGoal = { kcal ->
                                     app.write({
@@ -114,6 +121,15 @@ fun NavGraphBuilder.diaryGraph(
                 initialMeal = Meal.valueOf(route.meal),
                 openQuickAdd = route.quickAdd,
                 onDone = { navController.popBackStack() },
+                onScan = { meal -> navController.navigate(Scanner(route.epochDay, meal.name)) },
+            )
+        }
+        composable<Scanner> { entry ->
+            val route = entry.toRoute<Scanner>()
+            ScannerScreen(
+                date = epochDayToDate(route.epochDay),
+                initialMeal = Meal.valueOf(route.meal),
+                onClose = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
             )
         }
     }
