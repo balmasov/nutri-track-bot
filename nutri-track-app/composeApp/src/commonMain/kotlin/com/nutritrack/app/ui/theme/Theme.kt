@@ -42,8 +42,10 @@ fun NutriTheme(
     appearance: AppearanceSettings,
     content: @Composable () -> Unit,
 ) {
+    val dark = appearance.themeMode.isDark(isSystemInDarkTheme())
+    SystemBarsAppearance(dark)
     NutriTheme(
-        darkTheme = appearance.themeMode.isDark(isSystemInDarkTheme()),
+        darkTheme = dark,
         dynamicColor = appearance.dynamicColor,
         content = content,
     )

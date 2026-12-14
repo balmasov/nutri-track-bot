@@ -546,4 +546,27 @@
     <string name="my_yield_edit_hint">Вес готового ÷ вес сырого, от %1$s до %2$s</string>
     <string name="my_yield_edit_measured_first">Коэффициенты, измеренные при готовке, всё равно важнее.</string>
     <string name="snackbar_yield_saved">Сохранено: %1$s %2$s</string>
+
+    <!-- Stage 3, part 5: Settings -->
+    <string name="more_settings">Настройки</string>
+    <string name="more_settings_state">%1$s · %2$s</string>
+    <string name="settings_units_grams_short">граммы</string>
+    <string name="settings_units_ounces_short">унции</string>
+    <string name="settings_language_system">Как в системе</string>
+    <string name="settings_language_system_current">Как в системе (%1$s)</string>
+    <string name="settings_kcal">Калории в итогах дня</string>
+    <string name="settings_kcal_eaten">Съедено: «1 450 из 2 000 ккал»</string>
+    <string name="settings_kcal_left">Остаток: «Осталось 550 ккал»</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_dynamic">Цвета обоев</string>
+    <string name="settings_dynamic_hint">Цвета из обоев вместо зелёного цвета приложения</string>
+    <string name="settings_zone">Часовой пояс дневника</string>
+    <string name="settings_zone_phone">Как на телефоне: %1$s</string>
+    <string name="settings_zone_hint">День в дневнике начинается в полночь по этому поясу.</string>
+    <string name="settings_zone_search">Поиск часового пояса</string>
+    <string name="settings_zone_none">Такого часового пояса нет.</string>
+    <string name="progress_left_at_most">Осталось не больше %1$s</string>
 </resources>

@@ -565,4 +565,31 @@
     <string name="my_yield_edit_measured_first">Factors measured when you cook still come first.</string>
     <!-- %1$s: the food's name; %2$s: recipe_yield_factor -->
     <string name="snackbar_yield_saved">Saved: %1$s %2$s</string>
+
+    <!-- Stage 3, part 5: Settings -->
+    <string name="more_settings">Settings</string>
+    <!-- More row: "English · grams". %1$s language, %2$s units -->
+    <string name="more_settings_state">%1$s · %2$s</string>
+    <string name="settings_units_grams_short">grams</string>
+    <string name="settings_units_ounces_short">ounces</string>
+    <string name="settings_language_system">System default</string>
+    <!-- %1$s: the language the system default gives, "English" -->
+    <string name="settings_language_system_current">System default (%1$s)</string>
+    <string name="settings_kcal">Calories in the day's summary</string>
+    <string name="settings_kcal_eaten">Eaten: “1,450 of 2,000 kcal”</string>
+    <string name="settings_kcal_left">Left: “550 kcal left”</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">As in the system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic">Wallpaper colours</string>
+    <string name="settings_dynamic_hint">Colours from your wallpaper instead of the app's green</string>
+    <string name="settings_zone">Diary time zone</string>
+    <!-- %1$s: a time zone, "Europe/Moscow" -->
+    <string name="settings_zone_phone">As on the phone: %1$s</string>
+    <string name="settings_zone_hint">A diary day starts at midnight in this time zone.</string>
+    <string name="settings_zone_search">Search time zones</string>
+    <string name="settings_zone_none">No time zone matches.</string>
+    <!-- "up to 550 kcal left" when some entries have no calories -->
+    <string name="progress_left_at_most">up to %1$s left</string>
 </resources>

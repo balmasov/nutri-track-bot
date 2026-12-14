@@ -120,4 +120,11 @@ fun FirstRunGate(
  * the app.
  */
 @Composable
-expect fun rememberAppLanguageSetter(): (String) -> Unit
+expect fun rememberAppLanguageSetter(): (String?) -> Unit
+
+/**
+ * The app's own language ("en", "ru") as the platform keeps it, or null when it follows the system (Settings →
+ * Language → System default).
+ */
+@Composable
+expect fun currentAppLanguage(): String?

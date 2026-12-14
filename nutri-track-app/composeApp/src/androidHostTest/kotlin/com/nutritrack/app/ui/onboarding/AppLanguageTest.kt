@@ -15,6 +15,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * The language picked on the Welcome screen switches the app on every supported Android version: on Android 8-12
@@ -43,6 +44,16 @@ class AppLanguageTest {
         assertEquals("ru", appLanguage())
         setAppLanguage(context, "en")
         assertEquals("en", appLanguage())
+    }
+
+    @Test
+    fun systemDefaultClearsTheAppsLanguage() {
+        assertNull(appLanguage(context))
+        setAppLanguage(context, "ru")
+        assertEquals("ru", appLanguage(context))
+        setAppLanguage(context, null)
+        assertNull(appLanguage(context))
+        assertEquals("", appLanguage())
     }
 
     /** Below Android 13 AppCompat puts the language into the activity's configuration (13+: the system does). */

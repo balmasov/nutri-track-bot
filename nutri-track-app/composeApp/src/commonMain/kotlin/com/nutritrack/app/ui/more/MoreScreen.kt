@@ -16,6 +16,7 @@ import com.nutritrack.app.resources.more_backup
 import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.more_goals
 import com.nutritrack.app.resources.more_goals_not_set
+import com.nutritrack.app.resources.more_settings
 import com.nutritrack.app.resources.nav_more
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
@@ -26,7 +27,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the More rows show. [goalKcal] null = no calorie goal; [backupState] is `backupRowState(...)`;
- * [foodDatabases] is `foodDatabasesRowState(...)`, e.g. "Online · 1 pack on this phone".
+ * [foodDatabases] is `foodDatabasesRowState(...)`, e.g. "Online · 1 pack on this phone"; [settings] e.g.
+ * "English · grams".
  */
 data class MoreRowsState(
     val goalKcal: Double?,
@@ -34,11 +36,12 @@ data class MoreRowsState(
     val backupFailed: Boolean,
     val foodDatabases: String,
     val appVersion: String,
+    val settings: String = "",
 )
 
 /**
  * The More tab (UX foundation 2.3, 8.2): one row per section, each with a state line so the user sees the state
- * without opening it. Only sections that work are listed; Settings, Privacy and the others join when they exist.
+ * without opening it. Only sections that work are listed; Privacy and the others join when they exist.
  * A failed backup is shown on its row in the `error` colour (a failed operation), never as a pop-up.
  */
 @Composable
@@ -49,6 +52,7 @@ fun MoreScreen(
     onFoodDatabases: () -> Unit,
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     Scaffold(
@@ -78,6 +82,13 @@ fun MoreScreen(
                     title = stringResource(Res.string.more_food_databases),
                     state = state.foodDatabases,
                     onClick = onFoodDatabases,
+                )
+            }
+            item {
+                MoreRow(
+                    title = stringResource(Res.string.more_settings),
+                    state = state.settings,
+                    onClick = onSettings,
                 )
             }
             item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
@@ -117,6 +128,7 @@ private fun MoreScreenPreview() = NutriTheme {
             backupFailed = false,
             foodDatabases = "Online · 1 pack on this phone",
             appVersion = "0.1",
+            settings = "English · grams",
         ),
         onGoals = {},
         onBackup = {},
