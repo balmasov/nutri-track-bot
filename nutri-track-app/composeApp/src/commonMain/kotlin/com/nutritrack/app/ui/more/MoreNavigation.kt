@@ -1,6 +1,7 @@
 package com.nutritrack.app.ui.more
 
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.about_crash_state
 import com.nutritrack.app.resources.diary_quick_add_name
 import com.nutritrack.app.resources.export_share
 import com.nutritrack.app.resources.locale_tag
@@ -37,6 +38,12 @@ import com.nutritrack.app.ui.fooddb.FoodDatabasesState
 import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
+import com.nutritrack.app.ui.crash.CrashReportRoute
+import com.nutritrack.app.ui.format.LocalFormatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import com.nutritrack.app.ui.export.ExportRange
 import com.nutritrack.app.ui.export.ExportScreen
 import com.nutritrack.app.ui.export.rememberFileSharer
@@ -82,6 +89,10 @@ data object Settings
 @Serializable
 data object ExportCsv
 
+/** More → About → Last crash report. */
+@Serializable
+data object CrashReportDestination
+
 /** More → Reminders. */
 @Serializable
 data object Reminders
@@ -118,7 +129,12 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
             BackupRoute(onBack = { navController.popBackStack() }, onExport = { navController.navigate(ExportCsv) })
         }
         composable<ExportCsv> { ExportRoute(onBack = { navController.popBackStack() }) }
-        composable<About> { AboutScreen(onBack = { navController.popBackStack() }) }
+        composable<About> {
+            AboutRoute(onBack = { navController.popBackStack() }, onCrashReport = { navController.navigate(CrashReportDestination) })
+        }
+        composable<CrashReportDestination> {
+            CrashReportRoute(LocalAppCore.current, onBack = { navController.popBackStack() })
+        }
         composable<FoodDatabases> { FoodDatabasesRoute(onBack = { navController.popBackStack() }) }
     }
 }
@@ -333,3 +349,19 @@ private val ExportRangeSaver = androidx.compose.runtime.saveable.Saver<ExportRan
     save = { listOf(it.from.toString(), it.to.toString()) },
     restore = { ExportRange(LocalDate.parse(it[0]), LocalDate.parse(it[1])) },
 )
+
+/** [AboutScreen] with the last crash report's row, when there is one. */
+@Composable
+private fun AboutRoute(onBack: () -> Unit, onCrashReport: () -> Unit) {
+    val app = LocalAppCore.current
+    val format = LocalFormatters.current
+    val dataVersion by rememberDataVersion()
+    val crashAt by produceState<kotlin.time.Instant?>(null, dataVersion) {
+        value = withContext(Dispatchers.Default) { app.crashReports.latest()?.at }
+    }
+    val crashState = crashAt?.let { at ->
+        val local = at.toLocalDateTime(TimeZone.currentSystemDefault())
+        stringResource(Res.string.about_crash_state, format.dates.shortDate(local.date) + ", " + format.dates.time(local.time))
+    }
+    AboutScreen(onBack = onBack, crashReportState = crashState, onCrashReport = onCrashReport)
+}

@@ -17,10 +17,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.about_source
 import com.nutritrack.app.resources.more_privacy_offline
 import com.nutritrack.app.resources.more_privacy_online
 import com.nutritrack.app.resources.privacy_backup
@@ -50,6 +52,7 @@ import com.nutritrack.app.resources.privacy_what_leaves
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.more.SOURCE_CODE_URL
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.net.RequestLog
@@ -122,6 +125,11 @@ fun PrivacyScreen(
             }
             item {
                 LinkRow(title = stringResource(Res.string.privacy_backup), state = state.backupState, onClick = onBackup)
+            }
+            item {
+                val uriHandler = LocalUriHandler.current
+                // The proof one tap away (UX 6.2, 4): anyone can check what the app sends.
+                LinkRow(title = stringResource(Res.string.about_source), state = SOURCE_CODE_URL, onClick = { uriHandler.openUri(SOURCE_CODE_URL) })
             }
             item { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
             item {

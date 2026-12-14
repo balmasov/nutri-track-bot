@@ -1,10 +1,21 @@
 package com.nutritrack.app.ui.export
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import java.io.File
@@ -42,3 +53,38 @@ private fun share(context: Context, fileName: String, mimeType: String, bytes: B
 
 private const val SHARED_DIR = "shared"
 private const val AUTHORITY_SUFFIX = ".files"
+
+@Composable
+actual fun rememberFileSaver(mimeType: String, onSaved: (Boolean) -> Unit): FileSaver {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    val saved by rememberUpdatedState(onSaved)
+    var pending by remember { mutableStateOf<ByteArray?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
+        val bytes = pending
+        pending = null
+        if (uri == null || bytes == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null }.getOrDefault(false)
+            }
+            saved(ok)
+        }
+    }
+    return remember(launcher) {
+        FileSaver { fileName, bytes ->
+            pending = bytes
+            launcher.launch(fileName)
+        }
+    }
+}
+
+@Composable
+actual fun rememberTextCopier(): TextCopier {
+    val context = LocalContext.current
+    return remember(context) {
+        TextCopier { label, text ->
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
+        }
+    }
+}
