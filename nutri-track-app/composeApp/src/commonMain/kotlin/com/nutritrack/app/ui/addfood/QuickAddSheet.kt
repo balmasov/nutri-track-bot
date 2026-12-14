@@ -53,12 +53,13 @@ fun QuickAddSheet(
     initialMeal: Meal,
     onLog: (ParsedInput.QuickAdd, Meal) -> Unit,
     onDismiss: () -> Unit,
+    initial: ParsedInput.QuickAdd? = null,
 ) {
     val format = LocalFormatters.current
-    val kcal = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState() }
-    val protein = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState() }
-    val fat = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState() }
-    val carbs = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState() }
+    val kcal = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState(inputText(initial?.kcal)) }
+    val protein = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState(inputText(initial?.protein)) }
+    val fat = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState(inputText(initial?.fat)) }
+    val carbs = rememberSaveable(saver = AmountFieldState.Saver) { AmountFieldState(inputText(initial?.carbs)) }
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     val focus = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -105,4 +106,11 @@ fun QuickAddSheet(
             }
         }
     }
+}
+
+/** A typed value ("+350 p20") back in a field: 20.0 is "20", 12.5 is "12.5" (the field takes "." or ","). */
+internal fun inputText(value: Double?): String = when {
+    value == null -> ""
+    value % 1.0 == 0.0 -> value.toLong().toString()
+    else -> value.toString()
 }

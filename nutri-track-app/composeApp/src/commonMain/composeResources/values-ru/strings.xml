@@ -648,4 +648,7 @@
     <string name="crash_none">Отчётов о сбоях на телефоне нет.</string>
     <string name="about_crash">Последний отчёт о сбое</string>
     <string name="about_crash_state">%1$s · только на этом телефоне</string>
+
+    <!-- Stage 3, part 5: typed shortcuts -->
+    <string name="add_food_shortcut_amount">Выберите продукт: откроется с количеством %1$s.</string>
 </resources>

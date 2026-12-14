@@ -676,4 +676,7 @@
     <string name="about_crash">Last crash report</string>
     <!-- %1$s: date and time -->
     <string name="about_crash_state">%1$s · on this phone only</string>
+
+    <!-- Stage 3, part 5: typed shortcuts. %1$s: the typed amount, e.g. "60 g" -->
+    <string name="add_food_shortcut_amount">Pick a food: it opens on %1$s.</string>
 </resources>

@@ -43,6 +43,7 @@ import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.add_food_shortcut_amount
 import com.nutritrack.app.resources.action_back
 import com.nutritrack.app.resources.recipe_add_ingredient
 import com.nutritrack.app.resources.recipe_ingredient_added
@@ -103,6 +104,8 @@ import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.RepeatCandidate
 import com.nutritrack.shared.food.product.ProductRef
@@ -195,7 +198,8 @@ internal data class SearchNotes(val offline: Boolean, val searchingServer: Boole
     }
 }
 
-private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean)
+/** @param unit the unit to open on when the user typed one ("chicken 5 oz"); null: the usual unit */
+private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean, val unit: DisplayUnit? = null)
 
 /**
  * Makes Add food the picker of a recipe's ingredients: the same search, online and offline, and a food from our
@@ -270,6 +274,7 @@ private fun FoodSearchScreen(
     var mealMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<SheetRequest?>(null) }
     var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
+    var quickAddValues by remember { mutableStateOf<ParsedInput.QuickAdd?>(null) }
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val undo = rememberUndoSnackbar()
@@ -279,14 +284,21 @@ private fun FoodSearchScreen(
     val unit = data?.unit ?: DisplayUnit.G
 
     val trimmed = query.trim()
+    // "oatmeal 60g" searches "oatmeal" and opens the sheet on 60 g; "+350 p20" offers a quick add (not for an ingredient).
+    val shortcut = remember(trimmed, picker) {
+        TypedShortcut.of(trimmed).let { if (picker != null && it is TypedShortcut.QuickAdd) TypedShortcut.Search(trimmed) else it }
+    }
+    val searchText = shortcut.searchText.orEmpty()
+    val typedGrams = (shortcut as? TypedShortcut.WithAmount)?.grams
+    val typedUnit = (shortcut as? TypedShortcut.WithAmount)?.let { if (it.ounces) DisplayUnit.OZ else DisplayUnit.G }
     val language = stringResource(Res.string.locale_tag)
     // The phone's foods come first; in online mode our server's are added when they arrive. NutriCore.foodSearch
     // waits for a pause in typing before either, and a newer text drops the older one (this producer restarts).
-    val search by produceState<FoodSearchState?>(null, trimmed, version) {
-        if (trimmed.isEmpty()) {
+    val search by produceState<FoodSearchState?>(null, searchText, version) {
+        if (searchText.isEmpty()) {
             value = null
         } else {
-            app.core.foodSearch.search(trimmed, language, SEARCH_LIMIT).collect { value = it }
+            app.core.foodSearch.search(searchText, language, SEARCH_LIMIT).collect { value = it }
         }
     }
 
@@ -431,6 +443,17 @@ private fun FoodSearchScreen(
             } else {
                 val found = search?.let { if (picker != null) it.copy(results = pickableResults(it.results)) else it }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                    when (shortcut) {
+                        is TypedShortcut.QuickAdd -> item(key = "quick-shortcut") {
+                            QuickAddShortcutRow(shortcut.values) { quickAddValues = shortcut.values; quickAdd = true }
+                        }
+                        is TypedShortcut.WithAmount -> item(key = "amount-shortcut") {
+                            val typed = if (shortcut.ounces) format.amountWithUnit(shortcut.grams, DisplayUnit.OZ)
+                            else format.amountWithUnit(shortcut.grams, DisplayUnit.G)
+                            SearchNote(stringResource(Res.string.add_food_shortcut_amount, typed))
+                        }
+                        is TypedShortcut.Search -> Unit
+                    }
                     if (found != null) {
                         val notes = SearchNotes.of(found)
                         val groups = ResultGroups.of(found.results)
@@ -439,7 +462,7 @@ private fun FoodSearchScreen(
                         if (notes.nothingFound) {
                             item {
                                 Column(Modifier.padding(16.dp)) {
-                                    Text(stringResource(Res.string.add_food_no_results, trimmed), style = MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(Res.string.add_food_no_results, searchText), style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         stringResource(
                                             if (picker != null) Res.string.recipe_picker_no_results_hint else Res.string.add_food_no_results_hint,
@@ -453,9 +476,9 @@ private fun FoodSearchScreen(
                             if (onScan != null) item { ScanRow { onScan(meal) } }
                             if (picker == null) item { QuickAddRow { quickAdd = true } }
                         } else {
-                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
-                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
-                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), null, fromSearch = true) }
+                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
+                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
+                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
                         }
                         if (notes.searchingServer) item(key = "searching") { SearchNote(stringResource(Res.string.add_food_searching_server)) }
                     }
@@ -473,7 +496,7 @@ private fun FoodSearchScreen(
                 grams = request.grams,
                 meal = meal,
                 date = date,
-                unit = unit,
+                unit = request.unit ?: unit,
                 onLog = { portion, m, day ->
                     logger.portion(portion, m, day)
                     sheet = null
@@ -487,7 +510,7 @@ private fun FoodSearchScreen(
                 initialGrams = request.grams,
                 initialMeal = meal,
                 initialDate = date,
-                unit = unit,
+                unit = request.unit ?: unit,
                 onLog = { loaded, choice, m, day ->
                     if (picker != null) {
                         val foodId = (loaded.product?.ref as? ProductRef.Food)?.foodId
@@ -510,9 +533,11 @@ private fun FoodSearchScreen(
             onLog = { values, m ->
                 logger.quickAdd(values, m, date)
                 quickAdd = false
+                quickAddValues = null
                 logged(fromSearch = trimmed.isNotEmpty())
             },
-            onDismiss = { quickAdd = false },
+            onDismiss = { quickAdd = false; quickAddValues = null },
+            initial = quickAddValues,
         )
     }
 }
@@ -601,6 +626,18 @@ private fun ScanRow(onClick: () -> Unit) {
     NutriListRow(
         headline = stringResource(Res.string.diary_scan_barcode),
         leading = { Icon(painterResource(Res.drawable.ic_scan), contentDescription = null) },
+        onClick = onClick,
+    )
+}
+
+/** "+350 p20" typed in the search: the values, one tap from the quick-add sheet filled with them. */
+@Composable
+private fun QuickAddShortcutRow(values: ParsedInput.QuickAdd, onClick: () -> Unit) {
+    val format = LocalFormatters.current
+    NutriListRow(
+        headline = stringResource(Res.string.add_food_quick_add),
+        supporting = nutrientsLine(format, Nutrients(values.kcal, values.protein, values.fat, values.carbs)),
+        leading = { Icon(painterResource(Res.drawable.ic_add), contentDescription = null) },
         onClick = onClick,
     )
 }
