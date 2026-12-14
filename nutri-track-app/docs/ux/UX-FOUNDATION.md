@@ -48,6 +48,9 @@ Android Auto Backup facts in 6.5, which are **[R]**.
   My yields shows each food's factor in use with its source; Edit types a factor, which measured cooks still
   outrank; Delete forgets the food's factors. Recipe detail, versions, Edit, Archive and weight-only results were
   already built in stage 2.
+- *Typed shortcuts* (3.2): only a typed weight unit (g, г, oz…) makes an amount; a bare number, a count or a
+  volume is searched as typed. The sheet opens on the typed amount and unit. "+350 p20" shows a quick add row,
+  not in the ingredient picker. The source label on the food sheet was already there.
 - *Crash reports* (5.3): the last crash's report stays on the phone; the next start offers it once; About keeps it
   with Share, Copy, Save and Delete; the screen warns that it may contain a bit of text from the app. Privacy links
   the source code.
