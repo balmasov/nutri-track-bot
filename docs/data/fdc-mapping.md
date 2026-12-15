@@ -95,7 +95,9 @@ cooked); "unprepared" → `as_sold`; "prepared" → `prepared`; "raw"/"uncooked"
 - SR Legacy: `amount` + `modifier` ("1" + "cup, chopped") — `measure_unit_id` is 9999 "undetermined".
 - Foundation: `amount` + `measure_unit.name` + `modifier` ("1 cup drained").
 - Default portion: the first by `seq_num`, preferring anything over FNDDS "Quantity not specified".
-- Branded: one portion from the label serving (`serving_size` in g/ml), the default.
+- Branded: one portion from the label serving when `serving_size` is in g, the default. A serving in ml gets no
+  portion (a portion is a weight; the weight of a volume is unknown): it stays a label serving in `branded_serving`
+  (V10 removed the ml portions written before).
 
 Rows with no gram weight or with nothing but a number are dropped. Foundation unit 1010 "paired cooked w"
 only occurs on non-Foundation sample rows and is not used.
