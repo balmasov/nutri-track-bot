@@ -13,6 +13,7 @@ import com.nutritrack.shared.support.testCore
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -34,9 +35,15 @@ class DiaryServiceTest {
         clock.instant = Instant.parse("2026-12-03T04:30:00Z") // 23:30 in New York
         assertEquals(today, diary.today())
         assertEquals(Meal.SNACK, diary.defaultMeal())
+        assertTrue(core.profiles.followsDeviceZone())
         core.profiles.setZone("Europe/Moscow")
+        assertFalse(core.profiles.followsDeviceZone())
         assertEquals(LocalDate(2026, 12, 3), diary.today())
         assertEquals(Meal.BREAKFAST, diary.defaultMeal())
+        core.profiles.setDisplayUnit(com.nutritrack.shared.diary.model.DisplayUnit.OZ) // other settings keep the zone
+        assertFalse(core.profiles.followsDeviceZone())
+        core.profiles.setZone(null)
+        assertTrue(core.profiles.followsDeviceZone())
     }
 
     @Test

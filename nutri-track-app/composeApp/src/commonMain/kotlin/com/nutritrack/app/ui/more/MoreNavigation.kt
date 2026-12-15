@@ -1,5 +1,15 @@
 package com.nutritrack.app.ui.more
 
+import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.locale_tag
+import com.nutritrack.app.resources.more_settings_state
+import com.nutritrack.app.resources.settings_units_grams_short
+import com.nutritrack.app.resources.settings_units_ounces_short
+import com.nutritrack.app.resources.welcome_language_en
+import com.nutritrack.app.resources.welcome_language_ru
+import com.nutritrack.app.ui.settings.SettingsRoute
+import com.nutritrack.shared.diary.model.DisplayUnit
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +59,9 @@ data object About
 @Serializable
 data object FoodDatabases
 
+@Serializable
+data object Settings
+
 /** Every screen of the More tab. */
 fun NavGraphBuilder.moreGraph(navController: NavHostController) {
     navigation<MoreGraph>(startDestination = MoreHome) {
@@ -58,8 +71,10 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
                 onBackup = { navController.navigate(Backup) },
                 onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onAbout = { navController.navigate(About) },
+                onSettings = { navController.navigate(Settings) },
             )
         }
+        composable<Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
         composable<Goals> { GoalsScreen(onBack = { navController.popBackStack() }) }
         composable<Backup> { BackupRoute(onBack = { navController.popBackStack() }) }
         composable<About> { AboutScreen(onBack = { navController.popBackStack() }) }
@@ -72,9 +87,18 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
  * the phone and the backup state.
  */
 @Composable
-private fun MoreHomeRoute(onGoals: () -> Unit, onBackup: () -> Unit, onFoodDatabases: () -> Unit, onAbout: () -> Unit) {
+private fun MoreHomeRoute(
+    onGoals: () -> Unit,
+    onBackup: () -> Unit,
+    onFoodDatabases: () -> Unit,
+    onAbout: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
+    val unit by produceState(DisplayUnit.G, dataVersion) { value = app.io { profiles.get().displayUnit } }
+    val language = stringResource(if (stringResource(Res.string.locale_tag) == "ru") Res.string.welcome_language_ru else Res.string.welcome_language_en)
+    val units = stringResource(if (unit == DisplayUnit.OZ) Res.string.settings_units_ounces_short else Res.string.settings_units_grams_short)
     val goalKcal by produceState<Double?>(null, dataVersion) {
         value = app.io { goals.get()?.kcal }
     }
@@ -89,11 +113,13 @@ private fun MoreHomeRoute(onGoals: () -> Unit, onBackup: () -> Unit, onFoodDatab
             backupFailed = backupState.failed,
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = APP_VERSION,
+            settings = stringResource(Res.string.more_settings_state, language, units),
         ),
         onGoals = onGoals,
         onBackup = onBackup,
         onFoodDatabases = onFoodDatabases,
         onAbout = onAbout,
+        onSettings = onSettings,
     )
 }
 

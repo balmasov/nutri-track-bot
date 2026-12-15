@@ -59,6 +59,17 @@ class AppStateRepositoryTest {
     }
 
     @Test
+    fun dynamicColourAndTheCaloriesHeadlineAreStored() {
+        assertFalse(state.get().dynamicColor)
+        assertEquals(KcalDisplay.EATEN, state.get().kcalDisplay)
+        state.setDynamicColor(true)
+        state.setKcalDisplay(KcalDisplay.LEFT)
+        assertTrue(state.get().dynamicColor)
+        assertEquals(KcalDisplay.LEFT, state.get().kcalDisplay)
+        assertEquals(KcalDisplay.EATEN, KcalDisplay.fromDb("something else")) // an unknown value: the default
+    }
+
+    @Test
     fun theGoalCardShowsAfterTheFirstEntryUntilAnswered() {
         assertFalse(state.hasAnyEntry())
         assertFalse(state.shouldPromptGoal(hasGoal = false)) // first-log card instead

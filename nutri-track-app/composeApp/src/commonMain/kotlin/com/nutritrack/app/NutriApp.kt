@@ -1,5 +1,7 @@
 package com.nutritrack.app
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.nutritrack.app.core.AppCore
@@ -14,19 +16,20 @@ import com.nutritrack.app.ui.theme.NutriTheme
 /**
  * The whole app. Platform entry points (Android `MainActivity`, later iOS) call only this.
  *
- * [core] is the app's one domain instance (created once per process by the platform). [appearance] (theme mode,
- * wallpaper colours) and [coachMode] (adds the Students destination) come from the user's settings once the
- * Settings screen stores them; until then the defaults apply.
+ * [core] is the app's one domain instance (created once per process by the platform). The theme mode and wallpaper
+ * colours come from Settings ([AppCore.appearance]); [appearance] overrides them (previews, tests). [coachMode]
+ * adds the Students destination.
  */
 @Composable
 fun NutriApp(
     core: AppCore,
-    appearance: AppearanceSettings = AppearanceSettings(),
+    appearance: AppearanceSettings? = null,
     coachMode: Boolean = false,
 ) {
+    val stored by core.appearance.collectAsState()
     CompositionLocalProvider(LocalAppCore provides core, LocalNutriCore provides core.core) {
         AutomaticBackupEffect(core.backup)
-        NutriTheme(appearance) {
+        NutriTheme(appearance ?: stored ?: AppearanceSettings()) {
             FirstRunGate(core.firstRun, core.backup) { NutriAppShell(coachMode = coachMode) }
         }
     }

@@ -1,0 +1,6 @@
+-- Schema version 3 -> 4 (app stage 3, part 5): Settings.
+-- dynamic_color: wallpaper colours (Android 12 and later), off by default.
+-- kcal_display: the day's calories headline shows what was eaten ("1,450 of 2,000 kcal", the default) or what is left.
+-- No CHECK on them: the app reads an unknown value as the default (SQLDelight cannot parse a CHECK in ADD COLUMN).
+ALTER TABLE app_state ADD COLUMN dynamic_color INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE app_state ADD COLUMN kcal_display TEXT NOT NULL DEFAULT 'eaten';

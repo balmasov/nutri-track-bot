@@ -32,3 +32,13 @@ data class AppearanceSettings(
 /** The wallpaper-based scheme, or null where the platform has none (iOS, Android before 12). */
 @Composable
 internal expect fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme?
+
+/** Whether the platform has wallpaper colours (Android 12 and later); Settings shows the switch only then. */
+internal expect fun dynamicColorSupported(): Boolean
+
+/**
+ * Light or dark icons in the status and navigation bars, to match the app's theme rather than the system's (a dark
+ * app theme on a light phone would otherwise keep dark icons on a dark bar).
+ */
+@Composable
+internal expect fun SystemBarsAppearance(darkTheme: Boolean)

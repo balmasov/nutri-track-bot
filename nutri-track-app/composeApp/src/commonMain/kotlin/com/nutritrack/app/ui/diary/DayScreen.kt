@@ -103,6 +103,7 @@ import com.nutritrack.app.resources.macro_protein
 import com.nutritrack.app.resources.nutrient_calories
 import com.nutritrack.app.resources.progress_description
 import com.nutritrack.app.resources.progress_left
+import com.nutritrack.app.resources.progress_left_at_most
 import com.nutritrack.app.resources.progress_of_goal
 import com.nutritrack.app.resources.progress_over
 import com.nutritrack.app.resources.snackbar_deleted
@@ -123,6 +124,7 @@ import com.nutritrack.app.ui.format.SpokenUnit
 import com.nutritrack.app.ui.format.spokenQuantity
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
+import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -148,6 +150,7 @@ internal data class DayData(
     val daysWithEntries: Set<LocalDate>,
     val unit: DisplayUnit,
     val defaultMeal: Meal,
+    val kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
 ) {
     fun meal(meal: Meal): List<DiaryEntry> = entries.filter { it.meal == meal }
 }
@@ -162,6 +165,7 @@ internal fun NutriCore.loadDay(date: LocalDate): DayData {
         daysWithEntries = appState.datesWithEntries(date.minus(WEEK_SPAN, DateTimeUnit.DAY), date.plus(WEEK_SPAN, DateTimeUnit.DAY)).toSet(),
         unit = profile.displayUnit,
         defaultMeal = diary.defaultMeal(),
+        kcalDisplay = appState.get().kcalDisplay,
     )
 }
 
@@ -294,7 +298,7 @@ fun DayScreen(
             }
             if (day != null) {
                 item(key = "header") { header(day.defaultMeal) }
-                item(key = "summary") { SummaryCard(day.summary, format, onSetGoal) }
+                item(key = "summary") { SummaryCard(day.summary, format, onSetGoal, day.kcalDisplay) }
                 Meal.entries.forEach { meal ->
                     item(key = "meal-${meal.name}") {
                         MealSection(
@@ -474,7 +478,12 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
 }
 
 @Composable
-private fun SummaryCard(summary: DaySummary, format: Formatters, onSetGoal: (() -> Unit)?) {
+private fun SummaryCard(
+    summary: DaySummary,
+    format: Formatters,
+    onSetGoal: (() -> Unit)?,
+    kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -484,19 +493,34 @@ private fun SummaryCard(summary: DaySummary, format: Formatters, onSetGoal: (() 
             val kcalGoal = kcal.goal
             val consumed = atLeast(kcal, format.kcal(kcal.consumed))
             if (kcalGoal != null) {
-                GoalProgressRow(
-                    label = stringResource(Res.string.nutrient_calories),
-                    value = kcal.consumed,
-                    goal = kcalGoal,
-                    valueText = stringResource(Res.string.progress_of_goal, consumed, format.kcalWithUnit(kcalGoal)),
-                    statusText = status(kcal, format.kcal(kcal.remaining), format.kcal(kcal.over)),
-                    contentDescription = stringResource(
-                        Res.string.progress_description,
-                        stringResource(Res.string.nutrient_calories),
-                        consumed,
-                        spokenQuantity(kcalGoal, SpokenUnit.KCAL),
-                    ),
+                val eaten = stringResource(Res.string.progress_of_goal, consumed, format.kcalWithUnit(kcalGoal))
+                val description = stringResource(
+                    Res.string.progress_description,
+                    stringResource(Res.string.nutrient_calories),
+                    consumed,
+                    spokenQuantity(kcalGoal, SpokenUnit.KCAL),
                 )
+                if (kcalDisplay == KcalDisplay.LEFT && kcal.consumed != null) {
+                    // Settings → "Left": what is left leads, what was eaten follows (UX foundation 3.12).
+                    val left = leftHeadline(kcal, format.kcalWithUnit(kcal.remaining), format.kcalWithUnit(kcal.over))
+                    GoalProgressRow(
+                        label = stringResource(Res.string.nutrient_calories),
+                        value = kcal.consumed,
+                        goal = kcalGoal,
+                        valueText = left,
+                        statusText = eaten,
+                        contentDescription = "$left. $description",
+                    )
+                } else {
+                    GoalProgressRow(
+                        label = stringResource(Res.string.nutrient_calories),
+                        value = kcal.consumed,
+                        goal = kcalGoal,
+                        valueText = eaten,
+                        statusText = status(kcal, format.kcal(kcal.remaining), format.kcal(kcal.over)),
+                        contentDescription = description,
+                    )
+                }
             } else {
                 Text(
                     stringResource(Res.string.diary_total_kcal, format.withUnit(consumed, format.units.kcal)),
@@ -558,6 +582,14 @@ private fun SummaryCard(summary: DaySummary, format: Formatters, onSetGoal: (() 
 @Composable
 private fun atLeast(progress: GoalProgress, number: String): String =
     if (progress.atLeast && progress.consumed != null) stringResource(Res.string.diary_at_least, number) else number
+
+/** "550 kcal left", "140 kcal over"; "up to 550 kcal left" when some entries have no value (the real total is higher). */
+@Composable
+private fun leftHeadline(progress: GoalProgress, remaining: String, over: String): String = when {
+    progress.isOver -> stringResource(Res.string.progress_over, over)
+    progress.atLeast -> stringResource(Res.string.progress_left_at_most, remaining)
+    else -> stringResource(Res.string.progress_left, remaining)
+}
 
 @Composable
 private fun status(progress: GoalProgress, remaining: String, over: String): String? = when {

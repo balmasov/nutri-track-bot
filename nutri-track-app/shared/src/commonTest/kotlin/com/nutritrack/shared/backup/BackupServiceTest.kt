@@ -1,6 +1,7 @@
 package com.nutritrack.shared.backup
 
 import com.nutritrack.shared.NutriCore
+import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.app.ThemeSetting
 import com.nutritrack.shared.barcode.BarcodeLookupService.FoundUserProduct
 import com.nutritrack.shared.barcode.UserProductService
@@ -51,6 +52,8 @@ class BackupServiceTest {
         core.appState.markOnboarded()
         core.appState.markGoalPrompted()
         core.appState.setTheme(ThemeSetting.DARK)
+        core.appState.setDynamicColor(true)
+        core.appState.setKcalDisplay(KcalDisplay.LEFT)
         core.weighPreferences.remember(Fixtures.RICE_RAW, WeighedAs.COOKED)
 
         val diary = core.diary

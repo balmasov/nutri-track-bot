@@ -44,6 +44,9 @@ class ProfileRepository(private val db: NutriDatabase, private val deviceZone: (
         save(get().copy(trackingMode = mode), explicitZone = false)
     }
 
+    /** Whether diary days follow the device's zone (no zone was chosen). */
+    fun followsDeviceZone(): Boolean = q.profile().executeAsOneOrNull()?.tz == null
+
     /** Sets the zone of diary days; null goes back to following the device. */
     fun setZone(zoneId: String?) {
         if (zoneId == null) {

@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 4 done._
+_Updated after each part. Latest update: Part 5.1 (Settings) done._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -11,7 +11,8 @@ _Updated after each part. Latest update: Part 4 done._
 | 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | green |
 | 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | green |
 | 3. Weekly report | [#24](https://github.com/balmasov/nutri-track-bot/pull/24) | `feature/app-weekly-report` | #23 | green |
-| 4. My products and My yields | [#25](https://github.com/balmasov/nutri-track-bot/pull/25) | `feature/app-my-data` | #24 | see PR |
+| 4. My products and My yields | [#25](https://github.com/balmasov/nutri-track-bot/pull/25) | `feature/app-my-data` | #24 | green |
+| 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -27,6 +28,9 @@ _Updated after each part. Latest update: Part 4 done._
   (each food's factor with its source; type a factor; forget a food's factors), all with Undo. Recipe detail,
   versions, Edit, Archive and weight-only results were already there (S2-03). Local CI: 516 tests, 0 skipped.
   Screenshots 20–30.
+- **Part 5.1 Settings:** language (System default / English / Русский, Android per-app language), units, calories
+  eaten or left, theme, wallpaper colours, diary time zone. The theme was stored but never applied before; now it
+  is. Local CI: 522 tests, 0 skipped. Screenshots 31–41. Part 5 is split into one PR per item, stacked.
 
 ### What you must test by hand on the phone
 1. The scanner: see "Real-phone test script" below (about 20 minutes, with me driving over adb).
@@ -39,6 +43,8 @@ _Updated after each part. Latest update: Part 4 done._
    Check that the week starts on the day your phone's region uses.
 4. My products with TalkBack: on a product row, swipe up/down for Edit and Delete; Delete → the snackbar is read
    out → Undo. Edit a product you logged today → the diary entry keeps its old kcal; log it again → the new kcal.
+5. Settings on the phone: Language → System default (the app follows the phone's language), then Русский; Theme →
+   Dark with Wallpaper colours on (check the status bar icons are light); Calories → Left on a day under the goal.
 
 ### Open questions (most important first)
 1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
@@ -49,27 +55,49 @@ _Updated after each part. Latest update: Part 4 done._
    me). Diary entries keep their snapshots and cooked recipe versions their totals, so no logged day changes; a
    new row per edit would leave old rows that search, scans and Recent must hide. Delete is soft (`active = 0`),
    so saved meals and recipes that use the product keep working. Confirm or change.
-3. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+3. **Decided: Settings has no lite-mode switch yet**, although UX 3.12 lists one. The app has no lite-mode screens
+   (no offer, no energy-dense filter in Add food), so a switch would only hide fat and carbs. Confirm, or tell me to
+   add the switch alone.
+4. **Decided: the time zone follows the phone by default** and is stored only when you choose one (so diary days
+   move with you when you travel). Confirm or change.
+5. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
    instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
-4. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-5. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+6. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+7. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
    repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
    recompute, and the shared `logSavedMeal` already did. Confirm or change.
-6. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+8. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
    entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
-7. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+9. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
    app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
-8. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
-   recipes come first in search already.
-9. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
-   locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
-   week strip changed with it. Confirm or change.
-10. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+10. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+    recipes come first in search already.
+11. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+    locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
+    week strip changed with it. Confirm or change.
+12. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
     gets in the way.
-11. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+13. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
     `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 5.1: Settings
+
+**Already present:** the profile's language, units and zone (with "follow the device" when no zone is stored), the
+`app_state.theme` column and the theme code (`AppearanceSettings`, dynamic colour), but no screen, and the stored
+theme was never passed to `NutriApp`.
+
+**Built:** migration `3.sqm` (`dynamic_color`, `kcal_display`) with the `3.db` snapshot; `AppState` fields and setters;
+backup fields (optional, no format bump: format-2 readers ignore unknown keys); `AppCore.appearance`; the Settings
+screen; `currentAppLanguage()` and System default in `setAppLanguage`; the "left" headline on the day summary;
+`SystemBarsAppearance`. Details: README "Settings".
+
+**Found on the emulator and fixed:** the status bar icons stayed dark in the app's dark theme on a light phone.
+
+**Not done:** lite mode (open question 3).
 
 ---
 

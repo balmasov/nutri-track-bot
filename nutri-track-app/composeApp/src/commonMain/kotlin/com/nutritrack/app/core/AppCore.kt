@@ -1,5 +1,8 @@
 package com.nutritrack.app.core
 
+import com.nutritrack.app.ui.theme.AppearanceSettings
+import com.nutritrack.app.ui.theme.ThemeMode
+import com.nutritrack.shared.app.ThemeSetting
 import kotlinx.datetime.LocalDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -43,9 +46,21 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloa
 
     val firstRun = FirstRunController(core, scope)
 
+    private val _appearance = MutableStateFlow<AppearanceSettings?>(null)
+
+    /** Theme and wallpaper colours from Settings; null until read at start. Follows every change and restore. */
+    val appearance: StateFlow<AppearanceSettings?> = _appearance.asStateFlow()
+
+    private fun refreshAppearance() {
+        scope.launch {
+            _appearance.value = io { appState.get().let { AppearanceSettings(it.theme.toThemeMode(), it.dynamicColor) } }
+        }
+    }
+
     val backup = BackupController(automaticBackup, core.backup, scope, onRestored = {
         // Not changed(): its firstRun.refresh() could finish after restored() and show Welcome again.
         _changes.update { it + 1 }
+        refreshAppearance()
         firstRun.restored()
         // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,
         // the pack downloads that run or wait included.
@@ -65,6 +80,7 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloa
     val packDownloads: PackDownloads = packDownloads ?: InAppPackDownloads(core.packs, scope, ::changed)
 
     init {
+        refreshAppearance()
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
             firstRun.refresh()
@@ -92,6 +108,7 @@ class AppCore(val core: NutriCore, automaticBackup: AutomaticBackup, packDownloa
         _changes.update { it + 1 }
         // The first-log and goal cards depend on whether the diary has entries.
         firstRun.refresh()
+        refreshAppearance()
     }
 
     /** Runs [block] on a background thread with the domain. */
@@ -116,3 +133,9 @@ val LocalNutriCore = staticCompositionLocalOf<NutriCore> { error("No NutriCore: 
 /** The data-change counter as Compose state: use it as a key of `LaunchedEffect`/`produceState`. */
 @Composable
 fun rememberDataVersion(): State<Long> = LocalAppCore.current.changes.collectAsState()
+
+private fun ThemeSetting.toThemeMode(): ThemeMode = when (this) {
+    ThemeSetting.SYSTEM -> ThemeMode.SYSTEM
+    ThemeSetting.LIGHT -> ThemeMode.LIGHT
+    ThemeSetting.DARK -> ThemeMode.DARK
+}
