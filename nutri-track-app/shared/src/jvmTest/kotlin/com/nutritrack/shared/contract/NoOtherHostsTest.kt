@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  * sources and fails when
  * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
  * - a second HTTP client is built, or another way to open a connection is used,
- * - a library that phones home (analytics, crash reports, remote images) is added to the build.
+ * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build.
  *
  * New link for the user to open in their browser? Add it to [ALLOWED] with its reason. New request? It goes to our
  * server through `AppHttp`; there is nothing to add here.
@@ -89,7 +89,8 @@ class NoOtherHostsTest {
     fun theBuildHasNoLibraryThatPhonesHome() {
         val scripts = files.filter { it.name.endsWith(".kts") || it.name.endsWith(".toml") }
         val phoningHome = Regex(
-            "firebase|crashlytics|sentry|bugsnag|appcenter|analytics|play-services|\\bgms\\b|amplitude|mixpanel|datadog|" +
+            // mlkit: Google's on-device models upload usage logs (the scanner decodes with zxing-cpp instead).
+            "firebase|crashlytics|sentry|bugsnag|appcenter|analytics|play-services|\\bgms\\b|mlkit|amplitude|mixpanel|datadog|" +
                 "retrofit|volley|\\bcoil\\b|glide|picasso|admob|facebook",
             RegexOption.IGNORE_CASE,
         )

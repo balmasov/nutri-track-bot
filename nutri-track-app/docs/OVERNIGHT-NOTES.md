@@ -1,0 +1,143 @@
+# Overnight notes (2026-12-13 → 14)
+
+## Morning summary
+
+_Updated after each part. Latest update: Part 1 done._
+
+### PRs (all into `mobile-app`, none merged)
+
+| Part | PR | Branch | Depends on | CI |
+|---|---|---|---|---|
+| 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | see PR |
+
+### What was done
+- **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
+  changed two camera settings (1280×720 analysis frames, a downscaled retry); see "Decoder results" below. Local CI:
+  499 tests, 0 skipped.
+
+### What you must test by hand on the phone
+See "Real-phone test script" below. It takes about 20 minutes with me driving over adb.
+
+### Open questions (most important first)
+1. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+   instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
+   `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
+   into a user food automatically when it is picked.
+2. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+3. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+   `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 1: S2-04 without the phone
+
+- **Merge of `origin/mobile-app`:** nothing to merge. `origin/mobile-app` is still `cb895bb` (the #21 merge, which
+  includes #19), the exact commit the scanner branch started from.
+- **Decoder test:** `androidApp/src/androidTest/.../DecoderRobustnessTest` generates the symbols itself
+  (`RetailBarcodeEncoder`) and feeds them to `RetailBarcodeDecoder`, the class the camera uses for every frame.
+  Run on the Pixel 7 API 35 emulator (x86_64 build of zxing-cpp 3.2.2).
+  - First run, with CameraX's default 640×480 analysis frames: UPC-A and EAN-13 at 20 % of the frame width were
+    **not read**, and a "phone-like" mix (40 % wide, tilted 8°, slight blur, faint, sensor noise) was **not read**
+    by any reader option. An experiment showed that the binarizer option makes no difference for 1D codes, and
+    that 1280×720 frames with `tryDownscale` read the faint, blurred mixes that 640×480 never reads.
+  - **Decided: the scanner asks CameraX for 1280×720 analysis frames (16:9) and turns on `tryDownscale`**,
+    because that reads everything a phone meets every day down to 15 % of the frame width. CPU cost: zxing-cpp
+    takes a few ms a frame, and only the newest frame is analysed. Confirm on the phone that scanning feels instant.
+    On the emulator, CameraX chose 1280×720 for the analysis and bound without error. The emulator's camera
+    shows no picture, so no live scan was possible there.
+- **Decoder results** (1280×720 frame for the "small" and "phone-like" rows; the other rows are the picture
+  itself, 4 px a bar):
+
+| variant | UPC-A | EAN-13 | EAN-8 | UPC-E |
+|---|---|---|---|---|
+| clean | read | read | read | read |
+| turned 90° | read | read | read | read |
+| upside down | read | read | read | read |
+| tilted 10° | read | read | read | read |
+| tilted 20° | read | read | read | read |
+| tilted 30° | **not read** | **not read** | read | read |
+| tilted 45° | **not read** | **not read** | **not read** | **not read** |
+| blur 1 px | read | read | read | read |
+| blur 2 px (half a bar) | **not read** | **not read** | **not read** | **not read** |
+| blur 3 px | **not read** | **not read** | **not read** | **not read** |
+| blur 4 px (a whole bar) | **not read** | **not read** | **not read** | **not read** |
+| low contrast 150 on 210 | read | read | read | read |
+| low contrast 180 on 215 | read | read | read | read |
+| low contrast 195 on 215 | **not read** | **not read** | **not read** | **not read** |
+| dark 40 on 90 | read | read | read | read |
+| glare 60 % in the middle | read | read | read | read |
+| glare 90 % in the middle | read | read | read | read |
+| perspective 15 % | read | read | read | read |
+| perspective 35 % | read | read | **not read** | **not read** |
+| curved, 90° of a can | read | read | read | read |
+| curved, 150° of a can | read | read | **not read** | **not read** |
+| small: half the frame width | read | read | read | read |
+| small: 30 % of the frame width | read | read | read | read |
+| small: 20 % of the frame width | read | read | read | read |
+| small: 15 % of the frame width | read | read | read | read |
+| small: 10 % of the frame width | **not read** | **not read** | read | read |
+| sensor noise σ 20 | read | read | read | read |
+| phone-like: 40 % wide, tilted 8°, blur 1, 160 on 220, noise σ 8 | read | read | read | read |
+| phone-like: 25 % wide, tilted 8°, blur 1, 160 on 220, noise σ 8 | **not read** | **not read** | **not read** | read |
+| phone-like: 40 % wide, blur 2, 160 on 220, noise σ 8 | read | **not read** | read | read |
+  **Not read, and why it is acceptable:**
+  - **Tilts of 30–45°** for the long symbols: the user straightens the phone. 90° and 180° are read.
+  - **Box blur of 2 px or more on a 4 px bar:** wider than half a bar. Autofocus prevents this, unless the
+    phone is closer than its minimum focus distance.
+  - **Bars barely darker than the paper** (195 on 215).
+  - **35 % perspective and 150° of a can** for the short symbols.
+  - **UPC-A and EAN-13 at 10 % of the frame width.**
+  - **A 25 % wide faint, blurred, noisy, tilted symbol.**
+  
+  Watch for these on the phone: a barcode on a curved can or bottle, and a small barcode seen from far away.
+
+## Real-phone test script (for the morning)
+
+The local server (port 8080, real FDC Branded release, live Open Food Facts lookup), its Postgres container
+`nutri-s204-pg` and the emulator are left running. You plug in the phone; I run everything else.
+
+**Setup (I run these):**
+```sh
+ADB=/c/Users/ivanb/AppData/Local/Android/Sdk/platform-tools/adb.exe
+$ADB devices -l                                   # the phone's serial, e.g. R5CT...
+cd nutri-track-app
+JAVA_HOME="/c/Program Files/Java/jdk-17" ./gradlew :androidApp:assembleDebug -PAPP_API_BASE_URL=http://127.0.0.1:8080
+$ADB -s <serial> install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+$ADB -s <serial> reverse tcp:8080 tcp:8080          # the phone's 127.0.0.1:8080 → this computer's server
+curl -s localhost:8080/actuator/health              # {"status":"UP"}
+$ADB -s <serial> exec-out screencap -p > docs/screenshots/stage2/NN-phone-....png   # each screenshot
+```
+**Products to have at hand:**
+- **A big brand.** Any General Mills, Kraft or Coca-Cola item is almost surely in FDC Branded.
+- **A store brand.** Great Value, Kirkland or a regional chain; with luck it is only in Open Food Facts.
+- **An unknown barcode.** A store-printed price label, a non-US product, or a code you generate.
+
+**Steps** (you hold the phone; I tap over adb and read the server's access log):
+1. Diary → scan icon → the explanation → "Turn on the camera" → the system dialog → **While using the app**.
+2. Point at the **big-brand** barcode. Expected: the amount sheet within a second, with the source line "Label (USDA
+   Branded)", 1 serving, "1 serving = … · … g". Tap **Log**. Expected: "Logged: …" with Undo, and the scanner stays
+   open. That is the two-tap log.
+3. Keep pointing at the same product. Expected: nothing new happens (no second sheet).
+4. Point at the **store-brand** barcode. Expected: either FDC Branded, or "Open Food Facts" as the source (the server
+   asked OFF live). If it is "not found", it counts as the unknown product.
+5. Point at the **unknown** barcode. Expected: "We couldn't find 0 …". **Add from label**: fill it in from the
+   package, then **Save and log**, then Log.
+6. **Scan again** and point at the unknown barcode again. Expected: your product, and **no new line** in the server
+   access log.
+7. **Torch**: tap the flashlight icon (it lights), and scan in a dim corner. Then turn it off.
+8. **Denied permission**: I run `$ADB -s <serial> shell pm revoke com.nutritrack.app android.permission.CAMERA`, then
+   reopen the scanner. Expected: the explanation again; Turn on the camera → **Don't allow** twice. Expected:
+   "Camera is off for this app" → **Type the barcode** → type the big-brand digits → the same product. **Open
+   settings** opens the app's system settings; allowing the camera there and coming back starts scanning.
+9. **Airplane mode**: turn it on, then I remove the tunnel with `$ADB -s <serial> reverse --remove tcp:8080`. The
+   USB tunnel would otherwise still reach the server. Scan a product not scanned before. Expected: "Couldn't reach
+   the server" with Add from label. Then I run `$ADB -s <serial> reverse tcp:8080 tcp:8080` and you turn airplane mode
+   off.
+10. **Offline-only**: More → Food databases → Only offline → "Turn on without them". Scan a new product. Expected:
+    "The app is offline only…", **no notice** and no server log line. The products from steps 2 and 6 are still found.
+    I run `$ADB -s <serial> shell dumpsys netstats detail | grep -A3 <app uid>` before and after; it must stay
+    unchanged. Switch back to Online search.
+11. **Recipe**: Recipes → New recipe → Add ingredient → scan icon → the big-brand product → Add.
+12. **Curved and far away**: a can or bottle barcode, and a small barcode from 40 cm. Note what is read.
+13. Screenshots of steps 2, 5, 7, 8 and 9 go into `docs/screenshots/stage2/` (67 onwards). I add a "Real phone"
+    paragraph to the README and update PR #22.

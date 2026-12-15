@@ -5,6 +5,13 @@
          the offline databases. In offline-only mode (More → Food databases) the app opens no connection at all. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The barcode scanner (Add food → Scan). Asked when the scanner is first opened, after one line saying why;
+         without it the barcode can still be typed. Frames are decoded on the phone and never leave it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
     <!-- Auto Backup takes only the app's backup copy (res/xml/*_rules.xml, UX foundation 6.5). -->
     <application
         android:name=".NutriTrackApplication"

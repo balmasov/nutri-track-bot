@@ -80,7 +80,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
-| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (FDC Branded → own products → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
+| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
 | `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
@@ -268,8 +268,9 @@ cannot be installed on iOS, and the iOS code of this stage has not been compiled
   (`NoOtherHostsTest`).
 - The diary, recipes, goals and backups never leave the phone through this code.
 
-`docs/ux/UX-FOUNDATION.md` was written before this stage and still says that the app never contacts our server and
-that Open Food Facts is asked directly; where it differs, this section is the current behaviour.
+`docs/ux/UX-FOUNDATION.md` was written before this stage. Its barcode and privacy parts were brought up to date in
+S2-04 (the server lookup, offline-only mode instead of a Privacy switch); where anything else differs, this section is
+the current behaviour.
 
 ### Manual check (emulator, 2026-12-12)
 
@@ -406,3 +407,98 @@ the name, as in the UX drawing).
 
 Not checked by hand: TalkBack by ear (the spoken texts were read from the accessibility tree), a real phone, iOS
 (the iOS code cannot be compiled here).
+
+## Barcode scanner and Add from label
+
+UX foundation 3.4 (scanner and label), 3.3 (amount sheet) and 5.3 (privacy wording). The domain is `shared/barcode`
+(`ScanLookup`, `TypedBarcode`, `BarcodeText`, `BarcodeLookupService`, `UserProductService`) and `shared/label`
+(`LabelLayout`, `LabelInputs`); the screens are in `composeApp/.../ui/scanner`.
+
+**Where the scanner opens:** the scan action in the Diary top bar and in Add food, "Scan a barcode" under Nothing
+found, the first-log card on an empty Diary, and the scan action of a recipe's ingredient picker (`IngredientPickerScreen`).
+
+| Part | File | What it does |
+|---|---|---|
+| Camera | `ScannerPlatform.kt` (+ `.android.kt`, `.ios.kt`) | CameraX preview and frame analysis, decoded by zxing-cpp (EAN-13, EAN-8, UPC-A, UPC-E); torch; the camera permission with its three states. iOS reports no camera, so only typing is offered there |
+| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway) |
+| Label | `AddFromLabelScreen`, `LabelFormState` | Name, serving as printed, values per serving (EN default) or per 100 g (RU default), the four values in the order of the label (US: calories, fat, carbs, protein; RU: белки, жиры, углеводы, ккал), the Atwater warning (never a block), Save and log |
+| Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known; "1 serving = 3/4 cup (28g) · 28 g"; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
+
+How the parts work together:
+
+- **Lookup order:** the phone (the user's own products, then FDC Branded, then stored Open Food Facts products), then
+  our server, then not found. The user's own product comes first so that a product entered from its label (also
+  over values that looked wrong) is what the next scan finds, without the network.
+- **The first-scan notice** ("To find this product, the app sends the barcode number to the NutriTrack server.
+  Nothing else is sent.") is shown inline once, right before the first request that leaves the phone. A product found
+  on the phone, and every scan in offline-only mode, never shows it. It informs; it does not ask.
+- **Typed codes** take 8, 12 or 13 digits (spaces and dashes are dropped) and a correct check digit; 8 digits are
+  tried as EAN-8, then as UPC-E. A wrong digit is caught before any lookup.
+- **A label product is saved on the phone only** (`food` with source `user`, its barcode in `food_barcode_user`). A
+  label with no serving printed (common on Russian labels) is saved per 100 g with no serving, so the sheet offers
+  only g and oz.
+- **In a recipe** an Open Food Facts product is not a food the recipe can hold, so the scanner says so and offers Add
+  from label prefilled with its name and values. "Save and add" adds it to the recipe.
+- **Amounts** use `ui/components/UnitAmountState` (moved from the recipes' `WeightFieldState`, which is now an alias of
+  it): changing the unit shows the same amount and keeps it exact. This fixed the stage 1 amount sheet, where
+  g → oz → g turned 300 g into 299.9 g.
+
+**Why zxing-cpp and not ML Kit:** ML Kit's bundled barcode model uploads usage logs to Google
+(firebaselogging.googleapis.com) and has no switch to turn that off, and the app may talk to no host but our server.
+zxing-cpp (`io.github.zxing-cpp:android`, Apache-2.0) decodes on the phone and pulls in only CameraX and the Kotlin
+library. Its manifest asks for no permission; the release runtime classpath has no Firebase, Play services, ML Kit or
+data-transport artifact (checked with `:androidApp:dependencies`), and `NoOtherHostsTest` fails if Firebase, Play
+services or ML Kit appears in the sources or build files.
+
+**Decoder test** (`androidApp/src/androidTest/.../DecoderRobustnessTest`, needs a device or emulator, not in the CI
+command): generated UPC-A, EAN-13, EAN-8 and UPC-E pictures, turned, blurred, faint, under glare, skewed, curved and
+small in a 1280×720 frame, fed to `RetailBarcodeDecoder` (the camera's exact settings). Everything a phone meets every
+day is read, down to 15 % of the frame width; not read: tilts of 45°, blur wider than half a bar, bars barely darker
+than the paper (195 on 215). It led to the 1280×720 analysis frames and the downscaled retry. Run it with
+`./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest`, install both APKs, then
+`adb shell am instrument -w com.nutritrack.app.test/androidx.test.runner.AndroidJUnitRunner`; the table is in logcat
+under `DecoderRobustness`.
+
+The logic of the screens is in plain classes with tests in `composeApp/src/commonTest/.../ui/scanner` (`ScannerState`,
+`StableRead`, `LabelFormState`) and `.../ui/addfood/AmountUnitTest`; the domain tests are `ScanLookupTest`,
+`LabelLayoutTest` and `BarcodeLookupServiceTest` in `shared`.
+
+Differences from the prompt of this stage:
+
+- **The user's own product is looked up before FDC Branded** on the phone (the prompt says phone → server, and the
+  shared code had FDC first). Otherwise "Enter from label" over wrong FDC values would never be found again.
+- **Save and log opens the amount sheet** for the new product rather than logging a fixed amount, so the amount, meal
+  and date are chosen as for any product.
+- **The Atwater example of the UX text** (104 kcal computed, 120 on the label) passes the existing check
+  (within max(15 %, 20 kcal)), so it shows no warning; the thresholds were not changed.
+- Two more scan entries than the prompt lists: the Diary top bar and the first-log card.
+
+### Manual check (emulator, 2026-12-13)
+
+Pixel 7, API 35, against a local server with the real FDC Branded release (432 856 products) and its live Open Food
+Facts lookup. The emulator has no camera to scan with, so codes were typed. Screenshots 54 to 66 in
+[`docs/screenshots/stage2`](docs/screenshots/stage2).
+
+1. Diary top bar → the scanner: the explanation, Turn on the camera, refused twice → "Camera is off for this app"
+   with Type the barcode and Open settings.
+2. Typed 0 12345 67890 6 → "it looks like one digit is wrong"; 0 12345 67890 5 with the server stopped → the
+   one-time notice and "Couldn't reach the server". Add from label: the Russian order (белки, жиры, углеводы, ккал),
+   per 100 g; 10 / 15 / 60 / 600 → "these numbers come to 415 kcal, the label says 600", Save and log still works.
+3. With the server: 0 16000 13725 7 (FDC Branded) → the sheet with "1 serving = 3/4 cup (28g) · 28 g", 110 kcal;
+   300 g → 10.58 oz → 300 g, 1 179 kcal throughout; Log → "Logged: …" with Undo, the scanner stays open.
+4. 0 12345 67890 5 again → the label product, found with no request to the server (its access log unchanged).
+5. 4 006381 333931 → an Open Food Facts product through the server; 0 99999 99999 0 → "We couldn't find
+   0 99999 99999 0." → Add from label without a serving → the sheet offers only g and oz, 100 g.
+6. Offline-only mode: an unknown code → "The app is offline only…", no notice, no request to the server; the
+   Branded product and the label product logged before are found on the phone.
+7. A recipe's ingredient picker → scan → the Open Food Facts product: "can't be an ingredient", Add from label
+   prefilled with its name and values → Save and add → in the recipe with 100 g.
+8. English at 200 % font size: Nothing found with "Scan a barcode", the scanner, the label form (calories, fat,
+   carbs, protein; per serving).
+
+Four defects were found by this check and fixed: a code typed without the camera showed its result over a black
+camera area; the system Back key on the label form closed the scanner; a label without a serving got a made-up
+"1 serving = 100 g"; and "1 serving = 30 g · 30 g" repeated the weight.
+
+Not checked yet: scanning with a real camera, the torch, airplane mode and a real phone (see
+`docs/OVERNIGHT-NOTES.md` for the script); TalkBack by ear; iOS.

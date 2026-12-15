@@ -69,8 +69,9 @@ These shape every screen, so they come first.
 **From the product document:**
 
 - No account. Data lives on the phone. With coach mode and device sync off, the app never contacts our server.
-- The only default network call is the Open Food Facts barcode lookup, which sends only the barcode and can be turned
-  off.
+- The only default network calls go to the NutriTrack server: food search and the barcode lookup, which send only the
+  typed name or the barcode number. Offline-only mode (More → Food databases) turns them off. *(Updated in app stage 2,
+  S2-04: the app never contacts Open Food Facts itself; our server does, and its answers are kept on the phone.)*
 - No body weight, no BMI, no "good/bad food" judgments. Goals are kcal and macros only.
 - Market is the USA first; Russia is deferred. The UI still ships in EN and RU, with grams and ounces.
 - Everyone starts as a regular user. Coach mode is a settings toggle. One person can be a coach and a student at once.
@@ -90,7 +91,7 @@ These shape every screen, so they come first.
 | Search | The user's recipes first, then generic FDC foods; raw and cooked variants both on page one; branded only for a brand word; typo fallback. |
 | Raw and cooked | Yield factor by priority: measured (median of the last 3) → manual → USDA reference → none ("weigh once"). The factor carries its source and date. |
 | Recipes | Versions move draft → cooking → ready; a ready version never changes. Cookware has a stored tare. Portions by cooked grams, fraction, or raw-equivalent grams. Weight-only recipes. |
-| Barcode | FDC Branded → own products → cached OFF → live OFF. An 8-digit code is tried as EAN-8, then UPC-E. |
+| Barcode | On the phone: own products → FDC Branded → cached OFF; then our server (online mode only), which knows FDC Branded and OFF. Own products come first so that a product entered from its label is what the next scan finds. An 8-digit code is tried as EAN-8, then UPC-E. |
 | Label entry | Four values per serving or per 100 g; an Atwater check (within max(15 %, 20 kcal)) that the user may override. |
 | Unknown values | A nutrient can be unknown (`null`, never 0); day totals carry an `incomplete` flag. |
 | Lite mode | Log only energy-dense foods; the day shows kcal and protein only. A one-time offer rule exists. |
@@ -355,7 +356,7 @@ More
 ├─ Devices and sync (link a device, device list)
 ├─ Backup and export (automatic backup, off-phone copy, restore, recovery phrase, CSV)
 ├─ Reminders
-├─ Privacy (what leaves this phone, Open Food Facts toggle)
+├─ Privacy (what leaves this phone; the online search switch itself is in Food databases)
 ├─ Settings (language, units, lite mode, theme, time zone)
 └─ About (licence, source code, report a problem)
 First run
@@ -589,18 +590,20 @@ Screenshot references:
   continuous scanning, so this is our choice and should be tested.
 - **Manual entry** is always one tap away. OpenNutriTracker and Lifesum both offer it. **[R]**
 - **First scan explains the network call once**, inline under the camera: "To find this product, the app sends the
-  barcode number to Open Food Facts. Nothing else is sent. You can turn this off in Privacy." This is the only
-  default network call, so it gets a visible disclosure in normal use (see 6.2).
-- **Found locally** (FDC Branded, own product, cached OFF): no network call, and no notice.
+  barcode number to the NutriTrack server. Nothing else is sent." It is a default network call, so it gets a visible
+  disclosure in normal use (see 6.2). Never shown in offline-only mode, where nothing is sent.
+- **Found locally** (own product, FDC Branded, cached OFF): no network call, and no notice.
 - **Not found:** "We couldn't find 0 12345 67890 5." with "Add from label" as the main action and "Scan again".
   Cronometer and Lifesum both let the user create the product on the spot. **[R]**
   [Cronometer scanner, 2024](https://cronometer.com/blog/how-to-use-the-barcode-scanner/),
   [Lifesum scanner](https://help.lifesum.com/en/article/how-to-use-the-barcode-scanner-in-lifesum-1fk94ae/)
-- **Offline or OFF unreachable:** "Couldn't reach Open Food Facts. You can add this product from its label now, or
-  try again later." Same two actions.
-- **Lookup turned off:** "Online lookup is off. Add this product from its label, or turn lookup on in Privacy."
-- **Implausible data from OFF** (fails the plausibility check): show the product with "These values look wrong" and
-  offer "Enter from label" as well as "Use anyway".
+- **Offline or server unreachable:** "Couldn't reach the server. You can add this product from its label now, or try
+  again later." Same two actions.
+- **Offline-only mode:** "The app is offline-only. Add this product from its label, or switch to online search in Food
+  databases."
+- **Implausible data** (FDC Branded or OFF values that fail the plausibility check): show the product with "These
+  values look wrong" and offer "Enter from label" as well as "Use anyway". What is entered from the label is found
+  first on the next scan.
 
 **Add from label**
 
@@ -1041,11 +1044,12 @@ Every row shows its current state, so the privacy posture is visible without ope
 ```
 │ What leaves this phone                                 │
 │                                                        │
-│ Right now: only barcode numbers, to Open Food Facts.   │
+│ Right now: the food names and barcode numbers you look │
+│ up, to the NutriTrack server.                          │
 │                                                        │
-│ Look up barcodes online                         [ on ] │
-│   Sends the barcode number to Open Food Facts when a   │
-│   product is not already on this phone.                │
+│ Search online (in Food databases)               [ on ] │
+│   Sends the food name or barcode number to the         │
+│   NutriTrack server when it is not on this phone.      │
 │ Copy of my diary off this phone                [ off ] │
 │   Where: not set. See Backup.                          │
 │ Coach features                                 [ off ] │
@@ -1057,8 +1061,8 @@ Every row shows its current state, so the privacy posture is visible without ope
 ```
 
 Section 6 gives the reasoning and the wording. An activity log of every outgoing request (Revision 1) is P3: it has
-no precedent we found, and while the only default call is the barcode lookup, the line "Right now: only barcode
-numbers" says the same thing. Revisit it when the server features ship. **[Rec]**
+no precedent we found, and while the only default calls are food search and barcode lookups on our server, the line
+"Right now: the food names and barcode numbers you look up" says the same thing. Revisit it when the server features ship. **[Rec]**
 
 **Settings:** language (system, English, Русский), units (g, oz), lite mode, theme (system, light, dark; dynamic
 colour on or off), "show calories left or eaten", diary time zone.
@@ -1370,7 +1374,7 @@ first-log card:
 - On Welcome, language and units default from the device and can be changed there.
 - No goal quiz, no permissions, no sign-up before the first log.
 - First-use hints appear where they apply: the dry/cooked switch the first time a paired food is opened; the pot
-  step the first time a recipe is built; the Open Food Facts note on the first scan.
+  step the first time a recipe is built; the server-lookup note on the first scan.
 - Permissions are asked in context: camera on first scan, notifications when the user turns on a reminder. Android
   13 and later have notifications off by default and recommend asking from a user action. **[R]**
   [Notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission)
@@ -1407,8 +1411,8 @@ network. Show connectivity only where it matters.
 
 | Situation | What the user sees |
 |---|---|
-| Barcode lookup with no network | "Couldn't reach Open Food Facts. Add from label, or try again later." |
-| Lookup turned off | "Online lookup is off." with a link to Privacy |
+| Barcode lookup with no network | "Couldn't reach the server. You can add this product from its label now, or try again later." |
+| Offline-only mode | "The app is offline-only. Add this product from its label, or switch to online search in Food databases." |
 | Plan sent while offline | "Will be sent when you're online." on the plan; it sends without further action |
 | Student's data is old | "Last update received Dec 4, 21:10." |
 | Invite link opened without network | "Connect to the internet to accept this invite. Nothing has been shared yet." |
@@ -1622,8 +1626,8 @@ a text-based format, allowing users to read the data and check exactly what data
    screen and the full table from the product document behind "Details".
 6. **Pair each benefit with its cost**, as 1Password does: "Only your phones can read this. That also means we can't
    restore it for you."
-7. **Controls live where the explanation is.** The Open Food Facts toggle is on the Privacy screen next to its
-   description.
+7. **Controls live where the explanation is.** The online search switch (offline-only mode) is in Food databases
+   next to its description, and the Privacy screen points to it.
 
 **The barcode disclosure** appears inside the scanner on first use (3.4), not only in settings. Google Play's
 prominent-disclosure rules, where they apply, require the notice "within the app itself" and "in the normal usage of
@@ -1899,8 +1903,8 @@ that slows the first run.
 
 - P0 · Scanner: automatic detection, torch, type the barcode, result as the amount sheet.
 - P0 · Camera permission asked on first use, with a denied state that still allows typing the code.
-- P0 · First-scan notice about the Open Food Facts lookup.
-- P0 · Not-found, offline and lookup-off states, each leading to Add from label.
+- P0 · First-scan notice about the server lookup.
+- P0 · Not-found, server-unreachable and offline-only states, each leading to Add from label.
 - P0 · Add from label: name, serving, per serving or per 100 g, four values in label order, non-blocking check.
 - P0 · Label servings and package as units for products.
 
@@ -1931,7 +1935,8 @@ that slows the first run.
 
 - P0 · More screen with a state line on each row.
 - P0 · Settings: units, theme, language.
-- P0 · Privacy screen: what leaves this phone, Open Food Facts toggle, off-phone copy state, policy and source links.
+- P0 · Privacy screen: what leaves this phone, the online search switch (in Food databases), off-phone copy state,
+  policy and source links.
 - P0 · About: version, licence, source, privacy policy, "not a medical device" note.
 
 **E. Raw and cooked (U10) · step 3**
@@ -1982,7 +1987,7 @@ that slows the first run.
 - P1 · Source label on the food sheet (USDA Foundation, SR Legacy, FNDDS, Branded, Open Food Facts, yours).
 - P1 · Household portions (cup, tbsp) where the food data has them.
 - P1 · Keep the scanner open after logging for the next product.
-- P1 · "These values look wrong" state for implausible Open Food Facts data.
+- P1 · "These values look wrong" state for implausible product data.
 - P1 · Lite mode: kcal and protein summary; the one-time lite-mode offer; the setting.
 
 **Recipes and my data**

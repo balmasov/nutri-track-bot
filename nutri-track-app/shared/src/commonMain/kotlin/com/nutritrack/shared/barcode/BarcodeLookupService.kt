@@ -12,7 +12,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /**
- * Barcode lookup: the phone first (`food_barcode` of FDC Branded → the user's own products added from the label →
+ * Barcode lookup: the phone first (the user's own products added from the label → `food_barcode` of FDC Branded →
  * `off_product`), then our server (online mode only; its answer is stored on the phone), then not found. The app
  * never asks Open Food Facts or any other host: the server does that. A typed 8-digit code is tried as EAN-8 and
  * then as UPC-E expanded to UPC-A.
@@ -52,25 +52,30 @@ class BarcodeLookupService(
         UNREACHABLE,
     }
 
-    /** @param barcode digits as typed; leading zeros do not matter */
-    suspend fun lookup(barcode: String): Result {
+    /**
+     * @param barcode digits as typed; leading zeros do not matter
+     * @param beforeServer called right before our server is asked (not when the phone has the product, nor in
+     * offline-only mode): the scanner's notice about the network lookup
+     */
+    suspend fun lookup(barcode: String, beforeServer: () -> Unit = {}): Result {
         val candidates = Gtin.candidates(barcode)
         require(candidates.isNotEmpty()) { "Not a barcode: $barcode" }
         val typed = barcode.trim().replace(" ", "").replace("-", "")
         // The server takes the digits as typed (8 or 12 to 14 of them) and tries EAN-8 and UPC-E itself.
-        return lookup(barcode, exact = false, candidates[0]) {
+        return lookup(barcode, exact = false, candidates[0], beforeServer) {
             if (SERVER_DIGITS.matches(typed)) it.barcode(typed, exact = false) else it.barcode(candidates[0], exact = true)
         }
     }
 
-    /** A decoded symbol, already normalized (UPC-E expanded): exactly this GTIN. */
-    suspend fun lookupGtin(normalizedGtin: String): Result =
-        lookup(normalizedGtin, exact = true, normalizedGtin) { it.barcode(normalizedGtin, exact = true) }
+    /** A decoded symbol, already normalized (UPC-E expanded): exactly this GTIN. [beforeServer]: as in [lookup]. */
+    suspend fun lookupGtin(normalizedGtin: String, beforeServer: () -> Unit = {}): Result =
+        lookup(normalizedGtin, exact = true, normalizedGtin, beforeServer) { it.barcode(normalizedGtin, exact = true) }
 
     private suspend fun lookup(
         code: String,
         exact: Boolean,
         gtin: String,
+        beforeServer: () -> Unit,
         ask: suspend (FoodDataSource) -> FoodDataSource.Found?,
     ): Result {
         local.barcode(code, exact)?.let {
@@ -82,6 +87,7 @@ class BarcodeLookupService(
         if (server == null || offlineOnly()) return NotFound(gtin, NotFoundReason.OFFLINE_ONLY)
         if (unknownSince != null && unknownSince + recheckAfter > clock.now()) return NotFound(gtin) // asked recently
         return try {
+            beforeServer()
             val found = ask(server)
             if (found == null) {
                 requests.markServerUnknown(gtin)

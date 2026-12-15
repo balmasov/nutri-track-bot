@@ -26,6 +26,8 @@ android {
         versionName = "0.1"
         buildConfigField("String", "APP_API_BASE_URL", quoted(appApiBaseUrl.get().trim()))
         buildConfigField("String", "APP_API_KEY", quoted(appApiKey.get().trim()))
+        // The decoder test (src/androidTest) runs on a device; see DecoderRobustnessTest.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug {
@@ -69,4 +71,6 @@ dependencies {
     implementation(libs.appcompat)
     // Lets Android Studio render the @Preview functions of :composeApp.
     debugImplementation(libs.androidx.compose.ui.tooling)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.junit4)
 }

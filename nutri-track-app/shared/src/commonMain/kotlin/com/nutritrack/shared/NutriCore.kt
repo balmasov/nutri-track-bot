@@ -4,6 +4,7 @@ import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.backup.BackupService
 import com.nutritrack.shared.barcode.BarcodeLookupService
+import com.nutritrack.shared.barcode.ScanLookup
 import com.nutritrack.shared.barcode.UserProductSearchProvider
 import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.data.FoodRepository
@@ -92,6 +93,9 @@ class NutriCore(
     /** Food search for the screens: the phone first, then our server unless the app is offline-only. */
     val foodSearch = FoodSearchCoordinator(localFoods, remoteFoods, offlineOnly, serverFoods::onDevice)
     val barcodes = BarcodeLookupService(localFoods, remoteFoods, offProducts, clock, offlineOnly)
+
+    /** The scanner's lookup: [barcodes] with the scanner's states, the loaded product and the one-time notice. */
+    val scanLookup = ScanLookup(barcodes, catalog, appState)
     val packs = PackManager(
         database,
         if (server != null && api != null) PackRemote(api, PackFiles(server.packDirectory), server.openPack) else null,

@@ -26,7 +26,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
-/** Lookup order: the phone (FDC barcodes → the user's products → Open Food Facts rows) → our server → not found. */
+/** Lookup order: the phone (the user's products → FDC barcodes → Open Food Facts rows) → our server → not found. */
 class BarcodeLookupServiceTest {
     private val clock = MutableClock()
     private val server = FakeServer().apply {
@@ -61,15 +61,16 @@ class BarcodeLookupServiceTest {
     }
 
     @Test
-    fun thePhoneIsSearchedInOrderFdcThenOwnProductThenOpenFoodFacts() = runTest {
-        // The same barcode in all three places: the reference food wins, then the user's product.
+    fun thePhoneIsSearchedInOrderOwnProductThenFdcThenOpenFoodFacts() = runTest {
+        // The same barcode in all three places: the reference food beats Open Food Facts, and what the user typed
+        // from the label beats both (also when it was typed because the database's values looked wrong).
         core.offProducts.upsert(listOf(OffProduct("12345678905", "From OFF", null, Nutrients(100.0, null, null, null),
             null, null, null, null, "dump", null)))
         assertIs<FoundOff>(barcodes.lookup("012345678905"))
-        val saved = assertIs<UserProductService.Saved>(core.userProducts.submit(trailMix))
-        assertEquals(saved.foodId, assertIs<FoundUserProduct>(barcodes.lookup("012345678905")).food.id)
         core.referenceData.barcode("012345678905", Fixtures.COLA)
         assertEquals(Fixtures.COLA, assertIs<FoundFood>(barcodes.lookup("012345678905")).food.id)
+        val saved = assertIs<UserProductService.Saved>(core.userProducts.submit(trailMix))
+        assertEquals(saved.foodId, assertIs<FoundUserProduct>(barcodes.lookup("012345678905")).food.id)
         assertEquals(emptyList(), server.seen)
     }
 

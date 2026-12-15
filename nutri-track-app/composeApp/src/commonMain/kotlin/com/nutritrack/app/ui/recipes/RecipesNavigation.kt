@@ -21,6 +21,8 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.ui.addfood.IngredientPicker
 import com.nutritrack.app.ui.addfood.IngredientPickerScreen
+import com.nutritrack.app.ui.scanner.ScannerScreen
+import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.navigation.RecipesGraph
@@ -43,6 +45,10 @@ data class RecipeBuilder(val fromWeight: Boolean = false)
 /** Add food as the picker of an ingredient for the unfinished version. */
 @Serializable
 data object RecipeIngredientPicker
+
+/** The barcode scanner as the picker of an ingredient for the unfinished version. */
+@Serializable
+data object RecipeIngredientScanner
 
 /** The raw weight of a weight-only recipe (no ingredients). */
 @Serializable
@@ -72,7 +78,14 @@ fun NavGraphBuilder.recipesGraph(navController: NavHostController) {
     navigation<RecipesGraph>(startDestination = RecipesHome) {
         composable<RecipesHome> { RecipesHomeRoute(navController) }
         composable<RecipeBuilder> { entry -> RecipeBuilderRoute(navController, entry, entry.toRoute<RecipeBuilder>().fromWeight) }
-        composable<RecipeIngredientPicker> { entry -> IngredientPickerRoute(onDone = { navController.leave(entry) }) }
+        composable<RecipeIngredientPicker> { entry ->
+            IngredientPickerRoute(onDone = { navController.leave(entry) }, onScan = { navController.navigate(RecipeIngredientScanner) })
+        }
+        composable<RecipeIngredientScanner> { entry ->
+            val app = LocalAppCore.current
+            val picker = remember(app) { ingredientPicker(app) }
+            ScannerScreen(date = null, initialMeal = Meal.BREAKFAST, onClose = { navController.leave(entry) }, picker = picker)
+        }
         composable<RecipeRawWeight> { entry -> RawWeightRoute(navController, entry) }
         composable<RecipePot> { entry -> PotRoute(navController, entry, entry.toRoute<RecipePot>().changing) }
         composable<RecipeCookedWeight> { entry -> CookedWeightRoute(navController, entry) }
@@ -180,15 +193,16 @@ private fun AppCore.removeIngredient(undo: UndoSnackbar, line: IngredientLine) {
 
 /** Add food as the ingredient picker: what is chosen goes into the unfinished version, not into the diary. */
 @Composable
-private fun IngredientPickerRoute(onDone: () -> Unit) {
+private fun IngredientPickerRoute(onDone: () -> Unit, onScan: () -> Unit) {
     val app = LocalAppCore.current
-    val picker = remember(app) {
-        IngredientPicker { foodId, grams ->
-            val added = app.io { recipes.addIngredient(foodId, grams) }
-            if (added == null) null else suspend { app.io { recipes.removeIngredient(added.id) } }
-        }
-    }
-    IngredientPickerScreen(picker, onDone)
+    val picker = remember(app) { ingredientPicker(app) }
+    IngredientPickerScreen(picker, onDone, onScan)
+}
+
+/** Adds the chosen food to the unfinished version; Undo takes it out again. */
+private fun ingredientPicker(app: AppCore) = IngredientPicker { foodId, grams ->
+    val added = app.io { recipes.addIngredient(foodId, grams) }
+    if (added == null) null else suspend { app.io { recipes.removeIngredient(added.id) } }
 }
 
 @Composable

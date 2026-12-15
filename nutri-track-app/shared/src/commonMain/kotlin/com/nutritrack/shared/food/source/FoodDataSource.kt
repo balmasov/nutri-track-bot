@@ -72,12 +72,16 @@ class LocalFoodSource(
 ) : FoodDataSource {
     override suspend fun search(query: FoodQuery): List<FoodSearchResult> = search.search(query.text, query.limit)
 
-    /** Order: FDC Branded barcodes, the user's own products, Open Food Facts products. */
+    /**
+     * Order: the user's own products, FDC Branded barcodes, Open Food Facts products. The user's own come first
+     * because the user typed them from the package in hand, also when the database had values that looked wrong
+     * ("Enter from label" in the scanner): the next scan must find what they typed.
+     */
     override suspend fun barcode(code: String, exact: Boolean): FoodDataSource.Found? {
         val candidates = if (exact) listOf(code) else Gtin.candidates(code)
         for (gtin in candidates) {
-            foods.findByBarcode(gtin)?.let { return FoodDataSource.Found(gtin, BarcodeHit.Reference(it)) }
             foods.findUserProduct(gtin)?.let { return FoodDataSource.Found(gtin, BarcodeHit.UserProduct(it)) }
+            foods.findByBarcode(gtin)?.let { return FoodDataSource.Found(gtin, BarcodeHit.Reference(it)) }
             offProducts.find(gtin)?.let { return FoodDataSource.Found(gtin, BarcodeHit.Off(it)) }
         }
         return null

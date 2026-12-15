@@ -13,8 +13,12 @@ navigation-compose = "2.10.0"
 activity-compose = "1.13.0"
 appcompat = "1.8.0"
 work = "2.12.0"
+camerax = "1.6.2"
+zxing-cpp = "3.2.2"
 snakeyaml = "2.7"
 robolectric = "4.18.1"
+androidx-test-runner = "1.7.0"
+junit4 = "4.13.2"
 androidx-compose-ui-tooling = "1.13.1"
 
 [libraries]
@@ -36,6 +40,9 @@ sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", ver
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 # Tests only: Android's own classes (the SQLite helper) on the host JVM, for composeApp/androidHostTest
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# The decoder test of :androidApp (androidTest): runs on a device or emulator, not in the CI command.
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
 # Compose Multiplatform (UI lives in composeApp/commonMain)
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
@@ -44,12 +51,21 @@ compose-material3 = { module = "org.jetbrains.compose.material3:material3", vers
 compose-material3-navigation-suite = { module = "org.jetbrains.compose.material3:material3-adaptive-navigation-suite", version.ref = "compose-multiplatform" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "compose-multiplatform" }
+# The system Back key inside one screen (the scanner's label form); already in the graph through compose-ui.
+compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "navigation-compose" }
 # Android only
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 # The app's language on Android 8-12, where the system has no per-app language (AppCompatDelegate.setApplicationLocales)
 appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
+# The barcode scanner: the camera (CameraX) and the decoder, which runs on the phone only (zxing-cpp, Apache-2.0).
+# Not Google's on-device barcode model: it uploads usage logs to Google with no way to turn them off, and the app
+# talks to no host but our server (see the README, "Barcode scanner").
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-cpp = { module = "io.github.zxing-cpp:android", version.ref = "zxing-cpp" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "androidx-compose-ui-tooling" }
 
 [plugins]

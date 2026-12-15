@@ -416,4 +416,63 @@
     <string name="cookware_name">Название</string>
     <string name="cookware_tare">Вес пустой посуды</string>
     <string name="cookware_delete_question">Удалить «%1$s»? У рецептов, приготовленных в этой посуде, вес сохранится.</string>
+    <!-- S2-04: the barcode scanner, "Add from label", label servings and packages in the amount sheet -->
+    <string name="amount_unit_serving">порц.</string>
+    <string name="amount_unit_package">упак.</string>
+    <!-- %1$s: the label serving, "1/4 cup (40g) · 40 g" -->
+    <string name="amount_one_serving">1 порция = %1$s</string>
+    <!-- %1$s: a weight, "425 g" -->
+    <string name="amount_one_package">1 упаковка = %1$s</string>
+    <string name="scanner_close">Закрыть сканер</string>
+    <string name="scanner_point">Наведите камеру на штрихкод</string>
+    <string name="scanner_camera_view">Изображение с камеры. Наведите её на штрихкод — он считается без кнопки.</string>
+    <string name="scanner_torch_on">Включить фонарик</string>
+    <string name="scanner_torch_off">Выключить фонарик</string>
+    <!-- The button that opens "Type the barcode": digits on a keyboard -->
+    <string name="scanner_type_button">123</string>
+    <string name="scanner_type">Ввести штрихкод</string>
+    <string name="scanner_explain">Камера считывает штрихкод на упаковке. Изображение остаётся на телефоне.</string>
+    <string name="scanner_allow">Включить камеру</string>
+    <string name="scanner_camera_off">Камера для приложения выключена</string>
+    <string name="scanner_camera_off_hint">Включите её в настройках системы или введите штрихкод.</string>
+    <string name="scanner_open_settings">Открыть настройки</string>
+    <string name="scanner_no_camera">Здесь нет сканера с камерой. Введите штрихкод вручную.</string>
+    <string name="scanner_notice">Чтобы найти этот продукт, приложение отправляет номер штрихкода на сервер NutriTrack. Больше ничего не отправляется.</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="scanner_looking">Ищем %1$s…</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="scanner_not_found">Не удалось найти %1$s.</string>
+    <string name="scanner_add_from_label">Добавить с этикетки</string>
+    <string name="scanner_scan_again">Сканировать снова</string>
+    <string name="scanner_unreachable">Не удалось связаться с сервером. Добавьте продукт с этикетки сейчас или попробуйте позже.</string>
+    <string name="scanner_offline_only">Приложение работает только офлайн. Добавьте продукт с этикетки или включите поиск онлайн в разделе «Базы продуктов».</string>
+    <string name="scanner_implausible">Эти значения выглядят неверно</string>
+    <!-- %1$s: the values per 100 g, "1,200 kcal · P 6 g · F 57 g · C 30 g" -->
+    <string name="scanner_implausible_values">На 100 г: %1$s</string>
+    <string name="scanner_enter_from_label">Ввести с этикетки</string>
+    <string name="scanner_use_anyway">Всё равно использовать</string>
+    <string name="scanner_not_ingredient">Этот продукт из Open Food Facts, поэтому его нельзя добавить в рецепт. Добавьте его с этикетки, чтобы использовать в рецептах.</string>
+    <string name="scanner_code_label">Цифры штрихкода</string>
+    <string name="scanner_code_hint">8, 12 или 13 цифр под штрихами</string>
+    <string name="scanner_code_wrong_length">В штрихкоде 8, 12 или 13 цифр</string>
+    <string name="scanner_code_wrong_check">Похоже, одна цифра введена неверно. Проверьте номер.</string>
+    <string name="scanner_code_find">Найти</string>
+    <!-- %1$s: a barcode as printed, "0 12345 67890 5" -->
+    <string name="label_barcode">Штрихкод %1$s</string>
+    <string name="label_name">Название</string>
+    <string name="label_serving">Размер порции</string>
+    <string name="label_serving_hint">Как на упаковке: 30 г, 1 стакан (240 мл)</string>
+    <string name="label_serving_error">Укажите граммы или мл, например 1 стакан (240 мл)</string>
+    <string name="label_per">Значения на</string>
+    <string name="label_per_serving">порцию</string>
+    <string name="label_per_100">100 г</string>
+    <string name="label_kcal">Энергетическая ценность</string>
+    <string name="label_fat">Жиры</string>
+    <string name="label_carbs">Углеводы</string>
+    <string name="label_protein">Белки</string>
+    <!-- %1$s: kcal computed from the macros; %2$s: kcal typed from the label -->
+    <string name="label_mismatch">По этим цифрам выходит %1$s ккал, а на этикетке %2$s. Проверьте значения или сохраните как есть.</string>
+    <string name="label_save_log">Сохранить и записать</string>
+    <string name="label_save_add">Сохранить и добавить</string>
+    <string name="label_on_phone">Сохраняется только на этом телефоне.</string>
 </resources>

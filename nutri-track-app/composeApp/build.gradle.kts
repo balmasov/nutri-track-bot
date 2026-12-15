@@ -32,6 +32,7 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
+            implementation(libs.compose.ui.backhandler)
             implementation(libs.compose.material3)
             implementation(libs.compose.material3.navigation.suite)
             implementation(libs.compose.resources)
@@ -46,6 +47,11 @@ kotlin {
             implementation(libs.work.runtime)
             // The language chosen on Welcome on Android 8-12 (ui/onboarding/AppLanguage.android.kt).
             implementation(libs.appcompat)
+            // The barcode scanner (ui/scanner/ScannerPlatform.android.kt): camera preview and frames, decoded on the phone.
+            implementation(libs.camera.camera2)
+            implementation(libs.camera.lifecycle)
+            implementation(libs.camera.view)
+            implementation(libs.zxing.cpp)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
