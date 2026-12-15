@@ -1,0 +1,44 @@
+package com.nutritrack.app.ui.export
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import java.io.File
+
+/**
+ * Writes the file to `cache/shared/` (replacing what an earlier share left there) and opens the Android share sheet
+ * with a read-only content URI from the app's `FileProvider` (authority `<package>.files`, `res/xml/shared_files.xml`
+ * in `androidApp`). Nothing leaves the phone unless the user picks an app.
+ */
+@Composable
+actual fun rememberFileSharer(): FileSharer {
+    val context = LocalContext.current
+    return remember(context) {
+        FileSharer { fileName, mimeType, bytes, chooserTitle -> share(context, fileName, mimeType, bytes, chooserTitle) }
+    }
+}
+
+private fun share(context: Context, fileName: String, mimeType: String, bytes: ByteArray, chooserTitle: String) {
+    val dir = File(context.cacheDir, SHARED_DIR)
+    dir.deleteRecursively()
+    dir.mkdirs()
+    val file = File(dir, fileName).apply { writeBytes(bytes) }
+    val uri = FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TITLE, fileName)
+        clipData = ClipData.newRawUri(fileName, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(send, chooserTitle)
+    if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(chooser)
+}
+
+private const val SHARED_DIR = "shared"
+private const val AUTHORITY_SUFFIX = ".files"

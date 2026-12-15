@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the user shares from the app (Export CSV, crash reports): only cache/shared/, read-only, per share. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

@@ -193,7 +193,7 @@
     <!-- More tab -->
     <string name="more_goals">Цели</string>
     <string name="more_goals_not_set">Не заданы</string>
-    <string name="more_backup">Резервная копия</string>
+    <string name="more_backup">Резервная копия и экспорт</string>
     <string name="more_about">О приложении</string>
     <string name="more_about_state">Версия %1$s · бесплатно, открытый код</string>
     <string name="about_title">О приложении</string>
@@ -598,4 +598,19 @@
     <string name="privacy_outcome_answered">ответ получен</string>
     <string name="privacy_outcome_not_found">не найдено</string>
     <string name="privacy_outcome_failed">нет ответа</string>
+
+    <!-- Stage 3, part 5: Export CSV -->
+    <string name="backup_export">Экспорт в CSV</string>
+    <string name="backup_export_hint">Записи дневника за выбранные дни в виде таблицы</string>
+    <string name="export_title">Экспорт в CSV</string>
+    <string name="export_from">С</string>
+    <string name="export_to">По</string>
+    <string name="export_preset_7">7 дней</string>
+    <string name="export_preset_30">30 дней</string>
+    <string name="export_preset_all">Всё время</string>
+    <string name="export_count">Записей: %1$s</string>
+    <string name="export_none">За эти дни записей нет.</string>
+    <string name="export_share">Поделиться CSV</string>
+    <string name="export_note">Файл получит только приложение, которое вы выберете. Пустая ячейка значит, что значение неизвестно.</string>
+    <string name="export_date_row">%1$s: %2$s</string>
 </resources>

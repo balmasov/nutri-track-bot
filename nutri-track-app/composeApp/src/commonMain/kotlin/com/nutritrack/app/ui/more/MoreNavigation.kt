@@ -1,6 +1,8 @@
 package com.nutritrack.app.ui.more
 
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.diary_quick_add_name
+import com.nutritrack.app.resources.export_share
 import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.resources.more_settings_state
 import com.nutritrack.app.resources.settings_units_grams_short
@@ -14,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation.NavGraphBuilder
@@ -32,12 +37,16 @@ import com.nutritrack.app.ui.fooddb.FoodDatabasesState
 import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
+import com.nutritrack.app.ui.export.ExportRange
+import com.nutritrack.app.ui.export.ExportScreen
+import com.nutritrack.app.ui.export.rememberFileSharer
 import com.nutritrack.app.ui.privacy.PrivacyScreen
 import com.nutritrack.app.ui.privacy.PrivacyState
 import com.nutritrack.app.ui.privacy.privacyRowState
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.packs.PackActivity
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -65,6 +74,10 @@ data object FoodDatabases
 @Serializable
 data object Settings
 
+/** More → Backup and export → Export CSV. */
+@Serializable
+data object ExportCsv
+
 /** More → Privacy: what leaves the phone, and the requests sent since the app started. */
 @Serializable
 data object Privacy
@@ -91,7 +104,10 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
         }
         composable<Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
         composable<Goals> { GoalsScreen(onBack = { navController.popBackStack() }) }
-        composable<Backup> { BackupRoute(onBack = { navController.popBackStack() }) }
+        composable<Backup> {
+            BackupRoute(onBack = { navController.popBackStack() }, onExport = { navController.navigate(ExportCsv) })
+        }
+        composable<ExportCsv> { ExportRoute(onBack = { navController.popBackStack() }) }
         composable<About> { AboutScreen(onBack = { navController.popBackStack() }) }
         composable<FoodDatabases> { FoodDatabasesRoute(onBack = { navController.popBackStack() }) }
     }
@@ -220,7 +236,7 @@ private fun FoodDatabasesRoute(onBack: () -> Unit) {
 
 /** [BackupScreen] wired to the app's [BackupController] and the system file picker. */
 @Composable
-private fun BackupRoute(onBack: () -> Unit) {
+private fun BackupRoute(onBack: () -> Unit, onExport: () -> Unit) {
     val backup = LocalAppCore.current.backup
     val scope = rememberCoroutineScope()
     val files = rememberBackupFileActions(onOpened = backup::openFile, onSaved = backup::copySaved)
@@ -238,8 +254,49 @@ private fun BackupRoute(onBack: () -> Unit) {
         onRestoreFile = files::open,
         onSnapshot = backup::chooseSnapshot,
         onConfirmRestore = backup::confirmRestore,
+        onExport = onExport,
         onCancelRestore = backup::cancelRestore,
         onDismissOpenError = backup::dismissOpenError,
         onDoneShown = backup::consumeDone,
     )
 }
+
+/**
+ * [ExportScreen] with its range (the last 30 days at first), the number of entries in it and the share sheet. The
+ * file is built when Share is pressed, from the entries' snapshots.
+ */
+@Composable
+private fun ExportRoute(onBack: () -> Unit) {
+    val app = LocalAppCore.current
+    val scope = rememberCoroutineScope()
+    val sharer = rememberFileSharer()
+    val quickAdd = stringResource(Res.string.diary_quick_add_name)
+    val chooser = stringResource(Res.string.export_share)
+    val start by produceState<Pair<LocalDate, LocalDate?>?>(null) { value = app.io { diary.today() to csvExport.firstDay() } }
+    val (today, firstDay) = start ?: return
+    var range by rememberSaveable(stateSaver = ExportRangeSaver) {
+        mutableStateOf(ExportRange.of(ExportRange.Preset.LAST_30_DAYS, today, firstDay))
+    }
+    val count by produceState<Long?>(null, range) { value = null; value = app.io { csvExport.count(range.from, range.to) } }
+    ExportScreen(
+        range = range,
+        selected = ExportRange.presetOf(range, today, firstDay),
+        count = count,
+        onBack = onBack,
+        onPreset = { range = ExportRange.of(it, today, firstDay) },
+        onRange = { range = it },
+        onShare = {
+            val shown = range
+            scope.launch {
+                val file = app.io { csvExport.export(shown.from, shown.to, quickAdd) }
+                sharer.share(file.name, "text/csv", file.bytes, chooser)
+            }
+        },
+    )
+}
+
+/** Keeps the range over a rotation: two ISO dates. */
+private val ExportRangeSaver = androidx.compose.runtime.saveable.Saver<ExportRange, List<String>>(
+    save = { listOf(it.from.toString(), it.to.toString()) },
+    restore = { ExportRange(LocalDate.parse(it[0]), LocalDate.parse(it[1])) },
+)

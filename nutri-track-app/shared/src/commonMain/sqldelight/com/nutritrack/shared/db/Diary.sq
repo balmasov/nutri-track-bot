@@ -175,3 +175,18 @@ SELECT id FROM diary_entry WHERE saved_meal_id = ?;
 
 linkSavedMeal:
 UPDATE diary_entry SET saved_meal_id = ? WHERE id = ?;
+
+-- CSV export (U19) ---------------------------------------------------------------------------------------
+
+exportEntries:
+SELECT e.id, e.local_date, e.created_at, e.meal, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat,
+    e.carbs, e.source, e.food_id, e.off_code, v.recipe_id, v.version_no
+FROM diary_entry e LEFT JOIN recipe_version v ON v.id = e.recipe_version_id
+WHERE e.local_date BETWEEN :from AND :to AND e.deleted_at IS NULL
+ORDER BY e.local_date, e.created_at, e.id;
+
+countEntriesBetween:
+SELECT count(*) FROM diary_entry WHERE local_date BETWEEN :from AND :to AND deleted_at IS NULL;
+
+firstEntryDay:
+SELECT min(local_date) AS first FROM diary_entry WHERE deleted_at IS NULL;

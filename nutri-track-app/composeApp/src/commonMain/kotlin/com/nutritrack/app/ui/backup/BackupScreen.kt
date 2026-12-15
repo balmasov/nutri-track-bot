@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.backup_automatic
+import com.nutritrack.app.resources.backup_export
+import com.nutritrack.app.resources.backup_export_hint
 import com.nutritrack.app.resources.backup_automatic_last
 import com.nutritrack.app.resources.backup_automatic_none
 import com.nutritrack.app.resources.backup_automatic_on
@@ -84,6 +86,7 @@ fun BackupScreen(
     onDismissOpenError: () -> Unit,
     onDoneShown: () -> Unit,
     modifier: Modifier = Modifier,
+    onExport: (() -> Unit)? = null,
     zone: TimeZone = TimeZone.currentSystemDefault(),
     clock: Clock = Clock.System,
 ) {
@@ -138,6 +141,16 @@ fun BackupScreen(
                     OutlinedButton(onClick = onRestoreFile, enabled = !state.working) { Text(stringResource(Res.string.backup_restore_file)) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            if (onExport != null) {
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.backup_export)) },
+                        supportingContent = { Text(stringResource(Res.string.backup_export_hint)) },
+                        modifier = Modifier.clickable(onClick = onExport),
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
             if (state.snapshots.isNotEmpty()) {
                 item {

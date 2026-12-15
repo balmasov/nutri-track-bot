@@ -709,3 +709,36 @@ name "Поиск в интернете", now "Поиск онлайн" as in Foo
    row "Выключен", the More row "Ничего не покидает телефон". Searching "milk" adds nothing to the log.
 3. Clear empties the log ("С момента запуска запросов не было.").
 4. EN at 200 %: an unknown barcode reads "Barcode: 4006381333948 · 9:19 PM · not found"; nothing is cut off.
+
+## Export CSV
+
+U19, UX foundation 3.12. More → Backup and export (the row was "Backup") → Export CSV.
+
+- **Range:** Last 7 days, Last 30 days (the default) or Everything (from the first entry), or two dates picked
+  by hand; a start after the end moves the end along (`ExportRange`). The screen shows how many entries the range
+  has; Share is off for none.
+- **Share CSV** builds the file from the entries' snapshots (`shared/export/DiaryCsvExport`) and opens the Android
+  share sheet. The file is written to `cache/shared/` (replaced at the next share) and handed over through a
+  `FileProvider` (`<package>.files`, `res/xml/shared_files.xml`) with a read-only grant. The app sends nothing.
+- **Format:** the bot's `/export` diary table, so both files read the same way: UTF-8 with a BOM (Excel shows
+  Cyrillic), comma separated, CRLF, a header row with English column names (`date, time, meal, item, type, grams,
+  [ounces,] servings, kcal, protein_g, fat_g, carbs_g, source, food_id, off_code, recipe_id, recipe_version,
+  entry_id`), numbers with a dot and at most two decimals. An unknown value is an empty cell, never 0. `ounces` is
+  there when the units are ounces. The time is in the diary's time zone. A quick add is named in the app's
+  language. File name: `nutritrack-diary-2026-11-14-to-2026-12-13.csv`.
+- XLSX is P3 (UX 8.3). iOS: the share sheet is not wired yet (`SharePlatform.ios.kt` does nothing).
+
+Tests: `DiaryCsvExportTest` (format, the range, unknown values, ounces, empty range, escaping) and
+`ExportRangeTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Screenshots 46–51 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. RU: Backup and export → Export CSV: "С: 14 ноября 2026 г.", "По: 13 декабря 2026 г.", "Записей: 4"; the From
+   picker opens on the day.
+2. Поделиться CSV → the share sheet offers `nutritrack-diary-2026-11-14-to-2026-12-13.csv`. The file in
+   `cache/shared/` starts with the BOM, has two recipe rows and two quick adds named "Быстрое добавление", with
+   empty protein, fat and carbs for the quick adds.
+3. EN at 200 %: the chips wrap, Everything gives December 12 to 13, nothing is cut off; the Backup screen shows
+   the Export CSV row.

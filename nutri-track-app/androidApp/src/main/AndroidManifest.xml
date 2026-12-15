@@ -32,6 +32,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Sharing a file the app made (Export CSV): the share sheet gets a read-only URI, per share
+             (ui/export/SharePlatform.android.kt). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Android 8-12 have no per-app language: AppCompat stores the language chosen in the app and applies it
              at the next start (AppCompatDelegate.setApplicationLocales, ui/onboarding/AppLanguage.android.kt). -->
         <service
