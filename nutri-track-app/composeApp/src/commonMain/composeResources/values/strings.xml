@@ -679,4 +679,33 @@
 
     <!-- Stage 3, part 5: typed shortcuts. %1$s: the typed amount, e.g. "60 g" -->
     <string name="add_food_shortcut_amount">Pick a food: it opens on %1$s.</string>
+
+    <!-- S3-01 part 1: log by dry/raw or cooked weight. %1$s: an amount with its unit, "70 g" -->
+    <string name="weigh_amount_raw">%1$s raw</string>
+    <string name="weigh_amount_dry">%1$s dry</string>
+    <string name="weigh_amount_cooked">%1$s cooked</string>
+    <!-- "70 g dry ≈ 189 g cooked": two weigh_amount_* texts -->
+    <string name="weigh_conversion">%1$s ≈ %2$s</string>
+    <!-- Where the cooking factor comes from. %1$s: the day of the latest measurement, "Nov 12" -->
+    <string name="weigh_source_measured">your measurement, %1$s</string>
+    <string name="weigh_source_manual">your factor</string>
+    <string name="weigh_source_reference">USDA reference</string>
+    <string name="weigh_change">Change</string>
+    <!-- For a screen reader. %1$s: the food's name -->
+    <string name="weigh_change_description">Change the cooking factor of %1$s</string>
+    <string name="weigh_no_factor">We don't have a cooking factor for this food yet.</string>
+    <string name="weigh_enter_both">Enter both weights</string>
+    <string name="weigh_type_factor">Type a factor</string>
+    <string name="weigh_needs_factor">To log it by its cooked weight, enter both weights or a factor first.</string>
+    <!-- %1$s: the food's name -->
+    <string name="weigh_both_title">Weigh once: %1$s</string>
+    <string name="weigh_both_hint">Weigh it before cooking, and again when it is cooked.</string>
+    <string name="weigh_raw_weight">Raw weight</string>
+    <string name="weigh_dry_weight">Dry weight</string>
+    <string name="weigh_cooked_weight">Cooked weight</string>
+    <!-- %1$s: the factor, "×7.5"; %2$s and %3$s: the plausible range, "0.2" and "5" -->
+    <string name="weigh_both_out_of_range">That makes %1$s, outside %2$s to %3$s. Check both weights.</string>
+    <!-- My yields for one food (opened from Change). %1$s: a factor line, "×2.7 · your measurement, Nov 12" -->
+    <string name="my_yield_in_use">In use: %1$s</string>
+    <string name="my_yield_forget">Forget my factors</string>
 </resources>

@@ -28,6 +28,7 @@ import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import kotlinx.datetime.LocalDate
+import com.nutritrack.app.ui.recipes.MyYieldScreen
 import kotlinx.serialization.Serializable
 
 /** The first screen of the Diary tab. */
@@ -40,6 +41,10 @@ data object DiaryHome
  */
 @Serializable
 data class AddFood(val epochDay: Long, val meal: String, val quickAdd: Boolean = false)
+
+/** My yields for one food (the amount sheet's Change): [foodId] is the uncooked food the factors belong to. */
+@Serializable
+data class MyYieldOf(val foodId: Long)
 
 /** The barcode scanner, logging to a diary day and meal. [epochDay]: days since 1970-01-01; [meal]: `Meal.name`. */
 @Serializable
@@ -132,6 +137,13 @@ fun NavGraphBuilder.diaryGraph(
                 openQuickAdd = route.quickAdd,
                 onDone = { navController.popBackStack() },
                 onScan = { meal -> navController.navigate(Scanner(route.epochDay, meal.name)) },
+                onOpenYield = { foodId -> navController.navigate(MyYieldOf(foodId)) },
+            )
+        }
+        composable<MyYieldOf> { entry ->
+            MyYieldScreen(
+                foodId = entry.toRoute<MyYieldOf>().foodId,
+                onBack = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
             )
         }
         composable<Scanner> { entry ->

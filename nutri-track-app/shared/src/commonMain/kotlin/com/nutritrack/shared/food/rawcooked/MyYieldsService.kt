@@ -63,6 +63,22 @@ class MyYieldsService(
         }
     }
 
+    /**
+     * Stores a measurement: the food weighed once uncooked ([rawGrams]) and once cooked ([cookedGrams]), as from the
+     * amount sheet's "Enter both weights". It counts like the measured cook of a one-ingredient recipe. Null when the
+     * factor they make is not plausible (the screen shows the range). Undo: [restore] with the returned value.
+     */
+    fun addMeasured(foodId: Long, rawGrams: Double, cookedGrams: Double): Snapshot? {
+        if (rawGrams <= 0 || cookedGrams <= 0) return null
+        val factor = cookedGrams / rawGrams
+        if (!YieldFactors.plausible(factor)) return null
+        return db.transactionWithResult {
+            val before = Snapshot(foodId, q.userYieldsOf(foodId).executeAsList())
+            q.insertYield(foodId, factor, MEASURED, clock.now().toEpochMilliseconds(), null)
+            before
+        }
+    }
+
     /** Forgets every factor of the user's for the food; null when there was none. */
     fun delete(foodId: Long): Snapshot? = db.transactionWithResult {
         val rows = q.userYieldsOf(foodId).executeAsList()

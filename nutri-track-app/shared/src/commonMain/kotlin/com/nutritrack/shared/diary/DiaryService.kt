@@ -10,13 +10,18 @@ import com.nutritrack.shared.diary.model.NewEntry
 import com.nutritrack.shared.diary.model.RepeatCandidate
 import com.nutritrack.shared.diary.model.SavedMeal
 import com.nutritrack.shared.diary.model.SavedMealItem
+import com.nutritrack.shared.diary.model.Weighed
 import com.nutritrack.shared.diary.profile.ProfileRepository
 import com.nutritrack.shared.food.model.FoodItem
 import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductCatalog
 import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.food.rawcooked.WeighedAs
+import com.nutritrack.shared.food.rawcooked.YieldConversionService
+import com.nutritrack.shared.food.rawcooked.YieldFactor
 import com.nutritrack.shared.recipe.RecipeMath
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeVersion
@@ -47,6 +52,7 @@ class DiaryService(
     private val recipes: RecipeRepository,
     private val catalog: ProductCatalog,
     private val profiles: ProfileRepository,
+    private val yields: YieldConversionService,
     val clock: Clock,
 ) {
     /** What one logging action produced (one confirmation, one Undo). */
@@ -98,6 +104,38 @@ class DiaryService(
     /** Logs an entry whose snapshot was computed by the caller (e.g. a cooked food logged by its raw weight). */
     fun logEntry(entry: NewEntry, date: LocalDate = today()): Logged = log(date, listOf(entry))
 
+    /**
+     * Logs a food by its dry/raw or cooked weight (UX foundation 3.3): the amount as typed in its state, the other
+     * state's grams, the factor and its source; energy and macros are the raw food's values for the raw grams.
+     */
+    fun logWeighed(conversion: YieldConversionService.Conversion, meal: Meal, date: LocalDate = today()): Logged =
+        log(date, listOf(weighedEntry(conversion, meal, null)))
+
+    /**
+     * [grams] of the food [foodId] (either side of a raw/cooked pair) weighed [weighedAs], converted with the factor
+     * in use now; null when the food converts to nothing or no factor is known.
+     */
+    fun weighed(foodId: Long, grams: Double, weighedAs: WeighedAs): YieldConversionService.Conversion? {
+        val target = yields.target(foodId) ?: return null
+        return yields.convert(target, grams, weighedAs.prepState)
+    }
+
+    /**
+     * Changes the amount and the state of an entry logged by weight (at least 1 g). It is converted with the factor
+     * in use at the time of the edit (the user corrects today's entry with what the app knows today); when the user
+     * has no factor any more, with the one the entry was logged with.
+     */
+    fun changeWeighed(entryId: Long, grams: Double, weighedAs: WeighedAs): DiaryEntry? {
+        val e = repository.find(entryId) ?: return null
+        val w = e.weighed ?: return e
+        val foodId = e.foodId ?: return e
+        val target = yields.target(foodId) ?: return e
+        val factor = yields.factor(target) ?: YieldFactor(w.factor, w.source, null, 0, null)
+        val conversion = YieldConversionService.convert(target, factor, maxOf(1.0, round1(grams)), weighedAs.prepState)
+        repository.updateWeighed(e.id, weighedEntry(conversion, e.meal, e.savedMealId))
+        return repository.find(e.id)
+    }
+
     fun logQuickAdd(quickAdd: ParsedInput.QuickAdd, meal: Meal, date: LocalDate = today()): Logged {
         val nutrients = Nutrients(quickAdd.kcal, quickAdd.protein, quickAdd.fat, quickAdd.carbs)
         return log(date, listOf(NewEntry(meal, null, null, null, QUICK_ADD_DESCRIPTION, null, nutrients, FoodSource.USER.dbValue)))
@@ -107,6 +145,14 @@ class DiaryService(
     fun repeat(entryId: Long, meal: Meal, date: LocalDate = today()): Logged? {
         val entry = repository.find(entryId) ?: return null
         val grams = entry.grams
+        val weighed = entry.weighed
+        if (weighed != null && entry.foodId != null && grams != null) {
+            // The same amount in the same state, with today's factor (the one it was logged with if there is none).
+            val conversion = weighed(entry.foodId, grams, weighed.weighedAs) ?: yields.target(entry.foodId)?.let {
+                YieldConversionService.convert(it, YieldFactor(weighed.factor, weighed.source, null, 0, null), grams, weighed.weighedAs.prepState)
+            }
+            if (conversion != null) return log(date, listOf(weighedEntry(conversion, meal, null)))
+        }
         if (entry.recipeVersionId != null && grams != null) {
             latestOf(entry.recipeVersionId)?.let { return log(date, listOf(recipeEntry(it, grams, meal, null))) }
         }
@@ -199,10 +245,21 @@ class DiaryService(
     fun saveAsMeal(entryIds: Collection<Long>, name: String): SavedMeal? {
         val trimmed = name.trim().takeIf { it.isNotEmpty() } ?: return null
         val items = entryIds.mapNotNull(repository::find).filter { it.repeatable }.sortedBy { it.id }
-            .mapNotNull { e -> e.grams?.let { SavedMealItem(e.foodId, e.recipeVersionId, it, e.offCode, e.servings) } }
+            .mapNotNull { e -> e.grams?.let { savedItem(e, it) } }
         if (items.isEmpty()) return null
         val id = repository.createSavedMeal(trimmed, items)
         return SavedMeal(id, trimmed, items.size)
+    }
+
+    /**
+     * The saved-meal item of an entry. One logged by dry/raw or cooked weight is kept as its raw food and raw grams:
+     * that is what its values are (the raw food's for the raw grams), whichever variant and state it was typed in.
+     */
+    private fun savedItem(e: DiaryEntry, grams: Double): SavedMealItem {
+        val w = e.weighed
+        val raw = e.foodId?.let { id -> if (w != null) yields.target(id)?.rawFoodId else null }
+        return if (w != null && raw != null) SavedMealItem(raw, null, round1(w.rawGrams(grams)))
+        else SavedMealItem(e.foodId, e.recipeVersionId, grams, e.offCode, e.servings)
     }
 
     fun savedMeals(): List<SavedMeal> = repository.savedMeals()
@@ -266,7 +323,9 @@ class DiaryService(
     fun revert(previous: DiaryEntry): DiaryEntry? = repository.transaction {
         repository.undelete(previous.id)
         val grams = previous.grams
-        if (grams != null) {
+        if (previous.weighed != null) {
+            repository.updateWeighed(previous.id, previous.asNew())
+        } else if (grams != null) {
             repository.updateAmount(previous.id, grams, previous.kcal, previous.protein, previous.fat, previous.carbs)
         }
         repository.updatePlace(previous.id, previous.localDate, previous.meal)
@@ -309,6 +368,9 @@ class DiaryService(
         else -> null
     }
 
+    private fun DiaryEntry.asNew() = NewEntry(meal, foodId, recipeVersionId, savedMealId, description, grams,
+        Nutrients(kcal, protein, fat, carbs), source, offCode, servings, weighed)
+
     companion object {
         const val UNDO_MINUTES = 5
         const val RECENT_LIMIT = 10
@@ -326,6 +388,27 @@ class DiaryService(
 
         fun energyDense(candidates: List<RepeatCandidate>, limit: Int): List<RepeatCandidate> =
             candidates.filter { it.energyDense }.take(limit)
+
+        /**
+         * Diary entry for a food logged by its dry/raw or cooked weight: the food of the state it was weighed in (the
+         * cooked variant when there is one, else the uncooked food), the grams as typed, the other state's grams, the
+         * factor with its source, and the raw food's values for the raw grams.
+         */
+        fun weighedEntry(conversion: YieldConversionService.Conversion, meal: Meal, savedMealId: Long?): NewEntry {
+            val target = conversion.target
+            val cooked = conversion.fromCooked
+            val food = if (cooked) target.cooked ?: target.raw else target.raw
+            val state = when {
+                cooked -> PrepState.COOKED
+                target.raw.state == PrepState.DRY -> PrepState.DRY
+                else -> PrepState.RAW
+            }
+            val typed = round1(if (cooked) conversion.cookedGrams else conversion.rawGrams)
+            val other = round1(if (cooked) conversion.rawGrams else conversion.cookedGrams)
+            val weighed = Weighed(state, other, conversion.factor.factor, conversion.factor.source)
+            return NewEntry(meal, food.id, null, savedMealId, Product.diaryName(food.name, food.brand), typed,
+                conversion.total, food.source.dbValue, weighed = weighed)
+        }
 
         /** Diary entry for [cookedGrams] of a recipe version (no rounding of the amount). */
         fun recipeEntry(version: RecipeVersion, cookedGrams: Double, meal: Meal, savedMealId: Long?): NewEntry {

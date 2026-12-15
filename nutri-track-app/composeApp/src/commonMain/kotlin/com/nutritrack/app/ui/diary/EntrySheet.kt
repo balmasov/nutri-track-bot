@@ -19,6 +19,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +36,11 @@ import com.nutritrack.app.resources.entry_meal
 import com.nutritrack.app.resources.entry_undo_hint
 import com.nutritrack.app.resources.entry_undo_log
 import com.nutritrack.app.resources.snackbar_updated
+import com.nutritrack.app.ui.addfood.WeighDialog
+import com.nutritrack.app.ui.addfood.WeighDialogs
+import com.nutritrack.app.ui.addfood.WeighInfo
+import com.nutritrack.app.ui.addfood.WeighSection
+import com.nutritrack.app.ui.addfood.weighInfo
 import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.rememberAmountFieldState
 import com.nutritrack.app.ui.format.LocalFormatters
@@ -43,6 +50,7 @@ import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.rawcooked.WeighedAs
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.minutes
 
@@ -68,6 +76,15 @@ internal fun EntrySheet(
     }
     val name = entryName(entry)
     val updatedMessage = stringResource(Res.string.snackbar_updated, name)
+    // Logged by dry/raw or cooked weight: the state can be changed too, converted with today's factor.
+    var weighVersion by remember { mutableIntStateOf(0) }
+    val weigh by produceState<WeighInfo?>(null, entry.id, weighVersion) {
+        val foodId = entry.foodId
+        val w = entry.weighed
+        value = if (foodId == null || w == null) null else app.io { weighInfo(foodId, w.weighedAs) }
+    }
+    var weighedAsName by rememberSaveable(entry.id) { mutableStateOf(entry.weighed?.weighedAs?.name) }
+    var weighDialog by rememberSaveable(entry.id) { mutableStateOf(WeighDialog.NONE) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -78,7 +95,12 @@ internal fun EntrySheet(
             // The preview follows the typed amount: the snapshot scales with the grams, as the domain does.
             val grams = amount.grams(unit)
             val old = entry.grams
-            val preview = if (grams != null && old != null && old > 0) {
+            val info = weigh
+            val weighedAs = weighedAsName?.let(WeighedAs::valueOf)
+            val conversion = if (info != null && weighedAs != null) info.convert(grams ?: old, weighedAs) else null
+            val preview = if (conversion != null) {
+                conversion.total
+            } else if (grams != null && old != null && old > 0) {
                 val f = grams / old
                 Nutrients(entry.kcal?.times(f), entry.protein?.times(f), entry.fat?.times(f), entry.carbs?.times(f))
             } else {
@@ -88,6 +110,19 @@ internal fun EntrySheet(
 
             if (entry.grams != null) {
                 AmountField(state = amount, unitSymbol = format.units.of(unit), modifier = Modifier.fillMaxWidth())
+            }
+            if (info != null && weighedAs != null) {
+                WeighSection(
+                    info = info,
+                    name = name,
+                    weighedAs = weighedAs,
+                    grams = grams ?: old,
+                    unit = unit,
+                    onSwitch = { weighedAsName = it.name },
+                    onEnterBoth = { weighDialog = WeighDialog.BOTH },
+                    onTypeFactor = { weighDialog = WeighDialog.FACTOR },
+                    onChange = null,
+                )
             }
 
             Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
@@ -101,7 +136,10 @@ internal fun EntrySheet(
                 }
             }
 
-            val changed = meal != entry.meal || (grams != null && grams != entry.grams)
+            val stateChanged = weighedAs != null && weighedAs != entry.weighed?.weighedAs
+            // A switch to a state that cannot be converted (no factor any more) is not saved.
+            val convertible = !stateChanged || conversion != null
+            val changed = (meal != entry.meal || (grams != null && grams != entry.grams) || stateChanged) && convertible
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { actions.delete(entry); onDismiss() }) {
                     Text(stringResource(Res.string.action_delete))
@@ -110,7 +148,7 @@ internal fun EntrySheet(
                     Text(stringResource(Res.string.action_repeat))
                 }
                 Button(
-                    onClick = { actions.update(entry, grams, meal, updatedMessage); onDismiss() },
+                    onClick = { actions.update(entry, grams, meal, updatedMessage, weighedAs); onDismiss() },
                     enabled = changed && !amount.isError,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(Res.string.action_save)) }
@@ -129,5 +167,8 @@ internal fun EntrySheet(
                 }
             }
         }
+    }
+    weigh?.let { info ->
+        WeighDialogs(info, name, unit, weighDialog, onClose = { weighDialog = WeighDialog.NONE }, onSaved = { weighVersion++ })
     }
 }

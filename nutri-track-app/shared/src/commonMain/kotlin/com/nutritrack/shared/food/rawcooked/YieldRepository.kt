@@ -26,7 +26,8 @@ class YieldRepository(private val db: NutriDatabase) {
         q.insertYield(foodId, factor, MANUAL, at.toEpochMilliseconds(), null)
     }
 
-    fun saveMeasured(foodId: Long, factor: Double, at: Instant, recipeVersionId: Long) {
+    /** A measured factor: of a one-ingredient recipe, or weighed once dry and once cooked ([recipeVersionId] null). */
+    fun saveMeasured(foodId: Long, factor: Double, at: Instant, recipeVersionId: Long?) {
         q.insertYield(foodId, factor, MEASURED, at.toEpochMilliseconds(), recipeVersionId)
     }
 

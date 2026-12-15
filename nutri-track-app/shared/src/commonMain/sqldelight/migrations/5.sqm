@@ -1,0 +1,9 @@
+-- Schema version 5 -> 6 (S3-01 part 1): a food logged by its dry/raw or cooked weight.
+-- weighed_as: the state the grams were typed in ('raw', 'dry' or 'cooked'); null for an ordinary entry.
+-- other_grams: the same amount in the other state; yield_factor: cooked / raw weight used; yield_source: where that
+-- factor came from ('measured', 'manual' or 'reference'). The snapshot (kcal, macros) is the raw food's values for
+-- the raw grams. No CHECK here: SQLDelight cannot parse one in ADD COLUMN; DiaryService writes only these values.
+ALTER TABLE diary_entry ADD COLUMN weighed_as TEXT;
+ALTER TABLE diary_entry ADD COLUMN other_grams REAL;
+ALTER TABLE diary_entry ADD COLUMN yield_factor REAL;
+ALTER TABLE diary_entry ADD COLUMN yield_source TEXT;

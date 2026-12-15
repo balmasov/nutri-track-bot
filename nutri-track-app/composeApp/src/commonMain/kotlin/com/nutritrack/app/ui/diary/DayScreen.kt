@@ -127,6 +127,8 @@ import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DiaryEntry
+import com.nutritrack.shared.food.rawcooked.WeighedAs
+import com.nutritrack.app.ui.addfood.weighedAmount
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.goals.DaySummary
@@ -456,11 +458,19 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
         }
     }
 
-    /** Saves a new amount and meal; Undo puts back [entry] as it was. */
-    fun update(entry: DiaryEntry, grams: Double?, meal: Meal, message: String) {
+    /**
+     * Saves a new amount and meal, and for an entry logged by dry/raw or cooked weight the state ([weighedAs]); Undo
+     * puts back [entry] as it was.
+     */
+    fun update(entry: DiaryEntry, grams: Double?, meal: Meal, message: String, weighedAs: WeighedAs? = null) {
         app.scope.launch {
             app.io {
-                if (grams != null && grams != entry.grams) diary.changeGrams(entry.id, grams)
+                val weighed = entry.weighed
+                if (weighed != null && weighedAs != null && (weighedAs != weighed.weighedAs || (grams != null && grams != entry.grams))) {
+                    diary.changeWeighed(entry.id, grams ?: entry.grams ?: return@io, weighedAs)
+                } else if (grams != null && grams != entry.grams) {
+                    diary.changeGrams(entry.id, grams)
+                }
                 if (meal != entry.meal) diary.changeMeal(entry.id, meal)
             }
             app.changed()
@@ -669,7 +679,9 @@ private fun MealSection(
             NutriListRow(
                 headline = entryName(entry),
                 value = format.kcalWithUnit(entry.kcal),
-                valueSupporting = entry.grams?.let { format.amountWithUnit(it, unit) },
+                valueSupporting = entry.grams?.let { grams ->
+                    entry.weighed?.let { weighedAmount(grams, it.state, unit) } ?: format.amountWithUnit(grams, unit)
+                },
                 // While selecting, a tap selects; the check box is drawn for the eye, the row says its state.
                 leading = if (selecting) {
                     { Checkbox(checked = isSelected, onCheckedChange = null) }

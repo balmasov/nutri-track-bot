@@ -74,7 +74,7 @@ class NutriCore(
 
     /** My yields: the user's raw → cooked factors, food by food. */
     val myYields = MyYieldsService(database, foods, clock)
-    val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
+    val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, yields, clock)
 
     /** Meal reminders (UX 5.4): the settings, the skip rule and the next time; the platform schedules the alarms. */
     val reminders = ReminderService(database, diary, profiles, clock)

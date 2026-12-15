@@ -1,6 +1,9 @@
 package com.nutritrack.shared.diary.model
 
 import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.model.PrepState
+import com.nutritrack.shared.food.rawcooked.WeighedAs
+import com.nutritrack.shared.food.rawcooked.YieldFactor
 import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
@@ -26,6 +29,7 @@ data class DiaryEntry(
     val createdAt: Instant,
     val offCode: String? = null,
     val servings: Double? = null,
+    val weighed: Weighed? = null,
 ) {
     /** A food, product or recipe with an amount: can be logged again, saved in a meal. */
     val repeatable: Boolean get() = (foodId != null || recipeVersionId != null || offCode != null) && grams != null
@@ -48,12 +52,47 @@ data class NewEntry(
     val source: String,
     val offCode: String? = null,
     val servings: Double? = null,
+    val weighed: Weighed? = null,
 )
+
+/**
+ * How a food logged by its dry/raw or cooked weight was weighed (UX foundation 3.3): the entry's grams are in
+ * [state]; [otherGrams] is the same amount in the other state; [factor] (cooked / raw weight) and its [source] are
+ * the ones used when it was logged or last edited. The entry's snapshot is the raw food's values for the raw grams.
+ *
+ * @param state RAW, DRY (the uncooked side of grains, pasta and legumes) or COOKED
+ */
+data class Weighed(val state: PrepState, val otherGrams: Double, val factor: Double, val source: YieldFactor.Source) {
+    init {
+        require(state == PrepState.RAW || state == PrepState.DRY || state == PrepState.COOKED) { "Not a weighed state: $state" }
+    }
+
+    val cooked: Boolean get() = state == PrepState.COOKED
+
+    /** The switch position of the amount sheet. */
+    val weighedAs: WeighedAs get() = if (cooked) WeighedAs.COOKED else WeighedAs.RAW
+
+    /** The raw (uncooked) grams of an entry of [grams] in [state]. */
+    fun rawGrams(grams: Double): Double = if (cooked) otherGrams else grams
+
+    companion object {
+        fun sourceDbValue(source: YieldFactor.Source): String = source.name.lowercase()
+
+        /** From the entry's columns; null for an ordinary entry or an unknown value (a newer app's). */
+        fun fromDb(state: String?, otherGrams: Double?, factor: Double?, source: String?): Weighed? {
+            if (state == null || otherGrams == null || factor == null || factor <= 0 || source == null) return null
+            val s = PrepState.fromDb(state).takeIf { it == PrepState.RAW || it == PrepState.DRY || it == PrepState.COOKED } ?: return null
+            val src = YieldFactor.Source.entries.firstOrNull { it.name.lowercase() == source } ?: return null
+            return Weighed(s, otherGrams, factor, src)
+        }
+    }
+}
 
 /**
  * A food or recipe logged before, for Recent/Frequent: the latest entry of it (what a repeat refers to) with the
  * last-used amount, and how often it was logged in the window. Exactly one of [foodId], [offCode] and
- * [recipeId] is set. [energyDense]: for lite mode.
+ * [recipeId] is set. [energyDense]: for lite mode. [servings] and [weighedState]: how that entry was logged (label
+ * servings; the dry/raw or cooked weight), so that opening it again opens on the same.
  */
 data class RepeatCandidate(
     val entryId: Long,
@@ -64,7 +103,12 @@ data class RepeatCandidate(
     val count: Int,
     val offCode: String? = null,
     val energyDense: Boolean = false,
+    val servings: Double? = null,
+    val weighedState: PrepState? = null,
 ) {
+    /** The "I weighed it" position of that entry; null when it was not logged by dry/raw or cooked weight. */
+    val weighedAs: WeighedAs? get() = weighedState?.let { if (it == PrepState.COOKED) WeighedAs.COOKED else WeighedAs.RAW }
+
     /** Identity of the item: the same food or product, or the same recipe whatever its version. */
     val key: String
         get() = when {
