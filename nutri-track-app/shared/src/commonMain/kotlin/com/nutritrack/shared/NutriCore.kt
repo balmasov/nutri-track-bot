@@ -34,6 +34,7 @@ import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.export.DiaryCsvExport
 import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.RequestLog
+import com.nutritrack.shared.reminder.ReminderService
 import com.nutritrack.shared.net.ServerAccess
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
@@ -74,6 +75,9 @@ class NutriCore(
     /** My yields: the user's raw → cooked factors, food by food. */
     val myYields = MyYieldsService(database, foods, clock)
     val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
+
+    /** Meal reminders (UX 5.4): the settings, the skip rule and the next time; the platform schedules the alarms. */
+    val reminders = ReminderService(database, diary, profiles, clock)
 
     /** Export CSV (U19): the diary of a date range as a spreadsheet file. */
     val csvExport = DiaryCsvExport(database, profiles)

@@ -742,3 +742,44 @@ Screenshots 46–51 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
    empty protein, fat and carbs for the quick adds.
 3. EN at 200 %: the chips wrap, Everything gives December 12 to 13, nothing is cut off; the Backup screen shows
    the Export CSV row.
+
+## Reminders
+
+UX foundation 5.4. More → Reminders (the row reads "Off", or the meals: "Lunch, dinner").
+
+- **One row per meal** with a switch and its time, "around 13:00" (default times 08:00, 13:00, 19:00, 16:00). All
+  off by default. "Change the time" opens a time picker; picking a time turns that reminder on.
+- **Skip if I already logged this meal**, on by default: when the alarm goes off, the notification is shown only
+  if the meal has no entry that day (`ReminderService.shouldNotify`).
+- **Notification permission** is asked when a reminder is first turned on (Android 13 and later), never at start.
+  If notifications are off for the app while a reminder is on, the screen says so, with "Open notification
+  settings".
+- **Text:** the meal as a question ("Lunch?"), nothing else, no actions; it opens the app. There is no reminder
+  about a gap and no streak (UX 5.4, 7).
+- **Alarms:** one inexact alarm per enabled meal (`AlarmManager.setWindow`, RTC_WAKEUP, 10-minute window from the
+  chosen time), so no exact-alarm permission is needed, which is why the screen says "around". The time is in the
+  diary's time zone. `ReminderReceiver` shows the notification and sets the next alarm; on `BOOT_COMPLETED`,
+  `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED` and `TIME_SET` it sets all alarms again. `AppCore.changed()` sets them
+  again after every change, so a new diary zone in Settings moves them.
+- **Storage:** table `meal_reminder` and `app_state.reminder_skip_logged` (migration `4.sqm`, schema snapshot
+  `4.db`). The reminders are settings of this phone and are not in the backup; the skip switch is (optional field).
+- The notification uses the system's reminder icon until the app has its own icon. iOS: not scheduled yet
+  (`ReminderAlarms.None`).
+
+Tests: `ReminderServiceTest` (off by default, skip a logged meal, next time today or tomorrow in the diary's zone,
+the spring DST gap) and `AndroidReminderAlarmsTest` (Robolectric: one window alarm per enabled meal at its next
+time, cancelled when off).
+
+### Manual check (emulator, 2026-12-13)
+
+Screenshots 52–59 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. RU: More → "Напоминания · Выключены"; all four off, "около 08:00" and so on.
+2. Change the time of dinner to 21:45 → Android asks for notifications (the first switch-on) → Allow. `dumpsys alarm`:
+   RTC_WAKEUP at 21:45 with a 10-minute window.
+3. At 21:47 the notification "Ужин?" came (channel "Напоминания о еде", category reminder), and the next alarm was
+   set for 21:45 the next day.
+4. Reboot (`adb reboot`): the alarm is set again after `BOOT_COMPLETED`.
+5. EN at 200 % with the permission revoked: "Notifications are off for NutriTrack, so reminders can't appear." and
+   "Open notification settings"; times read "around 8:00 AM".
+6. Turning dinner off cancels its alarm.

@@ -30,7 +30,15 @@ CREATE TABLE app_state (
     theme               TEXT    NOT NULL DEFAULT 'system' CHECK (theme IN ('system', 'light', 'dark')),
     offsite_offered_at  INTEGER,
     dynamic_color       INTEGER NOT NULL DEFAULT 0,
-    kcal_display        TEXT    NOT NULL DEFAULT 'eaten'
+    kcal_display        TEXT    NOT NULL DEFAULT 'eaten',
+    reminder_skip_logged INTEGER NOT NULL DEFAULT 1
+);
+
+-- Meal reminders (UX 5.4): a meal without a row has its reminder off at the default time.
+CREATE TABLE meal_reminder (
+    meal          TEXT    PRIMARY KEY CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    enabled       INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+    minute_of_day INTEGER NOT NULL CHECK (minute_of_day BETWEEN 0 AND 1439)
 );
 
 -- "I weighed it: dry / cooked", remembered per food.
@@ -81,6 +89,17 @@ UPDATE app_state SET dynamic_color = ? WHERE id = 1;
 
 setKcalDisplay:
 UPDATE app_state SET kcal_display = ? WHERE id = 1;
+
+setReminderSkipLogged:
+UPDATE app_state SET reminder_skip_logged = ? WHERE id = 1;
+
+-- reminders ------------------------------------------------------------------------------------------------
+
+mealReminders:
+SELECT * FROM meal_reminder;
+
+saveMealReminder:
+INSERT OR REPLACE INTO meal_reminder (meal, enabled, minute_of_day) VALUES (?, ?, ?);
 
 setOffsiteOfferedAt:
 UPDATE app_state SET offsite_offered_at = ? WHERE id = 1;
