@@ -72,7 +72,6 @@ import com.nutritrack.app.resources.scanner_implausible_values
 import com.nutritrack.app.resources.scanner_looking
 import com.nutritrack.app.resources.scanner_no_camera
 import com.nutritrack.app.resources.scanner_not_found
-import com.nutritrack.app.resources.scanner_not_ingredient
 import com.nutritrack.app.resources.scanner_notice
 import com.nutritrack.app.resources.scanner_offline_only
 import com.nutritrack.app.resources.scanner_open_settings
@@ -128,7 +127,7 @@ import org.jetbrains.compose.resources.stringResource
 fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, picker: IngredientPicker? = null) {
     val app = LocalAppCore.current
     val permission = rememberCameraPermission()
-    val state = remember { ScannerState(permission.access, forIngredient = picker != null) }
+    val state = remember { ScannerState(permission.access) }
     val scope = rememberCoroutineScope()
     val undo = rememberUndoSnackbar()
     val logger = remember(app, undo) { Logger(app, undo) }
@@ -221,10 +220,10 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
             onLog = { loaded, choice, m, day ->
                 meal = m
                 if (picker != null) {
-                    val foodId = loaded.product?.foodId
+                    val ref = loaded.product?.ref
                     val name = loaded.name
                     val grams = choice.weightGrams
-                    if (foodId != null && name != null && grams != null) logger.pick(picker, foodId, name, grams)
+                    if (ref != null && name != null && grams != null) logger.pick(picker, ref, name, grams)
                 } else if (day != null) {
                     logger.log(loaded, choice, m, day)
                 }
@@ -310,11 +309,6 @@ private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraP
                 primary = stringResource(Res.string.scanner_enter_from_label) to state::addFromLabel,
                 secondary = stringResource(Res.string.scanner_use_anyway) to state::useAnyway,
             )
-        }
-        is ScannerStep.NotAnIngredient -> ScannerCard(live = true) {
-            Text(step.product.diaryName(), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(Res.string.scanner_not_ingredient), style = MaterialTheme.typography.bodyMedium)
-            LabelActions(state)
         }
         is ScannerStep.Label -> Unit
     }

@@ -123,6 +123,8 @@
     <string name="source_fdc_branded">Этикетка (USDA Branded)</string>
     <string name="source_off">Open Food Facts</string>
     <string name="source_user">Добавлено вами</string>
+    <string name="source_off_copy">Open Food Facts (ODbL), скопировано в «Мои продукты»</string>
+    <string name="amount_off_copy_note">Продукт из Open Food Facts будет скопирован в «Мои продукты»: там его можно проверить и исправить.</string>
     <string name="source_recipe">Ваш рецепт, на 100&#160;г готового</string>
     <string name="amount_unit">Единица</string>
     <string name="amount_log">Записать</string>
@@ -451,7 +453,6 @@
     <string name="scanner_implausible_values">На 100 г: %1$s</string>
     <string name="scanner_enter_from_label">Ввести с этикетки</string>
     <string name="scanner_use_anyway">Всё равно использовать</string>
-    <string name="scanner_not_ingredient">Этот продукт из Open Food Facts, поэтому его нельзя добавить в рецепт. Добавьте его с этикетки, чтобы использовать в рецептах.</string>
     <string name="scanner_code_label">Цифры штрихкода</string>
     <string name="scanner_code_hint">8, 12 или 13 цифр под штрихами</string>
     <string name="scanner_code_wrong_length">В штрихкоде 8, 12 или 13 цифр</string>

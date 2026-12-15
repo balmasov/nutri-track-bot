@@ -189,18 +189,18 @@ class ScannerStateTest {
     }
 
     @Test
-    fun forARecipeAnOpenFoodFactsProductIsNoIngredient() {
-        val state = ScannerState(CameraAccess.GRANTED, forIngredient = true)
+    fun anOpenFoodFactsProductOpensItsSheetLikeAFood() {
+        // S3-01 part 3: for a recipe too; adding it copies it into the user's products (UserProductService).
+        val state = ScannerState(CameraAccess.GRANTED)
         val code = assertNotNull(state.read(ScannedSymbol("070000000031", upcE = false)))
         state.onOutcome(code, ScanOutcome.Found("70000000031", oatBites, onPhone = false, implausible = false))
-        assertEquals(ScannerStep.NotAnIngredient(code, "70000000031", oatBites), state.step)
-        state.addFromLabel()
-        assertEquals(ScannerStep.Label(code, "70000000031", oatBites), state.step)
+        assertEquals(ScannerStep.Result(code, oatBites), state.step)
 
-        // A food is fine.
+        // Values that look wrong: "Use anyway" opens the sheet as well.
         state.scanAgain()
-        val food = assertNotNull(state.read(upcA))
-        state.onOutcome(food, ScanOutcome.Found("41143051603", raisins, onPhone = true, implausible = false))
+        val again = assertNotNull(state.read(ScannedSymbol("070000000031", upcE = false)))
+        state.onOutcome(again, ScanOutcome.Found("70000000031", oatBites, onPhone = true, implausible = true))
+        state.useAnyway()
         assertIs<ScannerStep.Result>(state.step)
     }
 

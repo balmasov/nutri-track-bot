@@ -54,12 +54,15 @@ CREATE TABLE food_barcode (
 
 CREATE INDEX idx_food_barcode_food ON food_barcode (food_id);
 
--- Barcodes of products the user added from the label (bot: food_barcode_user without user_id).
+-- Barcodes of products the user added from the label (bot: food_barcode_user without user_id). origin: NULL = typed
+-- from the label, 'off' = an Open Food Facts product copied into the user's products to be a recipe ingredient
+-- (app only, migration 7).
 CREATE TABLE food_barcode_user (
     gtin           TEXT PRIMARY KEY,
     food_id        INTEGER NOT NULL REFERENCES food (id) ON DELETE CASCADE,
     user_confirmed INTEGER NOT NULL DEFAULT 0,
-    created_at     INTEGER NOT NULL
+    created_at     INTEGER NOT NULL,
+    origin         TEXT
 );
 
 CREATE INDEX idx_food_barcode_user_food ON food_barcode_user (food_id);
@@ -195,6 +198,12 @@ INSERT OR REPLACE INTO food_barcode (gtin, food_id) VALUES (?, ?);
 
 insertUserBarcode:
 INSERT OR REPLACE INTO food_barcode_user (gtin, food_id, user_confirmed, created_at) VALUES (?, ?, ?, ?);
+
+insertCopiedBarcode:
+INSERT OR REPLACE INTO food_barcode_user (gtin, food_id, user_confirmed, created_at, origin) VALUES (?, ?, 0, ?, ?);
+
+userBarcodeOriginOf:
+SELECT origin FROM food_barcode_user WHERE food_id = ? ORDER BY created_at DESC LIMIT 1;
 
 insertBrandedServing:
 INSERT OR REPLACE INTO branded_serving (food_id, serving_size, serving_unit, household_text, kcal, protein, fat,

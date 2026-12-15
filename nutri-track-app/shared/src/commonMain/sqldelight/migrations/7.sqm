@@ -1,0 +1,2 @@
+-- An Open Food Facts product copied into the user's products (to be a recipe ingredient) keeps where it came from.
+ALTER TABLE food_barcode_user ADD COLUMN origin TEXT;

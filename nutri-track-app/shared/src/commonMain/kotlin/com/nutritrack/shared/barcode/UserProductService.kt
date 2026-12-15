@@ -1,11 +1,16 @@
 package com.nutritrack.shared.barcode
 
+import com.nutritrack.shared.data.OffProductRepository
 import com.nutritrack.shared.data.toLong
 import com.nutritrack.shared.db.Food
 import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.food.product.ProductCatalog
+import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.food.product.ServingWeights
 import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Gtin
 import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.model.OffProduct
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.search.SearchQuery
 import com.nutritrack.shared.label.AtwaterCheck
@@ -65,20 +70,7 @@ class UserProductService(
         val (size, per100Stored, perServingStored) = storedValues(p)
         val q = db.foodQueries
         val foodId = db.transactionWithResult {
-            val id = q.nextFoodId().executeAsOne().coerceAtLeast(USER_ID_BASE)
-            val name = p.name.trim()
-            q.insertFood(
-                Food(
-                    id = id, source = FoodSource.USER.dbValue, source_ref = "user:$id", name_en = name, brand = null,
-                    search_name = SearchQuery.normalize(name), state = PrepState.AS_SOLD.dbValue, cooking_method = null,
-                    basis_unit = serving?.unit ?: "g", kcal_100g = per100Stored.kcal, protein_100g = per100Stored.protein,
-                    fat_100g = per100Stored.fat, carbs_100g = per100Stored.carbs, fiber_100g = null, sugars_100g = null,
-                    sodium_mg_100g = null, water_100g = null, energy_nutrient_id = null,
-                    confidence = FoodSource.USER.confidence.toLong(), is_generic = 0,
-                    energy_dense = EnergyDensity.energyDense(per100Stored.kcal, energyDenseKcal).toLong(),
-                    superseded_by = null, active = 1,
-                ),
-            )
+            val id = insertFood(p.name.trim(), brand = null, basisUnit = serving?.unit ?: "g", per100Stored)
             if (serving != null) {
                 q.insertBrandedServing(id, size, serving.unit, serving.text, perServingStored.kcal,
                     perServingStored.protein, perServingStored.fat, perServingStored.carbs, null)
@@ -92,12 +84,72 @@ class UserProductService(
         return Saved(foodId, gtin)
     }
 
+    /**
+     * The food a product is as a recipe ingredient (S3-01 part 3): a food is itself; an Open Food Facts product is
+     * copied into the user's products (the tables of Add from label) with its barcode and the origin "off", and
+     * picked again it reuses that copy. A product of the user's with the same barcode is reused as it is: the
+     * barcode lookup finds it first anyway. Null when the Open Food Facts product is not on the phone.
+     */
+    fun ingredientFood(ref: ProductRef): Long? = when (ref) {
+        is ProductRef.Food -> ref.foodId
+        is ProductRef.Off -> db.transactionWithResult {
+            val gtin = Gtin.normalize(ref.code) ?: ref.code
+            db.foodQueries.userProductByBarcode(gtin).executeAsOneOrNull()?.id
+                ?: OffProductRepository(db, clock).find(ref.code)?.let { copy(it, gtin) }
+        }
+    }
+
+    /** Copies [off] (values per 100 g, its label serving and package) into the user's products under [gtin]. */
+    private fun copy(off: OffProduct, gtin: String): Long {
+        val q = db.foodQueries
+        val name = off.productName?.trim()?.takeIf { it.isNotEmpty() } ?: Gtin.toEan13(off.code)
+        val unit = ProductCatalog.basisUnit(off)
+        val id = insertFood(name, off.brands?.trim()?.takeIf { it.isNotEmpty() }, unit, off.per100)
+        val quantity = off.servingQuantity
+        val packageSize = off.packageQuantity?.takeIf { it > 0 }
+        if (quantity != null && quantity > 0) {
+            val perServing = off.per100.forGrams(quantity)
+            q.insertBrandedServing(id, quantity, unit, off.servingSize, perServing.kcal, perServing.protein,
+                perServing.fat, perServing.carbs, packageSize)
+            // A portion is a weight: a volume serving gets none, only its printed weight if there is one (part 2).
+            if (unit == "g") q.insertPortion(id, "1 serving${off.servingSize?.let { " ($it)" } ?: ""}", quantity, 1, 0)
+            ProductCatalog.servingGrams(off)?.let {
+                db.diaryQueries.saveServingWeight(id, it, ServingWeights.Source.LABEL.dbValue, clock.now().toEpochMilliseconds())
+            }
+        } else if (packageSize != null) {
+            q.insertBrandedServing(id, null, null, null, null, null, null, null, packageSize)
+        }
+        q.insertCopiedBarcode(gtin, id, clock.now().toEpochMilliseconds(), ORIGIN_OFF)
+        return id
+    }
+
+    private fun insertFood(name: String, brand: String?, basisUnit: String, per100: Nutrients): Long {
+        val q = db.foodQueries
+        val id = q.nextFoodId().executeAsOne().coerceAtLeast(USER_ID_BASE)
+        q.insertFood(
+            Food(
+                id = id, source = FoodSource.USER.dbValue, source_ref = "user:$id", name_en = name, brand = brand,
+                search_name = SearchQuery.normalize(name), state = PrepState.AS_SOLD.dbValue, cooking_method = null,
+                basis_unit = basisUnit, kcal_100g = per100.kcal, protein_100g = per100.protein,
+                fat_100g = per100.fat, carbs_100g = per100.carbs, fiber_100g = per100.fiber, sugars_100g = per100.sugars,
+                sodium_mg_100g = per100.sodiumMg, water_100g = null, energy_nutrient_id = null,
+                confidence = FoodSource.USER.confidence.toLong(), is_generic = 0,
+                energy_dense = EnergyDensity.energyDense(per100.kcal, energyDenseKcal).toLong(),
+                superseded_by = null, active = 1,
+            ),
+        )
+        return id
+    }
+
     companion object {
         /**
          * User products get ids from here on, so they never collide with reference foods of a later bundled
          * database (FDC ids are far below).
          */
         const val USER_ID_BASE = 1_000_000_000_000L
+
+        /** `food_barcode_user.origin` of a product copied from Open Food Facts. */
+        const val ORIGIN_OFF = "off"
 
         /** What is stored for a label: the serving size (100 without one), per-100 values and per-serving values. */
         internal fun storedValues(p: LabelProduct): Triple<Double, Nutrients, Nutrients> {

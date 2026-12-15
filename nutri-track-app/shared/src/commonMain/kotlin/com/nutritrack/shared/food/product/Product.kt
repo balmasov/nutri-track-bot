@@ -8,7 +8,8 @@ import com.nutritrack.shared.food.model.PrepState
  * A loggable product or food, whatever table it lives in. [per100] is per 100 g (per 100 ml when [basisUnit]
  * is `ml`); [serving] holds the label serving with its stored per-serving values (null when unknown);
  * [packageSize] is in the basis unit (null when unknown). [servingGrams]: the weight of one label serving measured
- * by volume, when the label gives it or the user typed it (never a guessed density).
+ * by volume, when the label gives it or the user typed it (never a guessed density). [copiedFromOff]: a product of
+ * the user's copied from Open Food Facts to be a recipe ingredient (its data stays under the ODbL).
  */
 data class Product(
     val ref: ProductRef,
@@ -22,6 +23,7 @@ data class Product(
     val serving: LabelServing?,
     val packageSize: Double?,
     val servingGrams: Double? = null,
+    val copiedFromOff: Boolean = false,
 ) {
     /** Measured by volume: amounts are millilitres, values per 100 ml. */
     val volume: Boolean get() = basisUnit == "ml"

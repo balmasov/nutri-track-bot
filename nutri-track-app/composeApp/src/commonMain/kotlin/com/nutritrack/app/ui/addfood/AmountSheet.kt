@@ -49,12 +49,14 @@ import com.nutritrack.app.resources.amount_type_serving_weight
 import com.nutritrack.app.resources.logged_servings
 import com.nutritrack.app.resources.logged_servings_fraction
 import com.nutritrack.app.resources.unit_ml
+import com.nutritrack.app.resources.amount_off_copy_note
 import com.nutritrack.app.resources.amount_one_package
 import com.nutritrack.app.resources.amount_one_serving
 import com.nutritrack.app.resources.amount_unit
 import com.nutritrack.app.resources.amount_unit_package
 import com.nutritrack.app.resources.amount_unit_serving
 import com.nutritrack.app.resources.entry_meal
+import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.source_recipe
 import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.UnitAmountState
@@ -301,9 +303,12 @@ internal fun AmountSheet(
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
-    // Loaded again when the user types the weight of a serving here (an ml product as a recipe ingredient).
+    // Loaded again when the user types the weight of a serving here (an ml product as a recipe ingredient); an Open
+    // Food Facts product is copied into the user's products first, and the sheet goes on with the copy.
     var loadVersion by remember { mutableIntStateOf(0) }
-    val loaded by produceState<LoadedTarget?>(null, target, loadVersion) { value = app.loadForSheet(target) }
+    var copy by remember { mutableStateOf<ProductRef?>(null) }
+    val shown = copy?.let { ref -> (target as? AmountTarget.Food)?.copy(ref = ref) } ?: target
+    val loaded by produceState<LoadedTarget?>(null, shown, loadVersion) { value = app.loadForSheet(shown) }
     val today by produceState<LocalDate?>(null) { value = app.io { diary.today() } }
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     var epochDay by rememberSaveable { mutableIntStateOf(initialDate?.epochDay() ?: 0) }
@@ -357,12 +362,16 @@ internal fun AmountSheet(
             val item = loaded
             Text(item?.name ?: target.name, style = MaterialTheme.typography.titleLarge)
             val source = when {
+                item?.product?.copiedFromOff == true -> stringResource(Res.string.source_off_copy)
                 item?.product != null -> stringResource(DiaryTexts.source(item.product.source))
                 item?.recipe != null -> stringResource(Res.string.source_recipe)
                 else -> null
             }
             if (source != null) {
                 Text(source, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (forIngredient && item?.product?.openFoodFacts == true) {
+                Text(stringResource(Res.string.amount_off_copy_note), style = MaterialTheme.typography.bodyMedium)
             }
             if (item != null && item.product == null && target is AmountTarget.Food) {
                 // The food is not on the phone and the server gave no answer: a failed operation, said in place.
@@ -494,8 +503,11 @@ internal fun AmountSheet(
         ServingWeightDialog(
             product = weighable,
             onSave = { grams ->
-                val foodId = weighable.foodId
-                if (foodId != null) scope.launch { app.io { servingWeights.save(foodId, grams) }; loadVersion++ }
+                scope.launch {
+                    val foodId = app.io { userProducts.ingredientFood(weighable.ref)?.also { servingWeights.save(it, grams) } }
+                    if (foodId != null && weighable.foodId == null) copy = ProductRef.food(foodId)
+                    loadVersion++
+                }
                 typingWeight = false
             },
             onDismiss = { typingWeight = false },

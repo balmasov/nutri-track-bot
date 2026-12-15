@@ -95,11 +95,11 @@ Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighP
 version silently: `start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with
 `discardUnfinished = true`. Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
 
-**Schema changes are migrations.** The schema version is 7: `sqldelight/migrations/1.sqm` takes a stage 1 database
+**Schema changes are migrations.** The schema version is 8: `sqldelight/migrations/1.sqm` takes a stage 1 database
 (version 1, snapshot in `sqldelight/databases/1.db`) to version 2, `2.sqm` adds `recipe_version.cooking_at` (when
 "Start cooking" was tapped; snapshot `2.db`), `3.sqm` two Settings columns, `4.sqm` meal reminders, `5.sqm` how a
 food logged by dry/raw or cooked weight was weighed (snapshot `5.db`), `6.sqm` the unit of an entry's amount and the
-weight of an ml serving (snapshot `6.db`), and `verifySqlDelightMigration` checks that
+weight of an ml serving (snapshot `6.db`), `7.sqm` where a product of the user's came from (snapshot `7.db`), and `verifySqlDelightMigration` checks that
 the result equals a fresh database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it adds user data, also into
 the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore). A new nullable column needs
 no new format version: `cooking_at` is in the backup, and a backup without it restores with `null`.
@@ -920,4 +920,14 @@ Screenshots 84–90 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 3. New recipe → maple syrup as an ingredient: the volume note, Add off; "Ввести вес одной порции" 80 g → г and унц.
    appear; 80 g is added with 210 kcal.
 4. EN at 200 %: Recent "1 serving (60 ml)" wraps next to a readable name; the sheet offers ml, g, oz, serving, package.
+
+## Open Food Facts products as recipe ingredients (S3-01 part 3)
+
+An Open Food Facts product picked as a recipe ingredient (scanner, Recent, Frequent) is copied into My products, the
+tables of Add from label: values per 100 g, label serving, package and barcode, with `food_barcode_user.origin =
+'off'` (migration `7.sqm`, in the backup). Picking it again, or scanning its barcode, finds the copy. The sheet and My
+products say "Open Food Facts (ODbL), copied to My products"; the copy can be edited like any product of the user's.
+An Open Food Facts drink whose serving is a volume ("1 portion (330 ml)") is measured in ml and needs the weight of a
+serving to be an ingredient, as in part 2. Tests: `OffIngredientTest`, `OffOriginMigrationTest`, `ScannerStateTest`,
+`IngredientPickerTest`. Screenshots 91–94 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 

@@ -40,6 +40,8 @@ class MyProductsService(
         val per100: Nutrients,
         val servingSize: Double?,
         val servingText: String?,
+        /** Copied from Open Food Facts to be a recipe ingredient, not typed from the label. */
+        val fromOpenFoodFacts: Boolean = false,
     )
 
     /** What a product was before an edit, so Undo puts back exactly that (rows as stored). */
@@ -152,6 +154,7 @@ class MyProductsService(
             per100 = Nutrients(kcal_100g, protein_100g, fat_100g, carbs_100g),
             servingSize = serving?.serving_size,
             servingText = serving?.household_text,
+            fromOpenFoodFacts = q.userBarcodeOriginOf(id).executeAsOneOrNull()?.origin == UserProductService.ORIGIN_OFF,
         )
     }
 

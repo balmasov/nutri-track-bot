@@ -124,6 +124,8 @@
     <string name="source_fdc_branded">Label (USDA Branded)</string>
     <string name="source_off">Open Food Facts</string>
     <string name="source_user">Added by you</string>
+    <string name="source_off_copy">Open Food Facts (ODbL), copied to My products</string>
+    <string name="amount_off_copy_note">Adding it copies this Open Food Facts product to My products, where you can check and edit it.</string>
     <string name="source_recipe">Your recipe, per 100&#160;g cooked</string>
     <string name="amount_unit">Unit</string>
     <string name="amount_log">Log</string>
@@ -463,7 +465,6 @@
     <string name="scanner_implausible_values">Per 100 g: %1$s</string>
     <string name="scanner_enter_from_label">Enter from label</string>
     <string name="scanner_use_anyway">Use anyway</string>
-    <string name="scanner_not_ingredient">This product comes from Open Food Facts, so it can’t be a recipe ingredient. Add it from its label to use it in recipes.</string>
     <string name="scanner_code_label">Barcode digits</string>
     <string name="scanner_code_hint">8, 12 or 13 digits under the bars</string>
     <string name="scanner_code_wrong_length">A barcode has 8, 12 or 13 digits</string>
