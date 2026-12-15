@@ -10,3 +10,20 @@ fun interface FileSharer {
 
 @Composable
 expect fun rememberFileSharer(): FileSharer
+
+/** Saves a file the app made where the user chooses (the system file picker, no storage permission). */
+fun interface FileSaver {
+    fun save(fileName: String, bytes: ByteArray)
+}
+
+/** @param onSaved true once written; false when it could not be written. Not called when the user cancels. */
+@Composable
+expect fun rememberFileSaver(mimeType: String, onSaved: (Boolean) -> Unit): FileSaver
+
+/** Puts text on the system clipboard. */
+fun interface TextCopier {
+    fun copy(label: String, text: String)
+}
+
+@Composable
+expect fun rememberTextCopier(): TextCopier

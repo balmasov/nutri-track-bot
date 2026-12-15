@@ -3,6 +3,7 @@ package com.nutritrack.app
 import android.app.Application
 import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.crash.AndroidCrashLog
 import com.nutritrack.app.packs.AppCoreOwner
 import com.nutritrack.app.packs.WorkManagerPackDownloads
 import com.nutritrack.app.reminders.AndroidReminderAlarms
@@ -19,6 +20,14 @@ import java.io.File
  * activity, or by a pack download the system started without it ([AppCoreOwner]).
  */
 class NutriTrackApplication : Application(), AppCoreOwner {
+    /** The last crash's report, kept on this phone (More → About); installed first thing, so it catches start-up. */
+    private val crashLog by lazy { AndroidCrashLog(filesDir, BuildConfig.VERSION_NAME) }
+
+    override fun onCreate() {
+        super.onCreate()
+        crashLog.install()
+    }
+
     override val appCore: AppCore by lazy {
         val drivers = DriverFactory(this)
         val core = NutriCore(createDatabase(drivers.createDriver()), server(drivers))
@@ -27,6 +36,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             AndroidBackup.automatic(this, core),
             WorkManagerPackDownloads(this, core.packs),
             AndroidReminderAlarms(this, core),
+            crashLog,
         )
     }
 

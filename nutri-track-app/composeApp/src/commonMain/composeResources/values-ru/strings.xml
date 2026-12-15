@@ -630,4 +630,22 @@
     <string name="reminder_question_lunch">Обед?</string>
     <string name="reminder_question_dinner">Ужин?</string>
     <string name="reminder_question_snack">Перекус?</string>
+
+    <!-- Stage 3, part 5: crash report -->
+    <string name="crash_offer_title">В прошлый раз что-то пошло не так</string>
+    <string name="crash_offer_text">Приложение неожиданно закрылось. Посмотреть отчёт? Он остаётся на телефоне, пока вы сами им не поделитесь.</string>
+    <string name="crash_offer_see">Посмотреть отчёт</string>
+    <string name="crash_offer_later">Не сейчас</string>
+    <string name="crash_title">Отчёт о сбое</string>
+    <string name="crash_note">Приложение ничего не отправляет. Прочитайте отчёт, прежде чем делиться: в нём может быть название продукта или другой текст из приложения.</string>
+    <string name="crash_copy">Копировать</string>
+    <string name="crash_save">Сохранить</string>
+    <string name="crash_share">Поделиться</string>
+    <string name="crash_delete">Удалить</string>
+    <string name="crash_copied">Скопировано</string>
+    <string name="crash_saved">Сохранено</string>
+    <string name="crash_save_failed">Не удалось сохранить файл.</string>
+    <string name="crash_none">Отчётов о сбоях на телефоне нет.</string>
+    <string name="about_crash">Последний отчёт о сбое</string>
+    <string name="about_crash_state">%1$s · только на этом телефоне</string>
 </resources>

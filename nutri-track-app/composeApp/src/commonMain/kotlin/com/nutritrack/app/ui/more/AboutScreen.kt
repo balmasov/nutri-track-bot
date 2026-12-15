@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.about_crash
 import com.nutritrack.app.resources.about_free
 import com.nutritrack.app.resources.about_licence
 import com.nutritrack.app.resources.about_licence_state
@@ -36,7 +37,13 @@ const val APP_VERSION = "0.1"
  * "not a medical device" note that Google Play asks health apps to show.
  */
 @Composable
-fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier, version: String = APP_VERSION) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    version: String = APP_VERSION,
+    crashReportState: String? = null,
+    onCrashReport: () -> Unit = {},
+) {
     val uriHandler = LocalUriHandler.current
     Scaffold(
         modifier = modifier,
@@ -62,6 +69,15 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier, version: Stri
                     supportingContent = { Text(SOURCE_CODE_URL) },
                     modifier = Modifier.clickable { uriHandler.openUri(SOURCE_CODE_URL) },
                 )
+            }
+            if (crashReportState != null) {
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.about_crash)) },
+                        supportingContent = { Text(crashReportState) },
+                        modifier = Modifier.clickable(onClick = onCrashReport),
+                    )
+                }
             }
             item {
                 Text(

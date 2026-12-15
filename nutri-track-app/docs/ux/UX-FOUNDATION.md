@@ -48,6 +48,9 @@ Android Auto Backup facts in 6.5, which are **[R]**.
   My yields shows each food's factor in use with its source; Edit types a factor, which measured cooks still
   outrank; Delete forgets the food's factors. Recipe detail, versions, Edit, Archive and weight-only results were
   already built in stage 2.
+- *Crash reports* (5.3): the last crash's report stays on the phone; the next start offers it once; About keeps it
+  with Share, Copy, Save and Delete; the screen warns that it may contain a bit of text from the app. Privacy links
+  the source code.
 - *Reminders* (5.4): a switch and "around 13:00" per meal, all off; "Skip if I already logged this meal" on by
   default; notifications asked on the first switch-on; inexact `setWindow` alarms (10 minutes) in the diary's zone,
   set again after a reboot, an update and a time or zone change; the text is the meal as a question ("Lunch?").

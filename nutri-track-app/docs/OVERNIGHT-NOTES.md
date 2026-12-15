@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 5.4 (Reminders) done._
+_Updated after each part. Latest update: Part 5.5 (crash reports) done._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -16,6 +16,7 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
 | 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | green |
 | 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | green |
 | 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | see PR |
+| 5.5 Crash reports | PR_55 | `feature/app-crash-reports` | #29 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -43,6 +44,9 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
 - **Part 5.4 Reminders:** More → Reminders: a switch and "around 13:00" per meal, all off; "Skip if I already
   logged this meal" on; notifications asked on the first switch-on; inexact alarms set again after a reboot; the
   notification is "Ужин?" / "Dinner?". Migration 4. Local CI: 537 tests, 0 skipped. Screenshots 52–58.
+- **Part 5.5 Crash reports:** the last crash's report stays on the phone; the next start offers it once; About
+  keeps it with Share, Copy, Save and Delete. Privacy now links the source code. Local CI: 539 tests, 0 skipped.
+  Screenshots 60–66.
 - **Emulator note:** around 21:25 the emulator's display went black (the graphics stopped drawing, the app was
   fine). I restarted the emulator; it booted from its saved quick-boot snapshot, so the emulator's app data went
   back to an earlier state of the evening (test data only: some diary entries, the Granola edit and the yields
@@ -69,6 +73,8 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
 8. Reminders on the phone: turn on Lunch → allow notifications → set it a few minutes ahead → the "Lunch?"
    notification comes within about 10 minutes. Log lunch, set it ahead again → no notification. Restart the phone
    → the reminder still comes the next day.
+9. Crash report: there is no button to crash the app; with the phone on USB run `adb shell am crash
+   com.nutritrack.app`, open the app → "See the report" → Share it to yourself.
 
 ### Open questions (most important first)
 1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
@@ -86,8 +92,8 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
    move with you when you travel). Confirm or change.
 5. **Decided: the activity log is in memory only** (last 100 requests, gone when the app closes or on Clear), so
    no search text outlives the log, as the prompt asked. UX Revision 2 had made the log P3; the prompt asked for it,
-   so it is built. The 3.12 sketch's "privacy policy" and "source code" links are not on the screen: there is no
-   published address for either. Give me the URLs, or confirm leaving them out.
+   so it is built. The source code link is on the screen since part 5.5 (I had missed that About already has the
+   address); the privacy policy link is not, because there is no published policy. Give me its URL, or confirm.
 6. **Decided: the CSV uses the bot's format** (comma separated, dot decimals, English column names, UTF-8 with a
    BOM). Google Sheets and LibreOffice open it as it is; Russian Excel may expect semicolons and decimal commas and
    then puts everything in one column (Data → From Text fixes it). The alternative is a semicolon file for Russian.
@@ -116,6 +122,19 @@ _Updated after each part. Latest update: Part 5.4 (Reminders) done._
     gets in the way.
 16. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
     `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 5.5: Crash reports
+
+**Already present:** nothing (no crash handler, no About row).
+
+**Built:** `CrashReports` / `CrashReportText` (common), `AndroidCrashLog` (uncaught exception handler, one file),
+`CrashOffer` (next start, once), `CrashReportScreen` and its route from About; `FileSaver` and `TextCopier` next to
+`FileSharer`. Also: Privacy links the source code. Details: README "Crash reports".
+
+**Checked on the emulator:** a real crash (`am crash`), the offer in RU, the report, Copy, Share, Save picker, no
+second offer, the About row, Delete; EN at 200 %. The test report is deleted.
 
 ---
 

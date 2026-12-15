@@ -657,4 +657,23 @@
     <string name="reminder_question_lunch">Lunch?</string>
     <string name="reminder_question_dinner">Dinner?</string>
     <string name="reminder_question_snack">Snack?</string>
+
+    <!-- Stage 3, part 5: crash report -->
+    <string name="crash_offer_title">Something went wrong last time</string>
+    <string name="crash_offer_text">The app stopped unexpectedly. See the report? It stays on this phone unless you share it.</string>
+    <string name="crash_offer_see">See the report</string>
+    <string name="crash_offer_later">Not now</string>
+    <string name="crash_title">Crash report</string>
+    <string name="crash_note">The app sends nothing. Read the report before you share it: it may contain a food name or another bit of text from the app.</string>
+    <string name="crash_copy">Copy</string>
+    <string name="crash_save">Save</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_delete">Delete</string>
+    <string name="crash_copied">Copied</string>
+    <string name="crash_saved">Saved</string>
+    <string name="crash_save_failed">Couldn’t save the file.</string>
+    <string name="crash_none">No crash report on this phone.</string>
+    <string name="about_crash">Last crash report</string>
+    <!-- %1$s: date and time -->
+    <string name="about_crash_state">%1$s · on this phone only</string>
 </resources>

@@ -8,6 +8,7 @@ import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.LocalNutriCore
 import com.nutritrack.app.ui.backup.AutomaticBackupEffect
+import com.nutritrack.app.ui.crash.CrashOffer
 import com.nutritrack.app.ui.navigation.NutriAppShell
 import com.nutritrack.app.ui.onboarding.FirstRunGate
 import com.nutritrack.app.ui.theme.AppearanceSettings
@@ -31,6 +32,7 @@ fun NutriApp(
         AutomaticBackupEffect(core.backup)
         NutriTheme(appearance ?: stored ?: AppearanceSettings()) {
             FirstRunGate(core.firstRun, core.backup) { NutriAppShell(coachMode = coachMode) }
+            CrashOffer(core)
         }
     }
 }
