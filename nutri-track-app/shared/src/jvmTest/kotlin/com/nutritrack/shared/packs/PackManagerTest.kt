@@ -203,8 +203,9 @@ class PackManagerTest {
         inFile.close()
         assertEquals(mapOf(1L to 1L, 2L to 0L, 3L to 1L, 4L to 1L, 5L to 0L, 6L to 0L), flags)
 
-        assertEquals(PackOutcome.INSTALLED, packs.install(PackKind.GENERIC))
-        // On the phone only oil (884 kcal) is above the app's 400.
+        val strict = NutriCore(core.database, server.access(folder.absolutePath, DriverFactory()::openPack), clock, energyDenseKcal = 400.0)
+        assertEquals(PackOutcome.INSTALLED, strict.packs.install(PackKind.GENERIC))
+        // On the phone only oil (884 kcal) is above this app's 400.
         assertEquals(listOf(4L), (1L..6L).filter { core.foods.findById(it)!!.energyDense })
 
         // An update of foods that are already here recomputes the flag too, and with the configured threshold.

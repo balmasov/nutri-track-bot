@@ -21,6 +21,7 @@ import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.navigation.DiaryGraph
 import com.nutritrack.app.ui.onboarding.FirstRunCard
+import com.nutritrack.app.ui.onboarding.LiteOfferCard
 import com.nutritrack.app.ui.onboarding.FirstRunStage
 import com.nutritrack.app.ui.recipes.CookingBanner
 import com.nutritrack.app.ui.scanner.ScannerScreen
@@ -98,6 +99,16 @@ fun NavGraphBuilder.diaryGraph(
                         // A recipe that waits for its cooked weight: the way back to it, hours later.
                         if (onEnterCookedWeight != null) {
                             CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                        }
+                        // The lite offer: claimed (shown once ever) when it is due; it stays until answered.
+                        var liteOffer by rememberSaveable { mutableStateOf<Boolean?>(null) }
+                        LaunchedEffect(currentToday) { if (liteOffer == null) liteOffer = app.io { this.liteOffer.claim() } }
+                        if (liteOffer == true) {
+                            LiteOfferCard(
+                                onTry = { liteOffer = false; app.write({ this.liteOffer.accept() }) },
+                                onNoThanks = { liteOffer = false },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
                         }
                         val stage = app.firstRun.stage
                         if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {

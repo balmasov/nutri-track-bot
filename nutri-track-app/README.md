@@ -931,3 +931,14 @@ An Open Food Facts drink whose serving is a volume ("1 portion (330 ml)") is mea
 serving to be an ingredient, as in part 2. Tests: `OffIngredientTest`, `OffOriginMigrationTest`, `ScannerStateTest`,
 `IngredientPickerTest`. Screenshots 91–94 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 
+## Lite mode (S3-01 part 4)
+
+Settings → What to track: Full, or "Lite: calories and protein". In lite mode the diary summary, Goals and the week
+report show calories and protein only, and Recent and Frequent list only foods with at least the energy-dense
+threshold per 100 g (a neutral note says so; the search finds everything; recipe ingredients are not filtered).
+After a week of use with at least 3 of the last 7 days empty, the diary offers lite mode once ("Want a lighter way to
+log?", `LiteOffer`); the mode and the offer date are in the backup. The threshold and the offer rule are build
+settings with the bot's names and defaults: `-PLITE_ENERGY_DENSE_KCAL=250`, `-PLITE_OFFER_MIN_DAYS_OF_USE=7`,
+`-PLITE_OFFER_WINDOW_DAYS=7`, `-PLITE_OFFER_MIN_MISSED_DAYS=3` (or environment variables). Tests: `LiteOfferTest`,
+`LiteTest`. Screenshots 95–99 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+

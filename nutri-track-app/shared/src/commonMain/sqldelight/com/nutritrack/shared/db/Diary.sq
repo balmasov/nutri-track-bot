@@ -148,13 +148,13 @@ WHERE local_date BETWEEN ? AND ? AND deleted_at IS NULL
 GROUP BY local_date ORDER BY local_date;
 
 -- Repeatable items (a food, an Open Food Facts product, or a recipe whatever its version) of entries with an
--- amount, newest first; archived recipes are left out. Energy density: the food's flag, else the product's or
--- the recipe's latest ready version's kcal per 100 g.
+-- amount, newest first; archived recipes are left out. kcal_100g, for energy density with the app's configured
+-- threshold (S3-01 part 4, read here so a changed threshold applies at once): the food's, else the product's, else the
+-- recipe's latest ready version's per 100 g cooked.
 repeatItems:
 SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.servings, e.weighed_as, e.amount_unit,
        e.local_date,
-       f.energy_dense AS food_energy_dense,
-       coalesce(o.kcal_100g, (SELECT lv.kcal_100g_cooked FROM recipe_version lv
+       coalesce(f.kcal_100g, o.kcal_100g, (SELECT lv.kcal_100g_cooked FROM recipe_version lv
                               WHERE lv.recipe_id = v.recipe_id AND lv.status = 'ready'
                               ORDER BY lv.version_no DESC LIMIT 1)) AS kcal_100g
 FROM diary_entry e

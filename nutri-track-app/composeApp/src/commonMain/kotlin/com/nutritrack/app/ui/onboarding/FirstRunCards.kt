@@ -47,6 +47,10 @@ import com.nutritrack.app.resources.goal_offer_more
 import com.nutritrack.app.resources.goal_offer_question
 import com.nutritrack.app.resources.goal_offer_save
 import com.nutritrack.app.resources.goal_offer_skip
+import com.nutritrack.app.resources.lite_offer_no
+import com.nutritrack.app.resources.lite_offer_text
+import com.nutritrack.app.resources.lite_offer_title
+import com.nutritrack.app.resources.lite_offer_try
 import com.nutritrack.app.resources.ic_search
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.PreviewSurface
@@ -190,6 +194,31 @@ fun GoalOfferCard(
     }
 }
 
+/**
+ * The one-time "Want a lighter way to log?" card (UX foundation 8.3, `LiteOffer`): lite mode counts calories and
+ * protein only. Neutral wording: it offers a shorter way to log, it judges neither the user nor the food.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LiteOfferCard(onTry: () -> Unit, onNoThanks: () -> Unit, modifier: Modifier = Modifier) {
+    FirstRunSurface(modifier) {
+        Text(
+            stringResource(Res.string.lite_offer_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(stringResource(Res.string.lite_offer_text), style = MaterialTheme.typography.bodyMedium)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = onNoThanks) { Text(stringResource(Res.string.lite_offer_no)) }
+            Button(onClick = onTry) { Text(stringResource(Res.string.lite_offer_try)) }
+        }
+    }
+}
+
 @Composable
 private fun FirstRunSurface(modifier: Modifier, content: @Composable () -> Unit) {
     Card(
@@ -203,6 +232,10 @@ private fun FirstRunSurface(modifier: Modifier, content: @Composable () -> Unit)
 @FoundationPreviews
 @Composable
 private fun FirstLogCardPreview() = PreviewSurface { FirstLogCard(onSearch = {}, onScan = {}, onQuickAdd = {}) }
+
+@FoundationPreviews
+@Composable
+private fun LiteOfferCardPreview() = PreviewSurface { LiteOfferCard(onTry = {}, onNoThanks = {}) }
 
 @FoundationPreviews
 @Composable

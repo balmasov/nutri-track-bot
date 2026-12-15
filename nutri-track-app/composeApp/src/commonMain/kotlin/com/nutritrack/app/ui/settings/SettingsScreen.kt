@@ -52,6 +52,9 @@ import com.nutritrack.app.resources.settings_kcal_eaten
 import com.nutritrack.app.resources.settings_kcal_left
 import com.nutritrack.app.resources.settings_language_system
 import com.nutritrack.app.resources.settings_language_system_current
+import com.nutritrack.app.resources.settings_mode
+import com.nutritrack.app.resources.settings_mode_full
+import com.nutritrack.app.resources.settings_mode_lite
 import com.nutritrack.app.resources.settings_theme
 import com.nutritrack.app.resources.settings_theme_dark
 import com.nutritrack.app.resources.settings_theme_light
@@ -74,6 +77,7 @@ import com.nutritrack.app.ui.theme.dynamicColorSupported
 import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.app.ThemeSetting
 import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.diary.model.UserProfile
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -84,6 +88,7 @@ import org.jetbrains.compose.resources.stringResource
  * @param language the app's own language ("en", "ru"), null when it follows the system
  * @param shownLanguage the language the app is in now ("en" or "ru"), for "System default (English)"
  * @param zoneId the diary's time zone; [followsPhone] when no zone was chosen and it is the phone's
+ * @param lite lite mode: the diary, goals and the week show calories and protein only (UX foundation 8.3)
  */
 internal data class SettingsState(
     val language: String?,
@@ -96,6 +101,7 @@ internal data class SettingsState(
     val zoneId: String,
     val followsPhone: Boolean,
     val phoneZoneId: String,
+    val lite: Boolean = false,
 )
 
 /** The settings the app stores; language, units, calories, theme, wallpaper colours and time zone take effect at once. */
@@ -121,6 +127,7 @@ internal fun SettingsRoute(onBack: () -> Unit) {
                 zoneId = profile.zone.id,
                 followsPhone = profiles.followsDeviceZone(),
                 phoneZoneId = TimeZone.currentSystemDefault().id,
+                lite = profile.lite,
             )
         }
     }
@@ -137,10 +144,11 @@ internal fun SettingsRoute(onBack: () -> Unit) {
         onTheme = { theme -> app.write({ appState.setTheme(theme) }) },
         onDynamic = { on -> app.write({ appState.setDynamicColor(on) }) },
         onZone = { zone -> app.write({ profiles.setZone(zone) }) },
+        onLite = { lite -> app.write({ profiles.setTrackingMode(if (lite) UserProfile.LITE else UserProfile.FULL) }) },
     )
 }
 
-private enum class SettingsDialog { LANGUAGE, UNITS, KCAL, THEME, ZONE }
+private enum class SettingsDialog { LANGUAGE, UNITS, KCAL, MODE, THEME, ZONE }
 
 @Composable
 internal fun SettingsScreen(
@@ -152,6 +160,7 @@ internal fun SettingsScreen(
     onTheme: (ThemeSetting) -> Unit,
     onDynamic: (Boolean) -> Unit,
     onZone: (String?) -> Unit,
+    onLite: (Boolean) -> Unit = {},
 ) {
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
     val languages = listOf(
@@ -170,6 +179,10 @@ internal fun SettingsScreen(
         KcalDisplay.EATEN to stringResource(Res.string.settings_kcal_eaten),
         KcalDisplay.LEFT to stringResource(Res.string.settings_kcal_left),
     )
+    val modes = listOf(
+        false to stringResource(Res.string.settings_mode_full),
+        true to stringResource(Res.string.settings_mode_lite),
+    )
     val themes = listOf(
         ThemeSetting.SYSTEM to stringResource(Res.string.settings_theme_system),
         ThemeSetting.LIGHT to stringResource(Res.string.settings_theme_light),
@@ -182,6 +195,7 @@ internal fun SettingsScreen(
             SettingRow(stringResource(Res.string.welcome_language), languageValue) { dialog = SettingsDialog.LANGUAGE }
             SettingRow(stringResource(Res.string.welcome_units), units.first { it.first == state.unit }.second) { dialog = SettingsDialog.UNITS }
             SettingRow(stringResource(Res.string.settings_kcal), kcal.first { it.first == state.kcalDisplay }.second) { dialog = SettingsDialog.KCAL }
+            SettingRow(stringResource(Res.string.settings_mode), modes.first { it.first == state.lite }.second) { dialog = SettingsDialog.MODE }
             SettingRow(stringResource(Res.string.settings_theme), themes.first { it.first == state.theme }.second) { dialog = SettingsDialog.THEME }
             if (state.dynamicSupported) {
                 ListItem(
@@ -203,6 +217,7 @@ internal fun SettingsScreen(
         SettingsDialog.LANGUAGE -> ChoiceDialog(Res.string.welcome_language, languages, state.language, { dialog = null }) { onLanguage(it) }
         SettingsDialog.UNITS -> ChoiceDialog(Res.string.welcome_units, units, state.unit, { dialog = null }, onUnit)
         SettingsDialog.KCAL -> ChoiceDialog(Res.string.settings_kcal, kcal, state.kcalDisplay, { dialog = null }, onKcal)
+        SettingsDialog.MODE -> ChoiceDialog(Res.string.settings_mode, modes, state.lite, { dialog = null }, onLite)
         SettingsDialog.THEME -> ChoiceDialog(Res.string.settings_theme, themes, state.theme, { dialog = null }, onTheme)
         SettingsDialog.ZONE -> ZoneDialog(state, onDismiss = { dialog = null }, onPick = { dialog = null; onZone(it) })
         null -> Unit

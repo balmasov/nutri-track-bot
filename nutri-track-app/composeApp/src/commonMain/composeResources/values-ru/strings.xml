@@ -557,6 +557,14 @@
     <string name="settings_language_system_current">Как в системе (%1$s)</string>
     <string name="settings_kcal">Калории в итогах дня</string>
     <string name="settings_kcal_eaten">Съедено: «1 450 из 2 000 ккал»</string>
+    <string name="add_food_lite_note">Лайт-режим: продукты от %1$s на 100 г. Все продукты есть в поиске.</string>
+    <string name="lite_offer_title">Записывать проще?</string>
+    <string name="lite_offer_text">В лайт-режиме считаются только калории и белок, а в «Недавних» видны продукты, в 100 г которых больше всего калорий, — так записывать быстрее. Вернуться можно в настройках.</string>
+    <string name="lite_offer_try">Попробовать лайт</string>
+    <string name="lite_offer_no">Нет, спасибо</string>
+    <string name="settings_mode">Что считать</string>
+    <string name="settings_mode_full">Всё</string>
+    <string name="settings_mode_lite">Лайт: калории и белок</string>
     <string name="settings_kcal_left">Остаток: «Осталось 550 ккал»</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_theme_system">Как в системе</string>

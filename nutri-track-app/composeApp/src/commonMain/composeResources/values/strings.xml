@@ -578,6 +578,14 @@
     <string name="settings_language_system_current">System default (%1$s)</string>
     <string name="settings_kcal">Calories in the day's summary</string>
     <string name="settings_kcal_eaten">Eaten: “1,450 of 2,000 kcal”</string>
+    <string name="add_food_lite_note">Lite mode: foods with %1$s or more per 100 g. All foods are in the search.</string>
+    <string name="lite_offer_title">Want a lighter way to log?</string>
+    <string name="lite_offer_text">Lite mode counts only calories and protein, and Recent shows the foods with the most calories per 100 g, so logging takes less time. You can switch back in Settings.</string>
+    <string name="lite_offer_try">Try lite</string>
+    <string name="lite_offer_no">No thanks</string>
+    <string name="settings_mode">What to track</string>
+    <string name="settings_mode_full">Full</string>
+    <string name="settings_mode_lite">Lite: calories and protein</string>
     <string name="settings_kcal_left">Left: “550 kcal left”</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">As in the system</string>
