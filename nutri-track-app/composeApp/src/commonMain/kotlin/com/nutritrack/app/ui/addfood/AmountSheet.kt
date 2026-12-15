@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +44,11 @@ import com.nutritrack.app.resources.action_ok
 import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_date
 import com.nutritrack.app.resources.amount_log
+import com.nutritrack.app.resources.amount_needs_weight
+import com.nutritrack.app.resources.amount_type_serving_weight
+import com.nutritrack.app.resources.logged_servings
+import com.nutritrack.app.resources.logged_servings_fraction
+import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.resources.amount_one_package
 import com.nutritrack.app.resources.amount_one_serving
 import com.nutritrack.app.resources.amount_unit
@@ -62,6 +69,7 @@ import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.diary.model.LastAmount
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.food.model.Nutrients
@@ -70,8 +78,10 @@ import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.recipe.RecipeVersion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the amount sheet logs: a food or product, or a portion of a recipe's latest cooking. */
@@ -83,8 +93,11 @@ sealed interface AmountTarget {
     data class Recipe(val recipeId: Long, override val name: String) : AmountTarget
 }
 
-/** The loaded target: exactly one of [product] and [recipe] is set. */
-internal data class LoadedTarget(val product: Product?, val recipe: RecipeVersion?) {
+/**
+ * The loaded target: exactly one of [product] and [recipe] is set. [last]: the amount of [product] logged last
+ * (the sheet opens on it when the product has no label serving).
+ */
+internal data class LoadedTarget(val product: Product?, val recipe: RecipeVersion?, val last: LastAmount? = null) {
     val name: String? get() = product?.diaryName() ?: recipe?.recipeName
 
     /**
@@ -103,7 +116,7 @@ internal data class LoadedTarget(val product: Product?, val recipe: RecipeVersio
 }
 
 internal fun NutriCore.loadTarget(target: AmountTarget): LoadedTarget = when (target) {
-    is AmountTarget.Food -> LoadedTarget(catalog.find(target.ref), null)
+    is AmountTarget.Food -> LoadedTarget(catalog.find(target.ref), null, diary.lastAmount(target.ref))
     is AmountTarget.Recipe -> LoadedTarget(null, recipeRepository.latestReady(target.recipeId))
 }
 
@@ -119,60 +132,104 @@ internal suspend fun AppCore.loadForSheet(target: AmountTarget): LoadedTarget {
 }
 
 /**
- * A unit of the amount sheet: grams or ounces, or a label serving or the package, whose typed number counts them
- * ("1.5" servings). [grams] of a serving or package is its size in the product's basis unit.
+ * A unit of the amount sheet: grams or ounces, millilitres, or a label serving or the package, whose typed number
+ * counts them ("1.5" servings). The field's amount is always in the product's basis unit (g, or ml for a product
+ * measured by volume): [Serving.grams] and [Package.grams] are sizes in that unit, and a [Weight] of an ml product
+ * converts with the weight of its label serving ([Weight.gramsPerBasis], known from the label or typed by the user;
+ * never a guessed density).
  */
 sealed interface AmountUnit {
-    data class Weight(val unit: DisplayUnit) : AmountUnit
+    data class Weight(val unit: DisplayUnit, val gramsPerBasis: Double = 1.0) : AmountUnit
+
+    /** Millilitres, for a product measured by volume. */
+    data object Volume : AmountUnit
 
     data class Serving(val grams: Double) : AmountUnit
 
     data class Package(val grams: Double) : AmountUnit
 
-    /** A typed number in this unit as grams. */
+    /** A typed number in this unit as an amount in the basis unit. */
     fun toGrams(amount: Double): Double = when (this) {
-        is Weight -> Units.toGrams(amount, unit)
+        is Weight -> Units.toGrams(amount, unit) / gramsPerBasis
+        Volume -> amount
         is Serving -> amount * grams
         is Package -> amount * grams
     }
 
     fun encode(): String = when (this) {
-        is Weight -> unit.name
+        is Weight -> if (gramsPerBasis == 1.0) unit.name else "${unit.name}@$gramsPerBasis"
+        Volume -> "ml"
         is Serving -> "s:$grams"
         is Package -> "p:$grams"
     }
 
     companion object {
         fun decode(text: String): AmountUnit = when {
+            text == "ml" -> Volume
             text.startsWith("s:") -> Serving(text.substring(2).toDouble())
             text.startsWith("p:") -> Package(text.substring(2).toDouble())
+            "@" in text -> Weight(DisplayUnit.valueOf(text.substringBefore("@")), text.substringAfter("@").toDouble())
             else -> Weight(DisplayUnit.valueOf(text))
         }
 
         /**
-         * The units offered for [product] (UX foundation 3.3): g and oz always, then the label serving and the
-         * package when the label gives them.
+         * The units offered for [product] (UX foundation 3.3): g and oz; for a product measured by volume ml instead,
+         * and g and oz only when the weight of its serving is known; then the label serving and the package when the
+         * label gives them.
          */
         fun of(product: Product?): List<AmountUnit> = buildList {
-            add(Weight(DisplayUnit.G))
-            add(Weight(DisplayUnit.OZ))
+            if (product?.volume == true) {
+                add(Volume)
+                product.gramsPerBasisUnit?.let {
+                    add(Weight(DisplayUnit.G, it))
+                    add(Weight(DisplayUnit.OZ, it))
+                }
+            } else {
+                add(Weight(DisplayUnit.G))
+                add(Weight(DisplayUnit.OZ))
+            }
             product?.serving?.size?.takeIf { it > 0 }?.let { add(Serving(it)) }
             product?.packageSize?.takeIf { it > 0 }?.let { add(Package(it)) }
         }
 
         /**
-         * The unit and grams to open with: a last-used amount in the user's unit; else one label serving, as the
-         * label counts it; else 100 g.
+         * The unit and amount to open with, the same from every way in (issue #32):
+         * - [Opening.Logged] (a Recent entry, a repeat): what was logged, servings as servings;
+         * - [Opening.Typed] (an amount typed in the search): that weight, when the product can be weighed;
+         * - otherwise a product with a label serving opens on 1 serving; one without, on the amount logged last
+         *   ([last]); else on 100 g (shown in oz in oz mode) or 100 ml.
          */
-        fun initial(product: Product?, lastGrams: Double?, unit: DisplayUnit): Pair<AmountUnit, Double> {
+        fun initial(product: Product?, opening: Opening, last: LastAmount?, unit: DisplayUnit): Pair<AmountUnit, Double> {
+            val offered = of(product)
+            val plain = if (product?.volume == true) Volume else Weight(unit)
             val serving = product?.serving?.size?.takeIf { it > 0 }
-            return when {
-                lastGrams != null -> Weight(unit) to lastGrams
+            fun logged(grams: Double, servings: Double?): Pair<AmountUnit, Double> =
+                if (servings != null && serving != null) Serving(serving) to servings * serving else plain to grams
+            fun usual(): Pair<AmountUnit, Double> = when {
                 serving != null -> Serving(serving) to serving
-                else -> Weight(unit) to DEFAULT_GRAMS
+                last != null -> logged(last.grams, last.servings)
+                else -> plain to DEFAULT_GRAMS
+            }
+            return when (opening) {
+                is Opening.Logged -> logged(opening.grams, opening.servings)
+                is Opening.Typed -> offered.filterIsInstance<Weight>().firstOrNull { it.unit == opening.unit }
+                    ?.let { it to opening.grams / it.gramsPerBasis } ?: usual()
+                Opening.Usual -> usual()
             }
         }
     }
+}
+
+/** How the amount sheet was opened, for its first amount ([AmountUnit.initial]). */
+sealed interface Opening {
+    /** A weight typed in the search ("oatmeal 60g", "chicken 5 oz"): [grams] shown in [unit]. */
+    data class Typed(val grams: Double, val unit: DisplayUnit) : Opening
+
+    /** What was logged before (a Recent entry, a repeat): [grams] in the basis unit, [servings] if counted so. */
+    data class Logged(val grams: Double, val servings: Double?) : Opening
+
+    /** Anything else: a search result, a scanned product. */
+    data object Usual : Opening
 }
 
 /** A bare weight or volume ("30 g", "100 мл"): it would only repeat the grams shown next to it. */
@@ -183,21 +240,30 @@ internal fun servingDescription(description: String?): String? =
     description?.trim()?.takeIf { it.isNotEmpty() && !bareAmount.matches(it) }
 
 /**
- * What is logged: [grams] always; [servings] when the amount was typed in label servings (their own values);
- * [weigh] when the food was weighed dry/raw or cooked (UX 3.3).
+ * What is logged: [grams] always, in the product's basis unit (ml for a product measured by volume); [servings]
+ * when the amount was typed in label servings (their own values); [weigh] when the food was weighed dry/raw or cooked
+ * (UX 3.3). [weightGrams]: the amount as a weight, null when unknown (an ml product without a serving weight): a
+ * recipe ingredient needs it.
  */
-internal data class AmountChoice(val grams: Double, val servings: Double?, val weigh: WeighChoice? = null)
+internal data class AmountChoice(
+    val grams: Double,
+    val servings: Double?,
+    val weigh: WeighChoice? = null,
+    val weightGrams: Double? = grams,
+)
 
 /** The choice the field stands for: null while it is empty, not a number or zero. */
-internal fun UnitAmountState<AmountUnit>.choice(): AmountChoice? {
+internal fun UnitAmountState<AmountUnit>.choice(product: Product? = null): AmountChoice? {
     val grams = grams?.takeIf { it > 0 } ?: return null
     val servings = (unit as? AmountUnit.Serving)?.let { grams / it.grams }
-    return AmountChoice(grams, servings)
+    val perBasis = if (product == null) 1.0 else product.gramsPerBasisUnit
+    return AmountChoice(grams, servings, weightGrams = perBasis?.let { grams * it })
 }
 
 /** The text of the amount field for [grams] in [unit]: g and oz as everywhere, counts with up to 2 decimals. */
 internal fun Formatters.amountText(grams: Double?, unit: AmountUnit): String = when (unit) {
-    is AmountUnit.Weight -> amountForInput(grams, unit.unit)
+    is AmountUnit.Weight -> amountForInput(grams?.times(unit.gramsPerBasis), unit.unit)
+    AmountUnit.Volume -> amountForInput(grams, DisplayUnit.G)
     is AmountUnit.Serving -> if (grams == null) "" else numbers.decimal(grams / unit.grams, COUNT_FRACTION_DIGITS, grouping = false)
     is AmountUnit.Package -> if (grams == null) "" else numbers.decimal(grams / unit.grams, COUNT_FRACTION_DIGITS, grouping = false)
 }
@@ -211,7 +277,7 @@ internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatte
  * whatever the unit; servings are logged with the label's own per-serving values. Changing the unit keeps the
  * amount exactly (300 g → oz → g is 300 g, not 299.9 g).
  *
- * @param initialGrams the last-used amount; null: one label serving, else 100 g
+ * @param opening what the sheet was opened from, for its first amount ([AmountUnit.initial])
  * @param initialDate the diary day; null for a recipe ingredient (no date and no meal)
  * @param onLog logs the amount for the meal and day; the caller shows the Undo snackbar
  * @param forIngredient the amount of a recipe ingredient: there is no meal to choose and the button says "Add"
@@ -223,7 +289,7 @@ internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatte
 @Composable
 internal fun AmountSheet(
     target: AmountTarget,
-    initialGrams: Double?,
+    opening: Opening,
     initialMeal: Meal,
     initialDate: LocalDate?,
     unit: DisplayUnit,
@@ -235,12 +301,14 @@ internal fun AmountSheet(
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
-    val loaded by produceState<LoadedTarget?>(null, target) { value = app.loadForSheet(target) }
+    // Loaded again when the user types the weight of a serving here (an ml product as a recipe ingredient).
+    var loadVersion by remember { mutableIntStateOf(0) }
+    val loaded by produceState<LoadedTarget?>(null, target, loadVersion) { value = app.loadForSheet(target) }
     val today by produceState<LocalDate?>(null) { value = app.io { diary.today() } }
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     var epochDay by rememberSaveable { mutableIntStateOf(initialDate?.epochDay() ?: 0) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
-    val (startUnit, startGrams) = AmountUnit.initial(null, initialGrams, unit)
+    val (startUnit, startGrams) = AmountUnit.initial(null, opening, null, unit)
     val amount = rememberSaveable(saver = UnitAmountState.saver(format::amountText, { a, u -> u.toGrams(a) }, AmountUnit::encode, AmountUnit::decode)) {
         amountFieldState(startGrams, startUnit, format)
     }
@@ -261,14 +329,25 @@ internal fun AmountSheet(
     var weighDialog by rememberSaveable { mutableStateOf(WeighDialog.NONE) }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    // Once the product is here: with no last-used amount, a product with a label serving opens on 1 serving.
+    // Once the product is here, the opening rule with what it knows: its serving, its unit, the amount logged last.
+    // Not when the user has typed already.
     LaunchedEffect(loaded) {
         val product = loaded?.product ?: return@LaunchedEffect
-        if (openedWithProduct) return@LaunchedEffect
+        if (openedWithProduct) {
+            // The serving weight was just typed: offer grams right away.
+            if (forIngredient && amount.unit == AmountUnit.Volume) {
+                AmountUnit.of(product).firstOrNull { it is AmountUnit.Weight }?.let { amount.changeUnit(it) }
+            }
+            return@LaunchedEffect
+        }
         openedWithProduct = true
-        val (u, grams) = AmountUnit.initial(product, initialGrams, unit)
-        if (u != amount.unit && amount.grams == startGrams) amount.reset(grams, u)
+        val (u, grams) = AmountUnit.initial(product, opening, loaded?.last, unit)
+        if ((u != amount.unit || grams != amount.grams) && amount.unit == startUnit && amount.grams == startGrams) {
+            amount.reset(grams, u)
+        }
     }
+    var typingWeight by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -326,6 +405,14 @@ internal fun AmountSheet(
                     onChange = onChangeFactor?.let { open -> { open(info.rawFoodId) } },
                 )
             }
+            // A recipe adds up grams: a product measured by volume needs the weight of its serving first.
+            val needsWeight = forIngredient && product != null && product.volume && product.gramsPerBasisUnit == null
+            if (needsWeight) {
+                Text(stringResource(Res.string.amount_needs_weight), style = MaterialTheme.typography.bodyMedium)
+                if (product?.serving?.unit == "ml") {
+                    OutlinedButton(onClick = { typingWeight = true }) { Text(stringResource(Res.string.amount_type_serving_weight)) }
+                }
+            }
             val sizeLine = when (val u = amount.unit) {
                 is AmountUnit.Serving -> product?.serving?.let { s ->
                     val size = format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(product, format))
@@ -334,13 +421,13 @@ internal fun AmountSheet(
                 is AmountUnit.Package -> product?.let {
                     stringResource(Res.string.amount_one_package, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
                 }
-                is AmountUnit.Weight -> null
+                is AmountUnit.Weight, AmountUnit.Volume -> null
             }
             if (sizeLine != null) {
                 Text(sizeLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            val plain = amount.choice()
+            val plain = amount.choice(product)?.takeUnless { forIngredient && it.weightGrams == null }
             val weighChoice = if (info != null && weighedAs != null) WeighChoice(info.rawFoodId, weighedAs, info.convert(plain?.grams, weighedAs)) else null
             // Weighed: the conversion's values (raw food × raw grams); without a factor only the food as opened, in its
             // own state; otherwise nothing can be logged yet.
@@ -402,6 +489,19 @@ internal fun AmountSheet(
         ) { DatePicker(pickerState) }
     }
 
+    val weighable = loaded?.product
+    if (typingWeight && weighable != null) {
+        ServingWeightDialog(
+            product = weighable,
+            onSave = { grams ->
+                val foodId = weighable.foodId
+                if (foodId != null) scope.launch { app.io { servingWeights.save(foodId, grams) }; loadVersion++ }
+                typingWeight = false
+            },
+            onDismiss = { typingWeight = false },
+        )
+    }
+
     weigh?.let { info ->
         WeighDialogs(
             info = info,
@@ -419,12 +519,35 @@ internal fun AmountSheet(
 @Composable
 private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit) {
     is AmountUnit.Weight -> format.units.of(unit.unit)
+    AmountUnit.Volume -> stringResource(Res.string.unit_ml)
     is AmountUnit.Serving -> stringResource(Res.string.amount_unit_serving)
     is AmountUnit.Package -> stringResource(Res.string.amount_unit_package)
 }
 
-private fun basisSymbol(product: Product, format: Formatters): String = if (product.basisUnit == "ml") "ml" else format.units.gram
+@Composable
+private fun basisSymbol(product: Product, format: Formatters): String =
+    if (product.volume) stringResource(Res.string.unit_ml) else format.units.gram
 
 private const val DEFAULT_GRAMS = 100.0
 private const val COUNT_FRACTION_DIGITS = 2
 private const val MILLIS_PER_DAY = 86_400_000L
+
+/**
+ * A logged amount as the diary, Recent and the entry sheet show it, in the unit it was logged in (issue #32):
+ * "150 g" (or oz), "60 ml" for a product measured by volume (never shown as grams), "1 serving (60 ml)" for label
+ * servings.
+ */
+@Composable
+internal fun loggedAmount(grams: Double, servings: Double?, amountUnit: String, unit: DisplayUnit): String {
+    val format = LocalFormatters.current
+    val amount = if (amountUnit == Units.ML) {
+        format.withUnit(format.numbers.decimal(grams, 1), stringResource(Res.string.unit_ml))
+    } else {
+        format.amountWithUnit(grams, unit)
+    }
+    if (servings == null) return amount
+    val count = format.numbers.decimal(servings, COUNT_FRACTION_DIGITS, grouping = false)
+    // Whole numbers use the plural, decimals the _fraction string (as the spoken units).
+    return if (servings % 1.0 == 0.0) pluralStringResource(Res.plurals.logged_servings, servings.toInt(), count, amount)
+    else stringResource(Res.string.logged_servings_fraction, count, amount)
+}

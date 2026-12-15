@@ -98,7 +98,8 @@ class DiaryWeighedMigrationTest {
         // cid, name, type, notnull, default, pk
         val columns = rows(fresh, "PRAGMA table_info(diary_entry)", 6)
         assertEquals(columns, rows(migrated, "PRAGMA table_info(diary_entry)", 6))
-        assertEquals(listOf("weighed_as", "other_grams", "yield_factor", "yield_source"), columns.takeLast(4).map { it[1] })
+        val names = columns.map { it[1] }
+        assertEquals(listOf("weighed_as", "other_grams", "yield_factor", "yield_source"), names.subList(names.indexOf("weighed_as"), names.indexOf("weighed_as") + 4))
         val indexes = "SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name"
         assertEquals(rows(fresh, indexes, 1), rows(migrated, indexes, 1))
     }

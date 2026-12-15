@@ -5,6 +5,8 @@ import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DayTotal
 import com.nutritrack.shared.diary.model.DeletedSavedMeal
 import com.nutritrack.shared.diary.model.DiaryEntry
+import com.nutritrack.shared.diary.model.LastAmount
+import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.NewEntry
 import com.nutritrack.shared.diary.model.RepeatCandidate
@@ -369,7 +371,13 @@ class DiaryService(
     }
 
     private fun DiaryEntry.asNew() = NewEntry(meal, foodId, recipeVersionId, savedMealId, description, grams,
-        Nutrients(kcal, protein, fat, carbs), source, offCode, servings, weighed)
+        Nutrients(kcal, protein, fat, carbs), source, offCode, servings, weighed, amountUnit)
+
+    /** The latest amount logged of [ref] (not by dry/raw or cooked weight); null when it was never logged. */
+    fun lastAmount(ref: ProductRef): LastAmount? = when (ref) {
+        is ProductRef.Food -> repository.lastAmount(ref.foodId, null)
+        is ProductRef.Off -> repository.lastAmount(null, ref.code)
+    }
 
     companion object {
         const val UNDO_MINUTES = 5
@@ -423,7 +431,8 @@ class DiaryService(
 
         /**
          * Diary entry for a product: with [servings] (and a label serving) the snapshot is the stored per-serving
-         * values × servings and grams = servings × serving size; otherwise per 100 g × grams.
+         * values × servings and grams = servings × serving size; otherwise per 100 g × grams. Amounts are in the
+         * product's basis unit: millilitres for a product measured by volume (never turned into grams).
          */
         fun productEntry(product: Product, grams: Double?, servings: Double?, meal: Meal, savedMealId: Long?): NewEntry {
             val serving = product.serving
@@ -440,13 +449,16 @@ class DiaryService(
                 n = product.forGrams(amount)
             }
             return NewEntry(meal, product.foodId, null, savedMealId, product.diaryName(), amount, n,
-                product.source.dbValue, product.offCode, loggedServings)
+                product.source.dbValue, product.offCode, loggedServings, amountUnit = amountUnitOf(product.basisUnit))
         }
 
         private fun foodEntry(food: FoodItem, grams: Double, meal: Meal, savedMealId: Long?): NewEntry {
             val amount = round1(grams)
             return NewEntry(meal, food.id, null, savedMealId, Product.diaryName(food.name, food.brand), amount,
-                snapshot(food, amount), food.source.dbValue)
+                snapshot(food, amount), food.source.dbValue, amountUnit = amountUnitOf(food.basisUnit))
         }
+
+        /** The unit of an amount in [basisUnit]: `ml` for a product measured by volume, else `g`. */
+        fun amountUnitOf(basisUnit: String): String = if (basisUnit == Units.ML) Units.ML else Units.G
     }
 }

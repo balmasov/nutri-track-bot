@@ -90,11 +90,12 @@ object LabelInput {
 /**
  * Parses a label serving size: `40 g`, `1.4 oz`, `240 ml`, `8 fl oz`, or the household text as printed
  * (`1/4 cup (40g)`, `1 can (355 mL)`): the last weight or volume in the text is used, ounces converted to grams and
- * fluid ounces to millilitres. A bare number is grams.
+ * fluid ounces to millilitres. A bare number is grams. When the serving is a volume and the label also prints its
+ * weight (`1 tbsp (15 g / 14 ml)`), that weight is kept too ([grams]).
  */
 object ServingInput {
-    /** Size in [unit] (`g` or `ml`); [text] is what the user typed. */
-    data class Serving(val size: Double, val unit: String, val text: String)
+    /** Size in [unit] (`g` or `ml`); [text] is what the user typed; [grams]: the weight of an ml serving, if printed. */
+    data class Serving(val size: Double, val unit: String, val text: String, val grams: Double? = null)
 
     private val AMOUNT = Regex(
         "(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(fl\\.?\\s*oz|oz|ounces?|унц(?:ия|ии|ий)?|g|gr|grams?|г|гр|грамм(?:а|ов)?" +
@@ -112,6 +113,7 @@ object ServingInput {
             return if (grams > 0) Serving(grams, "g", "$input g") else null
         }
         var last: Serving? = null
+        var weight: Double? = null
         for (m in AMOUNT.findAll(input)) {
             val value = TextNumbers.parse(m.groupValues[1])
             val unit = m.groupValues[2].lowercase().replace(UNIT_NOISE, "")
@@ -121,8 +123,10 @@ object ServingInput {
                 unit == "ml" || unit == "мл" || unit.startsWith("milli") -> Serving(value, "ml", input)
                 else -> Serving(value, "g", input)
             }
+            if (last.unit == "g") weight = last.size
         }
         if (last == null || last.size <= 0 || last.size > 5000) return null
-        return Serving(roundHalfUp(last.size * 10) / 10.0, last.unit, last.text)
+        val grams = weight?.takeIf { last.unit == "ml" && it > 0 && it <= 5000 }?.let { roundHalfUp(it * 10) / 10.0 }
+        return Serving(roundHalfUp(last.size * 10) / 10.0, last.unit, last.text, grams)
     }
 }

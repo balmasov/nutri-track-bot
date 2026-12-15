@@ -13,7 +13,11 @@ import com.nutritrack.shared.food.model.PrepState
  * Resolves a [ProductRef] to a [Product]: foods of the `food` table with their label serving and package size
  * (`branded_serving`), or Open Food Facts products read from `off_product` (kept apart, ODbL).
  */
-class ProductCatalog(private val foods: FoodRepository, private val offProducts: OffProductRepository) {
+class ProductCatalog(
+    private val foods: FoodRepository,
+    private val offProducts: OffProductRepository,
+    private val servingWeights: ServingWeights? = null,
+) {
 
     fun find(ref: ProductRef): Product? = when (ref) {
         is ProductRef.Food -> foods.findById(ref.foodId)?.let(::of)
@@ -22,9 +26,12 @@ class ProductCatalog(private val foods: FoodRepository, private val offProducts:
 
     fun of(food: FoodItem): Product {
         val branded = foods.brandedServing(food.id)
+        val serving = branded?.let(::labelServing)
+        // The weight of an ml serving, when the label gave it or the user typed it (never a guessed density).
+        val servingGrams = if (serving?.unit == "ml") servingWeights?.of(food.id)?.grams else null
         return Product(
             ProductRef.food(food.id), food.name, food.brand, food.source, food.confidence, food.state,
-            food.basisUnit, food.per100, branded?.let(::labelServing), branded?.packageSize,
+            food.basisUnit, food.per100, serving, branded?.packageSize, servingGrams,
         )
     }
 

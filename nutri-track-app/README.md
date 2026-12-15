@@ -95,10 +95,11 @@ Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighP
 version silently: `start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with
 `discardUnfinished = true`. Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
 
-**Schema changes are migrations.** The schema version is 6: `sqldelight/migrations/1.sqm` takes a stage 1 database
+**Schema changes are migrations.** The schema version is 7: `sqldelight/migrations/1.sqm` takes a stage 1 database
 (version 1, snapshot in `sqldelight/databases/1.db`) to version 2, `2.sqm` adds `recipe_version.cooking_at` (when
 "Start cooking" was tapped; snapshot `2.db`), `3.sqm` two Settings columns, `4.sqm` meal reminders, `5.sqm` how a
-food logged by dry/raw or cooked weight was weighed (snapshot `5.db`), and `verifySqlDelightMigration` checks that
+food logged by dry/raw or cooked weight was weighed (snapshot `5.db`), `6.sqm` the unit of an entry's amount and the
+weight of an ml serving (snapshot `6.db`), and `verifySqlDelightMigration` checks that
 the result equals a fresh database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it adds user data, also into
 the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore). A new nullable column needs
 no new format version: `cooking_at` is in the backup, and a backup without it restores with `null`.
@@ -887,3 +888,36 @@ Screenshots 74–83 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
    Enter both weights 70/182 → ×2.6 → logged; My yields lists buckwheat; Recent shows "100 g cooked" and reopens on
    cooked.
 4. EN at 200 %: the cooked rice entry → raw → "200 g raw ≈ 520 g cooked", 730 kcal, Save; Undo restores it.
+
+## Volume servings and the opening unit (S3-01 part 2)
+
+Issue #32: FDC Branded maple syrup (values per 100 ml, a 60 ml label serving) was shown as "60 g". Notes and open
+questions: [`docs/S3-01-NOTES.md`](docs/S3-01-NOTES.md).
+
+- **An amount keeps its unit.** `diary_entry.amount_unit` is `g` or `ml` (the product's basis unit; migration `6.sqm`
+  fills it for older entries, a restore of an older backup too). The diary, Recent, the entry sheet and the CSV show
+  "60 ml" and "1 serving (60 ml)"; ml stays ml in oz mode. The CSV leaves `grams`/`ounces` empty for an ml entry and
+  writes the amount into its last column, `ml`.
+- **The sheet of a product measured by volume** offers ml, serving and package; g and oz only when the weight of a
+  serving is known (`serving_weight`: printed on the label, "1 tbsp (15 g / 14 ml)", or typed by the user). The app
+  never guesses a density.
+- **One opening rule** for the scanner, the search, Recent and Repeat (`AmountUnit.initial`): what was logged for
+  Recent and Repeat; a typed weight; 1 serving for a label product; else the last amount; else 100 g (or 100 ml).
+- **Recipes add up grams:** a product without a serving weight can't be an ingredient; the sheet says so and offers
+  "Type the weight of one serving". The recipe then counts it per 100 g from that weight.
+- The server stops writing an ml label serving as a gram portion (PR #34 into `master`, V10).
+
+Tests: `DiaryVolumeTest`, `DiaryVolumeMigrationTest`, `OldBackupRestoreTest`, `DiaryCsvExportTest`, `LabelInputsTest`,
+`AmountUnitTest`.
+
+### Manual check (emulator, 2026-12-15)
+
+Screenshots 84–90 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. The phone's maple syrup entry (60, 1 serving) became "1 порция (60 мл)" after the migration.
+2. Maple syrup scanned (typed barcode) from the local server for the first time and again from the phone: both open
+   on 1 serving, units "мл · порц. · упак.". Recent opens it on 1 serving (it opened on "60 г" before).
+3. New recipe → maple syrup as an ingredient: the volume note, Add off; "Ввести вес одной порции" 80 g → г and унц.
+   appear; 80 g is added with 210 kcal.
+4. EN at 200 %: Recent "1 serving (60 ml)" wraps next to a readable name; the sheet offers ml, g, oz, serving, package.
+

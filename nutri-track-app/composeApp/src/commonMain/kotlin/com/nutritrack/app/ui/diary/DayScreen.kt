@@ -128,6 +128,7 @@ import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.food.rawcooked.WeighedAs
+import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.addfood.weighedAmount
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
@@ -680,7 +681,7 @@ private fun MealSection(
                 headline = entryName(entry),
                 value = format.kcalWithUnit(entry.kcal),
                 valueSupporting = entry.grams?.let { grams ->
-                    entry.weighed?.let { weighedAmount(grams, it.state, unit) } ?: format.amountWithUnit(grams, unit)
+                    entry.weighed?.let { weighedAmount(grams, it.state, unit) } ?: loggedAmount(grams, entry.servings, entry.amountUnit, unit)
                 },
                 // While selecting, a tap selects; the check box is drawn for the eye, the row says its state.
                 leading = if (selecting) {

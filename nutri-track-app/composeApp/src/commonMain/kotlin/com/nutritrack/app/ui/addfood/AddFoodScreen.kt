@@ -202,8 +202,11 @@ internal data class SearchNotes(val offline: Boolean, val searchingServer: Boole
 }
 
 /**
+ * @param grams an amount typed in the search, or the amount of a Recent entry ([logged]); null: none
  * @param unit the unit to open on when the user typed one ("chicken 5 oz"); null: the usual unit
  * @param weighed the "I weighed it" position to open on: the one of a Recent entry, or a state typed in the search
+ * @param servings the label servings of a Recent entry
+ * @param logged opened from what was logged (Recent): it opens on that amount, servings as servings
  */
 internal data class SheetRequest(
     val target: AmountTarget,
@@ -211,7 +214,16 @@ internal data class SheetRequest(
     val fromSearch: Boolean,
     val unit: DisplayUnit? = null,
     val weighed: WeighedAs? = null,
+    val servings: Double? = null,
+    val logged: Boolean = false,
 ) {
+    /** How the amount sheet opens (one rule for every way in, [AmountUnit.initial]). */
+    fun opening(displayUnit: DisplayUnit): Opening = when {
+        grams == null -> Opening.Usual
+        logged -> Opening.Logged(grams, servings)
+        else -> Opening.Typed(grams, unit ?: displayUnit)
+    }
+
     companion object {
         /** Keeps the open sheet across a trip to My yields (Change) and back, and across rotation. */
         val saver: Saver<SheetRequest?, Any> = listSaver(
@@ -222,7 +234,7 @@ internal data class SheetRequest(
                         is AmountTarget.Recipe -> "r:" + t.recipeId
                     },
                     r.target.name, r.grams?.toString().orEmpty(), r.fromSearch.toString(), r.unit?.name.orEmpty(),
-                    r.weighed?.name.orEmpty(),
+                    r.weighed?.name.orEmpty(), r.servings?.toString().orEmpty(), r.logged.toString(),
                 )
             },
             restore = { saved ->
@@ -240,6 +252,8 @@ internal data class SheetRequest(
                         (saved[3] as String).toBoolean(),
                         (saved[4] as String).takeIf(String::isNotEmpty)?.let(DisplayUnit::valueOf),
                         (saved[5] as String).takeIf(String::isNotEmpty)?.let(WeighedAs::valueOf),
+                        (saved[6] as String).toDoubleOrNull(),
+                        (saved[7] as String).toBoolean(),
                     )
                 }
             },
@@ -467,11 +481,16 @@ private fun FoodSearchScreen(
                     }
                     items(rows.orEmpty(), key = { it.key }) { candidate ->
                         val amount = candidate.weighedState?.let { weighedAmount(candidate.grams, it, unit) }
-                            ?: format.amountWithUnit(candidate.grams, unit)
+                            ?: loggedAmount(candidate.grams, candidate.servings, candidate.amountUnit, unit)
                         NutriListRow(
                             headline = candidate.description,
                             valueSupporting = amount,
-                            onClick = { candidate.target()?.let { sheet = SheetRequest(it, candidate.grams, fromSearch = false, weighed = candidate.weighedAs) } },
+                            onClick = {
+                                candidate.target()?.let {
+                                    sheet = SheetRequest(it, candidate.grams, fromSearch = false, weighed = candidate.weighedAs,
+                                        servings = candidate.servings, logged = true)
+                                }
+                            },
                             trailingAction = {
                                 RowActionButton(
                                     painterResource(Res.drawable.ic_add),
@@ -480,6 +499,10 @@ private fun FoodSearchScreen(
                                         val foodId = candidate.foodId
                                         when {
                                             picker == null -> if (date != null) logger.repeat(candidate, meal, date)
+                                            // A volume is not a weight: the sheet asks for the serving's weight first.
+                                            candidate.volume -> candidate.target()?.let {
+                                                sheet = SheetRequest(it, candidate.grams, fromSearch = false, servings = candidate.servings, logged = true)
+                                            }
                                             foodId != null -> logger.pick(picker, foodId, candidate.description, candidate.grams)
                                         }
                                         logged(fromSearch = false)
@@ -557,7 +580,7 @@ private fun FoodSearchScreen(
         } else {
             AmountSheet(
                 target = target,
-                initialGrams = request.grams,
+                opening = request.opening(unit),
                 initialMeal = meal,
                 initialDate = date,
                 unit = request.unit ?: unit,
@@ -565,7 +588,8 @@ private fun FoodSearchScreen(
                     if (picker != null) {
                         val foodId = (loaded.product?.ref as? ProductRef.Food)?.foodId
                         val name = loaded.name
-                        if (foodId != null && name != null) logger.pick(picker, foodId, name, choice.grams)
+                        val grams = choice.weightGrams
+                        if (foodId != null && name != null && grams != null) logger.pick(picker, foodId, name, grams)
                     } else if (day != null) {
                         logger.log(loaded, choice, m, day)
                     }
@@ -624,7 +648,7 @@ private fun RecipeSheet(
             initialGrams = grams ?: portionTarget.lastGrams,
         )
     } else {
-        AmountSheet(target, grams, meal, date, unit, onLog = { _, _, _, _ -> }, onDismiss = onDismiss)
+        AmountSheet(target, grams?.let { Opening.Typed(it, unit) } ?: Opening.Usual, meal, date, unit, onLog = { _, _, _, _ -> }, onDismiss = onDismiss)
     }
 }
 

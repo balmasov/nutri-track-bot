@@ -10,6 +10,7 @@ import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.db.App_state
 import com.nutritrack.shared.db.Branded_serving
 import com.nutritrack.shared.db.Cookware
+import com.nutritrack.shared.db.Serving_weight
 import com.nutritrack.shared.db.Daily_goal
 import com.nutritrack.shared.db.Diary_entry
 import com.nutritrack.shared.db.Food
@@ -143,19 +144,34 @@ internal data class DiaryEntryRow(
     val other_grams: Double? = null,
     val yield_factor: Double? = null,
     val yield_source: String? = null,
+    // Schema 7 (S3-01 part 2): 'g' or 'ml'. Absent in older files: filled from the food's basis unit on restore.
+    val amount_unit: String? = null,
 )
 
 internal fun Diary_entry.toRow(
     ) = DiaryEntryRow(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source,
+    yield_factor, yield_source, amount_unit,
 )
 
 internal fun DiaryEntryRow.toDb(
     ) = Diary_entry(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source,
+    yield_factor, yield_source, amount_unit,
 )
+
+/** The weight of one ml serving (schema 7), from the label or typed by the user. */
+@Serializable
+internal data class ServingWeightRow(
+    val food_id: Long,
+    val grams: Double,
+    val source: String,
+    val created_at: Long,
+)
+
+internal fun Serving_weight.toRow() = ServingWeightRow(food_id, grams, source, created_at)
+
+internal fun ServingWeightRow.toDb() = Serving_weight(food_id, grams, source, created_at)
 
 @Serializable
 internal data class SavedMealRow(

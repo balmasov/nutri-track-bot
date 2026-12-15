@@ -9,7 +9,8 @@ import kotlin.time.Instant
 
 /**
  * A logged food with its nutrient snapshot. [grams] is null for a quick add; nutrient values are null when
- * unknown. [offCode]: an Open Food Facts product; [servings]: logged as label servings.
+ * unknown. [offCode]: an Open Food Facts product; [servings]: logged as label servings. [amountUnit]: the unit of
+ * [grams], `ml` for a product measured by volume (60 ml of syrup is 60, not a weight); `g` otherwise.
  */
 data class DiaryEntry(
     val id: Long,
@@ -30,7 +31,11 @@ data class DiaryEntry(
     val offCode: String? = null,
     val servings: Double? = null,
     val weighed: Weighed? = null,
+    val amountUnit: String = Units.G,
 ) {
+    /** The amount is a volume (millilitres): its weight is unknown. */
+    val volume: Boolean get() = amountUnit == Units.ML
+
     /** A food, product or recipe with an amount: can be logged again, saved in a meal. */
     val repeatable: Boolean get() = (foodId != null || recipeVersionId != null || offCode != null) && grams != null
 
@@ -39,7 +44,7 @@ data class DiaryEntry(
 
 /**
  * An entry about to be logged (snapshot already computed). [offCode]: an Open Food Facts product (then [foodId]
- * is null); [servings]: logged as that many label servings.
+ * is null); [servings]: logged as that many label servings; [amountUnit]: `g` or `ml` (the product's basis unit).
  */
 data class NewEntry(
     val meal: Meal,
@@ -53,6 +58,7 @@ data class NewEntry(
     val offCode: String? = null,
     val servings: Double? = null,
     val weighed: Weighed? = null,
+    val amountUnit: String = Units.G,
 )
 
 /**
@@ -91,8 +97,8 @@ data class Weighed(val state: PrepState, val otherGrams: Double, val factor: Dou
 /**
  * A food or recipe logged before, for Recent/Frequent: the latest entry of it (what a repeat refers to) with the
  * last-used amount, and how often it was logged in the window. Exactly one of [foodId], [offCode] and
- * [recipeId] is set. [energyDense]: for lite mode. [servings] and [weighedState]: how that entry was logged (label
- * servings; the dry/raw or cooked weight), so that opening it again opens on the same.
+ * [recipeId] is set. [energyDense]: for lite mode. [servings], [weighedState] and [amountUnit]: how that entry was
+ * logged (label servings; the dry/raw or cooked weight; g or ml), so that opening it again opens on the same.
  */
 data class RepeatCandidate(
     val entryId: Long,
@@ -105,7 +111,11 @@ data class RepeatCandidate(
     val energyDense: Boolean = false,
     val servings: Double? = null,
     val weighedState: PrepState? = null,
+    val amountUnit: String = Units.G,
 ) {
+    /** The amount is a volume (millilitres): its weight is unknown. */
+    val volume: Boolean get() = amountUnit == Units.ML
+
     /** The "I weighed it" position of that entry; null when it was not logged by dry/raw or cooked weight. */
     val weighedAs: WeighedAs? get() = weighedState?.let { if (it == PrepState.COOKED) WeighedAs.COOKED else WeighedAs.RAW }
 
@@ -117,6 +127,9 @@ data class RepeatCandidate(
             else -> "r$recipeId"
         }
 }
+
+/** An amount logged before: [grams] in [amountUnit] (`g` or `ml`), [servings] when logged as label servings. */
+data class LastAmount(val grams: Double, val servings: Double?, val amountUnit: String = Units.G)
 
 /** A saved meal with the number of its items. */
 data class SavedMeal(val id: Long, val name: String, val items: Int)

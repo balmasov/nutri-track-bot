@@ -3,7 +3,10 @@ package com.nutritrack.shared.backup
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.app.ThemeSetting
 import com.nutritrack.shared.data.ServerFoodStore
+import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.diary.model.Units
+import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.recipe.VersionStatus
 import com.nutritrack.shared.support.Fixtures
 import kotlinx.serialization.json.Json
@@ -159,5 +162,42 @@ class OldBackupRestoreTest {
         val seeded = Phone()
         seeded.backup.restore(seeded.backup.read(source.backup.exportJson()))
         assertEquals(ServerFoodStore.Local.COMPLETE, seeded.core.serverFoods.local(Fixtures.RICE_COOKED))
+    }
+
+    @Test
+    fun aBackupFromBeforeUnitsWereStoredGivesAVolumeItsMillilitres() {
+        // What the app wrote before schema version 7: entries without `amount_unit`, no serving weights.
+        val source = Phone()
+        val cola = assertNotNull(source.core.catalog.find(ProductRef.food(Fixtures.COLA)))
+        source.core.diary.logProduct(cola, 330.0, null, Meal.LUNCH)
+        source.core.diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH)
+        source.core.diary.logQuickAdd(ParsedInput.QuickAdd(350.0, null, null, null), Meal.SNACK)
+        val root = Json.parseToJsonElement(source.backup.exportJson()).jsonObject
+        val data = root.getValue("data").jsonObject
+        val entries = data.getValue("entries").jsonArray.map { entry ->
+            val fields = entry.jsonObject.toMutableMap()
+            fields.remove("amount_unit")
+            JsonObject(fields)
+        }
+        val old = JsonObject(root + ("data" to JsonObject(data - "serving_weights" + ("entries" to kotlinx.serialization.json.JsonArray(entries))))).toString()
+
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(old))
+        val day = phone.core.diary.day(phone.core.diary.today())
+        assertEquals(listOf(Units.ML, Units.G, Units.G), day.map { it.amountUnit })
+        assertEquals(330.0, day[0].grams)
+        assertNull(day[2].grams)
+    }
+
+    @Test
+    fun theWeightOfAServingComesBackWithTheBackup() {
+        val source = Phone()
+        source.core.servingWeights.save(Fixtures.COLA, 340.0)
+        val cola = assertNotNull(source.core.catalog.find(ProductRef.food(Fixtures.COLA)))
+        source.core.diary.logProduct(cola, 330.0, null, Meal.LUNCH)
+
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        assertEquals(340.0, phone.core.servingWeights.of(Fixtures.COLA)?.grams)
     }
 }

@@ -104,7 +104,7 @@
     <string name="add_food_done">Готово</string>
     <string name="add_food_done_count">Готово (%1$d)</string>
     <string name="add_food_meal_chip">Куда: %1$s</string>
-    <string name="add_food_log_last">Записать %1$s ещё раз</string>
+    <string name="add_food_log_last">Записать ещё раз: %1$s</string>
     <string name="add_food_recent_empty">Здесь появятся продукты, которые вы записываете, чтобы повторять их одним нажатием.</string>
     <string name="add_food_frequent_empty">Здесь появятся продукты, которые вы часто записывали за последние 30 дней.</string>
     <string name="add_food_group_own">Мои рецепты и продукты</string>
@@ -356,7 +356,7 @@
     <string name="recipe_ingredients_empty">Добавьте всё, что кладёте в кастрюлю: каждый продукт с его весом.</string>
     <string name="recipe_ingredient_added">Добавлено: %1$s</string>
     <string name="recipe_ingredient_remove">Убрать</string>
-    <string name="recipe_picker_add_last">Добавить %1$s</string>
+    <string name="recipe_picker_add_last">Добавить: %1$s</string>
     <string name="recipe_picker_no_results_hint">Проверьте написание или попробуйте более короткое слово.</string>
     <string name="recipe_weighed_as">Продукт взвешен как</string>
     <string name="recipe_switch_state">%1$s: заменить на «%2$s»</string>
@@ -674,4 +674,19 @@
     <string name="weigh_both_out_of_range">Получается %1$s, вне диапазона от %2$s до %3$s. Проверьте оба веса.</string>
     <string name="my_yield_in_use">Используется: %1$s</string>
     <string name="my_yield_forget">Забыть мои коэффициенты</string>
+
+    <!-- S3-01 part 2: volume servings -->
+    <string name="unit_ml">мл</string>
+    <plurals name="logged_servings">
+        <item quantity="one">%1$s&#160;порция (%2$s)</item>
+        <item quantity="few">%1$s&#160;порции (%2$s)</item>
+        <item quantity="many">%1$s&#160;порций (%2$s)</item>
+        <item quantity="other">%1$s&#160;порции (%2$s)</item>
+    </plurals>
+    <string name="logged_servings_fraction">%1$s&#160;порции (%2$s)</string>
+    <string name="amount_needs_weight">На этикетке объём, а не вес. Рецепт складывает граммы: взвесьте одну порцию, чтобы добавить в него этот продукт.</string>
+    <string name="amount_type_serving_weight">Ввести вес одной порции</string>
+    <string name="amount_serving_weight_title">Вес одной порции</string>
+    <string name="amount_serving_weight_hint">Отмерьте одну порцию (%1$s) и взвесьте её. Приложение не угадывает вес объёма.</string>
+    <string name="amount_serving_weight_label">Вес</string>
 </resources>

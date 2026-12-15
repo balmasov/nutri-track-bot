@@ -77,4 +77,13 @@ class LabelInputsTest {
     fun servingWithoutAnAmountIsRejected() {
         for (text in listOf("1 cup", "0 g", "")) assertNull(ServingInput.parse(text), text)
     }
+
+    @Test
+    fun aVolumeServingKeepsTheWeightTheLabelPrints() {
+        assertEquals(ServingInput.Serving(14.0, "ml", "1 tbsp (15 g / 14 ml)", grams = 15.0), ServingInput.parse("1 tbsp (15 g / 14 ml)"))
+        // The weight last: the serving is that weight, as before.
+        assertEquals(ServingInput.Serving(258.0, "g", "1 cup (250 ml / 258 g)"), ServingInput.parse("1 cup (250 ml / 258 g)"))
+        // A volume alone has no weight; nothing is guessed.
+        assertEquals(ServingInput.Serving(355.0, "ml", "1 can (355 mL)"), ServingInput.parse("1 can (355 mL)"))
+    }
 }

@@ -44,6 +44,10 @@ enum class DisplayUnit(val dbValue: String) {
 /** Unit conversions. Everything is stored in grams. */
 object Units {
     const val GRAMS_PER_OUNCE = 28.3495
+
+    /** The unit of a logged amount: grams, or millilitres for a product measured by volume (its basis unit). */
+    const val G = "g"
+    const val ML = "ml"
     const val ML_PER_FLUID_OUNCE = 29.5735
 
     fun ouncesToGrams(ounces: Double): Double = ounces * GRAMS_PER_OUNCE

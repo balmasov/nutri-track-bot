@@ -708,4 +708,17 @@
     <!-- My yields for one food (opened from Change). %1$s: a factor line, "×2.7 · your measurement, Nov 12" -->
     <string name="my_yield_in_use">In use: %1$s</string>
     <string name="my_yield_forget">Forget my factors</string>
+
+    <!-- S3-01 part 2: volume servings -->
+    <string name="unit_ml">ml</string>
+    <plurals name="logged_servings">
+        <item quantity="one">%1$s&#160;serving (%2$s)</item>
+        <item quantity="other">%1$s&#160;servings (%2$s)</item>
+    </plurals>
+    <string name="logged_servings_fraction">%1$s&#160;servings (%2$s)</string>
+    <string name="amount_needs_weight">This label gives a volume, not a weight. A recipe adds up grams: weigh one serving to use this product in it.</string>
+    <string name="amount_type_serving_weight">Type the weight of one serving</string>
+    <string name="amount_serving_weight_title">Weight of one serving</string>
+    <string name="amount_serving_weight_hint">Measure one serving (%1$s) and weigh it. The app doesn’t guess the weight of a volume.</string>
+    <string name="amount_serving_weight_label">Weight</string>
 </resources>
