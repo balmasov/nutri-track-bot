@@ -11,7 +11,7 @@ _Updated after each part. Latest update: part 4 (lite mode) done._
 | 1. Log by dry or cooked weight | [#33](https://github.com/balmasov/nutri-track-bot/pull/33) | `feature/app-dry-cooked-logging` | `mobile-app` | green |
 | 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | local green |
 | 3. Open Food Facts products as ingredients | [#36](https://github.com/balmasov/nutri-track-bot/pull/36) | `feature/app-off-ingredients` | #35 | local green |
-| 4. Lite mode | (opening) | `feature/app-lite-mode` | #36 | local green |
+| 4. Lite mode | [#37](https://github.com/balmasov/nutri-track-bot/pull/37) | `feature/app-lite-mode` | #36 | local green |
 | 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | local green (`mvn clean verify`) |
 
 ### Hand tests for the phone (not connected during this run)
