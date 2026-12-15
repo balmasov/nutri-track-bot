@@ -814,3 +814,36 @@ Screenshots 60–66 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 3. The next start does not ask again; About shows "Последний отчёт о сбое · 13 дек., 21:52 · только на этом
    телефоне"; Delete removes the file and the row.
 4. EN at 200 %: the offer, the report and its buttons; Privacy shows the source code row.
+
+## Typed shortcuts in search
+
+UX foundation 3.2 ("Typed shortcut"). `ui/addfood/TypedShortcut` reads the search text with the domain's
+`DiaryInputParser`:
+
+- **A name with a typed weight** ("oatmeal 60g", "150 g rice", "овсянка 60 г", "chicken breast 5 oz"): the name is
+  searched, a line says "Pick a food: it opens on 60 g.", and the amount sheet (or a recipe's portion sheet) opens on
+  that amount, in the unit typed (5 oz opens on 5 oz, not 141.7 g).
+- **"+350", "+350 p20 f10 c30"** (also "б/ж/у"): nothing is searched; a "Quick add calories" row shows the values,
+  with "–" for the ones not typed, and opens the quick-add sheet filled in. Not offered in the ingredient picker.
+- **Anything else is searched as typed.** That includes a bare number ("молоко 3,2" and "сыр 45" name products, not
+  grams), a count ("2 eggs") and a volume ("milk 250 ml"), because the app may not assume the weight of a piece or a
+  millilitre.
+
+**Already present:** the parser (`shared/diary/input/DiaryInputParser`, from stage 1) and the source label on the
+food sheet ("USDA SR Legacy", "Этикетка (USDA Branded)", "Open Food Facts", "Мой продукт", "Рецепт").
+
+**Fixed on the way:** the Diary's "Add food" button had no accessibility name, because its label sits in an
+animated container that the accessibility tree did not show. The icon now carries the name, so it is also read when
+the button is collapsed.
+
+Tests: `TypedShortcutTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Screenshots 67–73 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. RU, "oatmeal 60g": "oatmeal" is searched, and the line says "Выберите продукт: откроется с количеством 60 г." A
+   branded result opens on 60 g (not on its label serving), with "Этикетка (USDA Branded)" under the name.
+2. "+350 p20": one row, "350 ккал · Б 20 г · Ж – г · У – г"; the sheet opens filled in; Log stores 350 kcal,
+   protein 20 and fat NULL; Undo removes it.
+3. EN at 200 %: "chicken breast 5 oz" opens the SR Legacy food on 5 oz; the quick add row wraps cleanly.

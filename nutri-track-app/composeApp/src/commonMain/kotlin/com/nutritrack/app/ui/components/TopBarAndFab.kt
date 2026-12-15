@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -78,9 +79,11 @@ fun PrimaryActionFab(
     modifier: Modifier = Modifier,
     expanded: Boolean = true,
 ) {
+    // The icon carries the button's name: the label sits in an animated container that the accessibility tree did
+    // not show (uiautomator found an unnamed button), and it is gone entirely while collapsed. The icon is always there.
     ExtendedFloatingActionButton(
-        text = { Text(text) },
-        icon = { Icon(painterResource(icon), contentDescription = null) },
+        text = { Text(text, Modifier.clearAndSetSemantics {}) },
+        icon = { Icon(painterResource(icon), contentDescription = text) },
         onClick = onClick,
         modifier = modifier,
         expanded = expanded,

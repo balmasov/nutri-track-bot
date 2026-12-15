@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 5.5 (crash reports) done._
+_Updated after each part. Latest update: Part 5.6 (typed shortcuts) done; that is the last part of the list. All ten PRs (#22–#31) are open, unmerged and green._
 
 ### PRs (all into `mobile-app`, none merged)
 
@@ -15,8 +15,17 @@ _Updated after each part. Latest update: Part 5.5 (crash reports) done._
 | 5.1 Settings | [#26](https://github.com/balmasov/nutri-track-bot/pull/26) | `feature/app-settings` | #25 | green |
 | 5.2 Privacy | [#27](https://github.com/balmasov/nutri-track-bot/pull/27) | `feature/app-privacy` | #26 | green |
 | 5.3 Export CSV | [#28](https://github.com/balmasov/nutri-track-bot/pull/28) | `feature/app-csv-export` | #27 | green |
-| 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | see PR |
-| 5.5 Crash reports | PR_55 | `feature/app-crash-reports` | #29 | see PR |
+| 5.4 Reminders | [#29](https://github.com/balmasov/nutri-track-bot/pull/29) | `feature/app-reminders` | #28 | green |
+| 5.5 Crash reports | [#30](https://github.com/balmasov/nutri-track-bot/pull/30) | `feature/app-crash-reports` | #29 | green |
+| 5.6 Typed shortcuts | [#31](https://github.com/balmasov/nutri-track-bot/pull/31) | `feature/app-search-shortcuts` | #30 | green |
+
+### Running for the morning
+- Local server on port 8080 (health 200), its Postgres container `nutri-s204-pg` (127.0.0.1:55440) and the
+  Pixel 7 API 35 emulator are running. The emulator has the latest APK (part 5.6), `adb reverse tcp:8080`, the RU
+  app language, font 100 %, no reminders on, no crash report. To continue the phone test: plug in the phone, then
+  `adb reverse tcp:8080 tcp:8080` and install `androidApp/build/outputs/apk/debug/androidApp-debug.apk` (built with
+  `-PAPP_API_BASE_URL=http://127.0.0.1:8080`).
+- The latest branch is `feature/app-search-shortcuts` (PR #31); it holds every part, and this file.
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -47,6 +56,9 @@ _Updated after each part. Latest update: Part 5.5 (crash reports) done._
 - **Part 5.5 Crash reports:** the last crash's report stays on the phone; the next start offers it once; About
   keeps it with Share, Copy, Save and Delete. Privacy now links the source code. Local CI: 539 tests, 0 skipped.
   Screenshots 60–66.
+- **Part 5.6 Typed shortcuts:** "oatmeal 60g" searches "oatmeal" and opens the sheet on 60 g (5 oz on 5 oz);
+  "+350 p20" offers a filled-in quick add. The source label was already there. Also fixed: the "Add food" button had
+  no TalkBack name. Local CI: 543 tests, 0 skipped. Screenshots 67–73.
 - **Emulator note:** around 21:25 the emulator's display went black (the graphics stopped drawing, the app was
   fine). I restarted the emulator; it booted from its saved quick-boot snapshot, so the emulator's app data went
   back to an earlier state of the evening (test data only: some diary entries, the Granola edit and the yields
@@ -75,6 +87,8 @@ _Updated after each part. Latest update: Part 5.5 (crash reports) done._
    → the reminder still comes the next day.
 9. Crash report: there is no button to crash the app; with the phone on USB run `adb shell am crash
    com.nutritrack.app`, open the app → "See the report" → Share it to yourself.
+10. Typed shortcuts: Add food → type "oatmeal 60g" → pick a food → the sheet says 60 g. Type "+350 p20" → tap the
+   row → Log → Undo. With TalkBack on, the Diary's "Add food" button is now read as "Add food".
 
 ### Open questions (most important first)
 1. **Found: the app does not use your cooking factors when logging yet.** My yields shows and edits them, and a
@@ -101,27 +115,53 @@ _Updated after each part. Latest update: Part 5.5 (crash reports) done._
 7. **Decided: reminders are not in the backup** (they are settings of this phone, and a new phone must ask for the
    notification permission again anyway); the skip switch is. The notification uses Android's own reminder icon,
    because the app has no icon of its own yet. Confirm or change.
-8. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
+8. **Decided: in search, only a typed weight unit makes an amount** ("oatmeal 60g", "5 oz"). "oatmeal 60" is
+   searched as typed, because "молоко 3,2" or "сыр 45" name products; "2 eggs" and "milk 250 ml" too, because the
+   app may not assume the weight of a piece or a millilitre. Confirm, or tell me to treat a bare number over 10 as
+   grams, as the bot does.
+9. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
    instead, prefilled. Reason: a recipe ingredient is a `food` row with a food id, and an OFF product lives in
    `off_product`, so the recipe domain can't hold it. Confirm or change. The alternative is to copy the OFF product
    into a user food automatically when it is picked.
-9. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
-10. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
+10. **Decided: the user's own label product is looked up before FDC Branded** on the phone. Confirm or change.
+11. **Decided: a copy keeps the source snapshot, but a saved meal is logged with current values** (like a
     repeat). Reason: the prompt asks copies to keep snapshots like the bot's diary; the bot's saved meals
     recompute, and the shared `logSavedMeal` already did. Confirm or change.
-11. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
+12. **Decided: Move asks for a day and a meal in one dialog**, Copy too; "Same meals" is the default for several
     entries. Copy goes to today by default, or to tomorrow when the day shown is today. Confirm or change.
-12. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
+13. **Decided: count texts read "Copied: 2" / "Скопировано: 2"** instead of English plurals, because the
     app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
-13. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
+14. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
     recipes come first in search already.
-14. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+15. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
     locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
     week strip changed with it. Confirm or change.
-15. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+16. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
     gets in the way.
-16. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+17. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
     `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 5.6: Typed shortcuts and the source label
+
+**Already present:** the domain parser (`DiaryInputParser`, stage 1) and the source label on the food sheet
+(`DiaryTexts.source`: "USDA SR Legacy", "Этикетка (USDA Branded)", "Open Food Facts", own product, recipe).
+
+**Built:** `TypedShortcut` and its wiring in Add food (search text, the amount line, the typed amount and unit
+passed to the sheet, the quick add row and the prefilled `QuickAddSheet`). Details: README "Typed shortcuts in
+search".
+
+**Decided:** only a typed weight unit makes an amount. "oatmeal 60" (bare number) is searched as typed, because "молоко
+3,2" or "сыр 45" name products; "2 eggs" and "milk 250 ml" are searched as typed, because a piece or a millilitre
+has no weight the app may assume (no hard-coded numbers). Confirm or change. *(Shown in the open questions too.)*
+
+**Fixed on the way:** the Diary's "Add food" button had no accessibility name (its label is in an animated
+container that the accessibility tree did not show; uiautomator listed an unnamed button). The icon now carries the
+name.
+
+**Checked on the emulator:** RU "oatmeal 60g" → 60 g sheet with the source label; "+350 p20" → row → sheet → logged
+(fat NULL) → Undo; EN at 200 % "chicken breast 5 oz" → 5 oz sheet, quick add row. The diary is unchanged.
 
 ---
 
