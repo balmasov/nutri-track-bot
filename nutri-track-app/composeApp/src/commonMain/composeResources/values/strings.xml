@@ -543,4 +543,26 @@
     <string name="report_incomplete">Some entries have no value for this, so the real averages are higher.</string>
     <string name="report_days">Days</string>
     <string name="report_open_day">Open this day</string>
+
+    <!-- Stage 3, part 4: My products and My yields (Recipes tabs) -->
+    <string name="my_products_empty">Products you add from a label after a scan appear here.</string>
+    <!-- %1$s: kcal per 100 g, add_food_per_100; %2$s: the label serving, "1/4 cup (40g)" -->
+    <string name="my_product_serving">%1$s · serving %2$s</string>
+    <string name="my_product_edit_title">Edit product</string>
+    <string name="my_product_edit_note">Your diary keeps what you have already logged. The new values are used from now on.</string>
+    <string name="my_yields_empty">Cook a recipe with one ingredient, and how much its weight changes in cooking is saved here.</string>
+    <!-- %1$s: date of the latest cook, "Dec 12"; %2$d: how many cooks the factor is the median of -->
+    <string name="my_yield_measured">Measured when cooked · %1$s · cooks counted: %2$d</string>
+    <!-- %1$s: date, "Dec 12" -->
+    <string name="my_yield_typed">Typed by you · %1$s</string>
+    <!-- %1$s: the typed factor, "×2.8" -->
+    <string name="my_yield_typed_unused">Your typed %1$s is used only when there are no cooks.</string>
+    <!-- %1$s: the food's name -->
+    <string name="my_yield_edit_title">Cooking factor: %1$s</string>
+    <string name="my_yield_factor_label">Factor</string>
+    <!-- %1$s, %2$s: the lowest and highest factor, "0.2", "5" -->
+    <string name="my_yield_edit_hint">Cooked weight ÷ raw weight, from %1$s to %2$s</string>
+    <string name="my_yield_edit_measured_first">Factors measured when you cook still come first.</string>
+    <!-- %1$s: the food's name; %2$s: recipe_yield_factor -->
+    <string name="snackbar_yield_saved">Saved: %1$s %2$s</string>
 </resources>

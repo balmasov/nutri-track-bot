@@ -43,6 +43,11 @@ Android Auto Backup facts in 6.5, which are **[R]**.
 - *Weekly report* (3.7, U17): built as drawn, plus a list of the seven days under the averages as the chart's
   text equivalent. Week start comes from the phone's region and the Android 14 preference, not from the app
   language; the Diary's week strip follows the same rule.
+- *My products and My yields* (8.3, "Recipes and my data"): the two Recipes tabs are built. Editing a product changes
+  it in place (diary entries keep their snapshots, so no logged day changes); delete is soft. Both have Undo.
+  My yields shows each food's factor in use with its source; Edit types a factor, which measured cooks still
+  outrank; Delete forgets the food's factors. Recipe detail, versions, Edit, Archive and weight-only results were
+  already built in stage 2.
 - Count texts use the form "Copied: 2", "Selected: 2" in both languages instead of plurals: the app's plurals are
   reserved for spoken units (5.5).
 

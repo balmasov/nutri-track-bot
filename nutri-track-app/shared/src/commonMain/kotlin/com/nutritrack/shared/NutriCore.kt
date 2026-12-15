@@ -1,5 +1,7 @@
 package com.nutritrack.shared
 
+import com.nutritrack.shared.barcode.MyProductsService
+import com.nutritrack.shared.food.rawcooked.MyYieldsService
 import com.nutritrack.shared.report.WeeklyReportService
 import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.app.FoodMode
@@ -66,6 +68,9 @@ class NutriCore(
     val yieldRepository = YieldRepository(database)
     val rawCooked = RawCookedService(foods)
     val yields = YieldConversionService(rawCooked, yieldRepository, foods, clock)
+
+    /** My yields: the user's raw → cooked factors, food by food. */
+    val myYields = MyYieldsService(database, foods, clock)
     val diary = DiaryService(DiaryRepository(database, clock, energyDenseKcal), foods, recipeRepository, catalog, profiles, clock)
     val recipes = RecipeService(recipeRepository, diary, rawCooked, yieldRepository, clock)
     val search = FoodSearchService(
@@ -80,6 +85,9 @@ class NutriCore(
     val weighPreferences = WeighPreferences(database, clock)
     val backup = BackupService(database, clock)
     val userProducts = UserProductService(database, clock, energyDenseKcal)
+
+    /** My products: the user's label products, edited in place, deleted softly. */
+    val myProducts = MyProductsService(database, energyDenseKcal)
     val referenceData = ReferenceDataWriter(database, energyDenseKcal)
 
     private val offlineOnly: () -> Boolean = { appState.get().offlineOnly }

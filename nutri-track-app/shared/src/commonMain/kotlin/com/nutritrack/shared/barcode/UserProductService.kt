@@ -62,12 +62,7 @@ class UserProductService(
         val gtin = Gtin.normalize(p.gtin) ?: throw IllegalArgumentException("Not a barcode: ${p.gtin}")
         require(p.name.isNotBlank()) { "A product needs a name" }
         val serving = p.serving
-        val size = serving?.size ?: 100.0
-        val typed = Nutrients(p.values.kcal, p.values.protein, p.values.fat, p.values.carbs)
-        val perServing = if (p.basis == Basis.PER_100) typed.forGrams(size) else typed
-        val per100 = if (p.basis == Basis.PER_100) typed else typed.scale(100.0 / size)
-        val per100Stored = round(per100, 10_000.0)
-        val perServingStored = round(perServing, 100.0)
+        val (size, per100Stored, perServingStored) = storedValues(p)
         val q = db.foodQueries
         val foodId = db.transactionWithResult {
             val id = q.nextFoodId().executeAsOne().coerceAtLeast(USER_ID_BASE)
@@ -101,6 +96,15 @@ class UserProductService(
          * database (FDC ids are far below).
          */
         const val USER_ID_BASE = 1_000_000_000_000L
+
+        /** What is stored for a label: the serving size (100 without one), per-100 values and per-serving values. */
+        internal fun storedValues(p: LabelProduct): Triple<Double, Nutrients, Nutrients> {
+            val size = p.serving?.size ?: 100.0
+            val typed = Nutrients(p.values.kcal, p.values.protein, p.values.fat, p.values.carbs)
+            val perServing = if (p.basis == Basis.PER_100) typed.forGrams(size) else typed
+            val per100 = if (p.basis == Basis.PER_100) typed else typed.scale(100.0 / size)
+            return Triple(size, round(per100, 10_000.0), round(perServing, 100.0))
+        }
 
         /** Per-serving values to 0.01 (as typed); derived per-100 values to 0.0001 (no double rounding on display). */
         private fun round(n: Nutrients, scale: Double) =

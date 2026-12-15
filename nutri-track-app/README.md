@@ -77,10 +77,10 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 |---|---|---|
 | `food.model`, `food.product` | `food/model`, `food/product` | Nutrients (null = unknown), sources and confidence, prep states, GTIN normalization and UPC-E, plausibility, products and label servings |
 | `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, then the user's own products (added from a label), generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
-| `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
+| `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser; My yields (`MyYieldsService`: each food's factor in use and its source, a typed factor, forget a food's factors, Undo) |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy a day/meal/chosen entries to any date (snapshots kept), move and delete several entries with undo, saved meals (save from chosen entries, log on any date, rename, delete with undo), Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
-| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
+| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
 | `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
@@ -323,7 +323,7 @@ UX foundation 3.5, 3.3 (the recipe variant of the amount sheet) and 5.2 (empty s
 
 | Screen | File | What it does |
 |---|---|---|
-| Recipes tab | `RecipesScreen` | Tabs Recipes, Saved meals, My products, Cookware, My yields (My products and My yields say "Coming in a later version"; Saved meals is described under "Copy and saved meals"). The unfinished version is on top: "cooking since 14:20" with Enter weight, or a draft with Continue. A row has kcal per 100 g cooked, the date of the latest cooking, Log portion and Cook again |
+| Recipes tab | `RecipesScreen` | Tabs Recipes, Saved meals, My products, Cookware, My yields (Saved meals is described under "Copy and saved meals", My products and My yields under "My products and My yields"). The unfinished version is on top: "cooking since 14:20" with Enter weight, or a draft with Continue. A row has kcal per 100 g cooked, the date of the latest cooking, Log portion and Cook again |
 | Step 1, ingredients | `RecipeBuilderScreen` | Add ingredient (Add food as a picker), the amount in g or oz, raw ⇄ cooked for a food that has a pair, remove with Undo, the running raw total and kcal, Start cooking. The same screen changes the amounts while the recipe cooks |
 | Step 2, pot | `PotScreen` | A saved pot or "No pot (I'll enter the food weight)", add a pot in place. "Later, it's still cooking" leaves the builder |
 | Step 3, cooked weight | `CookedWeightScreen` | The scale reading, "− Big red pot 1,240 g = Food 2,340 g" (one sentence for a screen reader), the error when the reading is not above the empty pot, Save recipe |
@@ -366,8 +366,8 @@ Differences from the prompt of this stage:
   version only had the time it was created.
 - **The error about the empty pot appears when Save is asked for**, not while typing: "358" on the way to "3,580"
   is not a mistake.
-- Not in this stage: the scanner in the ingredient search, the contents of Saved meals, My products and My yields,
-  renaming a recipe, taking a recipe out of the archive.
+- Not in this stage: the scanner in the ingredient search, the contents of Saved meals, My products and My yields
+  (all three built in stage 3), renaming a recipe, taking a recipe out of the archive.
 
 ### Manual check (emulator, 2026-12-12)
 
@@ -590,3 +590,47 @@ Pixel 7 emulator, API 35, Russian app language, system locale en-US. Screenshots
    under the bars broke in the middle ("Mo/n"); their font scale is now capped at 1.3× like the navigation labels.
 6. Found and fixed: the week first started on Monday on an en-US phone because `Resources.getSystem()` already
    carried the per-app language; `LocaleManager.systemLocales` gives the real one.
+
+## My products and My yields
+
+UX foundation 8.3 "Recipes and my data". Two tabs of Recipes that said "Coming in a later version" until now.
+
+**My products** lists the products added from a label after a scan, newest first: name, kcal per 100 g, the
+label serving and the barcode as printed on the pack.
+
+- **Edit** (tap the row, or ⋮ → Edit) opens the label form with the product's values. A product with a label serving
+  opens per serving with the values as typed, so nothing is rounded through per-100 values. The values check warns
+  as when the product was added and never blocks. Saving shows "Updated: …" with Undo.
+- **Edit changes the product in place**, not as a new version. Diary entries keep their own nutrient snapshots and
+  cooked recipe versions keep their totals, so no logged day changes. What changes is the next log, a repeat, a
+  saved meal and a recipe still being built. A new row per edit would leave old rows that search, scans and
+  Recent must hide.
+- **Delete** (⋮ → Delete) is soft: the product leaves search, scans and this list, and the diary keeps its entries.
+  Undo brings it back.
+
+**My yields** lists every food with a cooking factor of the user's (cooked weight ÷ raw weight), latest change
+first. Each row shows the factor in use and where it comes from:
+
+- "Measured when cooked · Dec 12 · cooks counted: 2": the median of the latest three one-ingredient cooks.
+- "Typed by you · Dec 2": a factor the user typed.
+- **Edit** types a factor, from 0.2 to 5. Measured cooks still come first, as everywhere in the app. A row whose
+  typed factor is not used says so: "Your typed ×2.9 is used only when there are no cooks."
+- **Delete** forgets all of the food's factors (the app then uses the reference yield, or asks to weigh once).
+  Undo puts the same rows back.
+
+Domain: `MyProductsService` (`shared/barcode`), `MyYieldsService` (`shared/food/rawcooked`); tests in
+`MyProductsServiceTest`, `MyYieldsServiceTest` and `LabelFormStateTest`.
+
+### Manual check (emulator, 2026-12-13)
+
+Pixel 7 emulator, API 35. Screenshots 20–30 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. Recipes → My products (Russian): three products with kcal per 100 g, serving and barcode.
+2. Granola test → the form opens per serving with the typed values and the values-check warning; 600 → 415 kcal
+   → Save → "Изменено: Granola test" with Undo; Undo restored 600 kcal, a second edit kept 415.
+3. Tvorog 5 → ⋮ → Delete → "Удалено: Tvorog 5"; the row is hidden (`active = 0` in the database); Undo brought it back.
+4. My yields: rice ×2.7, "Измерено при готовке · 12 дек. · учтено готовок: 1". Edit → 2.9 → the row keeps ×2.7
+   and says the typed ×2.9 is used only without cooks. 40 → the range error, Save off.
+5. ⋮ → Delete → the empty state, Undo → the row is back.
+6. English at 200 %: both lists, the edit form and the factor dialog. Found and fixed: the barcode wrapped in the
+   middle of the code; its groups are now joined with no-break spaces.

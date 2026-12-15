@@ -531,4 +531,19 @@
     <string name="report_incomplete">У некоторых записей нет этого значения, поэтому на самом деле средние больше.</string>
     <string name="report_days">Дни</string>
     <string name="report_open_day">Открыть этот день</string>
+
+    <!-- Stage 3, part 4: My products and My yields (Recipes tabs) -->
+    <string name="my_products_empty">Здесь появятся продукты, которые вы добавили с этикетки после сканирования.</string>
+    <string name="my_product_serving">%1$s · порция %2$s</string>
+    <string name="my_product_edit_title">Изменить продукт</string>
+    <string name="my_product_edit_note">В дневнике останется то, что уже записано. Новые значения — для следующих записей.</string>
+    <string name="my_yields_empty">Приготовьте рецепт из одного продукта, и здесь сохранится, как меняется его вес при готовке.</string>
+    <string name="my_yield_measured">Измерено при готовке · %1$s · учтено готовок: %2$d</string>
+    <string name="my_yield_typed">Введено вами · %1$s</string>
+    <string name="my_yield_typed_unused">Введённый вами %1$s используется, только когда нет готовок.</string>
+    <string name="my_yield_edit_title">Коэффициент: %1$s</string>
+    <string name="my_yield_factor_label">Коэффициент</string>
+    <string name="my_yield_edit_hint">Вес готового ÷ вес сырого, от %1$s до %2$s</string>
+    <string name="my_yield_edit_measured_first">Коэффициенты, измеренные при готовке, всё равно важнее.</string>
+    <string name="snackbar_yield_saved">Сохранено: %1$s %2$s</string>
 </resources>

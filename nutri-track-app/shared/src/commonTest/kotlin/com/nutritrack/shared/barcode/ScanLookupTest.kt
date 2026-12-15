@@ -181,4 +181,11 @@ class ScanLookupTest {
         assertEquals("9638 5074", BarcodeText.spaced("96385074"))
         assertEquals("12345", BarcodeText.spaced("12345"))
     }
+
+    @Test
+    fun aStoredCodeIsShownAsPrintedOnThePack() {
+        assertEquals("0 12345 67890 5", BarcodeText.printed("12345678905"))
+        assertEquals("4 006381 333931", BarcodeText.printed("4006381333931"))
+        assertEquals("9638 5074", BarcodeText.printed("96385074"))
+    }
 }

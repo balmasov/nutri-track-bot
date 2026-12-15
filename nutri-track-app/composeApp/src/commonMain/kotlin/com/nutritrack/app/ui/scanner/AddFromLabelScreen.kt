@@ -115,19 +115,29 @@ internal fun AddFromLabelScreen(
         }
     }
 
-    LabelForm(form, shownCode, forIngredient, saving, onSave = ::save, onBack = onBack)
+    LabelForm(
+        form = form,
+        shownCode = shownCode,
+        title = stringResource(Res.string.scanner_add_from_label),
+        saveLabel = stringResource(if (forIngredient) Res.string.label_save_add else Res.string.label_save_log),
+        saving = saving,
+        onSave = ::save,
+        onBack = onBack,
+    )
 }
 
-/** The form itself, without the saving: for [AddFromLabelScreen] and its previews. */
+/** The form itself, without the saving: for [AddFromLabelScreen], editing a product of the user's, and previews. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun LabelForm(
+internal fun LabelForm(
     form: LabelFormState,
     shownCode: String,
-    forIngredient: Boolean,
+    title: String,
+    saveLabel: String,
     saving: Boolean,
     onSave: () -> Unit,
     onBack: () -> Unit,
+    note: String? = null,
 ) {
     val format = LocalFormatters.current
     Scaffold(
@@ -136,7 +146,7 @@ private fun LabelForm(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.action_back)) }
                 },
-                title = { Text(stringResource(Res.string.scanner_add_from_label)) },
+                title = { Text(title) },
             )
         },
     ) { padding ->
@@ -202,7 +212,7 @@ private fun LabelForm(
                 )
             }
             Text(
-                stringResource(Res.string.label_on_phone),
+                note ?: stringResource(Res.string.label_on_phone),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -210,7 +220,7 @@ private fun LabelForm(
                 onClick = onSave,
                 enabled = !saving && form.product() != null,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(if (forIngredient) Res.string.label_save_add else Res.string.label_save_log)) }
+            ) { Text(saveLabel) }
         }
     }
 }
@@ -236,5 +246,8 @@ private fun LabelFormPreview() = NutriTheme {
             field(LabelField.PROTEIN).updateText("6")
         }
     }
-    LabelForm(form, "0 12345 67890 5", forIngredient = false, saving = false, onSave = {}, onBack = {})
+    LabelForm(
+        form, "0 12345 67890 5", stringResource(Res.string.scanner_add_from_label), stringResource(Res.string.label_save_log),
+        saving = false, onSave = {}, onBack = {},
+    )
 }

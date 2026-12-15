@@ -70,6 +70,10 @@ data class RecipeResult(val versionId: Long)
 @Serializable
 data class RecipeDetail(val recipeId: Long)
 
+/** Editing a product of the user's (My products tab). */
+@Serializable
+data class MyProductEdit(val foodId: Long)
+
 /** A finished load: [value] is null when what was asked for is not there (any more). */
 internal class Loaded<T>(val value: T?)
 
@@ -91,6 +95,13 @@ fun NavGraphBuilder.recipesGraph(navController: NavHostController) {
         composable<RecipeCookedWeight> { entry -> CookedWeightRoute(navController, entry) }
         composable<RecipeResult> { entry -> ResultRoute(navController, entry, entry.toRoute<RecipeResult>().versionId) }
         composable<RecipeDetail> { entry -> DetailRoute(navController, entry, entry.toRoute<RecipeDetail>().recipeId) }
+        composable<MyProductEdit> { entry ->
+            EditProductRoute(
+                foodId = entry.toRoute<MyProductEdit>().foodId,
+                onDone = { navController.leave(entry) },
+                onBack = { navController.leave(entry) },
+            )
+        }
     }
 }
 
@@ -144,6 +155,7 @@ private fun RecipesHomeRoute(navController: NavHostController) {
         onCookAgain = { starter.run(RecipeAction.CookAgain(it.recipeId)) },
         onSavePot = { form -> app.write({ savePot(form) }) },
         onDeletePot = { id -> app.write({ recipes.deleteCookware(id) }) },
+        onEditProduct = { navController.navigate(MyProductEdit(it)) },
     )
     UnfinishedQuestion(starter)
     portionOf?.let { LogPortionSheet(recipeId = it, onDismiss = { portionOf = null }) }
