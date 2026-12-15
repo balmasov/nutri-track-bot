@@ -527,4 +527,20 @@
     <string name="saved_meal_log">Log %1$s</string>
     <string name="saved_meal_actions">More actions for %1$s</string>
     <string name="saved_meal_nothing_left">None of the foods in this meal is on the phone any more.</string>
+
+    <!-- Stage 3, part 3: the week (UX foundation 3.7, U17) -->
+    <string name="report_week_range">%1$s – %2$s</string>
+    <string name="report_week_spoken">Week from %1$s to %2$s</string>
+    <string name="report_prev_week">Previous week</string>
+    <string name="report_next_week">Next week</string>
+    <string name="report_kcal_per_day">Calories per day</string>
+    <string name="report_goal_line">Goal %1$s</string>
+    <string name="report_chart_goal">Goal: %1$s</string>
+    <string name="report_no_entries">No entries</string>
+    <string name="report_average">Average on logged days</string>
+    <string name="report_days_with_entries">Days with entries: %1$d of 7</string>
+    <string name="report_empty_week">No entries this week.</string>
+    <string name="report_incomplete">Some entries have no value for this, so the real averages are higher.</string>
+    <string name="report_days">Days</string>
+    <string name="report_open_day">Open this day</string>
 </resources>

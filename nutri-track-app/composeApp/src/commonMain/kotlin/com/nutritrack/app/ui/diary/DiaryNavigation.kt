@@ -1,6 +1,7 @@
 package com.nutritrack.app.ui.diary
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,15 @@ fun NavGraphBuilder.diaryGraph(
             LaunchedEffect(today) {
                 selection = DiaryDay.afterTodayChanged(selection, knownToday, today)
                 knownToday = today
+            }
+            // A day the Report tab asked for: show it, then forget the request.
+            val requested by app.openDayRequest.collectAsState()
+            LaunchedEffect(requested, today) {
+                val day = requested
+                if (day != null && today != null) {
+                    selection = DiaryDay.select(day, today)
+                    app.dayOpened()
+                }
             }
             val date = DiaryDay.shown(selection, today)
             val currentToday = today

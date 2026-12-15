@@ -2,14 +2,15 @@
 
 ## Morning summary
 
-_Updated after each part. Latest update: Part 2 done._
+_Updated after each part. Latest update: Part 3 done._
 
 ### PRs (all into `mobile-app`, none merged)
 
 | Part | PR | Branch | Depends on | CI |
 |---|---|---|---|---|
 | 1. S2-04 scanner + amount sheet fix | [#22](https://github.com/balmasov/nutri-track-bot/pull/22) | `feature/app-scanner-and-label` | — | green |
-| 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | see PR |
+| 2. Copy and saved meals | [#23](https://github.com/balmasov/nutri-track-bot/pull/23) | `feature/app-copy-and-saved-meals` | #22 | green |
+| 3. Weekly report | [#24](https://github.com/balmasov/nutri-track-bot/pull/24) | `feature/app-weekly-report` | #23 | see PR |
 
 ### What was done
 - **Part 1:** the scanner PR is open. Since the phone was not connected, an instrumented decoder test was added. It
@@ -18,6 +19,9 @@ _Updated after each part. Latest update: Part 2 done._
 - **Part 2:** copy a meal, a day or chosen entries to any date, move and delete several entries, saved meals
   (Meals tab in Add food, the Saved meals list in Recipes), all with Undo. Local CI: 503 tests, 0 skipped. Checked
   on the emulator in RU and in EN at 200 %; screenshots in `docs/screenshots/stage3/` (01–15).
+- **Part 3:** the Report tab shows the week: kcal bars with the goal line, averages on logged days, "Days with
+  entries: N of 7", the days as a list, a bar opens the day. Week start from the phone's region and the Android 14
+  preference. Local CI: 507 tests, 0 skipped. Screenshots 16–19.
 
 ### What you must test by hand on the phone
 1. The scanner: see "Real-phone test script" below (about 20 minutes, with me driving over adb).
@@ -26,6 +30,8 @@ _Updated after each part. Latest update: Part 2 done._
    2. TalkBack should say "Selected: 1" and, on each row, "Selected" / "Not selected".
    3. In the top bar: Copy, Move, Save as meal, Delete, and Cancel selection. Try Move → another day → Undo.
    4. Breakfast menu → Copy from yesterday; the snackbar should be read out.
+3. The week with TalkBack: swipe through the bars; each should say the day and its kilocalories, or "No entries".
+   Check that the week starts on the day your phone's region uses.
 
 ### Open questions (most important first)
 1. **Decided: Open Food Facts products are refused as recipe ingredients**, and Add from label is offered
@@ -42,8 +48,29 @@ _Updated after each part. Latest update: Part 2 done._
    app's string test reserves plurals for spoken units. Confirm or change (the test could allow count plurals).
 6. **Decided: Add food got the Meals tab only**; its Recipes tab (UX 3.2) is left for later, since the user's
    recipes come first in search already.
-7. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
+7. **Decided: the week starts as the phone's region says, not as the app language says** (UX 3.7: "follows the
+   locale; Android 14 lets users override it"). So a Russian app on an en-US phone starts on Sunday, and the Diary's
+   week strip changed with it. Confirm or change.
+8. **Decided: a 2,000 kcal goal is set on the emulator** (for the goal-line screenshot). Remove it in Goals if it
+   gets in the way.
+9. **Decided: the decoder test is not in the CI command** (it needs an emulator). Confirm, or I add
    `:androidApp:assembleDebugAndroidTest` to `app-ci.yml` so it at least compiles in CI.
+
+---
+
+## Part 3: weekly report
+
+**Already present:** `DiaryService.dayTotals(from, to)` (days without entries absent), the goals, the formatters'
+first day of the week (from the app language until now). The Report tab was a placeholder.
+
+**Built:** `WeeklyReportService` in `shared/report` (4 tests), the Week screen, the day request from Report to
+the Diary (`AppCore.openDay`), `regionalFirstDayOfWeek()`. Details: README "Weekly report".
+
+**Found on the emulator and fixed:** the week started on Monday on an en-US phone because `Resources.getSystem()`
+already had the per-app language (now `LocaleManager.systemLocales`); the weekday names under the bars broke at
+200 % (capped at 1.3×).
+
+**Not done:** a changed "First day of week" preference is picked up when the app restarts, not live.
 
 ---
 

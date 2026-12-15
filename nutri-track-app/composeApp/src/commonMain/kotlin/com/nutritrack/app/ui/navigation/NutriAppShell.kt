@@ -54,7 +54,8 @@ fun NutriAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val destinations = visibleDestinations(coachMode)
-    val packs by LocalAppCore.current.core.packs.state.collectAsState()
+    val app = LocalAppCore.current
+    val packs by app.core.packs.state.collectAsState()
     val databaseBusy = packs.changingFoods
 
     // Coach mode turned off while Students is open: leave the tab that no longer exists.
@@ -90,7 +91,10 @@ fun NutriAppShell(
                         onEnterCookedWeight = { navController.navigate(RecipeCookedWeight) },
                     )
                     recipesGraph(navController)
-                    reportGraph(navController)
+                    reportGraph(navController, onOpenDay = { date ->
+                        app.openDay(date)
+                        navController.navigateToTopLevel(TopLevelDestination.DIARY)
+                    })
                     studentsGraph(navController)
                     moreGraph(navController)
                 }
