@@ -12,7 +12,7 @@ _Updated after each part. Latest update: part 5 (small items) done; all five par
 | 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | green ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49582001960), started by hand) |
 | 3. Open Food Facts products as ingredients | [#36](https://github.com/balmasov/nutri-track-bot/pull/36) | `feature/app-off-ingredients` | #35 | green ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49582011369), started by hand) |
 | 4. Lite mode | [#37](https://github.com/balmasov/nutri-track-bot/pull/37) | `feature/app-lite-mode` | #36 | running ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49583979078), started by hand); local green |
-| 5. Small items | (opening) | `feature/app-stage3-small` | #37 | local green |
+| 5. Small items | [#38](https://github.com/balmasov/nutri-track-bot/pull/38) | `feature/app-stage3-small` | #37 | see below; local green |
 | 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | green (PR checks; `mvn clean verify` locally) |
 
 Local app CI on every branch: BUILD SUCCESSFUL, 0 skipped tests (564 → 584 → 596 → 602). The stacked PRs show
