@@ -39,11 +39,13 @@ class StableRead(private val framesToForget: Int = FRAMES_TO_FORGET) {
      * @return the symbol when this frame confirms it, else null
      */
     fun offer(symbol: ScannedSymbol?, accepting: Boolean = true): ScannedSymbol? {
-        if (symbol == null || symbol != accepted) {
+        if (symbol != null && symbol == accepted) {
+            framesWithout = 0
+        } else if (accepting) {
+            // Only frames of the scanning screen count: while the sheet is up the camera points anywhere (the
+            // user reads the sheet), and the code in front of it again after Log must still be the logged one.
             framesWithout++
             if (framesWithout >= framesToForget) accepted = null
-        } else {
-            framesWithout = 0
         }
         if (symbol == null || !accepting) {
             last = null
@@ -68,8 +70,11 @@ class StableRead(private val framesToForget: Int = FRAMES_TO_FORGET) {
     }
 
     companion object {
-        /** About half a second at the analysis rate of a phone. */
-        const val FRAMES_TO_FORGET = 10
+        /**
+         * Frames of the scanning screen without the accepted code before it may be read again: about two thirds of
+         * a second at a phone's analysis rate (a Pixel 10 re-opened a just-logged product with 10).
+         */
+        const val FRAMES_TO_FORGET = 20
     }
 }
 

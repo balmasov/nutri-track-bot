@@ -123,6 +123,19 @@ class ScannerStateTest {
     }
 
     @Test
+    fun theLoggedProductIsNotOpenedAgainWhenTheCameraLookedAwayWhileTheSheetWasUp() {
+        // Found on a Pixel 10: the user reads the sheet, the camera drifts off the barcode, Log, and the barcode
+        // is in view again. Frames while the sheet is up must not count as "the code left the view".
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Found("41143051603", raisins, onPhone = false, implausible = false))
+        repeat(StableRead.FRAMES_TO_FORGET * 5) { assertNull(state.onFrame(null)) } // the sheet is up
+        state.scanNext() // Logged
+        repeat(StableRead.FRAMES_TO_FORGET * 2) { assertNull(state.onFrame(upcA)) }
+        assertEquals(ScannerStep.Scanning, state.step)
+    }
+
+    @Test
     fun theSameProductCanBeScannedAgainOnceItLeftTheView() {
         val state = ScannerState(CameraAccess.GRANTED)
         val code = assertNotNull(state.read(upcA))
