@@ -3,6 +3,7 @@ package com.nutritrack.shared.diary
 import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DayTotal
+import com.nutritrack.shared.diary.model.DeletedSavedMeal
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.NewEntry
@@ -117,9 +118,22 @@ class DiaryService(
     }
 
     /** Copies a meal (or the whole day when [meal] is null) of [from] to today. */
-    fun copyToToday(from: LocalDate, meal: Meal?, toMeal: Meal?): Logged? {
+    fun copyToToday(from: LocalDate, meal: Meal?, toMeal: Meal?): Logged? = copy(from, meal, today(), toMeal)
+
+    /**
+     * Copies a meal (or the whole day when [meal] is null) of [from] to [to], into [toMeal] or each entry's own meal.
+     * The copies keep the snapshots of the entries they copy (as the bot's diary does): yesterday's 420 kcal stay
+     * 420 kcal even if the food's values changed since. Null when there is nothing to copy. One Undo for all.
+     */
+    fun copy(from: LocalDate, meal: Meal?, to: LocalDate, toMeal: Meal? = null): Logged? {
         val entries = repository.day(from).filter { meal == null || it.meal == meal }
-        return if (entries.isEmpty()) null else copyEntries(entries, toMeal)
+        return if (entries.isEmpty()) null else copyEntries(entries, toMeal, to)
+    }
+
+    /** Copies chosen entries (their snapshots) to [to], into [toMeal] or each entry's own meal. One Undo for all. */
+    fun copyEntries(entryIds: Collection<Long>, to: LocalDate, toMeal: Meal? = null): Logged? {
+        val entries = entryIds.mapNotNull(repository::find)
+        return if (entries.isEmpty()) null else copyEntries(entries, toMeal, to)
     }
 
     private fun copyEntries(entries: List<DiaryEntry>, toMeal: Meal?, date: LocalDate = today()): Logged {
@@ -130,7 +144,39 @@ class DiaryService(
         }
     }
 
-    fun logSavedMeal(savedMealId: Long, meal: Meal): Logged? {
+    /**
+     * Moves chosen entries to [to], into [toMeal] or each entry's own meal; their snapshots do not change. Returns the
+     * entries as they were, for [revert].
+     */
+    fun move(entryIds: Collection<Long>, to: LocalDate, toMeal: Meal? = null): List<DiaryEntry> = repository.transaction {
+        entryIds.mapNotNull(repository::find).onEach { repository.updatePlace(it.id, to, toMeal ?: it.meal) }
+    }
+
+    /** Deletes chosen entries (soft); returns them as they were, for [revert]. */
+    fun delete(entryIds: Collection<Long>): List<DiaryEntry> = repository.transaction {
+        entryIds.mapNotNull(repository::find).onEach { repository.softDelete(it.id) }
+    }
+
+    /** Undoes a [move] or a [delete] of several entries. */
+    fun revert(previous: Collection<DiaryEntry>) {
+        repository.transaction { previous.forEach { revert(it) } }
+    }
+
+    /** Logs a saved meal on [date] with the current values of its foods and the latest cooking of its recipes. */
+    fun logSavedMeal(savedMealId: Long, meal: Meal, date: LocalDate = today()): Logged? {
+        val entries = savedMealEntries(savedMealId, meal)
+        return if (entries.isEmpty()) null else log(date, entries)
+    }
+
+    /** What logging a saved meal now would add up to (null when none of its foods is left). */
+    fun savedMealTotals(savedMealId: Long): Nutrients? {
+        val entries = savedMealEntries(savedMealId, Meal.SNACK)
+        if (entries.isEmpty()) return null
+        fun sum(value: (Nutrients) -> Double?): Double? = entries.mapNotNull { value(it.nutrients) }.takeIf { it.isNotEmpty() }?.sum()
+        return Nutrients(sum { it.kcal }, sum { it.protein }, sum { it.fat }, sum { it.carbs })
+    }
+
+    private fun savedMealEntries(savedMealId: Long, meal: Meal): List<NewEntry> {
         val entries = ArrayList<NewEntry>()
         for (item in repository.savedMealItems(savedMealId)) {
             if (item.foodId != null || item.offCode != null) {
@@ -139,21 +185,39 @@ class DiaryService(
                 latestOf(item.recipeVersionId)?.let { entries.add(recipeEntry(it, item.grams, meal, savedMealId)) }
             }
         }
-        return if (entries.isEmpty()) null else log(today(), entries)
+        return entries
     }
 
     /** Saves the food entries of a day's meal under a name; returns the number of items (0: nothing saved). */
-    fun saveMeal(date: LocalDate, meal: Meal, name: String): Int {
-        val items = repository.day(date).filter { it.meal == meal && it.repeatable }
+    fun saveMeal(date: LocalDate, meal: Meal, name: String): Int =
+        saveAsMeal(repository.day(date).filter { it.meal == meal }.map { it.id }, name)?.items ?: 0
+
+    /**
+     * Saves chosen entries under a name. Only foods, products and recipes with an amount are kept (a quick add has
+     * nothing to log again); null when none is left or the name is blank.
+     */
+    fun saveAsMeal(entryIds: Collection<Long>, name: String): SavedMeal? {
+        val trimmed = name.trim().takeIf { it.isNotEmpty() } ?: return null
+        val items = entryIds.mapNotNull(repository::find).filter { it.repeatable }.sortedBy { it.id }
             .mapNotNull { e -> e.grams?.let { SavedMealItem(e.foodId, e.recipeVersionId, it, e.offCode, e.servings) } }
-        if (items.isEmpty()) return 0
-        repository.createSavedMeal(name, items)
-        return items.size
+        if (items.isEmpty()) return null
+        val id = repository.createSavedMeal(trimmed, items)
+        return SavedMeal(id, trimmed, items.size)
     }
 
     fun savedMeals(): List<SavedMeal> = repository.savedMeals()
 
-    fun deleteSavedMeal(savedMealId: Long) = repository.deleteSavedMeal(savedMealId)
+    /** Renames a saved meal; false for a blank name. */
+    fun renameSavedMeal(savedMealId: Long, name: String): Boolean {
+        val trimmed = name.trim().takeIf { it.isNotEmpty() } ?: return false
+        repository.renameSavedMeal(savedMealId, trimmed)
+        return true
+    }
+
+    /** Deletes a saved meal; what it returns brings it back with [restoreSavedMeal] (Undo). */
+    fun deleteSavedMeal(savedMealId: Long): DeletedSavedMeal? = repository.removeSavedMeal(savedMealId)
+
+    fun restoreSavedMeal(deleted: DeletedSavedMeal) = repository.restoreSavedMeal(deleted)
 
     /** Undoes a logging action if it is less than [UNDO_MINUTES] minutes old. */
     fun undo(batchId: Long): List<DiaryEntry> {
@@ -197,7 +261,7 @@ class DiaryService(
 
     /**
      * Undoes an edit or a delete: [previous] is the entry as it was before (what [changeGrams], [changeMeal] or
-     * [delete] was called on). Its amount, snapshot and meal come back, and a deleted entry is visible again.
+     * [delete] was called on). Its amount, snapshot, day and meal come back, and a deleted entry is visible again.
      */
     fun revert(previous: DiaryEntry): DiaryEntry? = repository.transaction {
         repository.undelete(previous.id)
@@ -205,7 +269,7 @@ class DiaryService(
         if (grams != null) {
             repository.updateAmount(previous.id, grams, previous.kcal, previous.protein, previous.fat, previous.carbs)
         }
-        repository.updateMeal(previous.id, previous.meal)
+        repository.updatePlace(previous.id, previous.localDate, previous.meal)
         repository.find(previous.id)
     }
 

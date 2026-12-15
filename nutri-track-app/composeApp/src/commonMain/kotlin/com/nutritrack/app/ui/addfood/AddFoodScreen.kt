@@ -91,6 +91,14 @@ import com.nutritrack.app.ui.recipes.PortionTarget
 import com.nutritrack.app.ui.recipes.RecipePortionSheet
 import com.nutritrack.app.ui.recipes.loadPortionTarget
 import com.nutritrack.app.ui.recipes.logPortion
+import com.nutritrack.app.resources.add_food_tab_meals
+import com.nutritrack.app.resources.saved_meal_items
+import com.nutritrack.app.resources.saved_meal_log
+import com.nutritrack.app.resources.saved_meal_nothing_left
+import com.nutritrack.app.resources.saved_meals_empty
+import com.nutritrack.app.ui.diary.CopyActions
+import com.nutritrack.app.ui.diary.SavedMealRow
+import com.nutritrack.app.ui.diary.savedMealRows
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.input.ParsedInput
@@ -117,12 +125,13 @@ internal data class AddFoodData(
     val frequent: List<RepeatCandidate>,
     val unit: DisplayUnit,
     val serverHint: Boolean = false,
+    val savedMeals: List<SavedMealRow> = emptyList(),
 )
 
 internal fun NutriCore.loadAddFood(): AddFoodData {
     val profile = profiles.get()
     val recent = diary.recent(profile.lite)
-    return AddFoodData(recent, diary.frequent(profile.lite), profile.displayUnit, showServerHint(recent.isEmpty()))
+    return AddFoodData(recent, diary.frequent(profile.lite), profile.displayUnit, showServerHint(recent.isEmpty()), savedMealRows())
 }
 
 /** A clean install: online search, nothing logged yet and no database on the phone. */
@@ -265,6 +274,8 @@ private fun FoodSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val undo = rememberUndoSnackbar()
     val logger = remember(app, undo) { Logger(app, undo, onUndone = { if (added > 0) added-- }) }
+    val today by produceState<LocalDate?>(null) { value = app.io { diary.today() } }
+    val copy = remember(app, undo, format) { CopyActions(app, undo, format) { today ?: date ?: LocalDate(1970, 1, 1) } }
     val unit = data?.unit ?: DisplayUnit.G
 
     val trimmed = query.trim()
@@ -366,6 +377,20 @@ private fun FoodSearchScreen(
                 PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(Res.string.add_food_tab_recent)) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(Res.string.add_food_tab_frequent)) })
+                    // A saved meal is logged, not an ingredient: no Meals tab while picking one.
+                    if (picker == null) {
+                        Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(Res.string.add_food_tab_meals)) })
+                    }
+                }
+                if (tab == 2 && picker == null && date != null) {
+                    SavedMealsTab(
+                        rows = data?.savedMeals,
+                        contentPadding = listPadding,
+                        onLog = { row ->
+                            copy.logSavedMeal(row.meal, meal, date, onLogged = { added++ }, onUndone = { if (added > 0) added-- })
+                        },
+                    )
+                    return@Column
                 }
                 val rows = (if (tab == 0) data?.recent else data?.frequent)?.let { if (picker != null) pickableCandidates(it) else it }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
@@ -593,6 +618,46 @@ private fun QuickAddRow(onClick: () -> Unit) {
  * Logs from Add food and the scanner, each with its Undo snackbar, in the app scope (Done does not cancel the
  * Undo). [onUndone] is told after an Undo, for a "Done (n)" count.
  */
+/** The Meals tab (U9): each saved meal with what it adds up to now, logged in one tap on "+". */
+@Composable
+private fun SavedMealsTab(rows: List<SavedMealRow>?, contentPadding: PaddingValues, onLog: (SavedMealRow) -> Unit) {
+    val format = LocalFormatters.current
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        if (rows != null && rows.isEmpty()) {
+            item {
+                Text(
+                    stringResource(Res.string.saved_meals_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        items(rows.orEmpty(), key = { it.meal.id }) { row ->
+            NutriListRow(
+                headline = row.meal.name,
+                supporting = if (row.loggable) {
+                    stringResource(Res.string.saved_meal_items, row.meal.items)
+                } else {
+                    stringResource(Res.string.saved_meal_nothing_left)
+                },
+                value = if (row.loggable) format.kcalWithUnit(row.kcal) else null,
+                trailingAction = if (row.loggable) {
+                    {
+                        RowActionButton(
+                            painterResource(Res.drawable.ic_add),
+                            stringResource(Res.string.saved_meal_log, row.meal.name),
+                            onClick = { onLog(row) },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}
+
 internal class Logger(private val app: AppCore, private val undo: UndoSnackbar, private val onUndone: () -> Unit = {}) {
     fun repeat(candidate: RepeatCandidate, meal: Meal, date: LocalDate) =
         launchLog(candidate.description) { diary.repeat(candidate.entryId, meal, date) }

@@ -78,7 +78,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `food.model`, `food.product` | `food/model`, `food/product` | Nutrients (null = unknown), sources and confidence, prep states, GTIN normalization and UPC-E, plausibility, products and label servings |
 | `food.search` | `food/search`, `diary/FoodMatchPicker` | Search: user recipes first, then the user's own products (added from a label), generic FDC foods by name and RU/EN alias, state words ("cooked", "варёная") as ranking, qualifiers, near-duplicate collapse, raw+cooked on page one, branded only for a brand word, trigram fallback for typos |
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser |
-| `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy day/meal, saved meals, Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
+| `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy a day/meal/chosen entries to any date (snapshots kept), move and delete several entries with undo, saved meals (save from chosen entries, log on any date, rename, delete with undo), Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
 | `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check |
 | `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
@@ -322,7 +322,7 @@ UX foundation 3.5, 3.3 (the recipe variant of the amount sheet) and 5.2 (empty s
 
 | Screen | File | What it does |
 |---|---|---|
-| Recipes tab | `RecipesScreen` | Tabs Recipes, Saved meals, My products, Cookware, My yields (three of them say "Coming in a later version"). The unfinished version is on top: "cooking since 14:20" with Enter weight, or a draft with Continue. A row has kcal per 100 g cooked, the date of the latest cooking, Log portion and Cook again |
+| Recipes tab | `RecipesScreen` | Tabs Recipes, Saved meals, My products, Cookware, My yields (My products and My yields say "Coming in a later version"; Saved meals is described under "Copy and saved meals"). The unfinished version is on top: "cooking since 14:20" with Enter weight, or a draft with Continue. A row has kcal per 100 g cooked, the date of the latest cooking, Log portion and Cook again |
 | Step 1, ingredients | `RecipeBuilderScreen` | Add ingredient (Add food as a picker), the amount in g or oz, raw ⇄ cooked for a food that has a pair, remove with Undo, the running raw total and kcal, Start cooking. The same screen changes the amounts while the recipe cooks |
 | Step 2, pot | `PotScreen` | A saved pot or "No pot (I'll enter the food weight)", add a pot in place. "Later, it's still cooking" leaves the builder |
 | Step 3, cooked weight | `CookedWeightScreen` | The scale reading, "− Big red pot 1,240 g = Food 2,340 g" (one sentence for a screen reader), the error when the reading is not above the empty pot, Save recipe |
@@ -502,3 +502,52 @@ camera area; the system Back key on the label form closed the scanner; a label w
 
 Not checked yet: scanning with a real camera, the torch, airplane mode and a real phone (see
 `docs/OVERNIGHT-NOTES.md` for the script); TalkBack by ear; iOS.
+
+## Copy and saved meals
+
+UX foundation 8.3 "Copy and repeat" (U8, U9). Everything here can be undone from the snackbar.
+
+| Where | What |
+|---|---|
+| Meal header ⋮ | Copy from yesterday (the day before the one shown, into the same meal), Copy to… (a day and a meal), Save as meal |
+| Diary top bar ⋮ (day menu) | Copy day from… (a calendar; every meal into the same meal of the day shown), Go to date |
+| Long-press a row, or its TalkBack action "Select" | Multi-select: a tap selects, the top bar shows "Selected: N" with Copy, Move, Save as meal and Delete; Back or ✕ ends it. Copy and Move ask for a day and "Same meals" or one meal |
+| Add food → Meals | Each saved meal with its items and what it adds up to now; "+" logs it into the meal chosen at the top, in one tap (U9) |
+| Recipes → Saved meals | The list: "+" asks for the day and the meal (today and the meal for the time of day preset), ⋮ → Rename, Delete |
+
+Rules (in `DiaryService`):
+
+- A copy keeps the nutrient snapshot of the entry it copies, as the bot's diary does: yesterday's 420 kcal stay
+  420 kcal even if the food changed since. A **saved meal** is logged like a repeat: with the current values of its
+  foods and the latest cooking of its recipes.
+- Copy, a logged saved meal and Save as meal are one batch each, so one Undo takes all of it back (copy and log
+  within the usual 5 minutes). Move and Delete of several entries return the entries as they were; Undo puts back
+  their day, meal, amount and snapshot.
+- Save as meal keeps only foods, products and recipes with an amount. A quick add has no food to log again; when
+  nothing is left the app says so and saves nothing.
+- Deleting a saved meal keeps the diary entries logged from it. Undo brings the saved meal back with the same id,
+  so those entries point at it again.
+- No schema change: new queries only (`updatePlace`, `renameSavedMeal`, `restoreSavedMeal`, …), so backups and
+  the migration stay as they are.
+
+The Recipes tab of Add food that UX foundation 3.2 lists is not built yet (the user's recipes are found by search).
+
+### Manual check (emulator, 2026-12-13)
+
+Pixel 7 emulator, API 35, Russian; then English at 200 % font size. Screenshots are in
+[`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. Breakfast ⋮ → Copy from yesterday with an empty breakfast yesterday → "Yesterday: nothing in Breakfast", nothing
+   changes. Day menu → Copy day from… → the 12th → "Copied: 2 · Today", the day total grows by 490 kcal.
+2. Long-press a dinner row, tap a second → "Selected: 2", meal menus and Add buttons step aside; Save as meal →
+   the name field is selected, typing replaces it → the meal is in Recipes → Saved meals with "2 items" and kcal.
+3. Rename (Undo restores the old name), "+" → day and meal → logged to Snack, Delete → the empty state with Undo →
+   the meal is back.
+4. Add food → Meals → "+" → "Logged: …", Done (1).
+5. Select a row → Move → Dinner today; select → Copy → calendar → the 12th → "Copied: 1 · Yesterday" → Undo →
+   yesterday is back to 490 kcal.
+6. English at 200 %: the meal menu, the selection bar ("1 selected" wraps, actions stay), the copy dialog, the Meals
+   tab and the Saved meals list.
+
+Two defects were found by this check and fixed: the name field kept its suggestion when typing (now selected on
+open), and the meal menus stayed during multi-select.
