@@ -37,7 +37,9 @@ jobs:
       # Caches the Gradle distribution, dependencies and build cache between runs. The Android SDK is
       # preinstalled on ubuntu-latest; a missing platform is downloaded by the Android Gradle plugin.
       - uses: gradle/actions/setup-gradle@v4
-      - name: Tests, common code, migrations, debug APK
+      # The instrumented tests (androidApp/src/androidTest, the barcode decoder) need a device; here they are only
+      # compiled and packaged, so a change that breaks them fails the PR.
+      - name: Tests, common code, migrations, debug APK, instrumented tests compiled
         run: >
           ./gradlew
           :shared:jvmTest
@@ -45,6 +47,7 @@ jobs:
           :composeApp:testAndroidHostTest
           :composeApp:compileCommonMainKotlinMetadata
           :androidApp:assembleDebug
+          :androidApp:assembleDebugAndroidTest
           --console=plain --stacktrace
       # The tests that compare the app with the server's contract and pack schema skip themselves when those
       # files are not in the checkout. Here they always are, so a skipped test means that something is not tested.

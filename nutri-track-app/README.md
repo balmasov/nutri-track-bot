@@ -23,6 +23,7 @@ cd nutri-track-app
                                                        # and the Android database driver (Robolectric)
 ./gradlew :composeApp:compileCommonMainKotlinMetadata  # the common code uses nothing that exists on the JVM only
 ./gradlew :androidApp:assembleDebug                    # the Android app; needs the Android SDK
+./gradlew :androidApp:assembleDebugAndroidTest         # the instrumented tests compile (they run on a device)
 ./gradlew :androidApp:installDebug                     # onto a running emulator or device
 ./gradlew :shared:iosSimulatorArm64Test                # macOS with Xcode only
 ```
@@ -31,7 +32,7 @@ The Android build needs the Android SDK (`ANDROID_HOME` or `sdk.dir` in `local.p
 accepted. It compiles against API 37.2 (required by the current AndroidX libraries); `targetSdk` is 36, `minSdk` 26.
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
-CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first five commands on every pull
+CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first six commands on every pull
 request into `mobile-app` or `master` that touches the app, the API contract or the pack schema. Its last step
 prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
 
@@ -453,8 +454,8 @@ library. Its manifest asks for no permission; the release runtime classpath has 
 data-transport artifact (checked with `:androidApp:dependencies`), and `NoOtherHostsTest` fails if Firebase, Play
 services or ML Kit appears in the sources or build files.
 
-**Decoder test** (`androidApp/src/androidTest/.../DecoderRobustnessTest`, needs a device or emulator, not in the CI
-command): generated UPC-A, EAN-13, EAN-8 and UPC-E pictures, turned, blurred, faint, under glare, skewed, curved and
+**Decoder test** (`androidApp/src/androidTest/.../DecoderRobustnessTest`, needs a device or emulator; CI only compiles
+it): generated UPC-A, EAN-13, EAN-8 and UPC-E pictures, turned, blurred, faint, under glare, skewed, curved and
 small in a 1280×720 frame, fed to `RetailBarcodeDecoder` (the camera's exact settings). Everything a phone meets every
 day is read, down to 15 % of the frame width; not read: tilts of 45°, blur wider than half a bar, bars barely darker
 than the paper (195 on 215). It led to the 1280×720 analysis frames and the downscaled retry. Run it with

@@ -70,6 +70,30 @@ Android Auto Backup facts in 6.5, which are **[R]**.
 - Count texts use the form "Copied: 2", "Selected: 2" in both languages instead of plurals: the app's plurals are
   reserved for spoken units (5.5).
 
+**Implementation notes (S3-01, 15 Dec 2026).** Changes made while building, without a new revision
+(`nutri-track-app/docs/S3-01-NOTES.md` has the open questions):
+
+- *Dry/cooked switch* (3.3, U5, P0): built in the amount sheet. "I weighed it: raw (or dry) | cooked" for a food with
+  a pair or a factor of the user's; the conversion line ("70 g dry ≈ 189 g cooked") and the factor in use with its
+  source and Change (My yields for the food); a food without a factor offers Enter both weights or Type a factor,
+  checked against the 0.2 to 5 range. The entry keeps the typed weight, the state, the other state's grams and the
+  factor; Recent, Repeat and Edit keep the state.
+- *Amounts by volume* (3.3, 5.4): an entry keeps its unit; a product measured by volume is logged and shown in ml
+  ("1 serving (60 ml)"), ml also in oz mode; g and oz are offered for it only when the weight of a serving is known
+  (printed on the label or typed by the user); never a guessed density. A recipe adds up grams, so such a product
+  becomes an ingredient only with that weight. The amount sheet opens the same way from every entry point: Recent
+  and Repeat on what was logged, a typed weight on that weight, a label product on 1 serving, else the last amount,
+  else 100 g.
+- *Open Food Facts ingredients* (3.5): an Open Food Facts product picked as an ingredient is copied into My products
+  (source "Open Food Facts (ODbL), copied to My products"), and the copy is used from then on; the "can't be an
+  ingredient" state is gone.
+- *Lite mode* (3.12, 8.3): Settings lists "What to track: Full / Lite: calories and protein" (the gap noted above is
+  closed). In lite mode Recent and Frequent list only energy-dense foods with a note saying so and that the search has
+  all foods; the one-time diary card "Want a lighter way to log?" appears after a week of use with 3 of the last 7
+  days empty. The energy-dense threshold is configuration (the bot's 250 kcal per 100 g by default).
+- List rows (4.5): a trailing amount takes at most about a third of the row, so at 200 % font it wraps instead of
+  squeezing the name into a column of letters.
+
 ## How to read this document
 
 Every statement that comes from outside is tagged with how well it was checked:
