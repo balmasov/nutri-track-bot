@@ -32,6 +32,7 @@ import com.nutritrack.shared.goals.GoalService
 import com.nutritrack.shared.lite.EnergyDensity
 import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.net.FoodApi
+import com.nutritrack.shared.net.RequestLog
 import com.nutritrack.shared.net.ServerAccess
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
@@ -92,7 +93,9 @@ class NutriCore(
 
     private val offlineOnly: () -> Boolean = { appState.get().offlineOnly }
     private val http = server?.let { AppHttp(it.config, it.engine, it.closeConnections, offlineOnly) }
-    private val api = http?.let(::FoodApi)
+    /** Privacy's activity log: the requests sent to our server since the app started (memory only). */
+    val requestLog = RequestLog(clock)
+    private val api = http?.let { FoodApi(it, requestLog) }
 
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null

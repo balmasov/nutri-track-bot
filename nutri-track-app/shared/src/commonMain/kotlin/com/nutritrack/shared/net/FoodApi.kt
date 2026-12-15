@@ -56,12 +56,12 @@ sealed interface BarcodeReply {
  * pack files. Requests carry the query or the barcode and nothing about the user. Every failure is a
  * [RemoteException].
  */
-class FoodApi(private val http: AppHttp) {
+class FoodApi(private val http: AppHttp, private val log: RequestLog? = null) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** @param lang `en` or `ru`: the language of the app's interface */
     suspend fun search(query: String, lang: String, limit: Int): List<ApiFood> {
-        val (status, body) = get("$BASE/foods/search") {
+        val (status, body) = get("$BASE/foods/search", RequestLog.Kind.SEARCH, query) {
             parameter("q", query)
             parameter("lang", lang)
             parameter("limit", limit)
@@ -77,7 +77,7 @@ class FoodApi(private val http: AppHttp) {
      *               after that it fails like an unreachable server
      */
     suspend fun food(id: Long, within: Duration? = null): ApiFoodDetail? {
-        val (status, body) = get("$BASE/foods/$id") {
+        val (status, body) = get("$BASE/foods/$id", RequestLog.Kind.FOOD, id.toString()) {
             if (within != null) timeout { requestTimeoutMillis = within.inWholeMilliseconds }
         }
         return when (status) {
@@ -89,7 +89,7 @@ class FoodApi(private val http: AppHttp) {
 
     /** @param code 8 or 12 to 14 digits; leading zeros do not matter */
     suspend fun barcode(code: String): BarcodeReply {
-        val (status, body) = get("$BASE/barcodes/$code")
+        val (status, body) = get("$BASE/barcodes/$code", RequestLog.Kind.BARCODE, code)
         return when (status) {
             HttpStatusCode.OK -> BarcodeReply.Found(decode(ApiBarcodeResponse.serializer(), body))
             HttpStatusCode.NotFound -> {
@@ -101,7 +101,7 @@ class FoodApi(private val http: AppHttp) {
     }
 
     suspend fun manifest(): PackManifest {
-        val (status, body) = get("$BASE/packs/manifest")
+        val (status, body) = get("$BASE/packs/manifest", RequestLog.Kind.PACK_LIST, "manifest")
         if (status != HttpStatusCode.OK) throw rejected(status)
         return decode(PackManifest.serializer(), body)
     }
@@ -120,7 +120,7 @@ class FoodApi(private val http: AppHttp) {
         offset: Long,
         onStart: suspend (Long) -> Unit,
         onBytes: suspend (ByteArray, Int) -> Unit,
-    ): Boolean = guarded {
+    ): Boolean = logged(RequestLog.Kind.PACK_FILE, path, { if (it) RequestLog.Outcome.ANSWERED else RequestLog.Outcome.NOT_FOUND }) {
         http.client.prepareGet(http.url(path)) {
             if (offset > 0) header(HttpHeaders.Range, "bytes=$offset-")
             timeout {
@@ -150,9 +150,43 @@ class FoodApi(private val http: AppHttp) {
     }
 
     // The parameter is not called "build": inside the request block that name is HttpRequestBuilder.build().
-    private suspend fun get(path: String, request: HttpRequestBuilder.() -> Unit = {}): Pair<HttpStatusCode, String> = guarded {
+    private suspend fun get(
+        path: String,
+        kind: RequestLog.Kind,
+        detail: String,
+        request: HttpRequestBuilder.() -> Unit = {},
+    ): Pair<HttpStatusCode, String> = logged(kind, detail, { (status, _) -> outcomeOf(status) }) {
         val response = http.client.get(http.url(path)) { request(this) }
         response.status to response.bodyAsText()
+    }
+
+    /**
+     * [guarded], and the request goes into the [log] with its outcome. A request refused in offline-only mode never
+     * left the phone and is not logged; a cancelled one (a newer search) is logged as failed if it got that far.
+     */
+    private suspend fun <T> logged(
+        kind: RequestLog.Kind,
+        detail: String,
+        outcome: (T) -> RequestLog.Outcome,
+        block: suspend () -> T,
+    ): T {
+        val result = try {
+            guarded(block)
+        } catch (e: RemoteException) {
+            if (e.reason != RemoteException.Reason.OFFLINE_ONLY) log?.record(kind, detail, RequestLog.Outcome.FAILED)
+            throw e
+        } catch (e: CancellationException) {
+            log?.record(kind, detail, RequestLog.Outcome.FAILED)
+            throw e
+        }
+        log?.record(kind, detail, outcome(result))
+        return result
+    }
+
+    private fun outcomeOf(status: HttpStatusCode) = when {
+        status == HttpStatusCode.OK || status == HttpStatusCode.PartialContent -> RequestLog.Outcome.ANSWERED
+        status == HttpStatusCode.NotFound -> RequestLog.Outcome.NOT_FOUND
+        else -> RequestLog.Outcome.FAILED
     }
 
     /** Turns everything that can go wrong with a request into a [RemoteException]. */

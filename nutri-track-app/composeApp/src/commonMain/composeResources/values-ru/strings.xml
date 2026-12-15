@@ -569,4 +569,33 @@
     <string name="settings_zone_search">Поиск часового пояса</string>
     <string name="settings_zone_none">Такого часового пояса нет.</string>
     <string name="progress_left_at_most">Осталось не больше %1$s</string>
+
+    <!-- Stage 3, part 5: Privacy -->
+    <string name="more_privacy">Конфиденциальность</string>
+    <string name="more_privacy_online">Поиск еды: только сервер NutriTrack</string>
+    <string name="more_privacy_offline">Ничего не покидает телефон</string>
+    <string name="privacy_title">Конфиденциальность</string>
+    <string name="privacy_what_leaves">Что уходит с телефона</string>
+    <string name="privacy_now_online">Сейчас: названия продуктов и штрихкоды, которые вы ищете, и базы продуктов, которые вы скачиваете, идут на сервер NutriTrack. Больше ничего не покидает телефон.</string>
+    <string name="privacy_now_offline">Сейчас: ничего не покидает телефон. Поиск и штрихкоды используют только то, что есть на нём.</string>
+    <string name="privacy_diary">Дневник хранится на этом телефоне и в резервной копии самого телефона, если она включена в настройках Android.</string>
+    <string name="privacy_search_online">Поиск онлайн</string>
+    <string name="privacy_search_online_on">Включён · меняется в «Базах продуктов»</string>
+    <string name="privacy_search_online_off">Выключен · меняется в «Базах продуктов»</string>
+    <string name="privacy_search_online_hint">Отправляет название продукта или номер штрихкода на сервер NutriTrack, если его нет на телефоне.</string>
+    <string name="privacy_backup">Копия дневника</string>
+    <string name="privacy_promises">Без аккаунта. Без аналитики. Без рекламы. Без отчётов о сбоях, если вы сами их не отправите.</string>
+    <string name="privacy_log_title">Запросы с момента запуска</string>
+    <string name="privacy_log_hint">Хранятся только до закрытия приложения и только здесь.</string>
+    <string name="privacy_log_empty">С момента запуска запросов не было.</string>
+    <string name="privacy_log_clear">Очистить</string>
+    <string name="privacy_kind_search">Поиск: %1$s</string>
+    <string name="privacy_kind_food">Данные продукта: № %1$s</string>
+    <string name="privacy_kind_barcode">Штрихкод: %1$s</string>
+    <string name="privacy_kind_pack_list">Список баз продуктов</string>
+    <string name="privacy_kind_pack_file">Загрузка базы продуктов: %1$s</string>
+    <string name="privacy_request_line">%1$s · %2$s</string>
+    <string name="privacy_outcome_answered">ответ получен</string>
+    <string name="privacy_outcome_not_found">не найдено</string>
+    <string name="privacy_outcome_failed">нет ответа</string>
 </resources>

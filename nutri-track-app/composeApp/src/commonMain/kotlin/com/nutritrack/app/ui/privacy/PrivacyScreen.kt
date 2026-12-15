@@ -1,0 +1,228 @@
+package com.nutritrack.app.ui.privacy
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.more_privacy_offline
+import com.nutritrack.app.resources.more_privacy_online
+import com.nutritrack.app.resources.privacy_backup
+import com.nutritrack.app.resources.privacy_diary
+import com.nutritrack.app.resources.privacy_kind_barcode
+import com.nutritrack.app.resources.privacy_kind_food
+import com.nutritrack.app.resources.privacy_kind_pack_file
+import com.nutritrack.app.resources.privacy_kind_pack_list
+import com.nutritrack.app.resources.privacy_kind_search
+import com.nutritrack.app.resources.privacy_log_clear
+import com.nutritrack.app.resources.privacy_log_empty
+import com.nutritrack.app.resources.privacy_log_hint
+import com.nutritrack.app.resources.privacy_log_title
+import com.nutritrack.app.resources.privacy_now_offline
+import com.nutritrack.app.resources.privacy_now_online
+import com.nutritrack.app.resources.privacy_outcome_answered
+import com.nutritrack.app.resources.privacy_outcome_failed
+import com.nutritrack.app.resources.privacy_outcome_not_found
+import com.nutritrack.app.resources.privacy_promises
+import com.nutritrack.app.resources.privacy_request_line
+import com.nutritrack.app.resources.privacy_search_online
+import com.nutritrack.app.resources.privacy_search_online_hint
+import com.nutritrack.app.resources.privacy_search_online_off
+import com.nutritrack.app.resources.privacy_search_online_on
+import com.nutritrack.app.resources.privacy_title
+import com.nutritrack.app.resources.privacy_what_leaves
+import com.nutritrack.app.ui.components.FoundationPreviews
+import com.nutritrack.app.ui.components.NutriTopAppBar
+import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.theme.NutriTheme
+import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.net.RequestLog
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
+
+/**
+ * What Privacy shows.
+ *
+ * @param sendsToServer the app may send search text and barcodes to our server now: online mode with a server
+ *                      configured. False in offline-only mode (nothing leaves the phone) and in a build with no server.
+ * @param hasServer     the build has a server; without one the online search row is not shown
+ * @param backupState   `backupRowState(...)`, e.g. "Automatic · this phone only"
+ * @param requests      [RequestLog.requests], newest first
+ */
+data class PrivacyState(
+    val sendsToServer: Boolean,
+    val hasServer: Boolean,
+    val backupState: String,
+    val requests: List<RequestLog.Request>,
+) {
+    companion object {
+        fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
+    }
+}
+
+/** The More row's state line: what leaves the phone right now. */
+@Composable
+fun privacyRowState(sendsToServer: Boolean): String =
+    stringResource(if (sendsToServer) Res.string.more_privacy_online else Res.string.more_privacy_offline)
+
+/**
+ * Privacy (UX foundation 3.12, 6.2): what really leaves the phone right now, in plain sentences; the one switch that
+ * changes it (in Food databases, one tap away); and the requests the app has sent to our server since it started,
+ * with what each carried. The log is kept in memory only ([RequestLog]), so no search text outlives it.
+ */
+@Composable
+fun PrivacyScreen(
+    state: PrivacyState,
+    onBack: () -> Unit,
+    onFoodDatabases: () -> Unit,
+    onBackup: () -> Unit,
+    onClearLog: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { NutriTopAppBar(title = stringResource(Res.string.privacy_title), onBack = onBack) },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+            item { Heading(stringResource(Res.string.privacy_what_leaves)) }
+            item {
+                Paragraph(stringResource(if (state.sendsToServer) Res.string.privacy_now_online else Res.string.privacy_now_offline))
+            }
+            item { Paragraph(stringResource(Res.string.privacy_diary)) }
+            item { Paragraph(stringResource(Res.string.privacy_promises)) }
+            if (state.hasServer) {
+                item {
+                    LinkRow(
+                        title = stringResource(Res.string.privacy_search_online),
+                        state = stringResource(
+                            if (state.sendsToServer) Res.string.privacy_search_online_on else Res.string.privacy_search_online_off,
+                        ),
+                        hint = stringResource(Res.string.privacy_search_online_hint),
+                        onClick = onFoodDatabases,
+                    )
+                }
+            }
+            item {
+                LinkRow(title = stringResource(Res.string.privacy_backup), state = state.backupState, onClick = onBackup)
+            }
+            item { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Heading(stringResource(Res.string.privacy_log_title), Modifier.weight(1f))
+                    if (state.requests.isNotEmpty()) {
+                        TextButton(onClick = onClearLog) { Text(stringResource(Res.string.privacy_log_clear)) }
+                    }
+                }
+            }
+            item { Paragraph(stringResource(Res.string.privacy_log_hint), muted = true) }
+            if (state.requests.isEmpty()) {
+                item { Paragraph(stringResource(Res.string.privacy_log_empty)) }
+            }
+            items(state.requests) { RequestRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
+    )
+}
+
+@Composable
+private fun Paragraph(text: String, muted: Boolean = false) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun LinkRow(title: String, state: String, onClick: () -> Unit, hint: String? = null) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = {
+            Text(
+                if (hint == null) state else "$state\n$hint",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/** "Search: oatmeal" over "14:05 · answered", read as one item. */
+@Composable
+private fun RequestRow(request: RequestLog.Request) {
+    val format = LocalFormatters.current
+    val what = when (request.kind) {
+        RequestLog.Kind.SEARCH -> stringResource(Res.string.privacy_kind_search, request.detail)
+        RequestLog.Kind.FOOD -> stringResource(Res.string.privacy_kind_food, request.detail)
+        RequestLog.Kind.BARCODE -> stringResource(Res.string.privacy_kind_barcode, request.detail)
+        RequestLog.Kind.PACK_LIST -> stringResource(Res.string.privacy_kind_pack_list)
+        RequestLog.Kind.PACK_FILE -> stringResource(Res.string.privacy_kind_pack_file, request.detail.substringAfterLast('/'))
+    }
+    val outcome = stringResource(
+        when (request.outcome) {
+            RequestLog.Outcome.ANSWERED -> Res.string.privacy_outcome_answered
+            RequestLog.Outcome.NOT_FOUND -> Res.string.privacy_outcome_not_found
+            RequestLog.Outcome.FAILED -> Res.string.privacy_outcome_failed
+        },
+    )
+    val time = format.dates.time(request.at.toLocalDateTime(TimeZone.currentSystemDefault()).time)
+    ListItem(
+        headlineContent = { Text(what) },
+        supportingContent = {
+            Text(stringResource(Res.string.privacy_request_line, time, outcome), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+    )
+}
+
+@FoundationPreviews
+@Composable
+private fun PrivacyScreenPreview() = NutriTheme {
+    val at = Instant.fromEpochMilliseconds(1_797_000_000_000)
+    PrivacyScreen(
+        state = PrivacyState(
+            sendsToServer = true,
+            hasServer = true,
+            backupState = "Automatic · this phone only",
+            requests = listOf(
+                RequestLog.Request(at, RequestLog.Kind.BARCODE, "4600682000143", RequestLog.Outcome.NOT_FOUND),
+                RequestLog.Request(at, RequestLog.Kind.SEARCH, "oatmeal", RequestLog.Outcome.ANSWERED),
+            ),
+        ),
+        onBack = {},
+        onFoodDatabases = {},
+        onBackup = {},
+        onClearLog = {},
+    )
+}
