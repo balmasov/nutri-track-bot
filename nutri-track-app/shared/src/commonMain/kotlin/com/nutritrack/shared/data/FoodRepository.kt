@@ -25,6 +25,9 @@ class FoodRepository(private val db: NutriDatabase) {
     /** A product the user added from its label for this normalized GTIN. */
     fun findUserProduct(gtin: String): FoodItem? = q.userProductByBarcode(gtin).executeAsOneOrNull()?.toItem()
 
+    /** Where a product of the user's came from: null = typed from its label, "off" = copied from Open Food Facts. */
+    fun userProductOrigin(foodId: Long): String? = q.userBarcodeOriginOf(foodId).executeAsOneOrNull()?.origin
+
     fun portions(foodId: Long): List<FoodPortion> = q.portions(foodId).executeAsList()
         .map { FoodPortion(it.id, it.description, it.gram_weight, it.is_default != 0L) }
 

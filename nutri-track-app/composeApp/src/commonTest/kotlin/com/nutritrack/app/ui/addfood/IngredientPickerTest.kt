@@ -11,7 +11,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Add food as the picker of recipe ingredients: a food can be an ingredient, a recipe or a scanned product cannot. */
+/**
+ * Add food as the picker of recipe ingredients: a food or a scanned product can be an ingredient (an Open Food Facts
+ * product is copied into the user's products when picked), a recipe cannot.
+ */
 class IngredientPickerTest {
     private fun result(type: FoodSearchResult.Type, id: Long, name: String, source: FoodSource = FoodSource.FDC_FOUNDATION) =
         FoodSearchResult(type, id, name, null, PrepState.RAW, "g", source, Nutrients(120.0, 22.5, 2.6, 0.0))
@@ -33,10 +36,10 @@ class IngredientPickerTest {
     }
 
     @Test
-    fun onlyFoodsOfRecentAndFrequentCanBeAdded() {
+    fun foodsAndScannedProductsOfRecentAndFrequentCanBeAdded() {
         val food = RepeatCandidate(entryId = 1, foodId = 3, recipeId = null, description = "Chicken, breast, raw", grams = 150.0, count = 4)
         val scanned = RepeatCandidate(entryId = 2, foodId = null, recipeId = null, description = "Yogurt", grams = 125.0, count = 2, offCode = "4006040000000")
         val soup = RepeatCandidate(entryId = 3, foodId = null, recipeId = 1, description = "Chicken soup", grams = 300.0, count = 5)
-        assertEquals(listOf(food), pickableCandidates(listOf(food, scanned, soup)))
+        assertEquals(listOf(food, scanned), pickableCandidates(listOf(food, scanned, soup)))
     }
 }

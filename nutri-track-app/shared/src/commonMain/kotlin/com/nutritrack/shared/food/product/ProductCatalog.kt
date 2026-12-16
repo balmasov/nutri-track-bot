@@ -1,5 +1,6 @@
 package com.nutritrack.shared.food.product
 
+import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.data.OffProductRepository
 import com.nutritrack.shared.food.model.BrandedServing
@@ -8,6 +9,7 @@ import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Gtin
 import com.nutritrack.shared.food.model.OffProduct
 import com.nutritrack.shared.food.model.PrepState
+import com.nutritrack.shared.label.ServingInput
 
 /**
  * Resolves a [ProductRef] to a [Product]: foods of the `food` table with their label serving and package size
@@ -32,22 +34,37 @@ class ProductCatalog(
         return Product(
             ProductRef.food(food.id), food.name, food.brand, food.source, food.confidence, food.state,
             food.basisUnit, food.per100, serving, branded?.packageSize, servingGrams,
+            copiedFromOff = food.source == FoodSource.USER && foods.userProductOrigin(food.id) == UserProductService.ORIGIN_OFF,
         )
     }
 
     companion object {
         fun of(off: OffProduct): Product {
             val quantity = off.servingQuantity
+            val unit = basisUnit(off)
             val serving = if (quantity != null && quantity > 0) {
-                Product.LabelServing(quantity, "g", off.servingSize, off.per100.forGrams(quantity))
+                Product.LabelServing(quantity, unit, off.servingSize, off.per100.forGrams(quantity))
             } else {
                 null
             }
             return Product(
                 ProductRef.off(off.code), off.productName ?: Gtin.toEan13(off.code), off.brands, FoodSource.OFF,
-                FoodSource.OFF.confidence, PrepState.AS_SOLD, "g", off.per100, serving, off.packageQuantity,
+                FoodSource.OFF.confidence, PrepState.AS_SOLD, unit, off.per100, serving, off.packageQuantity,
+                servingGrams = servingGrams(off),
             )
         }
+
+        /**
+         * The unit of an Open Food Facts product: `ml` when its serving text is a volume ("1 portion (330 ml)",
+         * "12 fl oz"; Open Food Facts gives a drink's values and serving quantity per 100 ml and in ml), else `g`.
+         * Without a serving text nothing says it is a volume, so grams, as before. Never a guessed density.
+         */
+        fun basisUnit(off: OffProduct): String =
+            if (off.servingQuantity?.let { it > 0 } == true && ServingInput.parse(off.servingSize)?.unit == "ml") "ml" else "g"
+
+        /** The weight of a volume serving when the text also prints it ("1 tbsp (15 g / 14 ml)"). */
+        fun servingGrams(off: OffProduct): Double? =
+            if (basisUnit(off) == "ml") ServingInput.parse(off.servingSize)?.grams else null
 
         /** A label serving usable for "1 serving": a size in g/ml and a stored calorie value. */
         private fun labelServing(s: BrandedServing): Product.LabelServing? {

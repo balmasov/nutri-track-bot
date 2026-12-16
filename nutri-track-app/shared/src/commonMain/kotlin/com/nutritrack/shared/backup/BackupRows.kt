@@ -309,11 +309,12 @@ internal data class FoodBarcodeUserRow(
     val food_id: Long,
     val user_confirmed: Long,
     val created_at: Long,
+    val origin: String? = null,
 )
 
-internal fun Food_barcode_user.toRow() = FoodBarcodeUserRow(gtin, food_id, user_confirmed, created_at)
+internal fun Food_barcode_user.toRow() = FoodBarcodeUserRow(gtin, food_id, user_confirmed, created_at, origin)
 
-internal fun FoodBarcodeUserRow.toDb() = Food_barcode_user(gtin, food_id, user_confirmed, created_at)
+internal fun FoodBarcodeUserRow.toDb() = Food_barcode_user(gtin, food_id, user_confirmed, created_at, origin)
 
 @Serializable
 internal data class FoodRow(

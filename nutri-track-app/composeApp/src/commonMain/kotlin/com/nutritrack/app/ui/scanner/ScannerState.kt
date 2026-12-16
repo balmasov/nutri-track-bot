@@ -106,9 +106,6 @@ sealed interface ScannerStep {
     /** "These values look wrong": enter them from the label, or use them anyway. */
     data class Implausible(val code: ScanCode, val gtin: String, val product: Product) : ScannerStep
 
-    /** For a recipe: an Open Food Facts product is not a food, so it can't be an ingredient; add it from the label. */
-    data class NotAnIngredient(val code: ScanCode, val gtin: String, val product: Product) : ScannerStep
-
     /** "Add from label" for [gtin], with what is known already (the name and values of a product). */
     data class Label(val code: ScanCode, val gtin: String, val prefill: Product?) : ScannerStep
 }
@@ -116,11 +113,9 @@ sealed interface ScannerStep {
 /**
  * The scanner as a state machine, without the camera, the database or the network: the screen feeds it the
  * permission, the frames and the lookup results, and runs the lookup it asks for. Tested in `ScannerStateTest`.
- *
- * @param forIngredient the recipe's ingredient picker: a result must be a food (not an Open Food Facts product)
  */
 @Stable
-class ScannerState(access: CameraAccess, private val forIngredient: Boolean = false) {
+class ScannerState(access: CameraAccess) {
     /** The camera permission as last told; a typed code works without it. */
     var access by mutableStateOf(access)
         private set
@@ -199,7 +194,6 @@ class ScannerState(access: CameraAccess, private val forIngredient: Boolean = fa
         step = when (outcome) {
             is ScanOutcome.Found -> when {
                 outcome.implausible -> ScannerStep.Implausible(code, outcome.gtin, outcome.product)
-                forIngredient && outcome.product.foodId == null -> ScannerStep.NotAnIngredient(code, outcome.gtin, outcome.product)
                 else -> ScannerStep.Result(code, outcome.product)
             }
             is ScanOutcome.NotFound -> ScannerStep.NotFound(code, outcome.gtin)
@@ -211,11 +205,7 @@ class ScannerState(access: CameraAccess, private val forIngredient: Boolean = fa
     /** "Use anyway": the values that looked wrong go to the amount sheet as they are. */
     fun useAnyway() {
         val current = step as? ScannerStep.Implausible ?: return
-        step = if (forIngredient && current.product.foodId == null) {
-            ScannerStep.NotAnIngredient(current.code, current.gtin, current.product)
-        } else {
-            ScannerStep.Result(current.code, current.product)
-        }
+        step = ScannerStep.Result(current.code, current.product)
     }
 
     /** "Add from label" / "Enter from label": the form for the code of the current step. */
@@ -225,7 +215,6 @@ class ScannerState(access: CameraAccess, private val forIngredient: Boolean = fa
             is ScannerStep.Unreachable -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.OfflineOnly -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.Implausible -> ScannerStep.Label(current.code, current.gtin, current.product)
-            is ScannerStep.NotAnIngredient -> ScannerStep.Label(current.code, current.gtin, current.product)
             else -> return
         }
     }

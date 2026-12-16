@@ -37,9 +37,11 @@ import com.nutritrack.app.resources.my_product_edit_title
 import com.nutritrack.app.resources.my_product_serving
 import com.nutritrack.app.resources.my_products_empty
 import com.nutritrack.app.resources.saved_meal_actions
+import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.resources.snackbar_updated
 import com.nutritrack.app.resources.unit_g
+import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.UndoSnackbar
@@ -102,15 +104,16 @@ private fun MyProductRow(product: MyProduct, onEdit: () -> Unit, onDelete: () ->
     val per100 = stringResource(
         Res.string.add_food_per_100,
         format.kcalWithUnit(product.per100.kcal),
-        if (product.basisUnit == "ml") "ml" else stringResource(Res.string.unit_g),
+        stringResource(if (product.basisUnit == "ml") Res.string.unit_ml else Res.string.unit_g),
     )
     val values = product.servingText?.takeIf { it.isNotBlank() }
         ?.let { stringResource(Res.string.my_product_serving, per100, it) } ?: per100
     // No-break spaces: at a large font size the code wraps as a whole, never in the middle.
     val barcode = product.gtin?.let { stringResource(Res.string.label_barcode, BarcodeText.printed(it).replace(' ', '\u00A0')) }
+    val source = if (product.fromOpenFoodFacts) stringResource(Res.string.source_off_copy) else null
     NutriListRow(
         headline = product.name,
-        supporting = listOfNotNull(values, barcode).joinToString("\n"),
+        supporting = listOfNotNull(values, barcode, source).joinToString("\n"),
         onClick = onEdit,
         modifier = Modifier.semantics {
             customActions = listOf(

@@ -81,6 +81,7 @@ import com.nutritrack.app.resources.ic_search
 import com.nutritrack.app.resources.diary_scan_barcode
 import com.nutritrack.app.resources.snackbar_logged
 import com.nutritrack.app.resources.unit_g
+import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.RowActionButton
@@ -274,8 +275,12 @@ class IngredientPicker(val add: suspend (foodId: Long, grams: Double) -> (suspen
 internal fun pickableResults(results: List<FoodSearchResult>): List<FoodSearchResult> =
     results.filter { it.type != FoodSearchResult.Type.USER_RECIPE }
 
-/** What can be an ingredient among Recent and Frequent: rows of a food, not recipes and not scanned products. */
-internal fun pickableCandidates(rows: List<RepeatCandidate>): List<RepeatCandidate> = rows.filter { it.foodId != null }
+/**
+ * What can be an ingredient among Recent and Frequent: rows of a food or of an Open Food Facts product (copied into
+ * the user's products when picked), not recipes.
+ */
+internal fun pickableCandidates(rows: List<RepeatCandidate>): List<RepeatCandidate> =
+    rows.filter { it.foodId != null || it.offCode != null }
 
 /**
  * Add food (UX foundation 3.2). Opens on Recent with the keyboard closed, unless Recent is empty; stays open after
@@ -496,14 +501,14 @@ private fun FoodSearchScreen(
                                     painterResource(Res.drawable.ic_add),
                                     stringResource(if (picker != null) Res.string.recipe_picker_add_last else Res.string.add_food_log_last, amount),
                                     onClick = {
-                                        val foodId = candidate.foodId
+                                        val ref = candidate.foodId?.let(ProductRef::food) ?: candidate.offCode?.let(ProductRef::off)
                                         when {
                                             picker == null -> if (date != null) logger.repeat(candidate, meal, date)
                                             // A volume is not a weight: the sheet asks for the serving's weight first.
                                             candidate.volume -> candidate.target()?.let {
                                                 sheet = SheetRequest(it, candidate.grams, fromSearch = false, servings = candidate.servings, logged = true)
                                             }
-                                            foodId != null -> logger.pick(picker, foodId, candidate.description, candidate.grams)
+                                            ref != null -> logger.pick(picker, ref, candidate.description, candidate.grams)
                                         }
                                         logged(fromSearch = false)
                                     },
@@ -586,10 +591,10 @@ private fun FoodSearchScreen(
                 unit = request.unit ?: unit,
                 onLog = { loaded, choice, m, day ->
                     if (picker != null) {
-                        val foodId = (loaded.product?.ref as? ProductRef.Food)?.foodId
+                        val ref = loaded.product?.ref
                         val name = loaded.name
                         val grams = choice.weightGrams
-                        if (foodId != null && name != null && grams != null) logger.pick(picker, foodId, name, grams)
+                        if (ref != null && name != null && grams != null) logger.pick(picker, ref, name, grams)
                     } else if (day != null) {
                         logger.log(loaded, choice, m, day)
                     }
@@ -673,7 +678,7 @@ private fun LazyListScope.resultGroup(
         val per100 = stringResource(
             Res.string.add_food_per_100,
             format.kcalWithUnit(result.kcalPer100),
-            if (result.basisUnit == "ml") "ml" else stringResource(Res.string.unit_g),
+            stringResource(if (result.basisUnit == "ml") Res.string.unit_ml else Res.string.unit_g),
         )
         NutriListRow(
             headline = result.brand?.let { "${result.name} · $it" } ?: result.name,
@@ -795,9 +800,13 @@ internal class Logger(private val app: AppCore, private val undo: UndoSnackbar, 
     /** A portion of a recipe, from its portion sheet. */
     fun portion(portion: RecipeService.Portion, meal: Meal, date: LocalDate) = app.logPortion(undo, portion, meal, date, onUndone)
 
-    /** An ingredient for the recipe that is being built; Undo takes it out again. */
-    fun pick(picker: IngredientPicker, foodId: Long, name: String, grams: Double) {
+    /**
+     * An ingredient for the recipe that is being built; Undo takes it out again. An Open Food Facts product is
+     * copied into the user's products first (or its copy reused); Undo leaves the copy.
+     */
+    fun pick(picker: IngredientPicker, ref: ProductRef, name: String, grams: Double) {
         app.scope.launch {
+            val foodId = app.io { userProducts.ingredientFood(ref) } ?: return@launch
             val takeBack = picker.add(foodId, grams) ?: return@launch
             app.changed()
             if (undo.show(getString(Res.string.recipe_ingredient_added, name))) {

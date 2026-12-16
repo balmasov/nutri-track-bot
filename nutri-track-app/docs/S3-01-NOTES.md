@@ -2,7 +2,7 @@
 
 ## Summary
 
-_Updated after each part. Latest update: part 2 (volume servings and the opening unit) done._
+_Updated after each part. Latest update: part 3 (Open Food Facts products as recipe ingredients) done._
 
 ### PRs (stacked, into `mobile-app`, none merged)
 
@@ -10,6 +10,7 @@ _Updated after each part. Latest update: part 2 (volume servings and the opening
 |---|---|---|---|---|
 | 1. Log by dry or cooked weight | [#33](https://github.com/balmasov/nutri-track-bot/pull/33) | `feature/app-dry-cooked-logging` | `mobile-app` | green |
 | 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | local green |
+| 3. Open Food Facts products as ingredients | [#36](https://github.com/balmasov/nutri-track-bot/pull/36) | `feature/app-off-ingredients` | #35 | local green |
 | 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | local green (`mvn clean verify`) |
 
 ### Hand tests for the phone (not connected during this run)
@@ -43,6 +44,16 @@ _Updated after each part. Latest update: part 2 (volume servings and the opening
 11. **Old entries:** the phone's first maple syrup entry (stored as 60 with no unit) says "60 ml" after the update
     (migration 6), the second "1 serving (60 ml)".
 12. EN at 200 %: Recent rows with "1 serving (60 ml)" keep the name readable (the amount wraps).
+
+13. **Open Food Facts product as an ingredient:** Recipes → a recipe → Add ingredient → scan a product the phone gets
+    from Open Food Facts (not FDC Branded; e.g. typed `5449000000996` or `071012001385`). The sheet says "Open Food
+    Facts" and "Adding it copies this Open Food Facts product to My products…"; Add → the ingredient is in the recipe;
+    My products lists it with "Open Food Facts (ODbL), copied to My products" and its barcode. Scan it again: the sheet
+    shows the copy (no second copy in My products). Recent: an Open Food Facts row can be added with "+".
+14. **A drink from Open Food Facts** ("1 portion (330 ml)"): units ml and serving, no g; as an ingredient "Type the
+    weight of one serving" (weigh a can) → g and oz appear; the diary of a logged can says "1 serving (330 ml)".
+15. Edit the copy in My products (name, values) and check that the recipe's next ingredient uses the edit, and that
+    the barcode still finds the copy.
 
 ### Open questions (most important first)
 
@@ -100,6 +111,22 @@ _Updated after each part. Latest update: part 2 (volume servings and the opening
 14. **Server PR #34 changes the bot too:** maple syrup and other ml label products lose their default portion, so
     the bot's "maple syrup 2" (a count × the default portion) no longer counts 2 × 60 "g"; the label serving
     buttons stay. Confirm this is wanted for the bot as well.
+
+15. **Open Food Facts drinks were counted in grams** (found during part 3 on the emulator: Coca-Cola's "1 portion
+    (330 ml)" opened as "330 g"). Decided: an Open Food Facts product whose serving text is a volume is measured in
+    ml (Open Food Facts gives a drink's values per 100 ml and its serving quantity in ml); without a serving text it
+    stays in grams, because nothing says otherwise. Entries of such drinks logged before this build keep the unit g
+    (migration 6 looked only at the food table; the calories are right, only the word is). Confirm, or ask for a
+    one-time fix of those entries.
+16. **The copy of an Open Food Facts product** is a product of the user's (`food.source = user`) with
+    `food_barcode_user.origin = 'off'` (new column, migration 7, app only, not in the packs). It is made only when
+    the product is added as an ingredient (or its serving weight is typed there), not when the sheet opens. It is a
+    snapshot: a later Open Food Facts update does not change it, the user can edit it in My products. Undo of the
+    ingredient keeps the copy. Confirm.
+17. **A product the user typed from the label with the same barcode** is reused as the ingredient (no copy), because
+    the barcode lookup finds it first anyway. Confirm.
+18. **Recent and Frequent in the ingredient picker** now offer Open Food Facts rows too (copied on add), not only
+    foods. Confirm.
 
 ### Found and not reproduced
 
@@ -176,4 +203,32 @@ way in, with the maple regression; ml and g-of-a-volume units). Server: `MlServi
 after the migration; a first scan from the server and a second scan both open on 1 serving; Recent opens on 1 serving
 (it opened on "60 г" before); the recipe block, Type the weight (80 g) → g/oz offered → 80 g = 210 kcal; EN at 200 %.
 Screenshots `stage3/84`–`90`. Local CI: 584 tests, 0 skipped, 0 failed.
+
+## Part 3: Open Food Facts products as recipe ingredients
+
+**What changed**
+- The ingredient picker (scanner, Recent, Frequent) takes an Open Food Facts product. Adding it copies it into the
+  user's products, the tables of Add from label (`UserProductService.ingredientFood`): name, brand, values per 100 g
+  (fibre, sugars and sodium too), the label serving and package, the barcode in `food_barcode_user` with the new
+  `origin = 'off'` (migration `7.sqm`, kept in the backup). Picking it again reuses the copy; the barcode lookup
+  finds the copy first (own products come first, unchanged).
+- The sheet says "Open Food Facts" and that adding copies it; the copy says "Open Food Facts (ODbL), copied to My
+  products" on the sheet and in My products. The ODbL notice in Food databases is unchanged.
+- The "refused" path is gone: `ScannerStep.NotAnIngredient`, `ScannerState(forIngredient)` and the string
+  `scanner_not_ingredient` (EN, RU).
+- Part 2 for Open Food Facts: a drink whose serving text is a volume is measured in ml (it was "330 g"); as an
+  ingredient it needs the weight of a serving, typed on the sheet, which copies it first and keeps the weight on the
+  copy. A printed weight ("1 tbsp (15 g / 14 ml)") is kept.
+- My products and search results say "100 мл" in Russian (the unit was the literal "ml").
+
+**Tests:** `OffIngredientTest` (copy with its values, serving, package and barcode; reuse; the lookup finds the copy;
+a typed product with that barcode is used as it is; a food is its own ingredient; no serving; the copy as an
+ingredient; a drink in ml that needs a weight; a printed weight; the origin in the backup), `OffOriginMigrationTest`
+(7 → 8 on the real snapshot), `ScannerStateTest` (an Open Food Facts product opens the sheet), `IngredientPickerTest`.
+
+**Emulator (2026-12-15), local server:** Coca-Cola (typed barcode) as an ingredient in RU: ml and serving only, the
+volume note; 340 g typed for a can → copied (origin off, serving weight 340 g) → g and oz appear → 1 can added as
+340 g, 145 kcal; scanned again → the copy, still one product; My products shows the source line. EN at 200 %:
+bread flour (30 g serving) → the copy note → Add → copied with a "1 serving (30 g)" portion. Screenshots
+`stage3/91`–`94`. Local CI: 596 tests, 0 skipped, 0 failed.
 
