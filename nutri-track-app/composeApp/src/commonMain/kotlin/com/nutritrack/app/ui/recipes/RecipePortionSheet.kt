@@ -1,28 +1,20 @@
 package com.nutritrack.app.ui.recipes
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +55,7 @@ import com.nutritrack.app.resources.recipe_portion_quarter
 import com.nutritrack.app.resources.recipe_portion_third
 import com.nutritrack.app.resources.snackbar_logged
 import com.nutritrack.app.ui.components.FoundationPreviews
+import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.dateTitle
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
@@ -206,123 +199,117 @@ internal fun RecipePortionSheet(
     }
     val portion = form.portion(input, grams, typedPart)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp)
-                .navigationBarsPadding().imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(target.version.recipeName, style = MaterialTheme.typography.titleLarge)
-            val potWeight = stringResource(Res.string.recipe_cooked_amount, format.amountWithUnit(target.version.cookedWeightGrams, shownUnit))
-            Text(
-                target.cookedOn?.let { stringResource(Res.string.recipe_portion_pot, format.dates.shortDate(it), potWeight) } ?: potWeight,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    NutriSheet(onDismiss = onDismiss) {
+        Text(target.version.recipeName, style = MaterialTheme.typography.titleLarge)
+        val potWeight = stringResource(Res.string.recipe_cooked_amount, format.amountWithUnit(target.version.cookedWeightGrams, shownUnit))
+        Text(
+            target.cookedOn?.let { stringResource(Res.string.recipe_portion_pot, format.dates.shortDate(it), potWeight) } ?: potWeight,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                form.inputs.forEach { i ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            form.inputs.forEach { i ->
+                FilterChip(
+                    selected = i == input,
+                    onClick = { input = i },
+                    label = {
+                        Text(
+                            stringResource(
+                                when (i) {
+                                    PortionInput.COOKED -> Res.string.recipe_portion_cooked
+                                    PortionInput.PART -> Res.string.recipe_portion_part
+                                    PortionInput.RAW -> Res.string.recipe_portion_as_raw
+                                },
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+
+        when (input) {
+            PortionInput.COOKED -> WeightInput(
+                state = cooked,
+                label = stringResource(Res.string.amount_label),
+                modifier = Modifier.fillMaxWidth(),
+                focusRequester = focus,
+                onUnitChange = raw::changeUnit,
+            )
+            PortionInput.RAW -> WeightInput(
+                state = raw,
+                label = stringResource(Res.string.amount_label),
+                modifier = Modifier.fillMaxWidth(),
+                onUnitChange = cooked::changeUnit,
+            )
+            PortionInput.PART -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PotPart.entries.forEach { p ->
+                        val spoken = stringResource(
+                            when (p) {
+                                PotPart.HALF -> Res.string.recipe_portion_half
+                                PotPart.THIRD -> Res.string.recipe_portion_third
+                                PotPart.QUARTER -> Res.string.recipe_portion_quarter
+                            },
+                        )
+                        FilterChip(
+                            selected = !ownPart && p == part,
+                            onClick = { part = p; ownPart = false },
+                            label = { Text(p.symbol) },
+                            modifier = Modifier.semantics { contentDescription = spoken },
+                        )
+                    }
                     FilterChip(
-                        selected = i == input,
-                        onClick = { input = i },
-                        label = {
-                            Text(
-                                stringResource(
-                                    when (i) {
-                                        PortionInput.COOKED -> Res.string.recipe_portion_cooked
-                                        PortionInput.PART -> Res.string.recipe_portion_part
-                                        PortionInput.RAW -> Res.string.recipe_portion_as_raw
-                                    },
-                                ),
-                            )
+                        selected = ownPart,
+                        onClick = { ownPart = true },
+                        label = { Text(stringResource(Res.string.recipe_portion_part_other)) },
+                    )
+                }
+                if (ownPart) {
+                    val wrong = partText.isNotEmpty() && typedPart == null
+                    OutlinedTextField(
+                        value = partText,
+                        onValueChange = { partText = PortionForm.sanitizePart(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(Res.string.recipe_portion_part_label)) },
+                        supportingText = {
+                            Text(stringResource(if (wrong) Res.string.recipe_portion_part_error else Res.string.recipe_portion_part_hint))
                         },
+                        isError = wrong,
+                        singleLine = true,
+                        // A part is typed as "1/5" as well as "0.2", so the keyboard has to offer the slash.
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     )
                 }
             }
-
-            when (input) {
-                PortionInput.COOKED -> WeightInput(
-                    state = cooked,
-                    label = stringResource(Res.string.amount_label),
-                    modifier = Modifier.fillMaxWidth(),
-                    focusRequester = focus,
-                    onUnitChange = raw::changeUnit,
-                )
-                PortionInput.RAW -> WeightInput(
-                    state = raw,
-                    label = stringResource(Res.string.amount_label),
-                    modifier = Modifier.fillMaxWidth(),
-                    onUnitChange = cooked::changeUnit,
-                )
-                PortionInput.PART -> {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PotPart.entries.forEach { p ->
-                            val spoken = stringResource(
-                                when (p) {
-                                    PotPart.HALF -> Res.string.recipe_portion_half
-                                    PotPart.THIRD -> Res.string.recipe_portion_third
-                                    PotPart.QUARTER -> Res.string.recipe_portion_quarter
-                                },
-                            )
-                            FilterChip(
-                                selected = !ownPart && p == part,
-                                onClick = { part = p; ownPart = false },
-                                label = { Text(p.symbol) },
-                                modifier = Modifier.semantics { contentDescription = spoken },
-                            )
-                        }
-                        FilterChip(
-                            selected = ownPart,
-                            onClick = { ownPart = true },
-                            label = { Text(stringResource(Res.string.recipe_portion_part_other)) },
-                        )
-                    }
-                    if (ownPart) {
-                        val wrong = partText.isNotEmpty() && typedPart == null
-                        OutlinedTextField(
-                            value = partText,
-                            onValueChange = { partText = PortionForm.sanitizePart(it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(Res.string.recipe_portion_part_label)) },
-                            supportingText = {
-                                Text(stringResource(if (wrong) Res.string.recipe_portion_part_error else Res.string.recipe_portion_part_hint))
-                            },
-                            isError = wrong,
-                            singleLine = true,
-                            // A part is typed as "1/5" as well as "0.2", so the keyboard has to offer the slash.
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        )
-                    }
-                }
-            }
-
-            if (input != PortionInput.COOKED) {
-                Text(
-                    stringResource(Res.string.recipe_portion_equals, format.amountWithUnit(portion?.cookedGrams, shownUnit)),
-                    style = MaterialTheme.typography.bodyMedium.tabular,
-                )
-            }
-            Text(
-                nutrientsLine(format, portion?.let { form.nutrients(it, meal) } ?: Nutrients.EMPTY),
-                style = MaterialTheme.typography.bodyLarge.tabular,
-            )
-
-            Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Meal.entries.forEach { m ->
-                    FilterChip(selected = m == meal, onClick = { meal = m }, label = { Text(stringResource(DiaryTexts.mealName(m))) })
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.amount_date), style = MaterialTheme.typography.labelLarge)
-                TextButton(onClick = { pickingDate = true }) { Text(dateTitle(date, target.today)) }
-            }
-            Button(
-                onClick = { if (portion != null) onLog(portion, meal, date) },
-                enabled = portion != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(Res.string.amount_log)) }
         }
+
+        if (input != PortionInput.COOKED) {
+            Text(
+                stringResource(Res.string.recipe_portion_equals, format.amountWithUnit(portion?.cookedGrams, shownUnit)),
+                style = MaterialTheme.typography.bodyMedium.tabular,
+            )
+        }
+        Text(
+            nutrientsLine(format, portion?.let { form.nutrients(it, meal) } ?: Nutrients.EMPTY),
+            style = MaterialTheme.typography.bodyLarge.tabular,
+        )
+
+        Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Meal.entries.forEach { m ->
+                FilterChip(selected = m == meal, onClick = { meal = m }, label = { Text(stringResource(DiaryTexts.mealName(m))) })
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.amount_date), style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = { pickingDate = true }) { Text(dateTitle(date, target.today)) }
+        }
+        Button(
+            onClick = { if (portion != null) onLog(portion, meal, date) },
+            enabled = portion != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(Res.string.amount_log)) }
     }
 
     if (pickingDate) {

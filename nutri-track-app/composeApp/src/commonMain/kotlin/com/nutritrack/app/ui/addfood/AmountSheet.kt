@@ -1,20 +1,15 @@
 package com.nutritrack.app.ui.addfood
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,20 +40,21 @@ import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_date
 import com.nutritrack.app.resources.amount_log
 import com.nutritrack.app.resources.amount_needs_weight
-import com.nutritrack.app.resources.amount_type_serving_weight
-import com.nutritrack.app.resources.logged_servings
-import com.nutritrack.app.resources.logged_servings_fraction
-import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.resources.amount_off_copy_note
 import com.nutritrack.app.resources.amount_one_package
 import com.nutritrack.app.resources.amount_one_serving
+import com.nutritrack.app.resources.amount_type_serving_weight
 import com.nutritrack.app.resources.amount_unit
 import com.nutritrack.app.resources.amount_unit_package
 import com.nutritrack.app.resources.amount_unit_serving
 import com.nutritrack.app.resources.entry_meal
+import com.nutritrack.app.resources.logged_servings
+import com.nutritrack.app.resources.logged_servings_fraction
 import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.source_recipe
+import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.AmountField
+import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.components.UnitAmountState
 import com.nutritrack.app.ui.components.dateTitle
 import com.nutritrack.app.ui.diary.DiaryTexts
@@ -354,134 +350,129 @@ internal fun AmountSheet(
     var typingWeight by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val item = loaded
-            Text(item?.name ?: target.name, style = MaterialTheme.typography.titleLarge)
-            val source = when {
-                item?.product?.copiedFromOff == true -> stringResource(Res.string.source_off_copy)
-                item?.product != null -> stringResource(DiaryTexts.source(item.product.source))
-                item?.recipe != null -> stringResource(Res.string.source_recipe)
-                else -> null
-            }
-            if (source != null) {
-                Text(source, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (forIngredient && item?.product?.openFoodFacts == true) {
-                Text(stringResource(Res.string.amount_off_copy_note), style = MaterialTheme.typography.bodyMedium)
-            }
-            if (item != null && item.product == null && target is AmountTarget.Food) {
-                // The food is not on the phone and the server gave no answer: a failed operation, said in place.
-                Text(
-                    stringResource(Res.string.add_food_not_loaded),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+    NutriSheet(onDismiss = onDismiss, sheetState = sheetState) {
+        val item = loaded
+        Text(item?.name ?: target.name, style = MaterialTheme.typography.titleLarge)
+        val source = when {
+            item?.product?.copiedFromOff == true -> stringResource(Res.string.source_off_copy)
+            item?.product != null -> stringResource(DiaryTexts.source(item.product.source))
+            item?.recipe != null -> stringResource(Res.string.source_recipe)
+            else -> null
+        }
+        if (source != null) {
+            Text(source, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (forIngredient && item?.product?.openFoodFacts == true) {
+            Text(stringResource(Res.string.amount_off_copy_note), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (item != null && item.product == null && target is AmountTarget.Food) {
+            // The food is not on the phone and the server gave no answer: a failed operation, said in place.
+            Text(
+                stringResource(Res.string.add_food_not_loaded),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        AmountField(
+            state = amount.amount,
+            unitSymbol = unitLabel(amount.unit, format),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.amount_unit), style = MaterialTheme.typography.labelLarge)
+            AmountUnit.of(item?.product).forEach { u ->
+                FilterChip(
+                    selected = u == amount.unit,
+                    // Keeps the amount: 100 g becomes 3.53 oz, not 100 oz, and back again exactly 100 g.
+                    onClick = { amount.changeUnit(u) },
+                    label = { Text(unitLabel(u, format)) },
                 )
             }
-
-            AmountField(
-                state = amount.amount,
-                unitSymbol = unitLabel(amount.unit, format),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        }
+        val product = item?.product
+        val info = weigh?.takeIf { amount.unit is AmountUnit.Weight }
+        val weighedAs = weighedAsName?.let(WeighedAs::valueOf) ?: info?.opening
+        if (info != null && weighedAs != null && item != null) {
+            WeighSection(
+                info = info,
+                name = item.name ?: target.name,
+                weighedAs = weighedAs,
+                grams = amount.grams,
+                unit = (amount.unit as? AmountUnit.Weight)?.unit ?: unit,
+                onSwitch = { weighedAsName = it.name },
+                onEnterBoth = { weighDialog = WeighDialog.BOTH },
+                onTypeFactor = { weighDialog = WeighDialog.FACTOR },
+                onChange = onChangeFactor?.let { open -> { open(info.rawFoodId) } },
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.amount_unit), style = MaterialTheme.typography.labelLarge)
-                AmountUnit.of(item?.product).forEach { u ->
+        }
+        // A recipe adds up grams: a product measured by volume needs the weight of its serving first.
+        val needsWeight = forIngredient && product != null && product.volume && product.gramsPerBasisUnit == null
+        if (needsWeight) {
+            Text(stringResource(Res.string.amount_needs_weight), style = MaterialTheme.typography.bodyMedium)
+            if (product?.serving?.unit == "ml") {
+                OutlinedButton(onClick = { typingWeight = true }) { Text(stringResource(Res.string.amount_type_serving_weight)) }
+            }
+        }
+        val sizeLine = when (val u = amount.unit) {
+            is AmountUnit.Serving -> product?.serving?.let { s ->
+                val size = format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(product, format))
+                stringResource(Res.string.amount_one_serving, servingDescription(s.description)?.let { "$it · $size" } ?: size)
+            }
+            is AmountUnit.Package -> product?.let {
+                stringResource(Res.string.amount_one_package, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
+            }
+            is AmountUnit.Weight, AmountUnit.Volume -> null
+        }
+        if (sizeLine != null) {
+            Text(sizeLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        val plain = amount.choice(product)?.takeUnless { forIngredient && it.weightGrams == null }
+        val weighChoice = if (info != null && weighedAs != null) WeighChoice(info.rawFoodId, weighedAs, info.convert(plain?.grams, weighedAs)) else null
+        // Weighed: the conversion's values (raw food × raw grams); without a factor only the food as opened, in its
+        // own state; otherwise nothing can be logged yet.
+        val choice = when {
+            plain == null -> null
+            weighChoice == null -> plain
+            weighChoice.conversion != null || info?.plainAllowed(weighChoice.weighedAs) == true -> plain.copy(weigh = weighChoice)
+            else -> null
+        }
+        val preview = when {
+            item == null || choice == null -> null
+            choice.weigh?.conversion != null -> choice.weigh.conversion.total
+            else -> item.preview(choice.grams, meal, choice.servings)
+        }
+        Text(
+            nutrientsLine(format, preview ?: Nutrients.EMPTY),
+            style = MaterialTheme.typography.bodyLarge.tabular,
+        )
+
+        if (!forIngredient) {
+            Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Meal.entries.forEach { m ->
                     FilterChip(
-                        selected = u == amount.unit,
-                        // Keeps the amount: 100 g becomes 3.53 oz, not 100 oz, and back again exactly 100 g.
-                        onClick = { amount.changeUnit(u) },
-                        label = { Text(unitLabel(u, format)) },
+                        selected = m == meal,
+                        onClick = { meal = m },
+                        label = { Text(stringResource(DiaryTexts.mealName(m))) },
                     )
                 }
             }
-            val product = item?.product
-            val info = weigh?.takeIf { amount.unit is AmountUnit.Weight }
-            val weighedAs = weighedAsName?.let(WeighedAs::valueOf) ?: info?.opening
-            if (info != null && weighedAs != null && item != null) {
-                WeighSection(
-                    info = info,
-                    name = item.name ?: target.name,
-                    weighedAs = weighedAs,
-                    grams = amount.grams,
-                    unit = (amount.unit as? AmountUnit.Weight)?.unit ?: unit,
-                    onSwitch = { weighedAsName = it.name },
-                    onEnterBoth = { weighDialog = WeighDialog.BOTH },
-                    onTypeFactor = { weighDialog = WeighDialog.FACTOR },
-                    onChange = onChangeFactor?.let { open -> { open(info.rawFoodId) } },
-                )
-            }
-            // A recipe adds up grams: a product measured by volume needs the weight of its serving first.
-            val needsWeight = forIngredient && product != null && product.volume && product.gramsPerBasisUnit == null
-            if (needsWeight) {
-                Text(stringResource(Res.string.amount_needs_weight), style = MaterialTheme.typography.bodyMedium)
-                if (product?.serving?.unit == "ml") {
-                    OutlinedButton(onClick = { typingWeight = true }) { Text(stringResource(Res.string.amount_type_serving_weight)) }
-                }
-            }
-            val sizeLine = when (val u = amount.unit) {
-                is AmountUnit.Serving -> product?.serving?.let { s ->
-                    val size = format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(product, format))
-                    stringResource(Res.string.amount_one_serving, servingDescription(s.description)?.let { "$it · $size" } ?: size)
-                }
-                is AmountUnit.Package -> product?.let {
-                    stringResource(Res.string.amount_one_package, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
-                }
-                is AmountUnit.Weight, AmountUnit.Volume -> null
-            }
-            if (sizeLine != null) {
-                Text(sizeLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            val plain = amount.choice(product)?.takeUnless { forIngredient && it.weightGrams == null }
-            val weighChoice = if (info != null && weighedAs != null) WeighChoice(info.rawFoodId, weighedAs, info.convert(plain?.grams, weighedAs)) else null
-            // Weighed: the conversion's values (raw food × raw grams); without a factor only the food as opened, in its
-            // own state; otherwise nothing can be logged yet.
-            val choice = when {
-                plain == null -> null
-                weighChoice == null -> plain
-                weighChoice.conversion != null || info?.plainAllowed(weighChoice.weighedAs) == true -> plain.copy(weigh = weighChoice)
-                else -> null
-            }
-            val preview = when {
-                item == null || choice == null -> null
-                choice.weigh?.conversion != null -> choice.weigh.conversion.total
-                else -> item.preview(choice.grams, meal, choice.servings)
-            }
-            Text(
-                nutrientsLine(format, preview ?: Nutrients.EMPTY),
-                style = MaterialTheme.typography.bodyLarge.tabular,
-            )
-
-            if (!forIngredient) {
-                Text(stringResource(Res.string.entry_meal), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Meal.entries.forEach { m ->
-                        FilterChip(
-                            selected = m == meal,
-                            onClick = { meal = m },
-                            label = { Text(stringResource(DiaryTexts.mealName(m))) },
-                        )
-                    }
-                }
-            }
-            val date = if (initialDate != null) epochDayToDate(epochDay.toLong()) else null
-            val currentToday = today
-            if (date != null && currentToday != null && !forIngredient) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.amount_date), style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { pickingDate = true }) { Text(dateTitle(date, currentToday)) }
-                }
-            }
-            Button(
-                onClick = { if (item != null && choice != null) onLog(item, choice, meal, date) },
-                enabled = item?.loggable == true && choice != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(if (forIngredient) Res.string.action_add else Res.string.amount_log)) }
         }
+        val date = if (initialDate != null) epochDayToDate(epochDay.toLong()) else null
+        val currentToday = today
+        if (date != null && currentToday != null && !forIngredient) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.amount_date), style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { pickingDate = true }) { Text(dateTitle(date, currentToday)) }
+            }
+        }
+        Button(
+            onClick = { if (item != null && choice != null) onLog(item, choice, meal, date) },
+            enabled = item?.loggable == true && choice != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(if (forIngredient) Res.string.action_add else Res.string.amount_log)) }
     }
 
     if (pickingDate) {

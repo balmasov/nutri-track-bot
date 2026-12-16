@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,12 +17,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -60,6 +56,7 @@ import com.nutritrack.app.resources.recipe_weighed_as
 import com.nutritrack.app.resources.state_raw
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriListRow
+import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.RowActionButton
@@ -245,38 +242,33 @@ private fun IngredientSheet(
 ) {
     val weight = rememberWeightFieldState(line.grams, unit)
     val grams = weight.grams
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(line.name, style = MaterialTheme.typography.titleLarge)
-            WeightInput(
-                state = weight,
-                label = stringResource(Res.string.amount_label),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            line.switchTo?.let { other ->
-                Text(stringResource(Res.string.recipe_weighed_as), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // The uncooked side first, as in the amount sheet.
-                    listOf(line.state, other).sortedBy { it == PrepState.COOKED }.forEach { s ->
-                        FilterChip(
-                            selected = s == line.state,
-                            onClick = { if (s != line.state) onSwitch() },
-                            label = { Text(prepStateName(s)) },
-                        )
-                    }
+    NutriSheet(onDismiss = onDismiss) {
+        Text(line.name, style = MaterialTheme.typography.titleLarge)
+        WeightInput(
+            state = weight,
+            label = stringResource(Res.string.amount_label),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        line.switchTo?.let { other ->
+            Text(stringResource(Res.string.recipe_weighed_as), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The uncooked side first, as in the amount sheet.
+                listOf(line.state, other).sortedBy { it == PrepState.COOKED }.forEach { s ->
+                    FilterChip(
+                        selected = s == line.state,
+                        onClick = { if (s != line.state) onSwitch() },
+                        label = { Text(prepStateName(s)) },
+                    )
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRemove, enabled = canRemove) { Text(stringResource(Res.string.recipe_ingredient_remove)) }
-                Button(
-                    onClick = { if (grams != null) onSave(grams) },
-                    enabled = grams != null && grams > 0,
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(Res.string.action_save)) }
-            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onRemove, enabled = canRemove) { Text(stringResource(Res.string.recipe_ingredient_remove)) }
+            Button(
+                onClick = { if (grams != null) onSave(grams) },
+                enabled = grams != null && grams > 0,
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(Res.string.action_save)) }
         }
     }
 }
