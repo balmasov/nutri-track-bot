@@ -328,8 +328,9 @@ fun AddFoodScreen(
     openQuickAdd: Boolean = false,
     onScan: ((Meal) -> Unit)? = null,
     onOpenYield: ((foodId: Long) -> Unit)? = null,
+    showBack: Boolean = true,
 ) {
-    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null, onScan = onScan, onOpenYield = onOpenYield)
+    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null, onScan = onScan, onOpenYield = onOpenYield, showBack = showBack)
 }
 
 /**
@@ -348,6 +349,7 @@ fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit, onScan:
 /**
  * @param date the diary day to log to; null with a [picker], which logs nothing
  * @param onScan opens the scanner for the meal chosen here (UX foundation 3.4); null: no scan action
+ * @param showBack false in the diary's second pane on a tablet, which stays open: there Done starts afresh
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -359,6 +361,7 @@ private fun FoodSearchScreen(
     picker: IngredientPicker?,
     onScan: ((Meal) -> Unit)?,
     onOpenYield: ((foodId: Long) -> Unit)? = null,
+    showBack: Boolean = true,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -439,8 +442,10 @@ private fun FoodSearchScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onDone) {
-                        Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.action_back))
+                    if (showBack) {
+                        IconButton(onClick = onDone) {
+                            Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.action_back))
+                        }
                     }
                 },
                 title = {
