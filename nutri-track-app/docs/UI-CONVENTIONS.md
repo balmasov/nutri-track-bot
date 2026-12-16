@@ -220,8 +220,11 @@ All in `ui/components`. Each file has previews that show the intended use.
 | `DateNavigationTitle` | "‹ Sat, Dec 5 ›" in the Diary's top bar | Arrows labelled with the day they lead to; tap the date for the calendar; announced as a live region. The screen owns the swipe and the date picker. |
 | `WeekStrip` | The week under the Diary's top bar | Starts on the language's first day; a dot plus spoken "has entries". |
 | `spokenQuantity`, `spokenAmount` | Units as words for screen readers | "92 grams" / «92 грамма». Not for on-screen text. |
+| `NutriSheet` | Every bottom sheet | Material's sheet with a column that scrolls and keeps clear of the keyboard; while the keyboard is up, Back only hides it. A bare `ModalBottomSheet` fails `LayoutConventionsTest`. |
 
-Use the Material 3 component for everything else (sheets, tabs, chips, dialogs, date picker) with its defaults.
+Use the Material 3 component for everything else (tabs, chips, dialogs, date picker) with its defaults. Tab rows are
+the scrollable ones (`PrimaryScrollableTabRow`, `SecondaryScrollableTabRow`): a fixed row breaks a label in the middle
+of the word at 200 % font size (`LayoutConventionsTest`).
 
 ## Accessibility
 

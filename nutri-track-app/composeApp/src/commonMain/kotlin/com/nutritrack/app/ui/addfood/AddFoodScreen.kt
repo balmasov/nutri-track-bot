@@ -16,7 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -460,7 +460,8 @@ private fun FoodSearchScreen(
             }
             val listPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp)
             if (trimmed.isEmpty()) {
-                PrimaryTabRow(selectedTabIndex = tab) {
+                // Scrollable: at 200 % font size a fixed row broke "Frequent" in the middle of the word.
+                PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(Res.string.add_food_tab_recent)) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(Res.string.add_food_tab_frequent)) })
                     // A saved meal is logged, not an ingredient: no Meals tab while picking one.

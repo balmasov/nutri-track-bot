@@ -2,9 +2,9 @@
 
 ## Summary
 
-_Updated after each part. Latest update: part 5 (small items) done; all five parts are open as stacked PRs._
+_Updated after each part. Latest update: part 5 (small items) done. Since then (2026-12-16) the five app PRs are merged into `mobile-app`; the server PR #34 is still open. The phone checks of S3-01 are in `S3-02-NOTES.md` and issue #39._
 
-### PRs (stacked, into `mobile-app`, none merged)
+### PRs (stacked, into `mobile-app`; #33, #35–#38 merged on 2026-12-16, #34 into `master` open)
 
 | Part | PR | Branch | Base | CI |
 |---|---|---|---|---|
