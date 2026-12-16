@@ -111,6 +111,10 @@ class ScanLookupTest {
         core.offProducts.upsert(listOf(OffProduct("96385074", "Also wrong", null, Nutrients(400.0, 60.0, 30.0, 20.0),
             null, null, null, null, "dump", null)))
         assertTrue(assertIs<ScanOutcome.Found>(scan.scanned("96385074")).implausible)
+        // Within the limits, but 300 "kcal" next to macros worth 77 kcal: kilojoules typed as kilocalories.
+        core.offProducts.upsert(listOf(OffProduct("4006381333931", "Kilojoules", null, Nutrients(300.0, 2.0, 1.0, 15.0),
+            null, null, null, null, "dump", null)))
+        assertTrue(assertIs<ScanOutcome.Found>(scan.scanned("4006381333931")).implausible)
 
         // What the user typed (and confirmed) is theirs: never "These values look wrong".
         val typo = trailMix.copy(gtin = "3017620422003", values = LabelInput.Values(2000.0, 12.0, 18.0, 6.0))

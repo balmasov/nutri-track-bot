@@ -38,20 +38,26 @@ import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.action_ok
 import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_date
+import com.nutritrack.app.resources.amount_implausible_note
+import com.nutritrack.app.resources.amount_implausible_note_label
 import com.nutritrack.app.resources.amount_log
 import com.nutritrack.app.resources.amount_needs_weight
 import com.nutritrack.app.resources.amount_off_copy_note
 import com.nutritrack.app.resources.amount_one_package
 import com.nutritrack.app.resources.amount_one_portion
-import com.nutritrack.app.resources.amount_portion_suffix
 import com.nutritrack.app.resources.amount_one_serving
+import com.nutritrack.app.resources.amount_portion_suffix
 import com.nutritrack.app.resources.amount_type_serving_weight
 import com.nutritrack.app.resources.amount_unit
 import com.nutritrack.app.resources.amount_unit_package
 import com.nutritrack.app.resources.amount_unit_serving
 import com.nutritrack.app.resources.entry_meal
+import com.nutritrack.app.resources.implausible_values_ml
 import com.nutritrack.app.resources.logged_servings
 import com.nutritrack.app.resources.logged_servings_fraction
+import com.nutritrack.app.resources.scanner_enter_from_label
+import com.nutritrack.app.resources.scanner_implausible
+import com.nutritrack.app.resources.scanner_implausible_values
 import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.source_recipe
 import com.nutritrack.app.resources.unit_ml
@@ -74,6 +80,7 @@ import com.nutritrack.shared.diary.model.LastAmount
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.product.ImplausibleValues
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.rawcooked.WeighedAs
@@ -293,6 +300,8 @@ internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatte
  * @param initialWeighed the "I weighed it" position to open on (a repeat, a state typed in the search); null: the
  * one last used for this food, or for what was logged ([Opening.Logged]) the state of the food as logged
  * @param onChangeFactor opens My yields for the food (its uncooked food's id); null: Change types a factor here
+ * @param onEnterFromLabel for an Open Food Facts product whose values look wrong ([ImplausibleValues]): the label
+ * form for its barcode, filled with it; null: the warning without the action (Log is "use anyway")
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -307,6 +316,7 @@ internal fun AmountSheet(
     forIngredient: Boolean = false,
     initialWeighed: WeighedAs? = null,
     onChangeFactor: ((Long) -> Unit)? = null,
+    onEnterFromLabel: ((Product) -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -375,6 +385,9 @@ internal fun AmountSheet(
         }
         if (forIngredient && item?.product?.openFoodFacts == true) {
             Text(stringResource(Res.string.amount_off_copy_note), style = MaterialTheme.typography.bodyMedium)
+        }
+        item?.product?.takeIf(ImplausibleValues::of)?.let { wrong ->
+            ImplausibleWarning(wrong, onEnterFromLabel?.takeIf { wrong.offCode != null }?.let { enter -> { enter(wrong) } })
         }
         if (item != null && item.product == null && target is AmountTarget.Food) {
             // The food is not on the phone and the server gave no answer: a failed operation, said in place.
@@ -531,6 +544,35 @@ internal fun AmountSheet(
     }
 }
 
+
+/**
+ * "These values look wrong" (UX 3.4, 8.3) on the sheet itself, wherever the product was found: the values per 100 g
+ * (or ml) as they are, a line to check them on the package, and Enter from label when it can be offered. Log stays
+ * on: logging is the "use anyway" of the scanner.
+ */
+@Composable
+private fun ImplausibleWarning(product: Product, onEnterFromLabel: (() -> Unit)?) {
+    val format = LocalFormatters.current
+    Text(
+        stringResource(Res.string.scanner_implausible),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
+    Text(
+        stringResource(
+            if (product.volume) Res.string.implausible_values_ml else Res.string.scanner_implausible_values,
+            nutrientsLine(format, product.per100),
+        ),
+        style = MaterialTheme.typography.bodyMedium.tabular,
+    )
+    Text(
+        stringResource(if (onEnterFromLabel != null) Res.string.amount_implausible_note_label else Res.string.amount_implausible_note),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    if (onEnterFromLabel != null) {
+        OutlinedButton(onClick = onEnterFromLabel) { Text(stringResource(Res.string.scanner_enter_from_label)) }
+    }
+}
 
 /**
  * The chip of a unit: "g", "oz", "serving", "package", a portion as the food data names it ("1 cup"), its measure word

@@ -2,9 +2,8 @@ package com.nutritrack.shared.barcode
 
 import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.barcode.BarcodeLookupService.NotFoundReason
-import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Gtin
-import com.nutritrack.shared.food.model.Plausibility
+import com.nutritrack.shared.food.product.ImplausibleValues
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductCatalog
 import com.nutritrack.shared.food.product.ProductRef
@@ -15,7 +14,8 @@ sealed interface ScanOutcome {
 
     /**
      * A product to log. [onPhone]: it was on the phone and nothing was sent. [implausible]: the values break
-     * physical limits ([Plausibility]); never for the user's own products, which hold what the user typed.
+     * physical limits or, for Open Food Facts data, the Atwater check ([ImplausibleValues]); never for the user's
+     * own products, which hold what the user typed.
      */
     data class Found(override val gtin: String, val product: Product, val onPhone: Boolean, val implausible: Boolean) : ScanOutcome
 
@@ -85,8 +85,8 @@ class ScanLookup(
     }
 
     companion object {
-        /** Values that break physical limits, for "These values look wrong". The user's own products never do. */
-        fun implausible(product: Product): Boolean = product.source != FoodSource.USER && !Plausibility.plausible(product.per100)
+        /** "These values look wrong" ([ImplausibleValues]). The user's own products never do. */
+        fun implausible(product: Product): Boolean = ImplausibleValues.of(product)
     }
 }
 

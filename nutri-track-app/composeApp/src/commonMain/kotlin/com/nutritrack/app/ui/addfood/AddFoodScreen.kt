@@ -33,7 +33,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -45,41 +47,46 @@ import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
-import com.nutritrack.app.resources.add_food_shortcut_amount
 import com.nutritrack.app.resources.action_back
-import com.nutritrack.app.resources.recipe_add_ingredient
-import com.nutritrack.app.resources.recipe_ingredient_added
-import com.nutritrack.app.resources.recipe_picker_add_last
-import com.nutritrack.app.resources.recipe_picker_no_results_hint
 import com.nutritrack.app.resources.add_food_clear_search
 import com.nutritrack.app.resources.add_food_done
 import com.nutritrack.app.resources.add_food_done_count
 import com.nutritrack.app.resources.add_food_frequent_empty
+import com.nutritrack.app.resources.add_food_from_server
 import com.nutritrack.app.resources.add_food_group_branded
 import com.nutritrack.app.resources.add_food_group_foods
 import com.nutritrack.app.resources.add_food_group_own
 import com.nutritrack.app.resources.add_food_lite_note
 import com.nutritrack.app.resources.add_food_log_last
 import com.nutritrack.app.resources.add_food_meal_chip
-import com.nutritrack.app.resources.add_food_from_server
 import com.nutritrack.app.resources.add_food_no_results
-import com.nutritrack.app.resources.add_food_offline_line
-import com.nutritrack.app.resources.add_food_searching_server
-import com.nutritrack.app.resources.add_food_server_hint
-import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.resources.add_food_no_results_hint
+import com.nutritrack.app.resources.add_food_offline_line
 import com.nutritrack.app.resources.add_food_per_100
 import com.nutritrack.app.resources.add_food_quick_add
 import com.nutritrack.app.resources.add_food_recent_empty
 import com.nutritrack.app.resources.add_food_search_hint
+import com.nutritrack.app.resources.add_food_searching_server
+import com.nutritrack.app.resources.add_food_server_hint
+import com.nutritrack.app.resources.add_food_shortcut_amount
 import com.nutritrack.app.resources.add_food_tab_frequent
+import com.nutritrack.app.resources.add_food_tab_meals
 import com.nutritrack.app.resources.add_food_tab_recent
+import com.nutritrack.app.resources.diary_scan_barcode
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.resources.ic_arrow_back
 import com.nutritrack.app.resources.ic_close
 import com.nutritrack.app.resources.ic_scan
 import com.nutritrack.app.resources.ic_search
-import com.nutritrack.app.resources.diary_scan_barcode
+import com.nutritrack.app.resources.locale_tag
+import com.nutritrack.app.resources.recipe_add_ingredient
+import com.nutritrack.app.resources.recipe_ingredient_added
+import com.nutritrack.app.resources.recipe_picker_add_last
+import com.nutritrack.app.resources.recipe_picker_no_results_hint
+import com.nutritrack.app.resources.saved_meal_items
+import com.nutritrack.app.resources.saved_meal_log
+import com.nutritrack.app.resources.saved_meal_nothing_left
+import com.nutritrack.app.resources.saved_meals_empty
 import com.nutritrack.app.resources.snackbar_logged
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.resources.unit_ml
@@ -89,29 +96,28 @@ import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.ScanBarcodeAction
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
+import com.nutritrack.app.ui.diary.CopyActions
 import com.nutritrack.app.ui.diary.DiaryTexts
+import com.nutritrack.app.ui.diary.SavedMealRow
+import com.nutritrack.app.ui.diary.nutrientsLine
+import com.nutritrack.app.ui.diary.savedMealRows
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.recipes.Loaded
 import com.nutritrack.app.ui.recipes.PortionTarget
 import com.nutritrack.app.ui.recipes.RecipePortionSheet
 import com.nutritrack.app.ui.recipes.loadPortionTarget
 import com.nutritrack.app.ui.recipes.logPortion
-import com.nutritrack.app.resources.add_food_tab_meals
-import com.nutritrack.app.resources.saved_meal_items
-import com.nutritrack.app.resources.saved_meal_log
-import com.nutritrack.app.resources.saved_meal_nothing_left
-import com.nutritrack.app.resources.saved_meals_empty
-import com.nutritrack.app.ui.diary.CopyActions
-import com.nutritrack.app.ui.diary.SavedMealRow
-import com.nutritrack.app.ui.diary.savedMealRows
+import com.nutritrack.app.ui.scanner.AddFromLabelScreen
 import com.nutritrack.shared.NutriCore
+import com.nutritrack.shared.barcode.BarcodeText
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DisplayUnit
-import com.nutritrack.shared.food.model.Nutrients
-import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.RepeatCandidate
+import com.nutritrack.shared.food.model.Gtin
+import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.food.search.FoodSearchResult
@@ -325,7 +331,7 @@ fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit, onScan:
  * @param date the diary day to log to; null with a [picker], which logs nothing
  * @param onScan opens the scanner for the meal chosen here (UX foundation 3.4); null: no scan action
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun FoodSearchScreen(
     date: LocalDate?,
@@ -346,6 +352,8 @@ private fun FoodSearchScreen(
     var added by rememberSaveable { mutableIntStateOf(0) }
     var mealMenu by remember { mutableStateOf(false) }
     var sheet by rememberSaveable(stateSaver = SheetRequest.saver) { mutableStateOf<SheetRequest?>(null) }
+    // "These values look wrong" → Enter from label: the label form for the product's barcode, over the screen.
+    var labelFor by remember { mutableStateOf<Product?>(null) }
     var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
     var quickAddValues by remember { mutableStateOf<ParsedInput.QuickAdd?>(null) }
     val searchFocus = remember { FocusRequester() }
@@ -388,6 +396,25 @@ private fun FoodSearchScreen(
             query = ""
             runCatching { searchFocus.requestFocus() }
         }
+    }
+
+    val wrong = labelFor
+    val gtin = wrong?.offCode?.let(Gtin::normalize)
+    if (wrong != null && gtin != null) {
+        BackHandler { labelFor = null }
+        AddFromLabelScreen(
+            gtin = gtin,
+            shownCode = BarcodeText.printed(gtin),
+            prefill = wrong,
+            forIngredient = picker != null,
+            // The saved product (found first from now on) opens in the amount sheet, as after a scan.
+            onSaved = { saved ->
+                labelFor = null
+                sheet = SheetRequest(AmountTarget.Food(saved.ref, saved.diaryName()), null, fromSearch = true)
+            },
+            onBack = { labelFor = null },
+        )
+        return
     }
 
     Scaffold(
@@ -622,6 +649,10 @@ private fun FoodSearchScreen(
                 forIngredient = picker != null,
                 initialWeighed = request.weighed,
                 onChangeFactor = onOpenYield,
+                onEnterFromLabel = { product ->
+                    sheet = null
+                    labelFor = product
+                },
             )
         }
     }

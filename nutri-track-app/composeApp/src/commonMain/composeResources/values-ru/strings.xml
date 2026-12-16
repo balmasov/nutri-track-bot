@@ -454,6 +454,10 @@
     <string name="scanner_implausible">Эти значения выглядят неверно</string>
     <!-- %1$s: the values per 100 g, "1,200 kcal · P 6 g · F 57 g · C 30 g" -->
     <string name="scanner_implausible_values">На 100 г: %1$s</string>
+    <string name="implausible_values_ml">На 100 мл: %1$s</string>
+    <!-- Under "These values look wrong" on the amount sheet (UX 8.3). -->
+    <string name="amount_implausible_note">Сверьте их с упаковкой, прежде чем записывать.</string>
+    <string name="amount_implausible_note_label">Сверьте их с упаковкой, прежде чем записывать. «Ввести с этикетки» сохранит верные значения как ваш продукт.</string>
     <string name="scanner_enter_from_label">Ввести с этикетки</string>
     <string name="scanner_use_anyway">Всё равно использовать</string>
     <string name="scanner_code_label">Цифры штрихкода</string>
