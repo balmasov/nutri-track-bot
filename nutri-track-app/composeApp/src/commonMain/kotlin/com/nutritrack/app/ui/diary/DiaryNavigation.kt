@@ -10,7 +10,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.VerticalDivider
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -83,62 +88,80 @@ fun NavGraphBuilder.diaryGraph(
             }
             val date = DiaryDay.shown(selection, today)
             val currentToday = today
-            if (date != null && currentToday != null) {
+            if (date != null && currentToday != null) BoxWithConstraints {
+                // A tablet (840 dp and wider, UX foundation 2.1 "expanded"): Add food stays open beside the day.
+                val twoPane = DiaryPanes.twoPane(maxWidth)
+                val pane = rememberAddFoodPane()
                 val openAddFood = { meal: Meal, quick: Boolean ->
-                    navController.navigate(AddFood(date.epochDay().toLong(), meal.name, quick))
+                    if (twoPane) pane.open(meal, quick) else navController.navigate(AddFood(date.epochDay().toLong(), meal.name, quick))
                 }
                 val openScanner = { meal: Meal -> navController.navigate(Scanner(date.epochDay().toLong(), meal.name)) }
-                DayScreen(
-                    date = date,
-                    today = currentToday,
-                    onDateChange = { selection = DiaryDay.select(it, currentToday) },
-                    onAddFood = { openAddFood(it, false) },
-                    onSetGoal = onSetGoal,
-                    onScan = openScanner,
-                    header = { mealNow ->
-                        // A recipe that waits for its cooked weight: the way back to it, hours later.
-                        if (onEnterCookedWeight != null) {
-                            CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                        }
-                        // The lite offer: claimed (shown once ever) when it is due; it stays until answered.
-                        var liteOffer by rememberSaveable { mutableStateOf<Boolean?>(null) }
-                        LaunchedEffect(currentToday) { if (liteOffer == null) liteOffer = app.io { this.liteOffer.claim() } }
-                        if (liteOffer == true) {
-                            LiteOfferCard(
-                                onTry = { liteOffer = false; app.write({ this.liteOffer.accept() }) },
-                                onNoThanks = { liteOffer = false },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        DayScreen(
+                            date = date,
+                            today = currentToday,
+                            onDateChange = { selection = DiaryDay.select(it, currentToday) },
+                            onAddFood = { openAddFood(it, false) },
+                            onSetGoal = onSetGoal,
+                            onScan = openScanner,
+                            header = { mealNow ->
+                                // A recipe that waits for its cooked weight: the way back to it, hours later.
+                                if (onEnterCookedWeight != null) {
+                                    CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                                }
+                                // The lite offer: claimed (shown once ever) when it is due; it stays until answered.
+                                var liteOffer by rememberSaveable { mutableStateOf<Boolean?>(null) }
+                                LaunchedEffect(currentToday) { if (liteOffer == null) liteOffer = app.io { this.liteOffer.claim() } }
+                                if (liteOffer == true) {
+                                    LiteOfferCard(
+                                        onTry = { liteOffer = false; app.write({ this.liteOffer.accept() }) },
+                                        onNoThanks = { liteOffer = false },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                }
+                                val stage = app.firstRun.stage
+                                if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
+                                    val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage, currentToday) {
+                                        value = app.io { diary.day(currentToday).lastOrNull()?.let { it to profiles.get().displayUnit } }
+                                    }
+                                    val format = LocalFormatters.current
+                                    // "Oatmeal, dry · 60 g · 228 kcal"
+                                    val lastLogged = last?.let { (e, unit) ->
+                                        listOfNotNull(entryName(e), e.grams?.let { loggedAmount(it, e.servings, e.amountUnit, unit) }, format.kcalWithUnit(e.kcal))
+                                            .joinToString(" · ")
+                                    }
+                                    FirstRunCard(
+                                        stage = stage,
+                                        lastLogged = lastLogged,
+                                        onSearch = { openAddFood(mealNow, false) },
+                                        onScan = { openScanner(mealNow) },
+                                        onQuickAdd = { openAddFood(mealNow, true) },
+                                        onSaveGoal = { kcal ->
+                                            app.write({
+                                                goals.setKcal(kcal.toDouble())
+                                                appState.markGoalPrompted()
+                                            })
+                                        },
+                                        onSkipGoal = { app.write({ appState.markGoalPrompted() }) },
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    if (twoPane) {
+                        VerticalDivider()
+                        Box(Modifier.weight(1f)) {
+                            AddFoodPane(
+                                pane = pane,
+                                date = date,
+                                onScan = openScanner,
+                                onOpenYield = { foodId -> navController.navigate(MyYieldOf(foodId)) },
                             )
                         }
-                        val stage = app.firstRun.stage
-                        if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
-                            val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage, currentToday) {
-                                value = app.io { diary.day(currentToday).lastOrNull()?.let { it to profiles.get().displayUnit } }
-                            }
-                            val format = LocalFormatters.current
-                            // "Oatmeal, dry · 60 g · 228 kcal"
-                            val lastLogged = last?.let { (e, unit) ->
-                                listOfNotNull(entryName(e), e.grams?.let { loggedAmount(it, e.servings, e.amountUnit, unit) }, format.kcalWithUnit(e.kcal))
-                                    .joinToString(" · ")
-                            }
-                            FirstRunCard(
-                                stage = stage,
-                                lastLogged = lastLogged,
-                                onSearch = { openAddFood(mealNow, false) },
-                                onScan = { openScanner(mealNow) },
-                                onQuickAdd = { openAddFood(mealNow, true) },
-                                onSaveGoal = { kcal ->
-                                    app.write({
-                                        goals.setKcal(kcal.toDouble())
-                                        appState.markGoalPrompted()
-                                    })
-                                },
-                                onSkipGoal = { app.write({ appState.markGoalPrompted() }) },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                    },
-                )
+                    }
+                }
             }
         }
         composable<AddFood> { entry ->

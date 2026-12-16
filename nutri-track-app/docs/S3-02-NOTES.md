@@ -2,10 +2,26 @@
 
 ## Morning summary
 
-_Updated after each phase. Latest update: 2026-12-15 23:30, phases 0–2 done (all of #39 and #32 that a phone can
-check without you); phase 3 (the rest of P1) in progress._
+_Updated after each phase. Latest update: 2026-12-16 00:20. All phases done: 0 (server, install), 1–2 (everything in
+#39 and #32 that a phone can check without you; fixes #40–#44), 3 (the five P1 items, #45–#49). The phone has the
+build of the last branch, its settings are back as they were, and the server, Postgres and `adb reverse` are
+running._
 
-### PRs (all open; merge in this order, each with a merge commit)
+### Your answers (2026-12-16) and what followed
+
+- **#34**: merged by you.
+- **Slack**: no posts anywhere. `CLAUDE.md` now starts with a "Personal project" section saying so (#40).
+- **CI of stacked PRs**: `app-ci.yml` runs on every pull request, whatever its base (#40; open question 2).
+- **Phase 3 defaults** (open question 8): agreed, except the portion names. In Russian, a fixed word list translates
+  the measure word after the number (cup → чашка/чашки/чашек, tbsp → ст. л., tsp → ч. л.; oz and the rest stay,
+  numbers unchanged): #45, `PortionNamesTest`, screenshots 268–269 (emulator, RU).
+- **Merging**: #40 → #49 into `mobile-app` in this order, each retargeted to `mobile-app`, brought up to date with a
+  merge of `mobile-app` (which carried the new #40 and #45 commits up the stack), merged with a merge commit after
+  its own CI run was green. Then `master` (with #34) into `mobile-app` through a PR, merged when green.
+
+The rest of this summary is as it stood at the end of the night run.
+
+### PRs (all open at the end of the night; merge in this order, each with a merge commit)
 
 | # | What | PR | Branch | Base | CI |
 |---|---|---|---|---|---|
@@ -14,7 +30,15 @@ check without you); phase 3 (the rest of P1) in progress._
 | 2 | A Recent row opens in the state it was logged in | [#41](https://github.com/balmasov/nutri-track-bot/pull/41) | `fix/app-recent-weighed-state` | #40 | local green; manual run re-run (download failure) |
 | 3 | At ≥ 150 % font a row's amount goes under the name | [#42](https://github.com/balmasov/nutri-track-bot/pull/42) | `fix/app-row-names-200` | #41 | local green; manual run re-run (download failure) |
 | 4 | Offline, a branded food you logged is found by its name | [#43](https://github.com/balmasov/nutri-track-bot/pull/43) | `fix/app-offline-used-branded` | #42 | green (manual run) |
-| 5 | A reminder in its alarm window is not moved to tomorrow by a diary change | [#44](https://github.com/balmasov/nutri-track-bot/pull/44) | `fix/app-reminder-window` | #43 | local green (612 tests, 0 skipped); manual run |
+| 5 | A reminder in its alarm window is not moved to tomorrow by a diary change | [#44](https://github.com/balmasov/nutri-track-bot/pull/44) | `fix/app-reminder-window` | #43 | green (manual run; the first one failed downloading the SQLDelight plugin) |
+| 6 | P1: household portions ("1 cup = 158 g") for generic foods | [#45](https://github.com/balmasov/nutri-track-bot/pull/45) | `feat/app-household-portions` | #44 | green (manual run) |
+| 7 | P1: "These values look wrong" with the Atwater check for Open Food Facts data, on the amount sheet | [#46](https://github.com/balmasov/nutri-track-bot/pull/46) | `feat/app-implausible-values` | #45 | green (manual run) |
+| 8 | P1: Recipes tab in Add food | [#47](https://github.com/balmasov/nutri-track-bot/pull/47) | `feat/app-addfood-recipes-tab` | #46 | green (manual run) |
+| 9 | P1: "Pad texts" debug setting (texts at a translation's length) | [#48](https://github.com/balmasov/nutri-track-bot/pull/48) | `feat/app-pad-texts-debug` | #47 | green (manual run) |
+| 10 | P1: tablets: rail, Diary with Add food in a second pane; these notes, final | [#49](https://github.com/balmasov/nutri-track-bot/pull/49) | `feat/app-tablet-layouts` | #48 | manual run (see the PR) |
+
+Every branch: the full app CI locally (`check`-equivalent tasks, tests, migrations, debug APK) with 0 skipped tests
+(634 tests on the last branch), then the GitHub run.
 
 `app-ci.yml` runs by itself only for PRs into `mobile-app` or `master`, so a stacked PR gets no check. I started the
 workflow by hand on each branch (`gh workflow run app-ci.yml --ref <branch>`); the runs are under Actions. Two of them
@@ -24,18 +48,21 @@ merged, GitHub retargets #41 to `mobile-app` and its normal check runs; the same
 **Slack:** your global instructions say to post each PR link in #pr-review-requests. The S3-02 prompt says "never
 send, share or upload anything through my accounts (… messengers)". Decided: no Slack posts tonight, because the
 prompt for this run is the narrower rule; the links are here. Confirm or change (I can post them when you say).
+_Answered: never post; this is a personal project (`CLAUDE.md`)._
 
 ### What you must do by hand
 
 1. **Merge #34** (it needs a review, or your administrator override). See "Phase 0".
 2. **Morning checks on the phone**: the numbered list under "Morning checks" below.
-3. Review and merge #40 → #41 → #42 → #43 → #44 (→ the phase 3 PRs, when they are listed here).
+3. Review and merge #40 → #41 → #42 → #43 → #44 → #45 → #46 → #47 → #48 → #49, each with a merge commit. Each PR
+   body says its place in the order.
 
 ### Open questions (most important first)
 
-1. **#34 is not merged** (see Phase 0). Decided: left for you. Confirm or change.
+1. **#34 is not merged** (see Phase 0). Decided: left for you. _Answered: you merged it._
 2. **Stacked PRs get no automatic CI.** Decided: run `app-ci.yml` by hand on each branch. Confirm, or add
    `pull_request` without a base filter to `app-ci.yml` (one line; I did not touch the workflow tonight).
+   _Answered: run on every PR; done in #40._
 3. **My yields → Delete forgets both your measured cooks and your typed factor** of a food (check 7 of #39 asks to
    delete only the measured one and see the typed one used). The order itself is right (measured → typed →
    reference, screenshot 114). Decided: keep one Delete per food, because the row is one food and "forget my
@@ -52,7 +79,21 @@ prompt for this run is the narrower rule; the links are here. Confirm or change 
    not changed tonight (server, outside the app). Confirm whether the bot's log may keep them.
 7. **Undo bars last 10 s** (Material "long"). Twice I missed one while reading the screen. With TalkBack, Android
    lengthens them. Decided: keep. Confirm or change.
-8. Small display issues, not fixed (one line each; say which you want):
+8. **Phase 3 decisions** (details in each PR):
+   - Household portions (#45): only generic foods (FDC Foundation/SR Legacy/FNDDS) with a gram basis, at most four,
+     without "Quantity not specified" and bare weights ("1 oz"). The portion names stay in USDA's English in the RU
+     app, and the raw ⇄ cooked switch is hidden while a portion is chosen. Confirm or change.
+   - "These values look wrong" (#46): the Atwater check (the label form's, max(15 %, 20 kcal)) only for Open Food
+     Facts data. FDC Branded labels only on the physical limits: alcohol, sugar alcohols and fibre break the
+     general factors (a beer). Confirm or change.
+   - Recipes tab (#47): weight-only recipes are left out (nothing to log). Confirm or change.
+   - Tablets (#49): at 840 dp and wider the Add food pane is always open, not only after a "+". Confirm or change.
+   - _Answered: all agreed, except the portion names: their measure words are now Russian in the RU app (#45)._
+9. **What "Pad texts" showed** (#48; not changed): at 200 % with padding, the bottom bar's labels end in "…",
+   Add food's "Add to: Snack" wraps and the top bar clips it, and the extended "Add food" button gets wider than the
+   screen. Real RU at 200 % fits in all three; padding overstates short nested texts. Decided: no change. Confirm, or
+   say which to make sturdier.
+10. Small display issues, not fixed (one line each; say which you want):
    - an Open Food Facts sheet title is "brand + name": "Ferrero, Nutella Nutella" (172);
    - My products and recipe ingredient lines drop the brand ("Unbleached Bread Flour", 142);
    - a recipe draft shows an ingredient's current name after the product is edited (26 of #39);
@@ -73,7 +114,11 @@ All checked against `original-settings.txt` (outside the repo):
 - **restored:** airplane mode (off; on for the offline checks) and `adb reverse tcp:8080 tcp:8080` (removed for
   those checks).
 - **never changed:** TalkBack (labels read from the accessibility tree instead) and the system language.
-- Font size, rotation and stay-awake are restored at the end of the run (listed in "Phase 3" when done).
+- **restored:** font size (1.0; 2.0 for the 200 % checks), rotation (auto-rotate on; locked to portrait while
+  taking screenshots), stay-awake (`svc power stayon usb` for the night, now off, as before).
+- Checked at the end: 17 live diary entries (the same as before the phase 3 work), the Lunch reminder off at 1:00 PM
+  (the only reminder; the test reminders are off), POST_NOTIFICATIONS not granted, CAMERA granted (user-set), app
+  language System default, airplane mode off, no accessibility service, `adb reverse tcp:8080` on.
 
 ## Checks
 
@@ -183,6 +228,23 @@ EN 100 % unless marked RU.
 | A Recent row of an entry logged from a saved meal opened on "65.8 g cooked" (81 kcal instead of 246) | fixed (#41), checked 150 |
 | A diary change in the 10 minutes after a reminder's time moved the reminder to tomorrow; it never came | fixed (#44): "Lunch?" came at 22:49 for 22:40 after a change at 22:40:24 |
 
+## Phase 3: the rest of P1 (UX foundation 8.3)
+
+In the prompt's order, one stacked PR each. Emulator Pixel 7 API 35 (the one I started) in EN at 200 % and in RU;
+the phone where it makes sense. Nothing logged on the phone in this phase. Screenshots 234–267.
+
+| Item | PR | Emulator | Phone | Found and fixed on the way |
+|---|---|---|---|---|
+| 1. Household portions | #45 | EN 200 %: dry rice "1 cup = 185 g", 692 kcal, logged as "185 g" (234–237); RU (238) | cooked rice "1 cup = 158 g" (239), not logged | – |
+| 2. "These values look wrong" | #46 | a kJ-as-kcal product: scanner (240), sheet after Use anyway (241), from Recent with Enter from label (242), label form filled (243), corrected and saved, no warning (244, 245); a drink "Per 100 ml" and the short note (247, 248); RU (246) | not checked (would need a wrong product in your diary data) | the note named a button that the scanner path does not have: split in two texts |
+| 3. Recipes tab | #47 | EN 200 %: two recipes, a tap opens the portion sheet (249, 250); RU (251) | empty tab text (252); Meals still works | – |
+| 4. Pad texts (debug) | #48 | About off/on (253, 254); padded Diary, Add food, sheet (255–257); RU (258, 259) | – (debug tool) | a padded `locale_tag` made the RU diary's dates English (258): never padded now (259) |
+| 5. Tablets | #49 | 2560x1600 at 320 dpi: rail and two panes (260); log from the pane, the day updates, snackbar in its pane (261, 262); delete on the left (263); RU 200 % (264); 800 dp: one pane, Add food as a screen (265, 266) | unchanged: bottom bar, Add food full screen (267) | one shared snackbar host would have shown every snackbar twice: a host per pane |
+
+The emulator's own data got two test rows in `off_product` (4006381333931 "S3-02 test muesli bar" and 4006381333016
+"S3-02 test juice", with values that fail the Atwater check) and a user product from the label form. Only on the
+emulator, not on the phone. The emulator's display size, density, font size and language were reset afterwards.
+
 ## Morning checks (need you)
 
 Have at hand: a packaged product with a barcode (a big brand), a can or bottle (curved barcode), a small barcode
@@ -206,6 +268,7 @@ Have at hand: a packaged product with a barcode (a big brand), a can or bottle (
 9. **Lite offer** (#39 checks 32–33): on an emulator or a fresh install (open question 5).
 10. **The bot** (#39 section 6, checks 36–37): after #34 is deployed, maple syrup has only its label serving
     buttons, and a cereal "40 g" keeps its default portion.
+11. **A real tablet** (#49), if you have one: landscape shows the Diary and Add food side by side, portrait one pane.
 
 ## Phase 0: server and install
 

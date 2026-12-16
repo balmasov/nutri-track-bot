@@ -518,6 +518,16 @@ camera area; the system Back key on the label form closed the scanner; a label w
 Not checked yet: scanning with a real camera, the torch, airplane mode and a real phone (see
 `docs/OVERNIGHT-NOTES.md` for the script); TalkBack by ear; iOS.
 
+## Tablets
+
+UX foundation 2.1 and 2.2. The tabs are a navigation bar on a phone and a rail where the window is not compact
+(`NavigationSuiteScaffold` in `NutriAppShell`). From 840 dp wide (Material's expanded width: a tablet in landscape)
+the Diary shows the day and Add food side by side (`ui/diary/DiaryPanes.kt`). A meal's "+", the FAB and the first-log
+card open that meal in the right pane, which logs to the day on the left. Done starts it afresh at the meal for the
+time of day. Each pane shows its own snackbars. Narrower windows open Add food as a screen of its own, and the
+pane's state survives a resize or a rotation. Checked on the emulator with `adb shell wm size 2560x1600` and
+`wm density 320` (no tablet AVD); not checked on a real tablet.
+
 ## Copy and saved meals
 
 UX foundation 8.3 "Copy and repeat" (U8, U9). Everything here can be undone from the snackbar.
