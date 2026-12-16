@@ -115,7 +115,8 @@ public class FdcImportRepository {
     }
 
     private void mergeBranded(String source, OffsetDateTime started) {
-        // The label serving is the default portion of a branded food.
+        // The label serving is the default portion of a branded food when it is a weight. A serving in ml is no weight
+        // (60 ml of syrup is about 80 g): it stays in branded_serving only, never as gram_weight 60.
         jdbc.update("""
                 INSERT INTO nutri_bot.food_portion (food_id, description, gram_weight, is_default, seq)
                 SELECT f.id,
@@ -124,7 +125,7 @@ public class FdcImportRepository {
                        s.serving_size, true, 0
                 FROM nutri_bot.stg_fdc_food s
                 JOIN nutri_bot.food f ON f.source = ? AND f.source_ref = s.fdc_id::text
-                WHERE f.updated_at >= ? AND s.serving_size > 0 AND s.serving_unit IN ('g', 'ml')""", source, started);
+                WHERE f.updated_at >= ? AND s.serving_size > 0 AND s.serving_unit = 'g'""", source, started);
         jdbc.update("""
                 INSERT INTO nutri_bot.food_barcode (gtin, food_id)
                 SELECT s.gtin, f.id
