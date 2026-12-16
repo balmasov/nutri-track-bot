@@ -44,10 +44,10 @@ import com.nutritrack.app.resources.welcome_units_grams
 import com.nutritrack.app.resources.welcome_units_ounces
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.DisplayUnit
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Step 1 of the first run (UX foundation 5.1): what the app is, where the diary lives, language and units

@@ -20,8 +20,8 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.ScanBarcodeAction
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Stands in for a destination until its screen is built, and shows the frame a real screen uses: its own

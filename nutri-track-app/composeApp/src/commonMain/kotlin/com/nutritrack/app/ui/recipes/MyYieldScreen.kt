@@ -42,6 +42,8 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.rawcooked.MyYieldsService
@@ -49,8 +51,6 @@ import com.nutritrack.shared.food.rawcooked.YieldFactor
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * What My yields knows of one food, for the amount sheet's Change (UX foundation 8.2 E): the factor in use with its

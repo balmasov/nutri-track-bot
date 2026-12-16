@@ -27,11 +27,11 @@ import com.nutritrack.app.resources.recipe_enter_weight
 import com.nutritrack.app.resources.recipe_ingredients_title
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.PreviewSurface
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.recipe.VersionStatus
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Diary's "cooking" banner: while a recipe waits for its cooked weight, it says so and opens step 3 of the

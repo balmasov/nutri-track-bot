@@ -24,8 +24,8 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the More rows show. [goalKcal] null = no calorie goal; [backupState] is `backupRowState(...)`;

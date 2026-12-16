@@ -64,6 +64,8 @@ import com.nutritrack.app.ui.diary.epochDay
 import com.nutritrack.app.ui.diary.epochDayToDate
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
@@ -74,8 +76,6 @@ import com.nutritrack.shared.recipe.RecipeService
 import com.nutritrack.shared.recipe.RecipeVersion
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the portion sheet works with: the cooking it logs from, when that was cooked, and the user's defaults.

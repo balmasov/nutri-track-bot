@@ -13,11 +13,11 @@ import com.nutritrack.app.resources.recipe_ingredients
 import com.nutritrack.app.resources.recipe_yield_factor
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.pluralStringResource
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.recipe.RecipeMath
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
 
 private const val YIELD_FRACTION_DIGITS = 2
 

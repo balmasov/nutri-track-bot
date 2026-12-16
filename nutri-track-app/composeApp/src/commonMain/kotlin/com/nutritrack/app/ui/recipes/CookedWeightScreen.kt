@@ -50,10 +50,10 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.TopBarAction
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.format.spokenAmount
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.model.DisplayUnit
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Step 3 of the builder (UX foundation 3.5): the scale reading, and under it the subtraction in full, "− Big red

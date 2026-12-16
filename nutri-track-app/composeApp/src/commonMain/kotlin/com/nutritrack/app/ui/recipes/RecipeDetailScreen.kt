@@ -46,6 +46,7 @@ import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.TopBarAction
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -54,7 +55,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * One version of a recipe in its detail list. A ready one has its date, cooked weight and values; the unfinished

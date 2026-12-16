@@ -8,11 +8,11 @@ import com.nutritrack.app.resources.spoken_kcal
 import com.nutritrack.app.resources.spoken_kcal_fraction
 import com.nutritrack.app.resources.spoken_ounces
 import com.nutritrack.app.resources.spoken_ounces_fraction
+import com.nutritrack.app.ui.text.pluralStringResource
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.util.roundHalfUp
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
 
 /** Units written as words, for screen-reader descriptions. On screen use the symbols from `Formatters`. */
 enum class SpokenUnit { GRAMS, OUNCES, KCAL }

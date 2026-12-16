@@ -1,5 +1,20 @@
 package com.nutritrack.app.ui.more
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.navigation
+import com.nutritrack.app.core.LocalAppCore
+import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.about_crash_state
 import com.nutritrack.app.resources.diary_quick_add_name
@@ -10,57 +25,42 @@ import com.nutritrack.app.resources.settings_units_grams_short
 import com.nutritrack.app.resources.settings_units_ounces_short
 import com.nutritrack.app.resources.welcome_language_en
 import com.nutritrack.app.resources.welcome_language_ru
-import com.nutritrack.app.ui.settings.SettingsRoute
-import com.nutritrack.shared.diary.model.DisplayUnit
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.navigation
-import com.nutritrack.app.core.LocalAppCore
-import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.ui.backup.BackupController
 import com.nutritrack.app.ui.backup.BackupScreen
 import com.nutritrack.app.ui.backup.backupRowState
 import com.nutritrack.app.ui.backup.rememberBackupFileActions
+import com.nutritrack.app.ui.crash.CrashReportRoute
+import com.nutritrack.app.ui.export.ExportRange
+import com.nutritrack.app.ui.export.ExportScreen
+import com.nutritrack.app.ui.export.rememberFileSharer
 import com.nutritrack.app.ui.fooddb.FoodDatabasesRowState
 import com.nutritrack.app.ui.fooddb.FoodDatabasesScreen
 import com.nutritrack.app.ui.fooddb.FoodDatabasesState
 import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
+import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
-import com.nutritrack.app.ui.crash.CrashReportRoute
-import com.nutritrack.app.ui.format.LocalFormatters
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import com.nutritrack.app.ui.export.ExportRange
-import com.nutritrack.app.ui.export.ExportScreen
-import com.nutritrack.app.ui.export.rememberFileSharer
 import com.nutritrack.app.ui.privacy.PrivacyScreen
+import com.nutritrack.app.ui.privacy.PrivacyState
+import com.nutritrack.app.ui.privacy.privacyRowState
 import com.nutritrack.app.ui.reminders.RemindersScreen
 import com.nutritrack.app.ui.reminders.rememberNotificationAccess
 import com.nutritrack.app.ui.reminders.remindersRowState
-import com.nutritrack.shared.reminder.ReminderSettings
-import com.nutritrack.app.ui.privacy.PrivacyState
-import com.nutritrack.app.ui.privacy.privacyRowState
+import com.nutritrack.app.ui.settings.SettingsRoute
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.packs.PackActivity
-import kotlinx.coroutines.launch
-import kotlinx.datetime.LocalDate
-import kotlinx.serialization.Serializable
+import com.nutritrack.shared.reminder.ReminderSettings
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
 
 /** The first screen of the More tab. */
 @Serializable
@@ -363,5 +363,13 @@ private fun AboutRoute(onBack: () -> Unit, onCrashReport: () -> Unit) {
         val local = at.toLocalDateTime(TimeZone.currentSystemDefault())
         stringResource(Res.string.about_crash_state, format.dates.shortDate(local.date) + ", " + format.dates.time(local.time))
     }
-    AboutScreen(onBack = onBack, crashReportState = crashState, onCrashReport = onCrashReport)
+    val debug = app.debugTools
+    val padTexts = debug?.padTexts?.collectAsState()?.value
+    AboutScreen(
+        onBack = onBack,
+        crashReportState = crashState,
+        onCrashReport = onCrashReport,
+        padTexts = padTexts,
+        onPadTexts = { debug?.setPadTexts(it) },
+    )
 }

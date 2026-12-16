@@ -38,9 +38,9 @@ import com.nutritrack.app.ui.components.AmountFieldState
 import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.Meal
-import org.jetbrains.compose.resources.stringResource
 
 /** Quick add (U7): calories, and protein, fat and carbs if the user knows them. Only kcal is required. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

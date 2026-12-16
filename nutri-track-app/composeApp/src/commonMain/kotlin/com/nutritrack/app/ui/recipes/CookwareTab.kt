@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -26,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.action_delete
@@ -40,9 +40,9 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.PreviewSurface
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.recipe.Cookware
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Cookware tab: the saved pots with their empty weights. Tapping a pot opens it for a new name, a corrected

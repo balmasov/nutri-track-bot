@@ -41,9 +41,9 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.diary.DayPickerDialog
 import com.nutritrack.app.ui.export.ExportRange.Preset
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Export CSV (U19): pick the days (a quick choice or two dates), see how many entries that is, and share the file

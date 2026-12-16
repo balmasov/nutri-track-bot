@@ -41,6 +41,8 @@ class AppCore(
     packDownloads: PackDownloads? = null,
     val reminderAlarms: ReminderAlarms = ReminderAlarms.None,
     val crashReports: CrashReports = CrashReports.None,
+    /** Testing settings of a debug build; null in a release build. */
+    val debugTools: DebugTools? = null,
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

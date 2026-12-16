@@ -49,13 +49,13 @@ import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.recipe.Cookware
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /** Step 2 of the builder: the saved pots and the one the unfinished version is weighed in (null: no pot). */
 internal data class PotChoice(val recipeName: String, val pots: List<Cookware>, val selectedId: Long?, val unit: DisplayUnit)

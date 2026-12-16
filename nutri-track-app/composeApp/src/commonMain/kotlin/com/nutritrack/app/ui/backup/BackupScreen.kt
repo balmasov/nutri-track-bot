@@ -25,8 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.backup_automatic
-import com.nutritrack.app.resources.backup_export
-import com.nutritrack.app.resources.backup_export_hint
 import com.nutritrack.app.resources.backup_automatic_last
 import com.nutritrack.app.resources.backup_automatic_none
 import com.nutritrack.app.resources.backup_automatic_on
@@ -36,6 +34,8 @@ import com.nutritrack.app.resources.backup_done_copy_failed
 import com.nutritrack.app.resources.backup_done_copy_saved
 import com.nutritrack.app.resources.backup_done_restore_failed
 import com.nutritrack.app.resources.backup_done_restored
+import com.nutritrack.app.resources.backup_export
+import com.nutritrack.app.resources.backup_export_hint
 import com.nutritrack.app.resources.backup_failed
 import com.nutritrack.app.resources.backup_lost_phone
 import com.nutritrack.app.resources.backup_now
@@ -56,16 +56,16 @@ import com.nutritrack.app.resources.backup_when_date
 import com.nutritrack.app.resources.backup_when_today
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
-import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.NutriSnackbarHost
+import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.backup.Snapshot
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * More → Backup (UX foundation 3.12): the automatic backup and when it last ran, a plain warning that these

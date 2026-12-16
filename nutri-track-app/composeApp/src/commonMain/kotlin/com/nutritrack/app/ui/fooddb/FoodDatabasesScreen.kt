@@ -107,16 +107,16 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.pluralStringResource
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.packs.PackFailure
 import com.nutritrack.shared.packs.PackKind
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 /**
  * More → Food databases: where foods are searched (online through our server, or only on this phone), and the

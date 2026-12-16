@@ -37,9 +37,9 @@ import com.nutritrack.app.resources.my_product_edit_title
 import com.nutritrack.app.resources.my_product_serving
 import com.nutritrack.app.resources.my_products_empty
 import com.nutritrack.app.resources.saved_meal_actions
-import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.resources.snackbar_updated
+import com.nutritrack.app.resources.source_off_copy
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.NutriListRow
@@ -49,15 +49,15 @@ import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.scanner.LabelForm
 import com.nutritrack.app.ui.scanner.LabelFormState
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.barcode.BarcodeText
 import com.nutritrack.shared.barcode.MyProductsService
 import com.nutritrack.shared.barcode.MyProductsService.MyProduct
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The My products tab of Recipes (UX foundation 8.3): the products added from a label, newest first. Tap or Edit

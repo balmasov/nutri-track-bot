@@ -39,9 +39,9 @@ import com.nutritrack.app.resources.progress_over
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.format.SpokenUnit
 import com.nutritrack.app.ui.format.spokenQuantity
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
-import org.jetbrains.compose.resources.stringResource
 
 object GoalProgressBarDefaults {
     /** Bar thickness for calories. */

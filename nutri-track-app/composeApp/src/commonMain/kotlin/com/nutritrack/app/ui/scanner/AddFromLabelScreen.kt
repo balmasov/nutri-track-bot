@@ -60,8 +60,9 @@ import com.nutritrack.app.resources.scanner_add_from_label
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.FoundationPreviews
-import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
+import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.barcode.UserProductService
 import com.nutritrack.shared.barcode.UserProductService.Basis
 import com.nutritrack.shared.food.product.Product
@@ -70,7 +71,6 @@ import com.nutritrack.shared.label.LabelField
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * "Add from label" (UX foundation 3.4): what the package says, typed once. Saved on the phone only, under the

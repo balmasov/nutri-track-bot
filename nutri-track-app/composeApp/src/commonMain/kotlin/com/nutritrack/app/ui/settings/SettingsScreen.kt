@@ -73,6 +73,7 @@ import com.nutritrack.app.resources.welcome_units_ounces
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.onboarding.currentAppLanguage
 import com.nutritrack.app.ui.onboarding.rememberAppLanguageSetter
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.dynamicColorSupported
 import com.nutritrack.shared.app.KcalDisplay
 import com.nutritrack.shared.app.ThemeSetting
@@ -80,7 +81,6 @@ import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.UserProfile
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * What Settings shows (UX foundation 3.12).

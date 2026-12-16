@@ -55,6 +55,8 @@ import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.food.rawcooked.MyYieldsService.MyYield
 import com.nutritrack.shared.food.rawcooked.YieldFactor
 import com.nutritrack.shared.food.rawcooked.YieldFactors
@@ -62,9 +64,7 @@ import com.nutritrack.shared.food.rawcooked.YieldMath
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /** A row of My yields: the factor and the day of its latest change, in the diary's time zone. */
 internal data class MyYieldRow(val yield: MyYield, val day: LocalDate?)

@@ -28,6 +28,7 @@ import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
@@ -35,7 +36,6 @@ import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.recipe.RecipeVersion
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.stringResource
 
 /** The measured yield a single-ingredient cooking saved for its food ("Saved your factor…"). */
 internal data class SavedFactor(val foodName: String, val factor: Double)

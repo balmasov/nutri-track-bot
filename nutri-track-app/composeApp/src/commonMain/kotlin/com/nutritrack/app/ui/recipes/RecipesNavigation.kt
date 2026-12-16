@@ -21,15 +21,15 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.ui.addfood.IngredientPicker
 import com.nutritrack.app.ui.addfood.IngredientPickerScreen
-import com.nutritrack.app.ui.scanner.ScannerScreen
-import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.navigation.RecipesGraph
+import com.nutritrack.app.ui.scanner.ScannerScreen
+import com.nutritrack.app.ui.text.getString
 import com.nutritrack.shared.NutriCore
+import com.nutritrack.shared.diary.model.Meal
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import org.jetbrains.compose.resources.getString
 
 /** The first screen of the Recipes tab: the recipes, and the Cookware tab. */
 @Serializable

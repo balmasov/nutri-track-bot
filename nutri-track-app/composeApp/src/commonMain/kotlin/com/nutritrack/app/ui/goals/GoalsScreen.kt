@@ -30,8 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
@@ -62,13 +62,13 @@ import com.nutritrack.app.ui.components.PreviewSurface
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.goals.GoalsForm.Field
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.goals.DailyGoals
 import com.nutritrack.shared.goals.GoalSetter
 import com.nutritrack.shared.goals.MacroUnit
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 /** The USDA DRI calculator (UX 3.6): the app has no body data, so it links out instead of suggesting a goal. */
 const val USDA_CALCULATOR_URL = "https://www.nal.usda.gov/human-nutrition-and-food-safety/dri-calculator"

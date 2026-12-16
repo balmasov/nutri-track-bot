@@ -21,9 +21,9 @@ import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.AmountFieldState
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.food.product.Product
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * "Type the weight of one serving" (S3-01 part 2): a product measured by volume has no weight until the user weighs a

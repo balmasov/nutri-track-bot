@@ -24,10 +24,10 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_add
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.model.DisplayUnit
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The row for diary entries, search results, recipes and settings: a name, an optional second line, and an

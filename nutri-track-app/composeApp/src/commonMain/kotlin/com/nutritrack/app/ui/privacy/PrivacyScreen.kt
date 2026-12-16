@@ -53,13 +53,13 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.more.SOURCE_CODE_URL
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.net.RequestLog
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 /**
  * What Privacy shows.

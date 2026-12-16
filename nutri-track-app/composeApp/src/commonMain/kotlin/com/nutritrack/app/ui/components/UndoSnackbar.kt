@@ -13,7 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_undo
-import org.jetbrains.compose.resources.stringResource
+import com.nutritrack.app.ui.text.stringResource
 
 /**
  * The one snackbar state of the app, provided by the navigation shell. Because it is shared, only one snackbar

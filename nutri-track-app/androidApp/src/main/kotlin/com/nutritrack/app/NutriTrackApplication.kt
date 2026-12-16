@@ -47,6 +47,8 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             WorkManagerPackDownloads(this, core.packs),
             AndroidReminderAlarms(this, core),
             crashLog,
+            // Only a debug build has them (src/debug); the release source set returns null.
+            buildDebugTools(this),
         )
     }
 

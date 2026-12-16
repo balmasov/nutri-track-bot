@@ -8,8 +8,8 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.nav_students
 import com.nutritrack.app.ui.navigation.PlaceholderScreen
 import com.nutritrack.app.ui.navigation.StudentsGraph
+import com.nutritrack.app.ui.text.stringResource
 import kotlinx.serialization.Serializable
-import org.jetbrains.compose.resources.stringResource
 
 /** The first screen of the Students tab (coach mode only). */
 @Serializable
