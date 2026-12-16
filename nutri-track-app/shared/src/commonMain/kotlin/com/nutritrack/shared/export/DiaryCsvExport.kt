@@ -16,7 +16,9 @@ import kotlin.time.Instant
  * spreadsheet app. The format is the bot's `/export` diary table: UTF-8 with a BOM (so Excel shows Cyrillic), comma
  * separated, CRLF, a header row with English column names, numbers with a dot. An unknown value is an empty cell,
  * never 0. Everything comes from the entries' snapshots, so the file shows what the diary shows. The app adds four
- * columns at the end that the bot's table does not have: how a food logged by dry/raw or cooked weight was weighed.
+ * columns at the end that the bot's table does not have: how a food logged by dry/raw or cooked weight was weighed,
+ * and `ml`, the amount of a product measured by volume (its `grams` and `ounces` cells are empty: its weight is
+ * unknown, and a millilitre is not a gram).
  */
 class DiaryCsvExport(private val database: NutriDatabase, private val profiles: ProfileRepository) {
     /** [bytes] is the file; [rows] the number of entries in it (0: header only). */
@@ -57,8 +59,10 @@ class DiaryCsvExport(private val database: NutriDatabase, private val profiles: 
                 add(row.meal)
                 add(if (quickAdd) quickAddName else row.description)
                 add(type)
-                add(number(row.grams))
-                if (ounces) add(number(row.grams?.let(Units::gramsToOunces)))
+                val ml = row.amount_unit == Units.ML
+                val grams = row.grams.takeUnless { ml }
+                add(number(grams))
+                if (ounces) add(number(grams?.let(Units::gramsToOunces)))
                 add(number(row.servings))
                 add(number(row.kcal))
                 add(number(row.protein))
@@ -74,6 +78,7 @@ class DiaryCsvExport(private val database: NutriDatabase, private val profiles: 
                 add(number(row.other_grams))
                 add(number(row.yield_factor))
                 add(row.yield_source.orEmpty())
+                add(number(row.grams.takeIf { ml }))
             }
             text.line(cells)
         }
@@ -96,6 +101,8 @@ class DiaryCsvExport(private val database: NutriDatabase, private val profiles: 
             // A food logged by its dry/raw or cooked weight: the state of "grams", the other state's grams, the
             // factor (cooked / raw weight) and where it came from. Added at the end, so older readers keep working.
             addAll(listOf("weighed_as", "other_state_grams", "yield_factor", "yield_source"))
+            // A product measured by volume (migration 6): its amount in millilitres; "grams" stays empty.
+            add("ml")
         }
 
         fun fileName(from: LocalDate, to: LocalDate): String =

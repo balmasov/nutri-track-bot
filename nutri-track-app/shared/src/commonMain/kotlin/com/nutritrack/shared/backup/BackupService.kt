@@ -145,6 +145,8 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             d.savedMealItems.forEach { q.restoreSavedMealItem(it.copy(food_id = food(it.food_id)).toDb()) }
             d.entries.forEach { q.restoreEntry(it.copy(food_id = food(it.food_id)).toDb()) }
             d.weighPrefs.forEach { q.restoreWeighPref(it.copy(food_id = foodRequired(it.food_id)).toDb()) }
+            d.servingWeights.forEach { row -> food(row.food_id)?.let { q.restoreServingWeight(row.copy(food_id = it).toDb()) } }
+            q.fillAmountUnits()
             q.unlockRestore()
         }
         return file.preview
@@ -153,6 +155,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
     private fun wipe() {
         q.wipePending()
         q.wipeWeighPrefs()
+        q.wipeServingWeights()
         q.wipeUserYields()
         q.wipeEntries()
         q.wipeSavedMealItems()
@@ -209,6 +212,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             appStates = q.allAppStates().executeAsList().map { it.toRow() },
             weighPrefs = q.allWeighPrefs().executeAsList().map { it.toRow() },
             entries = q.allEntries().executeAsList().map { it.toRow() },
+            servingWeights = q.allServingWeights().executeAsList().map { it.toRow() },
             savedMeals = q.allSavedMeals().executeAsList().map { it.toRow() },
             savedMealItems = q.allSavedMealItems().executeAsList().map { it.toRow() },
             cookware = q.allCookware().executeAsList().map { it.toRow() },
@@ -284,6 +288,7 @@ internal class BackupData(
     @SerialName("app_states") val appStates: List<AppStateRow> = emptyList(),
     @SerialName("weigh_prefs") val weighPrefs: List<FoodWeighPrefRow> = emptyList(),
     val entries: List<DiaryEntryRow> = emptyList(),
+    @SerialName("serving_weights") val servingWeights: List<ServingWeightRow> = emptyList(),
     @SerialName("saved_meals") val savedMeals: List<SavedMealRow> = emptyList(),
     @SerialName("saved_meal_items") val savedMealItems: List<SavedMealItemRow> = emptyList(),
     val cookware: List<CookwareRow> = emptyList(),

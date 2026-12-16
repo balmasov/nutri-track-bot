@@ -30,6 +30,9 @@ SELECT * FROM food_weigh_pref ORDER BY food_id;
 allEntries:
 SELECT * FROM diary_entry ORDER BY id;
 
+allServingWeights:
+SELECT * FROM serving_weight ORDER BY food_id;
+
 allSavedMeals:
 SELECT * FROM saved_meal ORDER BY id;
 
@@ -66,6 +69,7 @@ WHERE source IN ('user', 'label_ocr', 'ai_estimate')
              UNION SELECT food_id FROM recipe_ingredient
              UNION SELECT food_id FROM user_yield
              UNION SELECT food_id FROM food_weigh_pref
+             UNION SELECT food_id FROM serving_weight
              UNION SELECT food_id FROM food_barcode_user)
 ORDER BY id;
 
@@ -89,6 +93,9 @@ DELETE FROM recipe_pending;
 
 wipeWeighPrefs:
 DELETE FROM food_weigh_pref;
+
+wipeServingWeights:
+DELETE FROM serving_weight;
 
 wipeUserYields:
 DELETE FROM user_yield;
@@ -193,3 +200,12 @@ INSERT INTO diary_entry VALUES ?;
 
 restoreWeighPref:
 INSERT INTO food_weigh_pref VALUES ?;
+
+restoreServingWeight:
+INSERT OR REPLACE INTO serving_weight VALUES ?;
+
+-- A backup made before schema 7 has no unit on its entries: the unit is the food's basis unit (as migration 6).
+fillAmountUnits:
+UPDATE diary_entry SET amount_unit = CASE
+    WHEN food_id IN (SELECT id FROM food WHERE basis_unit = 'ml') THEN 'ml' ELSE 'g' END
+WHERE grams IS NOT NULL AND amount_unit IS NULL;

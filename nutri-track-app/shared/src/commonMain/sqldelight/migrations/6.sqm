@@ -1,0 +1,18 @@
+-- Schema version 6 -> 7 (S3-01 part 2): volume servings.
+-- amount_unit: the unit of an entry's amount ('g' or 'ml', the product's basis unit); null for a quick add. Entries
+-- logged before were stored in the basis unit too (60 ml of syrup as grams = 60), so the unit is taken from the food.
+-- No CHECK here: SQLDelight cannot parse one in ADD COLUMN; DiaryService writes only these values.
+ALTER TABLE diary_entry ADD COLUMN amount_unit TEXT;
+
+UPDATE diary_entry SET amount_unit = CASE
+    WHEN food_id IN (SELECT id FROM food WHERE basis_unit = 'ml') THEN 'ml' ELSE 'g' END
+WHERE grams IS NOT NULL;
+
+-- The weight of one label serving of a product measured by volume: from the label when it gives both
+-- ("1 cup (240 ml / 258 g)"), or typed by the user. Never guessed from a density.
+CREATE TABLE serving_weight (
+    food_id    INTEGER PRIMARY KEY NOT NULL,
+    grams      REAL    NOT NULL CHECK (grams > 0),
+    source     TEXT    NOT NULL CHECK (source IN ('label', 'user')),
+    created_at INTEGER NOT NULL
+);

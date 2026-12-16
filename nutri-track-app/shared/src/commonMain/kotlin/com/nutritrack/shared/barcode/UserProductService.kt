@@ -82,7 +82,9 @@ class UserProductService(
             if (serving != null) {
                 q.insertBrandedServing(id, size, serving.unit, serving.text, perServingStored.kcal,
                     perServingStored.protein, perServingStored.fat, perServingStored.carbs, null)
-                q.insertPortion(id, "1 serving (${serving.text})", size, 1, 0)
+                // A "1 serving" portion is a weight: an ml serving gets none (its weight is the label's, if printed).
+                if (serving.unit == "g") q.insertPortion(id, "1 serving (${serving.text})", size, 1, 0)
+                serving.grams?.let { db.diaryQueries.saveServingWeight(id, it, "label", clock.now().toEpochMilliseconds()) }
             }
             q.insertUserBarcode(gtin, id, userConfirmed.toLong(), clock.now().toEpochMilliseconds())
             id

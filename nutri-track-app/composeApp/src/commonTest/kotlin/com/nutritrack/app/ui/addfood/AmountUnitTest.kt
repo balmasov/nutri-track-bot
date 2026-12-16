@@ -2,6 +2,7 @@ package com.nutritrack.app.ui.addfood
 
 import com.nutritrack.app.ui.components.UnitAmountState
 import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.diary.model.LastAmount
 import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Nutrients
@@ -26,7 +27,8 @@ class AmountUnitTest {
     private fun shown(grams: Double?, unit: AmountUnit): String {
         if (grams == null) return ""
         val (value, digits) = when (unit) {
-            is AmountUnit.Weight -> Units.fromGrams(grams, unit.unit) to if (unit.unit == DisplayUnit.OZ) 2 else 1
+            is AmountUnit.Weight -> Units.fromGrams(grams * unit.gramsPerBasis, unit.unit) to if (unit.unit == DisplayUnit.OZ) 2 else 1
+            AmountUnit.Volume -> grams to 1
             is AmountUnit.Serving -> grams / unit.grams to 2
             is AmountUnit.Package -> grams / unit.grams to 2
         }
@@ -44,6 +46,13 @@ class AmountUnitTest {
         Nutrients(450.0, 10.0, 15.0, 65.0),
         serving?.let { Product.LabelServing(it, "g", "1/2 cup (40g)", Nutrients(170.0, 4.0, 6.0, 26.0)) },
         packageSize,
+    )
+
+    /** FDC Branded maple syrup (issue #32): per 100 ml, a 60 ml label serving, no weight on the label. */
+    private fun maple(servingGrams: Double? = null) = Product(
+        ProductRef.food(165457), "Maple syrup", "Butternut Mountain Farm", FoodSource.FDC_BRANDED, 3, PrepState.AS_SOLD, "ml",
+        Nutrients(350.0, 0.0, 0.0, 88.33), Product.LabelServing(60.0, "ml", "4 Tbsp", Nutrients(210.0, 0.0, 0.0, 53.0)),
+        946.0, servingGrams,
     )
 
     @Test
@@ -95,15 +104,70 @@ class AmountUnitTest {
     }
 
     @Test
-    fun theSheetOpensOnTheLastAmountElseOneServingElse100Grams() {
-        assertEquals(oz to 60.0, AmountUnit.initial(granola(), 60.0, DisplayUnit.OZ))
-        assertEquals(AmountUnit.Serving(40.0) to 40.0, AmountUnit.initial(granola(), null, DisplayUnit.G))
-        assertEquals(g to 100.0, AmountUnit.initial(granola(serving = null), null, DisplayUnit.G))
+    fun aLabelProductOpensOnOneServingWhateverWasLoggedLast() {
+        // The maple syrup bug (issue #32): the first scan opened on 1 serving, the same product opened again from
+        // Recent or the search opened on "60 g", because the last amount came first and carried no unit.
+        val usual = AmountUnit.Serving(60.0) to 60.0
+        assertEquals(usual, AmountUnit.initial(maple(), Opening.Usual, null, DisplayUnit.G))
+        assertEquals(usual, AmountUnit.initial(maple(), Opening.Usual, LastAmount(60.0, 1.0, "ml"), DisplayUnit.G))
+        assertEquals(usual, AmountUnit.initial(maple(), Opening.Usual, LastAmount(45.0, null, "ml"), DisplayUnit.OZ))
+        assertEquals(AmountUnit.Serving(40.0) to 40.0, AmountUnit.initial(granola(), Opening.Usual, LastAmount(60.0, null), DisplayUnit.OZ))
+    }
+
+    @Test
+    fun recentOpensOnWhatWasLogged() {
+        assertEquals(AmountUnit.Serving(60.0) to 60.0, AmountUnit.initial(maple(), Opening.Logged(60.0, 1.0), null, DisplayUnit.G))
+        assertEquals(AmountUnit.Serving(60.0) to 90.0, AmountUnit.initial(maple(), Opening.Logged(90.0, 1.5), null, DisplayUnit.G))
+        assertEquals(AmountUnit.Volume to 45.0, AmountUnit.initial(maple(), Opening.Logged(45.0, null), null, DisplayUnit.G))
+        assertEquals(oz to 60.0, AmountUnit.initial(granola(), Opening.Logged(60.0, null), null, DisplayUnit.OZ))
+        // Before the product is loaded, the logged weight; then the rule above.
+        assertEquals(g to 60.0, AmountUnit.initial(null, Opening.Logged(60.0, 1.0), null, DisplayUnit.G))
+    }
+
+    @Test
+    fun withoutAServingTheLastAmountElse100Grams() {
+        val plain = granola(serving = null)
+        assertEquals(oz to 75.0, AmountUnit.initial(plain, Opening.Usual, LastAmount(75.0, null), DisplayUnit.OZ))
+        assertEquals(g to 100.0, AmountUnit.initial(plain, Opening.Usual, null, DisplayUnit.G))
+        assertEquals(oz to 100.0, AmountUnit.initial(plain, Opening.Usual, null, DisplayUnit.OZ)) // 3.53 oz
+    }
+
+    @Test
+    fun aTypedWeightOpensOnThatWeightWhenTheProductCanBeWeighed() {
+        assertEquals(oz to 141.75, AmountUnit.initial(granola(), Opening.Typed(141.75, DisplayUnit.OZ), null, DisplayUnit.G))
+        // Maple syrup has no weight: "maple syrup 60g" opens as usual, on 1 serving.
+        assertEquals(AmountUnit.Serving(60.0) to 60.0, AmountUnit.initial(maple(), Opening.Typed(60.0, DisplayUnit.G), null, DisplayUnit.G))
+        // With the weight of its serving (80 g = 60 ml), 40 g are 30 ml.
+        val weighed = AmountUnit.Weight(DisplayUnit.G, 80.0 / 60.0)
+        assertEquals(weighed to 30.0, AmountUnit.initial(maple(80.0), Opening.Typed(40.0, DisplayUnit.G), null, DisplayUnit.G))
+    }
+
+    @Test
+    fun aVolumeOffersMillilitresAndGramsOnlyWithItsWeight() {
+        assertEquals(listOf(AmountUnit.Volume, AmountUnit.Serving(60.0), AmountUnit.Package(946.0)), AmountUnit.of(maple()))
+        val perMl = 80.0 / 60.0
+        assertEquals(
+            listOf(AmountUnit.Volume, AmountUnit.Weight(DisplayUnit.G, perMl), AmountUnit.Weight(DisplayUnit.OZ, perMl),
+                AmountUnit.Serving(60.0), AmountUnit.Package(946.0)),
+            AmountUnit.of(maple(80.0)),
+        )
+    }
+
+    @Test
+    fun gramsOfAVolumeAreTheMillilitresOfItsServingWeight() {
+        val field = field(60.0, AmountUnit.Serving(60.0))
+        assertEquals(AmountChoice(60.0, 1.0, weightGrams = null), field.choice(maple()))
+        field.changeUnit(AmountUnit.Weight(DisplayUnit.G, 80.0 / 60.0))
+        assertEquals("80", field.amount.text) // one serving weighs 80 g
+        field.amount.updateText("40")
+        val half = assertNotNull(field.choice(maple(80.0)))
+        assertEquals(30.0, half.grams, 1e-9) // logged as 30 ml
+        assertEquals(40.0, assertNotNull(half.weightGrams), 1e-9) // a recipe adds 40 g
     }
 
     @Test
     fun unitsSurviveAsText() {
-        for (unit in listOf(g, oz, AmountUnit.Serving(28.5), AmountUnit.Package(425.0))) {
+        for (unit in listOf(g, oz, AmountUnit.Serving(28.5), AmountUnit.Package(425.0), AmountUnit.Volume, AmountUnit.Weight(DisplayUnit.OZ, 1.25))) {
             assertEquals(unit, AmountUnit.decode(unit.encode()))
         }
     }

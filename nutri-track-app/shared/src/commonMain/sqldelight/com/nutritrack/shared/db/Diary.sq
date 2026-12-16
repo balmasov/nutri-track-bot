@@ -56,13 +56,24 @@ CREATE TABLE diary_entry (
     weighed_as        TEXT,
     other_grams       REAL,
     yield_factor      REAL,
-    yield_source      TEXT
+    yield_source      TEXT,
+    -- The unit of grams (migration 6): 'g', or 'ml' for a product measured by volume; null for a quick add.
+    amount_unit       TEXT
 );
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
 CREATE INDEX idx_diary_entry_batch ON diary_entry (batch_id);
 
 CREATE INDEX idx_diary_entry_food ON diary_entry (food_id);
+
+-- The weight of one label serving of a product measured by volume (migration 6): from the label when it gives
+-- both ("1 cup (240 ml / 258 g)"), or typed by the user. Never guessed from a density.
+CREATE TABLE serving_weight (
+    food_id    INTEGER PRIMARY KEY NOT NULL,
+    grams      REAL    NOT NULL CHECK (grams > 0),
+    source     TEXT    NOT NULL CHECK (source IN ('label', 'user')),
+    created_at INTEGER NOT NULL
+);
 
 -- profile ----------------------------------------------------------------------------------------------
 
@@ -81,8 +92,8 @@ SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
 insertEntry:
 INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, weighed_as, other_grams, yield_factor,
-    yield_source)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    yield_source, amount_unit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 entryById:
 SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;
@@ -140,7 +151,8 @@ GROUP BY local_date ORDER BY local_date;
 -- amount, newest first; archived recipes are left out. Energy density: the food's flag, else the product's or
 -- the recipe's latest ready version's kcal per 100 g.
 repeatItems:
-SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.servings, e.weighed_as, e.local_date,
+SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.servings, e.weighed_as, e.amount_unit,
+       e.local_date,
        f.energy_dense AS food_energy_dense,
        coalesce(o.kcal_100g, (SELECT lv.kcal_100g_cooked FROM recipe_version lv
                               WHERE lv.recipe_id = v.recipe_id AND lv.status = 'ready'
@@ -195,13 +207,36 @@ UPDATE diary_entry SET saved_meal_id = ? WHERE id = ?;
 exportEntries:
 SELECT e.id, e.local_date, e.created_at, e.meal, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat,
     e.carbs, e.source, e.food_id, e.off_code, v.recipe_id, v.version_no, e.weighed_as, e.other_grams, e.yield_factor,
-    e.yield_source
+    e.yield_source, e.amount_unit
 FROM diary_entry e LEFT JOIN recipe_version v ON v.id = e.recipe_version_id
 WHERE e.local_date BETWEEN :from AND :to AND e.deleted_at IS NULL
 ORDER BY e.local_date, e.created_at, e.id;
 
 countEntriesBetween:
 SELECT count(*) FROM diary_entry WHERE local_date BETWEEN :from AND :to AND deleted_at IS NULL;
+
+-- The latest amount logged of a food or product (the sheet opens on it when there is no label serving).
+lastAmountOfFood:
+SELECT grams, servings, amount_unit FROM diary_entry
+WHERE food_id = ? AND deleted_at IS NULL AND grams IS NOT NULL AND weighed_as IS NULL ORDER BY id DESC LIMIT 1;
+
+lastAmountOfOff:
+SELECT grams, servings, amount_unit FROM diary_entry
+WHERE off_code = ? AND food_id IS NULL AND deleted_at IS NULL AND grams IS NOT NULL ORDER BY id DESC LIMIT 1;
+
+-- serving weights (migration 6) ----------------------------------------------------------------------------
+
+servingWeight:
+SELECT * FROM serving_weight WHERE food_id = ?;
+
+saveServingWeight:
+INSERT OR REPLACE INTO serving_weight (food_id, grams, source, created_at) VALUES (?, ?, ?, ?);
+
+deleteServingWeight:
+DELETE FROM serving_weight WHERE food_id = ?;
+
+allServingWeights:
+SELECT * FROM serving_weight ORDER BY food_id;
 
 firstEntryDay:
 SELECT min(local_date) AS first FROM diary_entry WHERE deleted_at IS NULL;

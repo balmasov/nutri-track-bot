@@ -18,6 +18,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.ui.addfood.AddFoodScreen
+import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.navigation.DiaryGraph
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.FirstRunStage
@@ -106,7 +107,7 @@ fun NavGraphBuilder.diaryGraph(
                             val format = LocalFormatters.current
                             // "Oatmeal, dry · 60 g · 228 kcal"
                             val lastLogged = last?.let { (e, unit) ->
-                                listOfNotNull(entryName(e), e.grams?.let { format.amountWithUnit(it, unit) }, format.kcalWithUnit(e.kcal))
+                                listOfNotNull(entryName(e), e.grams?.let { loggedAmount(it, e.servings, e.amountUnit, unit) }, format.kcalWithUnit(e.kcal))
                                     .joinToString(" · ")
                             }
                             FirstRunCard(

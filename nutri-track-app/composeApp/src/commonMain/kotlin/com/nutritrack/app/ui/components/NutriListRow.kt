@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_add
 import com.nutritrack.app.resources.ic_add
@@ -67,7 +69,9 @@ fun NutriListRow(
         trailingContent = if (!hasTrailing) null else {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(horizontalAlignment = Alignment.End) {
+                    // At most about a third of a phone's width: a long amount ("1 serving (60 ml)", "200 g cooked") wraps
+                    // at 200 % font instead of squeezing the name into a column of letters.
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = TRAILING_MAX_WIDTH)) {
                         if (value != null) {
                             Text(
                                 value,
@@ -93,6 +97,8 @@ fun NutriListRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
+
+private val TRAILING_MAX_WIDTH = 144.dp
 
 /** An icon button for a row ("+", edit, menu). The icon is 24 dp, the touch target 48 dp. */
 @Composable

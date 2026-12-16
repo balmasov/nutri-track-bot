@@ -168,16 +168,30 @@ WHERE id = :id;
 
 -- ingredients ------------------------------------------------------------------------------------------
 
+-- Values per 100 g of each ingredient. A product measured by volume (values per 100 ml) counts with the weight of
+-- its label serving when that is known (serving_weight); without it its values are unknown, never guessed.
 ingredients:
-SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state, f.kcal_100g, f.protein_100g,
-       f.fat_100g, f.carbs_100g
+SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state,
+       f.kcal_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS kcal_100g,
+       f.protein_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS protein_100g,
+       f.fat_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS fat_100g,
+       f.carbs_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS carbs_100g
 FROM recipe_ingredient i JOIN food f ON f.id = i.food_id
+LEFT JOIN (SELECT b.food_id, b.serving_size / w.grams AS ml_per_gram
+           FROM branded_serving b JOIN serving_weight w ON w.food_id = b.food_id
+           WHERE b.serving_unit = 'ml' AND b.serving_size > 0) m ON m.food_id = f.id
 WHERE i.recipe_version_id = ? ORDER BY i.id;
 
 ingredient:
-SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state, f.kcal_100g, f.protein_100g,
-       f.fat_100g, f.carbs_100g
+SELECT i.id, i.recipe_version_id, i.food_id, i.raw_grams, f.name_en, f.state,
+       f.kcal_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS kcal_100g,
+       f.protein_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS protein_100g,
+       f.fat_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS fat_100g,
+       f.carbs_100g * (CASE WHEN f.basis_unit = 'ml' THEN m.ml_per_gram ELSE 1.0 END) AS carbs_100g
 FROM recipe_ingredient i JOIN food f ON f.id = i.food_id
+LEFT JOIN (SELECT b.food_id, b.serving_size / w.grams AS ml_per_gram
+           FROM branded_serving b JOIN serving_weight w ON w.food_id = b.food_id
+           WHERE b.serving_unit = 'ml' AND b.serving_size > 0) m ON m.food_id = f.id
 WHERE i.recipe_version_id = ? AND i.id = ?;
 
 insertIngredient:

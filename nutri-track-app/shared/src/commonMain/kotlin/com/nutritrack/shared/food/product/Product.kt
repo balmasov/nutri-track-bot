@@ -7,7 +7,8 @@ import com.nutritrack.shared.food.model.PrepState
 /**
  * A loggable product or food, whatever table it lives in. [per100] is per 100 g (per 100 ml when [basisUnit]
  * is `ml`); [serving] holds the label serving with its stored per-serving values (null when unknown);
- * [packageSize] is in the basis unit (null when unknown).
+ * [packageSize] is in the basis unit (null when unknown). [servingGrams]: the weight of one label serving measured
+ * by volume, when the label gives it or the user typed it (never a guessed density).
  */
 data class Product(
     val ref: ProductRef,
@@ -20,7 +21,23 @@ data class Product(
     val per100: Nutrients,
     val serving: LabelServing?,
     val packageSize: Double?,
+    val servingGrams: Double? = null,
 ) {
+    /** Measured by volume: amounts are millilitres, values per 100 ml. */
+    val volume: Boolean get() = basisUnit == "ml"
+
+    /**
+     * Grams in one basis unit: 1 for a product measured by weight; for one measured by volume, the serving's weight
+     * over its volume when that weight is known; null otherwise (its weight is unknown).
+     */
+    val gramsPerBasisUnit: Double?
+        get() {
+            if (!volume) return 1.0
+            val s = serving ?: return null
+            val g = servingGrams ?: return null
+            return if (s.unit == "ml" && s.size > 0 && g > 0) g / s.size else null
+        }
+
     /**
      * Label serving: [size] in [unit] (g or ml), the label's own description ("1/4 cup (40g)") and the values
      * per serving as stored (FDC Branded: label values; user products: as typed; OFF: per 100 g × quantity).

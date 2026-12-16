@@ -36,6 +36,7 @@ import com.nutritrack.app.resources.entry_meal
 import com.nutritrack.app.resources.entry_undo_hint
 import com.nutritrack.app.resources.entry_undo_log
 import com.nutritrack.app.resources.snackbar_updated
+import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.addfood.WeighDialog
 import com.nutritrack.app.ui.addfood.WeighDialogs
 import com.nutritrack.app.ui.addfood.WeighInfo
@@ -69,7 +70,9 @@ internal fun EntrySheet(
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val amount = rememberAmountFieldState(entry.grams, unit)
+    // A product measured by volume is edited in ml (its weight is unknown), anything else in the user's g or oz.
+    val fieldUnit = if (entry.volume) DisplayUnit.G else unit
+    val amount = rememberAmountFieldState(entry.grams, fieldUnit)
     var meal by rememberSaveable(entry.id) { mutableStateOf(entry.meal) }
     val canUndoLog = remember(entry.id) {
         app.core.clock.now() - entry.createdAt < DiaryService.UNDO_MINUTES.minutes
@@ -93,7 +96,7 @@ internal fun EntrySheet(
         ) {
             Text(name, style = MaterialTheme.typography.titleLarge)
             // The preview follows the typed amount: the snapshot scales with the grams, as the domain does.
-            val grams = amount.grams(unit)
+            val grams = amount.grams(fieldUnit)
             val old = entry.grams
             val info = weigh
             val weighedAs = weighedAsName?.let(WeighedAs::valueOf)
@@ -109,7 +112,11 @@ internal fun EntrySheet(
             Text(nutrientsLine(format, preview), style = MaterialTheme.typography.bodyMedium.tabular)
 
             if (entry.grams != null) {
-                AmountField(state = amount, unitSymbol = format.units.of(unit), modifier = Modifier.fillMaxWidth())
+                AmountField(
+                    state = amount,
+                    unitSymbol = if (entry.volume) stringResource(Res.string.unit_ml) else format.units.of(unit),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             if (info != null && weighedAs != null) {
                 WeighSection(

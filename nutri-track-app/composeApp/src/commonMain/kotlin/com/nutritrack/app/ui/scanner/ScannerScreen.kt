@@ -90,6 +90,7 @@ import com.nutritrack.app.ui.addfood.AmountSheet
 import com.nutritrack.app.ui.addfood.AmountTarget
 import com.nutritrack.app.ui.addfood.IngredientPicker
 import com.nutritrack.app.ui.addfood.Logger
+import com.nutritrack.app.ui.addfood.Opening
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.PreviewSurface
@@ -213,7 +214,7 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
     if (step is ScannerStep.Result) {
         AmountSheet(
             target = AmountTarget.Food(step.product.ref, step.product.diaryName()),
-            initialGrams = null,
+            opening = Opening.Usual,
             initialMeal = meal,
             initialDate = date,
             unit = unit,
@@ -222,7 +223,8 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
                 if (picker != null) {
                     val foodId = loaded.product?.foodId
                     val name = loaded.name
-                    if (foodId != null && name != null) logger.pick(picker, foodId, name, choice.grams)
+                    val grams = choice.weightGrams
+                    if (foodId != null && name != null && grams != null) logger.pick(picker, foodId, name, grams)
                 } else if (day != null) {
                     logger.log(loaded, choice, m, day)
                 }

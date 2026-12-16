@@ -5,10 +5,12 @@ import com.nutritrack.shared.db.Branded_serving
 import com.nutritrack.shared.db.Food
 import com.nutritrack.shared.db.Food_portion
 import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.db.Serving_weight
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.search.SearchQuery
 import com.nutritrack.shared.label.AtwaterCheck
 import com.nutritrack.shared.lite.EnergyDensity
+import kotlin.time.Clock
 
 /**
  * My products (UX foundation 8.3 "Recipes and my data"): the products the user added from a label.
@@ -24,8 +26,10 @@ import com.nutritrack.shared.lite.EnergyDensity
 class MyProductsService(
     private val db: NutriDatabase,
     private val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
+    private val clock: Clock = Clock.System,
 ) {
     private val q get() = db.foodQueries
+    private val weights get() = db.diaryQueries
 
     /** A product of the user's: values per 100 g (or ml), the label serving if there is one, the barcode ([gtin] normalized). */
     data class MyProduct(
@@ -43,6 +47,7 @@ class MyProductsService(
         internal val food: Food,
         internal val serving: Branded_serving?,
         internal val portions: List<Food_portion>,
+        internal val servingWeight: Serving_weight? = null,
     ) {
         val foodId: Long get() = food.id
     }
@@ -85,7 +90,17 @@ class MyProductsService(
             if (serving != null) {
                 q.insertBrandedServing(foodId, size, serving.unit, serving.text, perServing.kcal, perServing.protein,
                     perServing.fat, perServing.carbs, previous.serving?.package_size)
-                q.insertPortion(foodId, "1 serving (${serving.text})", size, 1, 0)
+                if (serving.unit == "g") q.insertPortion(foodId, "1 serving (${serving.text})", size, 1, 0)
+            }
+            // The weight of an ml serving: the label's when it prints one; a weight the user typed stays only while the
+            // serving is the same; any other change drops it (it belonged to another serving).
+            val old = previous.serving
+            val sameServing = serving != null && old != null && old.serving_unit == serving.unit && old.serving_size == size
+            when {
+                serving?.unit == "ml" && serving.grams != null ->
+                    weights.saveServingWeight(foodId, serving.grams, "label", clock.now().toEpochMilliseconds())
+                sameServing && previous.servingWeight?.source == "user" -> Unit
+                else -> weights.deleteServingWeight(foodId)
             }
             Edited(previous)
         }
@@ -104,6 +119,8 @@ class MyProductsService(
                     it.fat, it.carbs, it.package_size)
             }
             for (p in previous.portions) q.insertPortion(p.food_id, p.description, p.gram_weight, p.is_default, p.seq)
+            weights.deleteServingWeight(f.id)
+            previous.servingWeight?.let { weights.saveServingWeight(it.food_id, it.grams, it.source, it.created_at) }
         }
     }
 
@@ -121,7 +138,8 @@ class MyProductsService(
 
     private fun snapshot(foodId: Long): Snapshot? {
         val food = q.foodById(foodId).executeAsOneOrNull()?.takeIf { it.source == USER } ?: return null
-        return Snapshot(food, q.brandedServing(foodId).executeAsOneOrNull(), q.portions(foodId).executeAsList())
+        return Snapshot(food, q.brandedServing(foodId).executeAsOneOrNull(), q.portions(foodId).executeAsList(),
+            weights.servingWeight(foodId).executeAsOneOrNull())
     }
 
     private fun Food.toMyProduct(): MyProduct {

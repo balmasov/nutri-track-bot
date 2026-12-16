@@ -2,13 +2,15 @@
 
 ## Summary
 
-_Updated after each part. Latest update: part 1 (log by dry or cooked weight) done._
+_Updated after each part. Latest update: part 2 (volume servings and the opening unit) done._
 
 ### PRs (stacked, into `mobile-app`, none merged)
 
 | Part | PR | Branch | Base | CI |
 |---|---|---|---|---|
-| 1. Log by dry or cooked weight | (opening) | `feature/app-dry-cooked-logging` | `mobile-app` | local green |
+| 1. Log by dry or cooked weight | [#33](https://github.com/balmasov/nutri-track-bot/pull/33) | `feature/app-dry-cooked-logging` | `mobile-app` | green |
+| 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | local green |
+| 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | local green (`mvn clean verify`) |
 
 ### Hand tests for the phone (not connected during this run)
 
@@ -29,8 +31,29 @@ _Updated after each part. Latest update: part 1 (log by dry or cooked weight) do
 6. **Edit:** tap the cooked rice entry → switch to raw → "200 g raw ≈ 520 g cooked", Save → the entry is raw rice
    200 g; Undo brings back the cooked entry.
 7. RU and EN at 200 % font for 1–6; TalkBack reads "I weighed it", the chips, and "Change the cooking factor of …".
+8. **Maple syrup, first scan and again (issue #32):** with the app's server reachable and the product not on the
+   phone, scan maple syrup → the sheet opens on **1 serving**, units "ml · serving · package" (no g/oz), "1 serving =
+   4 Tbsp · 60 ml". Log. The diary row says "1 serving (60 ml)". Scan it again (now on the phone): 1 serving again.
+   Recent: "1 serving (60 ml)"; tapping it opens on 1 serving; "+" logs 1 serving again.
+9. **ml amounts:** on the maple sheet tap ml, type 30 → 105 kcal; the diary says "30 ml"; the entry sheet edits it in
+   ml. In oz mode it still says ml.
+10. **Recipe with maple syrup:** Recipes → New recipe → Add ingredient → maple syrup: "This label gives a volume, not
+    a weight…", Add stays off; Type the weight of one serving → weigh a 60 ml serving (about 80 g) → the sheet
+    offers g and oz; 80 g adds an ingredient of 80 g with about 210 kcal.
+11. **Old entries:** the phone's first maple syrup entry (stored as 60 with no unit) says "60 ml" after the update
+    (migration 6), the second "1 serving (60 ml)".
+12. EN at 200 %: Recent rows with "1 serving (60 ml)" keep the name readable (the amount wraps).
 
 ### Open questions (most important first)
+
+0. **Maple syrup's first entry in grams: root cause found for Recent and search, not reproduced for the first scan.**
+   `AmountUnit.initial` put the last amount before the label serving and Recent passed only grams, so maple syrup
+   opened from Recent (and the search with a last amount) on "60 g", while the first scan opened on 1 serving. On
+   the phone the first entry (60, no servings) came from the scanner, 6 s before the reopened one; today's build
+   opens a first server scan and a later scan both on 1 serving (screenshots `stage3/` and the emulator check). The
+   only scanner path to "60 g" left is switching the unit chip to g by hand. Decided: one opening rule for every way
+   in (below), with the test `aLabelProductOpensOnOneServingWhateverWasLoggedLast` that fails on the old rule. Please
+   recheck the first scan on the phone (hand test 8).
 
 1. **Foods without a pair can't start a factor from the sheet.** UX 3.3 shows the switch "only when the food has a
    raw/cooked pair" (or, per the prompt, a factor of the user's own). A raw food without a pair (salmon) therefore
@@ -55,6 +78,28 @@ _Updated after each part. Latest update: part 1 (log by dry or cooked weight) do
    (cheese) contain state words; the state only matters for a food with a pair. Decided; confirm.
 7. **CSV:** four columns at the end (`weighed_as`, `other_state_grams`, `yield_factor`, `yield_source`). The bot's
    table doesn't have them; columns were appended so that a reader of the old layout still works. Confirm.
+
+8. **The opening rule.** Decided, as the prompt says: a label product opens on 1 serving even when the user logged
+   2 servings or 45 ml last time; a product without a serving on the amount logged last, else 100 g (3.53 oz in oz
+   mode) or 100 ml; Recent and Repeat on what was logged, servings as servings. A weight typed in the search
+   ("maple syrup 60g") for a product without a known weight opens as usual (1 serving), because the app may not
+   turn grams into ml. Confirm.
+9. **ml stays ml, also in oz mode** (no fl oz conversion), and a weight typed for an ml product with a known serving
+   weight is logged in ml (the product's values are per 100 ml), so the diary shows "30 ml" after typing 40 g.
+   Decided because the entry's snapshot and edits work in the basis unit; confirm or ask for "40 g" in the diary.
+10. **The weight of a serving** is one number per product (`serving_weight`), from the label when it prints both
+    ("1 tbsp (15 g / 14 ml)") or typed by the user (needed for recipes). It unlocks g/oz on the sheet everywhere, not
+    only in recipes. Editing the product's serving drops a typed weight unless the serving stays the same. Confirm.
+11. **A label with both a volume and a weight** keeps the unit it uses last, as before ("1 cup (250 ml / 258 g)" is a
+    258 g serving); only an ml serving keeps the printed weight. Confirm.
+12. **CSV:** for an ml entry the `grams` and `ounces` cells stay empty and the amount goes into a new last column
+    `ml` (the bot's table has no such column). Confirm.
+13. **Draft recipes that already had an ml product as an ingredient** (allowed before, counted as grams) now show
+    "–" for that ingredient until its serving is weighed; ready versions keep their stored totals. Decided because
+    the old numbers were per 100 ml × "grams"; confirm.
+14. **Server PR #34 changes the bot too:** maple syrup and other ml label products lose their default portion, so
+    the bot's "maple syrup 2" (a count × the default portion) no longer counts 2 × 60 "g"; the label serving
+    buttons stay. Confirm this is wanted for the bot as well.
 
 ### Found and not reproduced
 
@@ -93,3 +138,42 @@ copies, saved meals), `DiaryWeighedMigrationTest` (5 → 6 on the real snapshot,
 
 **Emulator (Pixel 7 API 35, 2026-12-15):** hand tests 1–7 above, done; screenshots `stage3/74`–`83`.
 Local CI: 564 tests, 0 skipped, 0 failed.
+
+## Part 2: volume servings and the opening unit (issue #32)
+
+**Where ml turned into g.** In the app: `DiaryService.productEntry` stored 1 serving of a per-100-ml product as
+`grams = 60` with no unit, and every display, the CSV and the entry sheet showed it as "60 g" (the calories were
+right). On the server: the FDC Branded importer (and the bot's label form) also wrote the 60 ml label serving as a
+`food_portion` of 60 g, which reached the app's packs; the app does not use portions for amounts, so the app is
+robust to that data, and PR #34 into `master` stops writing them and removes the old rows (V10).
+
+**What changed**
+- Entries keep their unit: `diary_entry.amount_unit` ('g' or 'ml'), migration `6.sqm` (schema 6 → 7) backfills it from
+  the food's basis unit; a backup without it gets the same on restore. Copy, repeat and +/− keep it.
+- The diary, Recent, the entry sheet and the first-run card show "60 ml" and "1 serving (60 ml)" (plural forms in RU,
+  "1,5 порции" for fractions); the entry sheet edits an ml entry in ml. Week report, copy and saved meals add up
+  only calories and macros (checked); saved meals log again through the product, which knows its unit.
+- The amount sheet offers ml, serving and package for a product measured by volume; g and oz only when the weight
+  of a serving is known (`serving_weight`: printed on the label, or typed by the user). Nothing guesses a density.
+- One opening rule (`AmountUnit.initial`, `Opening`): Recent/Repeat → what was logged; typed weight → that weight
+  (when the product can be weighed); label product → 1 serving; else the last amount, else 100 g / 100 ml.
+- Recipes: a product without a weight can't be an ingredient; the sheet says so and offers "Type the weight of one
+  serving". With it, the ingredient is added in grams and the recipe counts its values per 100 g from that weight
+  (`Recipe.sq` `ingredients`); without it, its values are unknown ("–").
+- Label form: "1 tbsp (15 g / 14 ml)" keeps the 15 g; an ml serving no longer gets a "1 serving" portion.
+- CSV: `grams`/`ounces` empty for an ml entry, new last column `ml`.
+- List rows: the trailing amount is at most 144 dp wide, so at 200 % font a long amount wraps instead of squeezing
+  the name (found on the emulator with "1 serving (60 ml)"). RU "Записать ещё раз: …" (the old "Записать 1 порция
+  (60 мл) ещё раз" did not read).
+
+**Tests:** `DiaryVolumeTest` (servings and ml logged as ml, per-100-ml values, repeat/copy/steps keep the unit,
+Recent, last amount, the serving weight, recipes with and without it, a label with both), `DiaryVolumeMigrationTest`
+(6 → 7 on the real snapshot, schema equals a new install), `OldBackupRestoreTest` (a backup without units,
+serving weights round trip), `DiaryCsvExportTest`, `LabelInputsTest`, `AmountUnitTest` (the opening rule for every
+way in, with the maple regression; ml and g-of-a-volume units). Server: `MlServingPortionIT`.
+
+**Emulator (Pixel 7 API 35, 2026-12-15), with the local server:** the old maple entry became "1 порция (60 мл)"
+after the migration; a first scan from the server and a second scan both open on 1 serving; Recent opens on 1 serving
+(it opened on "60 г" before); the recipe block, Type the weight (80 g) → g/oz offered → 80 g = 210 kcal; EN at 200 %.
+Screenshots `stage3/84`–`90`. Local CI: 584 tests, 0 skipped, 0 failed.
+
