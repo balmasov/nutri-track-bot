@@ -424,9 +424,9 @@ found, the first-log card on an empty Diary, and the scan action of a recipe's i
 | Part | File | What it does |
 |---|---|---|
 | Camera | `ScannerPlatform.kt` (+ `.android.kt`, `.ios.kt`) | CameraX preview and frame analysis, decoded by zxing-cpp (EAN-13, EAN-8, UPC-A, UPC-E); torch; the camera permission with its three states. iOS reports no camera, so only typing is offered there |
-| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway) |
+| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway; `ImplausibleValues`: physical limits, plus the Atwater check for Open Food Facts data) |
 | Label | `AddFromLabelScreen`, `LabelFormState` | Name, serving as printed, values per serving (EN default) or per 100 g (RU default), the four values in the order of the label (US: calories, fat, carbs, protein; RU: белки, жиры, углеводы, ккал), the Atwater warning (never a block), Save and log |
-| Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known; "1 serving = 3/4 cup (28g) · 28 g"; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
+| Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known, then USDA household portions of a generic food ("1 cup = 158 g", `HouseholdPortions`; stored as grams); "1 serving = 3/4 cup (28g) · 28 g"; "These values look wrong" for implausible data, with Enter from label in Add food; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
 
 How the parts work together:
 
