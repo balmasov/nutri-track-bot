@@ -99,10 +99,13 @@ public class BarcodeRepository {
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 foodId, servingSize, servingUnit, servingText, perServing.kcal(), perServing.protein(),
                 perServing.fat(), perServing.carbs());
-        jdbc.update("""
-                        INSERT INTO nutri_bot.food_portion (food_id, description, gram_weight, is_default, seq)
-                        VALUES (?, ?, ?, true, 0)""",
-                foodId, servingText == null ? "1 serving" : "1 serving (" + servingText + ")", servingSize);
+        // A portion is a weight: a serving in ml gets none (its weight is unknown; the label serving stays above).
+        if ("g".equals(servingUnit)) {
+            jdbc.update("""
+                            INSERT INTO nutri_bot.food_portion (food_id, description, gram_weight, is_default, seq)
+                            VALUES (?, ?, ?, true, 0)""",
+                    foodId, servingText == null ? "1 serving" : "1 serving (" + servingText + ")", servingSize);
+        }
         jdbc.update("""
                         INSERT INTO nutri_bot.food_barcode_user (user_id, gtin, food_id, user_confirmed)
                         VALUES (?, ?, ?, ?)
