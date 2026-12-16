@@ -7,7 +7,21 @@ _Updated after each phase. Latest update: 2026-12-16 00:20. All phases done: 0 (
 build of the last branch, its settings are back as they were, and the server, Postgres and `adb reverse` are
 running._
 
-### PRs (all open; merge in this order, each with a merge commit)
+### Your answers (2026-12-16) and what followed
+
+- **#34**: merged by you.
+- **Slack**: no posts anywhere. `CLAUDE.md` now starts with a "Personal project" section saying so (#40).
+- **CI of stacked PRs**: `app-ci.yml` runs on every pull request, whatever its base (#40; open question 2).
+- **Phase 3 defaults** (open question 8): agreed, except the portion names. In Russian, a fixed word list translates
+  the measure word after the number (cup → чашка/чашки/чашек, tbsp → ст. л., tsp → ч. л.; oz and the rest stay,
+  numbers unchanged): #45, `PortionNamesTest`, screenshots 268–269 (emulator, RU).
+- **Merging**: #40 → #49 into `mobile-app` in this order, each retargeted to `mobile-app`, brought up to date with a
+  merge of `mobile-app` (which carried the new #40 and #45 commits up the stack), merged with a merge commit after
+  its own CI run was green. Then `master` (with #34) into `mobile-app` through a PR, merged when green.
+
+The rest of this summary is as it stood at the end of the night run.
+
+### PRs (all open at the end of the night; merge in this order, each with a merge commit)
 
 | # | What | PR | Branch | Base | CI |
 |---|---|---|---|---|---|
@@ -34,6 +48,7 @@ merged, GitHub retargets #41 to `mobile-app` and its normal check runs; the same
 **Slack:** your global instructions say to post each PR link in #pr-review-requests. The S3-02 prompt says "never
 send, share or upload anything through my accounts (… messengers)". Decided: no Slack posts tonight, because the
 prompt for this run is the narrower rule; the links are here. Confirm or change (I can post them when you say).
+_Answered: never post; this is a personal project (`CLAUDE.md`)._
 
 ### What you must do by hand
 
@@ -44,9 +59,10 @@ prompt for this run is the narrower rule; the links are here. Confirm or change 
 
 ### Open questions (most important first)
 
-1. **#34 is not merged** (see Phase 0). Decided: left for you. Confirm or change.
+1. **#34 is not merged** (see Phase 0). Decided: left for you. _Answered: you merged it._
 2. **Stacked PRs get no automatic CI.** Decided: run `app-ci.yml` by hand on each branch. Confirm, or add
    `pull_request` without a base filter to `app-ci.yml` (one line; I did not touch the workflow tonight).
+   _Answered: run on every PR; done in #40._
 3. **My yields → Delete forgets both your measured cooks and your typed factor** of a food (check 7 of #39 asks to
    delete only the measured one and see the typed one used). The order itself is right (measured → typed →
    reference, screenshot 114). Decided: keep one Delete per food, because the row is one food and "forget my
@@ -72,6 +88,7 @@ prompt for this run is the narrower rule; the links are here. Confirm or change 
      general factors (a beer). Confirm or change.
    - Recipes tab (#47): weight-only recipes are left out (nothing to log). Confirm or change.
    - Tablets (#49): at 840 dp and wider the Add food pane is always open, not only after a "+". Confirm or change.
+   - _Answered: all agreed, except the portion names: their measure words are now Russian in the RU app (#45)._
 9. **What "Pad texts" showed** (#48; not changed): at 200 % with padding, the bottom bar's labels end in "…",
    Add food's "Add to: Snack" wraps and the top bar clips it, and the extended "Add food" button gets wider than the
    screen. Real RU at 200 % fits in all three; padding overstates short nested texts. Decided: no change. Confirm, or
