@@ -280,7 +280,7 @@ internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatte
  * @param onLog logs the amount for the meal and day; the caller shows the Undo snackbar
  * @param forIngredient the amount of a recipe ingredient: there is no meal to choose and the button says "Add"
  * @param initialWeighed the "I weighed it" position to open on (a repeat, a state typed in the search); null: the
- * one last used for this food
+ * one last used for this food, or for what was logged ([Opening.Logged]) the state of the food as logged
  * @param onChangeFactor opens My yields for the food (its uncooked food's id); null: Change types a factor here
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -320,7 +320,7 @@ internal fun AmountSheet(
     var weighVersion by remember { mutableIntStateOf(0) }
     val weigh by produceState<WeighInfo?>(null, loaded, weighVersion) {
         val foodId = (loaded?.product?.ref as? ProductRef.Food)?.foodId
-        value = if (foodId == null || forIngredient) null else app.io { weighInfo(foodId, initialWeighed) }
+        value = if (foodId == null || forIngredient) null else app.io { weighInfo(foodId, initialWeighed, fromLogged = opening is Opening.Logged) }
     }
     var weighedAsName by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(weigh) {

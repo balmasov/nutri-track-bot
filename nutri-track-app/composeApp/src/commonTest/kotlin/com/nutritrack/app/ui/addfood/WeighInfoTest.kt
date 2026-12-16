@@ -58,4 +58,21 @@ class WeighInfoTest {
         assertFalse(info.plainAllowed(WeighedAs.COOKED)) // cooked salmon needs a factor first
         assertFalse(WeighInfo(buckwheat, reference, null, WeighedAs.RAW, WeighedAs.RAW).plainAllowed(WeighedAs.RAW))
     }
+
+    /**
+     * Recent opens on exactly what was logged. A saved meal logs the dry food by its own grams, with no state; with
+     * "cooked" remembered for the food, that Recent row opened as "65.8 g cooked" (81 kcal instead of 246; S3-02).
+     */
+    @Test
+    fun whatWasLoggedOpensAsLoggedNotAsRemembered() {
+        // A Recent entry without a state: the food as logged, whatever was remembered.
+        assertEquals(WeighedAs.RAW, openingWeighed(null, fromLogged = true, remembered = null, opened = WeighedAs.RAW))
+        assertEquals(WeighedAs.COOKED, openingWeighed(null, fromLogged = true, remembered = null, opened = WeighedAs.COOKED))
+        // A Recent entry with its state ("200 g cooked") opens on that state.
+        assertEquals(WeighedAs.COOKED, openingWeighed(WeighedAs.COOKED, fromLogged = true, remembered = null, opened = WeighedAs.RAW))
+        // From the search: the remembered position, else the food's own state; a typed state wins.
+        assertEquals(WeighedAs.COOKED, openingWeighed(null, fromLogged = false, remembered = WeighedAs.COOKED, opened = WeighedAs.RAW))
+        assertEquals(WeighedAs.RAW, openingWeighed(null, fromLogged = false, remembered = null, opened = WeighedAs.RAW))
+        assertEquals(WeighedAs.RAW, openingWeighed(WeighedAs.RAW, fromLogged = false, remembered = WeighedAs.COOKED, opened = WeighedAs.RAW))
+    }
 }
