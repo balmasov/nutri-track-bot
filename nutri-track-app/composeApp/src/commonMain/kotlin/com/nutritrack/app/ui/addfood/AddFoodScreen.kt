@@ -65,6 +65,7 @@ import com.nutritrack.app.resources.add_food_offline_line
 import com.nutritrack.app.resources.add_food_per_100
 import com.nutritrack.app.resources.add_food_quick_add
 import com.nutritrack.app.resources.add_food_recent_empty
+import com.nutritrack.app.resources.add_food_recipes_empty
 import com.nutritrack.app.resources.add_food_search_hint
 import com.nutritrack.app.resources.add_food_searching_server
 import com.nutritrack.app.resources.add_food_server_hint
@@ -72,6 +73,7 @@ import com.nutritrack.app.resources.add_food_shortcut_amount
 import com.nutritrack.app.resources.add_food_tab_frequent
 import com.nutritrack.app.resources.add_food_tab_meals
 import com.nutritrack.app.resources.add_food_tab_recent
+import com.nutritrack.app.resources.add_food_tab_recipes
 import com.nutritrack.app.resources.diary_scan_barcode
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.resources.ic_arrow_back
@@ -105,6 +107,9 @@ import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.recipes.Loaded
 import com.nutritrack.app.ui.recipes.PortionTarget
 import com.nutritrack.app.ui.recipes.RecipePortionSheet
+import com.nutritrack.app.ui.recipes.RecipeRow
+import com.nutritrack.app.ui.recipes.cookedOnText
+import com.nutritrack.app.ui.recipes.kcalPer100Text
 import com.nutritrack.app.ui.recipes.loadPortionTarget
 import com.nutritrack.app.ui.recipes.logPortion
 import com.nutritrack.app.ui.scanner.AddFromLabelScreen
@@ -123,9 +128,11 @@ import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.food.search.FoodSearchResult
 import com.nutritrack.shared.food.source.FoodSearchState
 import com.nutritrack.shared.packs.PackKind
+import com.nutritrack.shared.recipe.ListedRecipe
 import com.nutritrack.shared.recipe.RecipeService
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -142,7 +149,16 @@ internal data class AddFoodData(
     val serverHint: Boolean = false,
     val savedMeals: List<SavedMealRow> = emptyList(),
     val liteKcal: Double? = null,
+    val recipes: List<RecipeRow> = emptyList(),
 )
+
+/**
+ * The Recipes tab of Add food (UX foundation 3.2, U12 "eat a portion from the pot"): the user's recipes that can be
+ * logged, in the order of the Recipes list. A weight-only recipe has no calories to log, so it stays on the Recipes
+ * screen; a recipe that is still cooking is not listed until it has its cooked weight.
+ */
+internal fun addFoodRecipeRows(listed: List<ListedRecipe>, zone: TimeZone): List<RecipeRow> =
+    listed.map { RecipeRow.of(it, zone) }.filter { it.loggable }
 
 /** [forPicker]: a recipe's ingredients are not filtered by lite mode (it is about logging, not about cooking). */
 internal fun NutriCore.loadAddFood(forPicker: Boolean = false): AddFoodData {
@@ -150,7 +166,9 @@ internal fun NutriCore.loadAddFood(forPicker: Boolean = false): AddFoodData {
     val lite = profile.lite && !forPicker
     val recent = diary.recent(lite)
     return AddFoodData(recent, diary.frequent(lite), profile.displayUnit, showServerHint(recent.isEmpty()), savedMealRows(),
-        liteKcal = energyDenseKcal.takeIf { lite })
+        liteKcal = energyDenseKcal.takeIf { lite },
+        // A recipe is not an ingredient: no Recipes tab while picking one.
+        recipes = if (forPicker) emptyList() else addFoodRecipeRows(recipes.recipes(), profile.zone))
 }
 
 /** A clean install: online search, nothing logged yet and no database on the phone. */
@@ -491,12 +509,22 @@ private fun FoodSearchScreen(
                 PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(Res.string.add_food_tab_recent)) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(Res.string.add_food_tab_frequent)) })
-                    // A saved meal is logged, not an ingredient: no Meals tab while picking one.
+                    // A recipe or a saved meal is logged, not an ingredient: no Recipes or Meals tab while picking one.
                     if (picker == null) {
-                        Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(Res.string.add_food_tab_meals)) })
+                        Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(Res.string.add_food_tab_recipes)) })
+                        Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(Res.string.add_food_tab_meals)) })
                     }
                 }
-                if (tab == 2 && picker == null && date != null) {
+                if (tab == 2 && picker == null) {
+                    RecipesTab(
+                        rows = data?.recipes,
+                        contentPadding = listPadding,
+                        // The portion sheet of the recipe's latest cooking: cooked grams, part of the pot or "as raw".
+                        onOpen = { row -> sheet = SheetRequest(AmountTarget.Recipe(row.recipeId, row.name), null, fromSearch = false) },
+                    )
+                    return@Column
+                }
+                if (tab == 3 && picker == null && date != null) {
                     SavedMealsTab(
                         rows = data?.savedMeals,
                         contentPadding = listPadding,
@@ -769,6 +797,28 @@ private fun QuickAddShortcutRow(values: ParsedInput.QuickAdd, onClick: () -> Uni
         leading = { Icon(painterResource(Res.drawable.ic_add), contentDescription = null) },
         onClick = onClick,
     )
+}
+
+/** The Recipes tab: each recipe with its calories per 100 g cooked and when it was cooked; a tap opens its portion. */
+@Composable
+private fun RecipesTab(rows: List<RecipeRow>?, contentPadding: PaddingValues, onOpen: (RecipeRow) -> Unit) {
+    val list = rows ?: return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        if (list.isEmpty()) {
+            item {
+                Text(
+                    stringResource(Res.string.add_food_recipes_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        items(list, key = { it.recipeId }) { row ->
+            val facts = listOfNotNull(kcalPer100Text(row.kcalPer100), row.cookedOn?.let { cookedOnText(it) })
+            NutriListRow(headline = row.name, supporting = facts.joinToString(" · "), onClick = { onOpen(row) })
+        }
+    }
 }
 
 @Composable
