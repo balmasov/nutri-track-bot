@@ -10,6 +10,14 @@ val appApiBaseUrl = providers.gradleProperty("APP_API_BASE_URL").orElse(provider
 // Only when the server operator set APP_API_KEY on the server. It is not a secret: it ships inside the app.
 val appApiKey = providers.gradleProperty("APP_API_KEY").orElse(providers.environmentVariable("APP_API_KEY")).orElse("")
 val debugApiBaseUrl = "http://10.0.2.2:8080"
+// Lite mode, the same settings as the bot's (application.yml, .env.example): the energy-dense threshold in kcal per
+// 100 g, and when the one-time offer of lite mode is due. Configuration, not nutrition data; -P<NAME>=<value> or env.
+fun setting(name: String, default: String) =
+    providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orElse(default).get().trim()
+val liteEnergyDenseKcal = setting("LITE_ENERGY_DENSE_KCAL", "250").toDouble()
+val liteOfferMinDaysOfUse = setting("LITE_OFFER_MIN_DAYS_OF_USE", "7").toInt()
+val liteOfferWindowDays = setting("LITE_OFFER_WINDOW_DAYS", "7").toInt()
+val liteOfferMinMissedDays = setting("LITE_OFFER_MIN_MISSED_DAYS", "3").toInt()
 
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -26,6 +34,10 @@ android {
         versionName = "0.1"
         buildConfigField("String", "APP_API_BASE_URL", quoted(appApiBaseUrl.get().trim()))
         buildConfigField("String", "APP_API_KEY", quoted(appApiKey.get().trim()))
+        buildConfigField("double", "LITE_ENERGY_DENSE_KCAL", liteEnergyDenseKcal.toString())
+        buildConfigField("int", "LITE_OFFER_MIN_DAYS_OF_USE", liteOfferMinDaysOfUse.toString())
+        buildConfigField("int", "LITE_OFFER_WINDOW_DAYS", liteOfferWindowDays.toString())
+        buildConfigField("int", "LITE_OFFER_MIN_MISSED_DAYS", liteOfferMinMissedDays.toString())
         // The decoder test (src/androidTest) runs on a device; see DecoderRobustnessTest.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

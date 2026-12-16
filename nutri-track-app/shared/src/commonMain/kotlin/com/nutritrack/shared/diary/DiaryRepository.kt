@@ -110,7 +110,7 @@ class DiaryRepository(
 
     /** Repeatable items, newest entry first. */
     private fun items(): List<Item> = q.repeatItems().executeAsList().map {
-        val dense = if (it.food_id != null) it.food_energy_dense == 1L else EnergyDensity.energyDense(it.kcal_100g, energyDenseKcal)
+        val dense = EnergyDensity.energyDense(it.kcal_100g, energyDenseKcal)
         val weighed = it.weighed_as?.let(PrepState::fromDb)?.takeIf { s -> s == PrepState.RAW || s == PrepState.DRY || s == PrepState.COOKED }
         Item(RepeatCandidate(it.id, it.food_id, it.recipe_id, it.description, it.grams, 1, it.off_code, dense,
             it.servings, weighed, it.amount_unit ?: Units.G), LocalDate.parse(it.local_date))

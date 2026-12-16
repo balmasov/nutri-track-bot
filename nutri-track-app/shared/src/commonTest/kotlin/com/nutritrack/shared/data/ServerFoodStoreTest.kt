@@ -76,7 +76,9 @@ class ServerFoodStoreTest {
 
     @Test
     fun energyDenseIsComputedWithTheAppsThresholdNotTheServers() {
-        // The example says energy_dense = 1 for 346 kcal: the server marks from 250 kcal, the app from 400.
+        // The example says energy_dense = 1 for 346 kcal: the server marks from 250 kcal, this app from 400.
+        val core = testCore(server = server.access()).let { NutriCore(it.database, null, it.clock, energyDenseKcal = 400.0) }
+        val store = core.serverFoods
         store.store(detail())
         assertEquals(1L, detail().food.energy_dense)
         assertFalse(assertNotNull(core.foods.findById(3)).energyDense)
@@ -106,7 +108,7 @@ class ServerFoodStoreTest {
         assertEquals(425.0, serving.packageSize)
         assertEquals(ApiExamples.RAISINS, core.foods.findByBarcode(ApiExamples.RAISINS_GTIN)?.id)
         assertEquals("Sun-Maid", core.foods.findById(ApiExamples.RAISINS)?.brand)
-        assertFalse(assertNotNull(core.foods.findById(ApiExamples.RAISINS)).energyDense) // 325 kcal
+        assertTrue(assertNotNull(core.foods.findById(ApiExamples.RAISINS)).energyDense) // 325 kcal, the default 250
     }
 
     @Test

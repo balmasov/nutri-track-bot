@@ -58,6 +58,7 @@ import com.nutritrack.app.resources.add_food_frequent_empty
 import com.nutritrack.app.resources.add_food_group_branded
 import com.nutritrack.app.resources.add_food_group_foods
 import com.nutritrack.app.resources.add_food_group_own
+import com.nutritrack.app.resources.add_food_lite_note
 import com.nutritrack.app.resources.add_food_log_last
 import com.nutritrack.app.resources.add_food_meal_chip
 import com.nutritrack.app.resources.add_food_from_server
@@ -125,7 +126,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Recent and Frequent (filtered in lite mode), the user's unit, and [serverHint]: on a clean install, where every
- * food comes from our server, the search says so once and points to the offline databases.
+ * food comes from our server, the search says so once and points to the offline databases. [liteKcal]: the lists
+ * show only foods with at least that many kcal per 100 g (lite mode), null when they are not filtered.
  */
 internal data class AddFoodData(
     val recent: List<RepeatCandidate>,
@@ -133,12 +135,16 @@ internal data class AddFoodData(
     val unit: DisplayUnit,
     val serverHint: Boolean = false,
     val savedMeals: List<SavedMealRow> = emptyList(),
+    val liteKcal: Double? = null,
 )
 
-internal fun NutriCore.loadAddFood(): AddFoodData {
+/** [forPicker]: a recipe's ingredients are not filtered by lite mode (it is about logging, not about cooking). */
+internal fun NutriCore.loadAddFood(forPicker: Boolean = false): AddFoodData {
     val profile = profiles.get()
-    val recent = diary.recent(profile.lite)
-    return AddFoodData(recent, diary.frequent(profile.lite), profile.displayUnit, showServerHint(recent.isEmpty()), savedMealRows())
+    val lite = profile.lite && !forPicker
+    val recent = diary.recent(lite)
+    return AddFoodData(recent, diary.frequent(lite), profile.displayUnit, showServerHint(recent.isEmpty()), savedMealRows(),
+        liteKcal = energyDenseKcal.takeIf { lite })
 }
 
 /** A clean install: online search, nothing logged yet and no database on the phone. */
@@ -333,7 +339,7 @@ private fun FoodSearchScreen(
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val version by rememberDataVersion()
-    val data by produceState<AddFoodData?>(null, version) { value = app.io { loadAddFood() } }
+    val data by produceState<AddFoodData?>(null, version) { value = app.io { loadAddFood(forPicker = picker != null) } }
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -474,6 +480,16 @@ private fun FoodSearchScreen(
                 }
                 val rows = (if (tab == 0) data?.recent else data?.frequent)?.let { if (picker != null) pickableCandidates(it) else it }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                    data?.liteKcal?.let { kcal ->
+                        item(key = "lite") {
+                            Text(
+                                stringResource(Res.string.add_food_lite_note, format.kcalWithUnit(kcal)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                     if (rows != null && rows.isEmpty()) {
                         item {
                             Text(

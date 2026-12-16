@@ -31,6 +31,8 @@ import com.nutritrack.shared.food.source.LocalFoodSource
 import com.nutritrack.shared.food.source.RemoteFoodSource
 import com.nutritrack.shared.goals.GoalService
 import com.nutritrack.shared.lite.EnergyDensity
+import com.nutritrack.shared.lite.LiteOffer
+import com.nutritrack.shared.lite.LiteOfferRule
 import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.export.DiaryCsvExport
 import com.nutritrack.shared.net.FoodApi
@@ -62,7 +64,9 @@ class NutriCore(
     server: ServerAccess? = null,
     val clock: Clock = Clock.System,
     deviceZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
-    energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
+    /** The energy-dense threshold of lite mode, kcal per 100 g: configuration (the build's `LITE_ENERGY_DENSE_KCAL`). */
+    val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
+    liteOfferRule: LiteOfferRule = LiteOfferRule.DEFAULT,
 ) {
     val foods = FoodRepository(database)
     val offProducts = OffProductRepository(database, clock)
@@ -95,6 +99,7 @@ class NutriCore(
     val report = WeeklyReportService(diary, goals, profiles)
     val weighPreferences = WeighPreferences(database, clock)
     val backup = BackupService(database, clock)
+    val liteOffer = LiteOffer(database, diary, profiles, clock, liteOfferRule)
     val userProducts = UserProductService(database, clock, energyDenseKcal)
 
     /** My products: the user's label products, edited in place, deleted softly. */
