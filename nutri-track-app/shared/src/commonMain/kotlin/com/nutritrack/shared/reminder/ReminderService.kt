@@ -11,6 +11,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /** One meal's reminder: on or off, and the time it comes around. */
@@ -77,12 +78,23 @@ class ReminderService(
     /**
      * When [reminder] next comes around after [after]: today at its time in the diary's zone, or tomorrow when that
      * has passed. In a daylight saving gap the time moves forward (02:30 on a night without 02:30 is 03:30).
+     *
+     * A time that passed less than [grace] ago is still today's when the reminder was not handled since
+     * ([handledAt]: shown or skipped): the platform delivers an inexact alarm up to its window after the time, and
+     * setting the alarms again inside that window (every change in the diary does) must not move it to tomorrow.
      */
-    fun nextAt(reminder: MealReminder, after: Instant = clock.now()): Instant {
+    fun nextAt(
+        reminder: MealReminder,
+        after: Instant = clock.now(),
+        handledAt: Instant? = null,
+        grace: Duration = Duration.ZERO,
+    ): Instant {
         val zone = profiles.get().zone
         val today = after.toLocalDateTime(zone).date
         val todayAt = LocalDateTime(today, reminder.time).toInstant(zone)
-        return if (todayAt > after) todayAt else LocalDateTime(today.plus(1, DateTimeUnit.DAY), reminder.time).toInstant(zone)
+        if (todayAt > after) return todayAt
+        if (after < todayAt + grace && (handledAt == null || handledAt < todayAt)) return todayAt
+        return LocalDateTime(today.plus(1, DateTimeUnit.DAY), reminder.time).toInstant(zone)
     }
 
     companion object {

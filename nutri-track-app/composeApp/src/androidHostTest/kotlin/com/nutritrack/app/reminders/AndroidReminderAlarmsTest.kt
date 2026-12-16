@@ -27,7 +27,7 @@ import kotlin.time.Instant
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class AndroidReminderAlarmsTest {
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val now = Instant.parse("2026-12-02T17:00:00Z") // 12:00 in New York
+    private var now = Instant.parse("2026-12-02T17:00:00Z") // 12:00 in New York
     private val clock = object : Clock {
         override fun now() = now
     }
@@ -58,5 +58,24 @@ class AndroidReminderAlarmsTest {
         sync.sync()
         assertEquals(1, alarms.scheduledAlarms.size)
         assertNull(alarms.scheduledAlarms.firstOrNull { it.triggerAtTime == scheduled[0].triggerAtTime })
+    }
+
+    @Test
+    fun settingTheAlarmsAgainInTheWindowKeepsAReminderThatHasNotComeYet() {
+        core.reminders.set(MealReminder(Meal.LUNCH, true, LocalTime(13, 0)))
+        val lunchToday = Instant.parse("2026-12-02T18:00:00Z")
+        val lunchTomorrow = Instant.parse("2026-12-03T18:00:00Z")
+        sync.sync()
+        assertEquals(listOf(lunchToday.toEpochMilliseconds()), alarms.scheduledAlarms.map { it.triggerAtTime })
+
+        // 13:03, the alarm not delivered yet; an entry is logged, which sets the alarms again.
+        now = Instant.parse("2026-12-02T18:03:00Z")
+        sync.sync()
+        assertEquals(listOf(lunchToday.toEpochMilliseconds()), alarms.scheduledAlarms.map { it.triggerAtTime })
+
+        // The reminder comes: the receiver marks it handled, then the next one is tomorrow.
+        AndroidReminderAlarms.markHandled(context, Meal.LUNCH, now)
+        sync.sync()
+        assertEquals(listOf(lunchTomorrow.toEpochMilliseconds()), alarms.scheduledAlarms.map { it.triggerAtTime })
     }
 }
