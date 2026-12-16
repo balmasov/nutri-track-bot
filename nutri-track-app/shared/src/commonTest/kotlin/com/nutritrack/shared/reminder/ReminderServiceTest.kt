@@ -9,6 +9,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** Meal reminders (UX 5.4): off by default, skip a logged meal, the next time in the diary's zone. */
@@ -52,6 +54,23 @@ class ReminderServiceTest {
         assertEquals(Instant.parse("2026-12-03T13:00:00Z"), reminders.nextAt(breakfast)) // 08:00 passed: tomorrow
         core.profiles.setZone("Europe/Moscow") // 20:00 there
         assertEquals(Instant.parse("2026-12-03T10:00:00Z"), reminders.nextAt(lunch))
+    }
+
+    @Test
+    fun aReminderNotHandledYetStaysDueForItsWindow() {
+        // Found on a phone (S3-02): lunch at 22:30, an entry moved at 22:32 set the alarms again, and the reminder,
+        // which Android delivers up to 10 minutes late, moved to tomorrow: it never came.
+        val lunch = MealReminder(Meal.LUNCH, true, LocalTime(13, 0))
+        val window = 10.minutes
+        val today = Instant.parse("2026-12-02T18:00:00Z") // 13:00 New York
+        val tomorrow = Instant.parse("2026-12-03T18:00:00Z")
+        val at1303 = today + 3.minutes
+        assertEquals(today, reminders.nextAt(lunch, at1303, handledAt = null, grace = window))
+        assertEquals(today, reminders.nextAt(lunch, at1303, handledAt = today - 1.days, grace = window))
+        // Handled (shown or skipped) today: tomorrow. After the window: tomorrow. Without a window: as before.
+        assertEquals(tomorrow, reminders.nextAt(lunch, at1303, handledAt = today + 1.minutes, grace = window))
+        assertEquals(tomorrow, reminders.nextAt(lunch, today + 11.minutes, handledAt = null, grace = window))
+        assertEquals(tomorrow, reminders.nextAt(lunch, at1303))
     }
 
     @Test

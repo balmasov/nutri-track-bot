@@ -35,7 +35,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 val core = owner.appCore.core
                 if (intent.action == ACTION_REMIND) {
                     val meal = Meal.entries.firstOrNull { it.dbValue == intent.getStringExtra(EXTRA_MEAL) }
-                    if (meal != null && core.reminders.shouldNotify(meal)) show(context, meal)
+                    if (meal != null) {
+                        AndroidReminderAlarms.markHandled(context, meal, core.clock.now())
+                        if (core.reminders.shouldNotify(meal)) show(context, meal)
+                    }
                 }
                 AndroidReminderAlarms(context, core).sync()
             } finally {
