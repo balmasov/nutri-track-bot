@@ -71,6 +71,7 @@ import com.nutritrack.app.ui.diary.epochDayToDate
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.format.portionName
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
@@ -446,7 +447,7 @@ internal fun AmountSheet(
                 stringResource(Res.string.amount_one_package, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
             }
             is AmountUnit.Portion -> product?.let {
-                stringResource(Res.string.amount_one_portion, u.description, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
+                stringResource(Res.string.amount_one_portion, format.conventions.portionName(u.description), format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
             }
             is AmountUnit.Weight, AmountUnit.Volume -> null
         }
@@ -573,10 +574,13 @@ private fun ImplausibleWarning(product: Product, onEnterFromLabel: (() -> Unit)?
     }
 }
 
-/** The chip of a unit: "g", "oz", "serving", "package", a portion as the food data names it ("1 cup"). */
+/**
+ * The chip of a unit: "g", "oz", "serving", "package", a portion as the food data names it ("1 cup"), its measure word
+ * in the UI language ("1 чашка", [portionName]).
+ */
 @Composable
 private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit) {
-    is AmountUnit.Portion -> unit.description
+    is AmountUnit.Portion -> format.conventions.portionName(unit.description)
     is AmountUnit.Weight -> format.units.of(unit.unit)
     AmountUnit.Volume -> stringResource(Res.string.unit_ml)
     is AmountUnit.Serving -> stringResource(Res.string.amount_unit_serving)
@@ -586,7 +590,7 @@ private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit
 /** The suffix of the amount field: as the chip, but a portion counts: "2 × 1 cup". */
 @Composable
 private fun unitSuffix(unit: AmountUnit, format: Formatters): String =
-    if (unit is AmountUnit.Portion) stringResource(Res.string.amount_portion_suffix, unit.description) else unitLabel(unit, format)
+    if (unit is AmountUnit.Portion) stringResource(Res.string.amount_portion_suffix, unitLabel(unit, format)) else unitLabel(unit, format)
 
 @Composable
 private fun basisSymbol(product: Product, format: Formatters): String =
