@@ -108,19 +108,30 @@ internal data class WeighChoice(
 
 /**
  * The weigh part for the food [foodId]; null when the switch is not shown: the food has neither a raw/cooked pair
- * nor a factor of the user's (UX 3.3 "only when the food has a pair"). It opens on [initial] (a repeat, or a state
- * typed in the search), else on the position last used for this food, else on the state of the food itself.
+ * nor a factor of the user's (UX 3.3 "only when the food has a pair"). Where it opens: [openingWeighed].
+ *
+ * @param fromLogged opened from what was logged (Recent, Frequent)
  */
-internal fun NutriCore.weighInfo(foodId: Long, initial: WeighedAs?): WeighInfo? {
+internal fun NutriCore.weighInfo(foodId: Long, initial: WeighedAs?, fromLogged: Boolean = false): WeighInfo? {
     val food = foods.findById(foodId) ?: return null
     val target = yields.target(foodId) ?: return null
     if (target.cooked == null && !yieldRepository.hasAny(target.rawFoodId)) return null
     val factor = yields.factor(target)
     val day = factor?.at?.toLocalDateTime(profiles.get().zone)?.date
     val opened = if (food.state == PrepState.COOKED) WeighedAs.COOKED else WeighedAs.RAW
-    val opening = initial ?: weighPreferences.get(target.rawFoodId) ?: opened
-    return WeighInfo(target, factor, day, opening, opened)
+    val remembered = if (fromLogged) null else weighPreferences.get(target.rawFoodId)
+    return WeighInfo(target, factor, day, openingWeighed(initial, fromLogged, remembered, opened), opened)
 }
+
+/**
+ * The "I weighed it" position the sheet opens on: [initial] (the state of a logged entry, or one typed in the
+ * search); else, for what was logged without a state (a saved meal logs the uncooked food by its own grams), the
+ * state of the food as logged ([opened]), never the position remembered for the food: Recent opens on exactly what
+ * was logged (S3-02: "65.8 g" of dry rice opened as "65.8 g cooked"); else the position last used for this food
+ * ([remembered]); else [opened].
+ */
+internal fun openingWeighed(initial: WeighedAs?, fromLogged: Boolean, remembered: WeighedAs?, opened: WeighedAs): WeighedAs =
+    initial ?: if (fromLogged) opened else remembered ?: opened
 
 /** "70 g dry", "189 g cooked": an amount in the user's unit with its state. */
 @Composable
