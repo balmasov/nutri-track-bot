@@ -26,6 +26,7 @@ import com.nutritrack.shared.food.rawcooked.YieldConversionService
 import com.nutritrack.shared.food.rawcooked.YieldRepository
 import com.nutritrack.shared.food.search.FoodSearchRepository
 import com.nutritrack.shared.food.search.FoodSearchService
+import com.nutritrack.shared.food.search.UsedBrandedSearchProvider
 import com.nutritrack.shared.food.source.FoodSearchCoordinator
 import com.nutritrack.shared.food.source.LocalFoodSource
 import com.nutritrack.shared.food.source.RemoteFoodSource
@@ -90,7 +91,7 @@ class NutriCore(
     val recipes = RecipeService(recipeRepository, diary, rawCooked, yieldRepository, clock)
     val search = FoodSearchService(
         FoodSearchRepository(foods),
-        listOf(RecipeSearchProvider(recipeRepository), UserProductSearchProvider(foods)),
+        listOf(RecipeSearchProvider(recipeRepository), UserProductSearchProvider(foods), UsedBrandedSearchProvider(foods)),
     )
     val appState = AppStateRepository(database, clock)
     val goals = GoalService(database, diary, profiles, clock)
