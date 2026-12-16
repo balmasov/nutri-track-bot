@@ -9,7 +9,8 @@ import com.nutritrack.shared.food.model.PrepState
  * is `ml`); [serving] holds the label serving with its stored per-serving values (null when unknown);
  * [packageSize] is in the basis unit (null when unknown). [servingGrams]: the weight of one label serving measured
  * by volume, when the label gives it or the user typed it (never a guessed density). [copiedFromOff]: a product of
- * the user's copied from Open Food Facts to be a recipe ingredient (its data stays under the ODbL).
+ * the user's copied from Open Food Facts to be a recipe ingredient (its data stays under the ODbL). [portions]: household
+ * portions ("1 cup") of a generic food, in grams ([HouseholdPortions]).
  */
 data class Product(
     val ref: ProductRef,
@@ -24,6 +25,7 @@ data class Product(
     val packageSize: Double?,
     val servingGrams: Double? = null,
     val copiedFromOff: Boolean = false,
+    val portions: List<HouseholdPortion> = emptyList(),
 ) {
     /** Measured by volume: amounts are millilitres, values per 100 ml. */
     val volume: Boolean get() = basisUnit == "ml"
@@ -45,6 +47,9 @@ data class Product(
      * per serving as stored (FDC Branded: label values; user products: as typed; OFF: per 100 g × quantity).
      */
     data class LabelServing(val size: Double, val unit: String, val description: String?, val perServing: Nutrients)
+
+    /** A household measure from the food data: [description] as the source names it ("1 cup"), [grams] its weight. */
+    data class HouseholdPortion(val description: String, val grams: Double)
 
     val openFoodFacts: Boolean get() = ref is ProductRef.Off
     val foodId: Long? get() = (ref as? ProductRef.Food)?.foodId

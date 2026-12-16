@@ -31,6 +31,7 @@ class AmountUnitTest {
             AmountUnit.Volume -> grams to 1
             is AmountUnit.Serving -> grams / unit.grams to 2
             is AmountUnit.Package -> grams / unit.grams to 2
+            is AmountUnit.Portion -> grams / unit.grams to 2
         }
         var scale = 1L
         repeat(digits) { scale *= 10 }
@@ -167,7 +168,8 @@ class AmountUnitTest {
 
     @Test
     fun unitsSurviveAsText() {
-        for (unit in listOf(g, oz, AmountUnit.Serving(28.5), AmountUnit.Package(425.0), AmountUnit.Volume, AmountUnit.Weight(DisplayUnit.OZ, 1.25))) {
+        for (unit in listOf(g, oz, AmountUnit.Serving(28.5), AmountUnit.Package(425.0), AmountUnit.Volume, AmountUnit.Weight(DisplayUnit.OZ, 1.25),
+            AmountUnit.Portion(158.0, "1 cup, cooked: 2:1"))) {
             assertEquals(unit, AmountUnit.decode(unit.encode()))
         }
     }
@@ -191,5 +193,31 @@ class AmountUnitTest {
         assertNull(servingDescription("240ml"))
         assertNull(servingDescription(""))
         assertNull(servingDescription(null))
+    }
+
+    /** Parboiled rice with its USDA household portions (UX 8.3: "cup, tbsp where the food data has them"). */
+    private fun rice() = Product(
+        ProductRef.food(434125), "Rice, white, long-grain, parboiled, enriched, cooked", null, FoodSource.FDC_SR_LEGACY, 4,
+        PrepState.COOKED, "g", Nutrients(123.0, 2.91, 0.37, 26.05), null, null,
+        portions = listOf(Product.HouseholdPortion("1 cup", 158.0), Product.HouseholdPortion("1 tbsp", 9.9)),
+    )
+
+    @Test
+    fun householdPortionsComeAfterTheWeightsAndCountAsTheirGrams() {
+        assertEquals(
+            listOf(g, oz, AmountUnit.Portion(158.0, "1 cup"), AmountUnit.Portion(9.9, "1 tbsp")),
+            AmountUnit.of(rice()),
+        )
+        assertEquals(listOf(g, oz, AmountUnit.Serving(40.0), AmountUnit.Package(425.0)), AmountUnit.of(granola())) // none on a label
+
+        val field = field(100.0, g)
+        field.changeUnit(AmountUnit.Portion(158.0, "1 cup"))
+        assertEquals("0.63", field.amount.text)
+        field.amount.updateText("1.5")
+        assertEquals(AmountChoice(237.0, null), field.choice()) // stored as grams, not as servings
+        field.changeUnit(g)
+        assertEquals("237", field.amount.text)
+        // A portion does not change the opening rule: grams, 100 g for a food never logged.
+        assertEquals(g to 100.0, AmountUnit.initial(rice(), Opening.Usual, null, DisplayUnit.G))
     }
 }

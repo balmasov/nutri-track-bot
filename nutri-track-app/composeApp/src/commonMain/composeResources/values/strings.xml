@@ -437,6 +437,9 @@
     <string name="amount_one_serving">1 serving = %1$s</string>
     <!-- %1$s: a weight, "425 g" -->
     <string name="amount_one_package">1 package = %1$s</string>
+    <!-- A household portion from USDA data ("1 cup"); its name stays as USDA writes it. -->
+    <string name="amount_one_portion">%1$s = %2$s</string>
+    <string name="amount_portion_suffix">× %1$s</string>
     <string name="scanner_close">Close the scanner</string>
     <string name="scanner_point">Point at the barcode</string>
     <string name="scanner_camera_view">Camera view. Point it at a barcode; it is read without a button.</string>

@@ -42,6 +42,8 @@ import com.nutritrack.app.resources.amount_log
 import com.nutritrack.app.resources.amount_needs_weight
 import com.nutritrack.app.resources.amount_off_copy_note
 import com.nutritrack.app.resources.amount_one_package
+import com.nutritrack.app.resources.amount_one_portion
+import com.nutritrack.app.resources.amount_portion_suffix
 import com.nutritrack.app.resources.amount_one_serving
 import com.nutritrack.app.resources.amount_type_serving_weight
 import com.nutritrack.app.resources.amount_unit
@@ -146,12 +148,16 @@ sealed interface AmountUnit {
 
     data class Package(val grams: Double) : AmountUnit
 
+    /** A household portion from the food data ("1 cup", [grams] each); the typed number counts them. Stored as grams. */
+    data class Portion(val grams: Double, val description: String) : AmountUnit
+
     /** A typed number in this unit as an amount in the basis unit. */
     fun toGrams(amount: Double): Double = when (this) {
         is Weight -> Units.toGrams(amount, unit) / gramsPerBasis
         Volume -> amount
         is Serving -> amount * grams
         is Package -> amount * grams
+        is Portion -> amount * grams
     }
 
     fun encode(): String = when (this) {
@@ -159,6 +165,7 @@ sealed interface AmountUnit {
         Volume -> "ml"
         is Serving -> "s:$grams"
         is Package -> "p:$grams"
+        is Portion -> "h:$grams:$description"
     }
 
     companion object {
@@ -166,6 +173,7 @@ sealed interface AmountUnit {
             text == "ml" -> Volume
             text.startsWith("s:") -> Serving(text.substring(2).toDouble())
             text.startsWith("p:") -> Package(text.substring(2).toDouble())
+            text.startsWith("h:") -> text.substring(2).let { Portion(it.substringBefore(":").toDouble(), it.substringAfter(":")) }
             "@" in text -> Weight(DisplayUnit.valueOf(text.substringBefore("@")), text.substringAfter("@").toDouble())
             else -> Weight(DisplayUnit.valueOf(text))
         }
@@ -173,7 +181,7 @@ sealed interface AmountUnit {
         /**
          * The units offered for [product] (UX foundation 3.3): g and oz; for a product measured by volume ml instead,
          * and g and oz only when the weight of its serving is known; then the label serving and the package when the
-         * label gives them.
+         * label gives them; then the household portions of the food data ("1 cup", [Product.portions]).
          */
         fun of(product: Product?): List<AmountUnit> = buildList {
             if (product?.volume == true) {
@@ -188,6 +196,7 @@ sealed interface AmountUnit {
             }
             product?.serving?.size?.takeIf { it > 0 }?.let { add(Serving(it)) }
             product?.packageSize?.takeIf { it > 0 }?.let { add(Package(it)) }
+            product?.portions?.forEach { add(Portion(it.grams, it.description)) }
         }
 
         /**
@@ -264,6 +273,7 @@ internal fun Formatters.amountText(grams: Double?, unit: AmountUnit): String = w
     AmountUnit.Volume -> amountForInput(grams, DisplayUnit.G)
     is AmountUnit.Serving -> if (grams == null) "" else numbers.decimal(grams / unit.grams, COUNT_FRACTION_DIGITS, grouping = false)
     is AmountUnit.Package -> if (grams == null) "" else numbers.decimal(grams / unit.grams, COUNT_FRACTION_DIGITS, grouping = false)
+    is AmountUnit.Portion -> if (grams == null) "" else numbers.decimal(grams / unit.grams, COUNT_FRACTION_DIGITS, grouping = false)
 }
 
 internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatters): UnitAmountState<AmountUnit> =
@@ -376,7 +386,7 @@ internal fun AmountSheet(
 
         AmountField(
             state = amount.amount,
-            unitSymbol = unitLabel(amount.unit, format),
+            unitSymbol = unitSuffix(amount.unit, format),
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -421,6 +431,9 @@ internal fun AmountSheet(
             }
             is AmountUnit.Package -> product?.let {
                 stringResource(Res.string.amount_one_package, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
+            }
+            is AmountUnit.Portion -> product?.let {
+                stringResource(Res.string.amount_one_portion, u.description, format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(it, format)))
             }
             is AmountUnit.Weight, AmountUnit.Volume -> null
         }
@@ -518,14 +531,20 @@ internal fun AmountSheet(
 }
 
 
-/** The chip and suffix of a unit: "g", "oz", "serving", "package". */
+/** The chip of a unit: "g", "oz", "serving", "package", a portion as the food data names it ("1 cup"). */
 @Composable
 private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit) {
+    is AmountUnit.Portion -> unit.description
     is AmountUnit.Weight -> format.units.of(unit.unit)
     AmountUnit.Volume -> stringResource(Res.string.unit_ml)
     is AmountUnit.Serving -> stringResource(Res.string.amount_unit_serving)
     is AmountUnit.Package -> stringResource(Res.string.amount_unit_package)
 }
+
+/** The suffix of the amount field: as the chip, but a portion counts: "2 × 1 cup". */
+@Composable
+private fun unitSuffix(unit: AmountUnit, format: Formatters): String =
+    if (unit is AmountUnit.Portion) stringResource(Res.string.amount_portion_suffix, unit.description) else unitLabel(unit, format)
 
 @Composable
 private fun basisSymbol(product: Product, format: Formatters): String =

@@ -425,6 +425,9 @@
     <string name="amount_one_serving">1 порция = %1$s</string>
     <!-- %1$s: a weight, "425 g" -->
     <string name="amount_one_package">1 упаковка = %1$s</string>
+    <!-- A household portion from USDA data ("1 cup"); its name stays as USDA writes it. -->
+    <string name="amount_one_portion">%1$s = %2$s</string>
+    <string name="amount_portion_suffix">× %1$s</string>
     <string name="scanner_close">Закрыть сканер</string>
     <string name="scanner_point">Наведите камеру на штрихкод</string>
     <string name="scanner_camera_view">Изображение с камеры. Наведите её на штрихкод — он считается без кнопки.</string>
