@@ -530,6 +530,8 @@
     <string name="snackbar_meal_saved">Saved meal: %1$s</string>
     <string name="snackbar_renamed">Renamed: %1$s</string>
     <string name="add_food_tab_meals">Meals</string>
+    <string name="add_food_tab_recipes">Recipes</string>
+    <string name="add_food_recipes_empty">Recipes you have cooked show here, with their calories per 100 g. Start one on the Recipes screen.</string>
     <string name="saved_meals_empty">Save a meal from your diary to log it again in one tap.</string>
     <string name="saved_meal_items">Items: %1$d</string>
     <string name="saved_meal_log">Log %1$s</string>

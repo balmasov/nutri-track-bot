@@ -39,7 +39,7 @@ Android Auto Backup facts in 6.5, which are **[R]**.
 - *Copy and saved meals* (8.3, U8, U9): built as in 3.1 and 3.2. Copy targets any date now (the "only today" gap
   below is closed). Copies keep the source snapshot; a saved meal is logged with current values, like a repeat.
   Every copy, move, delete, save and saved-meal delete has Undo. Saved meals: log (day and meal), rename, delete.
-  Add food has a Meals tab; its Recipes tab is not built yet.
+  Add food has a Meals tab and, since S3-02, a Recipes tab (recipes with calories; a tap opens the portion sheet).
 - *Weekly report* (3.7, U17): built as drawn, plus a list of the seven days under the averages as the chart's
   text equivalent. Week start comes from the phone's region and the Android 14 preference, not from the app
   language; the Diary's week strip follows the same rule.

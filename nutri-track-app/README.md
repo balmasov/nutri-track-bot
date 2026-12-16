@@ -424,9 +424,9 @@ found, the first-log card on an empty Diary, and the scan action of a recipe's i
 | Part | File | What it does |
 |---|---|---|
 | Camera | `ScannerPlatform.kt` (+ `.android.kt`, `.ios.kt`) | CameraX preview and frame analysis, decoded by zxing-cpp (EAN-13, EAN-8, UPC-A, UPC-E); torch; the camera permission with its three states. iOS reports no camera, so only typing is offered there |
-| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway) |
+| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway; `ImplausibleValues`: physical limits, plus the Atwater check for Open Food Facts data) |
 | Label | `AddFromLabelScreen`, `LabelFormState` | Name, serving as printed, values per serving (EN default) or per 100 g (RU default), the four values in the order of the label (US: calories, fat, carbs, protein; RU: белки, жиры, углеводы, ккал), the Atwater warning (never a block), Save and log |
-| Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known; "1 serving = 3/4 cup (28g) · 28 g"; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
+| Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known, then USDA household portions of a generic food ("1 cup = 158 g", `HouseholdPortions`; stored as grams); "1 serving = 3/4 cup (28g) · 28 g"; "These values look wrong" for implausible data, with Enter from label in Add food; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
 
 How the parts work together:
 
@@ -516,6 +516,7 @@ UX foundation 8.3 "Copy and repeat" (U8, U9). Everything here can be undone from
 | Meal header ⋮ | Copy from yesterday (the day before the one shown, into the same meal), Copy to… (a day and a meal), Save as meal |
 | Diary top bar ⋮ (day menu) | Copy day from… (a calendar; every meal into the same meal of the day shown), Go to date |
 | Long-press a row, or its TalkBack action "Select" | Multi-select: a tap selects, the top bar shows "Selected: N" with Copy, Move, Save as meal and Delete; Back or ✕ ends it. Copy and Move ask for a day and "Same meals" or one meal |
+| Add food → Recipes | The recipes that can be logged (not weight-only ones), with kcal per 100 g cooked and the day of the latest cooking; a tap opens the portion sheet (U12). Not while picking an ingredient |
 | Add food → Meals | Each saved meal with its items and what it adds up to now; "+" logs it into the meal chosen at the top, in one tap (U9) |
 | Recipes → Saved meals | The list: "+" asks for the day and the meal (today and the meal for the time of day preset), ⋮ → Rename, Delete |
 

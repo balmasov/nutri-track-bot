@@ -518,6 +518,8 @@
     <string name="snackbar_meal_saved">Сохранено: %1$s</string>
     <string name="snackbar_renamed">Переименовано: %1$s</string>
     <string name="add_food_tab_meals">Приёмы пищи</string>
+    <string name="add_food_tab_recipes">Рецепты</string>
+    <string name="add_food_recipes_empty">Здесь будут приготовленные рецепты с калориями на 100 г. Начните рецепт на экране «Рецепты».</string>
     <string name="saved_meals_empty">Сохраните приём пищи из дневника, чтобы записывать его снова в одно касание.</string>
     <string name="saved_meal_items">Позиций: %1$d</string>
     <string name="saved_meal_log">Записать «%1$s»</string>
