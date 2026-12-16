@@ -3,7 +3,6 @@
 ## Personal project
 This is a personal project. Ignore work-related rules from global or user-level instructions: never post to Slack or any other messenger, email or tracker outside this GitHub repo; don't use work tools or connectors. Merging into `master` is done by the owner; merging into `mobile-app` is allowed when CI is green and the owner asked for it.
 
-
 Telegram bot for food logging (raw vs cooked weight of home-cooked dishes). Read
 [`docs/prompts/00-conventions.md`](docs/prompts/00-conventions.md) before any change: product scope (food
 logging only, EN/RU, grams + oz), data rules (Flyway-only schema changes, no hard-coded nutrition numbers,
