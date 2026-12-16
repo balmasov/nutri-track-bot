@@ -72,6 +72,8 @@ import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.format.portionName
+import com.nutritrack.app.ui.text.pluralStringResource
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
@@ -89,8 +91,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
 
 /** What the amount sheet logs: a food or product, or a portion of a recipe's latest cooking. */
 sealed interface AmountTarget {

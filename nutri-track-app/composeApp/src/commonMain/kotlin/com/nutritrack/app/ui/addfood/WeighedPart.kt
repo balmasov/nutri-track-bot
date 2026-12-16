@@ -53,6 +53,7 @@ import com.nutritrack.app.ui.components.AmountFieldState
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.recipes.YieldFactorDialog
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.food.model.PrepState
@@ -64,7 +65,6 @@ import com.nutritrack.shared.food.rawcooked.YieldMath
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The "I weighed it: dry / cooked" part of the amount sheet for one food (UX foundation 3.3): what the food converts

@@ -54,13 +54,13 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.export.rememberFileSaver
 import com.nutritrack.app.ui.export.rememberFileSharer
 import com.nutritrack.app.ui.export.rememberTextCopier
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
+import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 /**
  * The crash report (UX foundation 5.3): the full text, selectable, with Copy, Save, Share and Delete. The app sends

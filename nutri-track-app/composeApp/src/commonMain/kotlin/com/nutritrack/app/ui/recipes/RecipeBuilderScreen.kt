@@ -63,6 +63,7 @@ import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.TopBarAction
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -70,7 +71,6 @@ import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.recipe.RecipeMath
 import com.nutritrack.shared.recipe.VersionStatus
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Step 1 of the builder (UX foundation 3.5): the ingredients of the unfinished version, each with its weight, and

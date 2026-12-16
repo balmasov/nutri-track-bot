@@ -59,6 +59,17 @@ up`, see the root README), fill it and build the packs with `docker compose run 
 `./gradlew :androidApp:installDebug` on the emulator. For a phone on the same network pass your machine's address
 as `APP_API_BASE_URL`.
 
+### Long texts (debug builds)
+
+A debug build has More → About → **Pad texts**: every text from the string resources is put in brackets and padded
+with filler words to the length a translation can reach (`ui/text/PseudoLength`: 200 % up to 10 characters, down to
+130 % above 70; placeholders do not count). It checks layouts for long languages without switching the language, and
+a text on the screen without brackets does not come from the resources. Android's `en-XA` pseudolocale does not
+reach Compose Multiplatform resources. UI code therefore imports `stringResource`, `getString` and
+`pluralStringResource` from `com.nutritrack.app.ui.text`, never from the resource library (`LayoutConventionsTest`
+checks it). The setting lives in `DebugTools`, which `androidApp/src/debug` creates; the release source set passes
+null, so a release build has neither the row nor any way to switch it on.
+
 ### Tests against the server's files
 
 `ApiContractTest` and `PackSchemaDriftTest` (`shared/src/jvmTest/.../contract`) compare the app with the server's

@@ -97,6 +97,7 @@ import com.nutritrack.app.ui.components.PreviewSurface
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.barcode.BarcodeText
 import com.nutritrack.shared.barcode.ScanOutcome
 import com.nutritrack.shared.barcode.TypedBarcode
@@ -112,7 +113,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The barcode scanner (UX foundation 3.4): the camera reads EAN-13, EAN-8, UPC-A and UPC-E by itself, and a code

@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.database_busy_banner
-import org.jetbrains.compose.resources.stringResource
+import com.nutritrack.app.ui.text.stringResource
 
 /** The top of the window that the banner takes over from the screens: the status bar and a camera cutout. */
 val DatabaseBusyBannerInsets: WindowInsets

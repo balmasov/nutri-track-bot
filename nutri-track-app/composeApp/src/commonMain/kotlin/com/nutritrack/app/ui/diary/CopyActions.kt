@@ -22,8 +22,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,8 +31,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.resources.Res
@@ -62,6 +62,8 @@ import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.dateTitle
 import com.nutritrack.app.ui.components.relativeDay
 import com.nutritrack.app.ui.format.Formatters
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.SavedMeal
@@ -69,8 +71,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Copy, move, delete and "save as meal" for a meal, a day or chosen entries, and the saved meals (UX foundation

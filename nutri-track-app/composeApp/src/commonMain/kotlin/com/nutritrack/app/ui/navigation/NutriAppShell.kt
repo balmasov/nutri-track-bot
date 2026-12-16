@@ -35,8 +35,8 @@ import com.nutritrack.app.ui.recipes.RecipeCookedWeight
 import com.nutritrack.app.ui.recipes.recipesGraph
 import com.nutritrack.app.ui.report.reportGraph
 import com.nutritrack.app.ui.students.studentsGraph
+import com.nutritrack.app.ui.text.stringResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The frame around every screen: a navigation bar when the window is compact, a rail otherwise, and the

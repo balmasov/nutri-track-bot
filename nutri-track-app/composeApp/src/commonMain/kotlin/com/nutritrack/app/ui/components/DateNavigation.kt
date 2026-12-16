@@ -46,13 +46,13 @@ import com.nutritrack.app.resources.date_yesterday
 import com.nutritrack.app.resources.ic_chevron_left
 import com.nutritrack.app.resources.ic_chevron_right
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /** Today, yesterday and tomorrow get a word instead of a date. */
 enum class RelativeDay { YESTERDAY, TODAY, TOMORROW }

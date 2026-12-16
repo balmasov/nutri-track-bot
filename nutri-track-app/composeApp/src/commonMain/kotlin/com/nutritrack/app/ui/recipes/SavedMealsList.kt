@@ -45,10 +45,10 @@ import com.nutritrack.app.ui.diary.MealNameDialog
 import com.nutritrack.app.ui.diary.SavedMealRow
 import com.nutritrack.app.ui.diary.savedMealRows
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.Meal
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 private class SavedMealsData(val rows: List<SavedMealRow>, val today: LocalDate, val defaultMeal: Meal)
 

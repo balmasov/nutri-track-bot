@@ -9,6 +9,7 @@ import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.ui.backup.BackupController
 import com.nutritrack.app.ui.backup.RestoreDialogs
 import com.nutritrack.app.ui.backup.rememberBackupFileActions
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.DisplayUnit
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The first run for the UI: [stage] as Compose state, computed by [FirstRun] from `core.appState` and

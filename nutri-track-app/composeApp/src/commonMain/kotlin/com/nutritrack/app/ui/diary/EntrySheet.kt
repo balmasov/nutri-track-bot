@@ -44,6 +44,7 @@ import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.components.rememberAmountFieldState
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.DiaryEntry
@@ -52,7 +53,6 @@ import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import kotlin.time.Duration.Companion.minutes
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The entry sheet (UX foundation 3.1): change the amount or the meal, repeat, delete, and, within 5 minutes of

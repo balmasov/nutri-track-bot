@@ -20,9 +20,9 @@ import com.nutritrack.app.resources.amount_unit
 import com.nutritrack.app.ui.components.AmountField
 import com.nutritrack.app.ui.components.UnitAmountState
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Units
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * A weight being typed in grams or ounces. Changing the unit keeps the weight exactly ([UnitAmountState]): 300 g

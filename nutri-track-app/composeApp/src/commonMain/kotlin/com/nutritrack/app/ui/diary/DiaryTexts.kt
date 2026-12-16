@@ -13,8 +13,8 @@ import com.nutritrack.app.resources.meal_lunch
 import com.nutritrack.app.resources.meal_snack
 import com.nutritrack.app.resources.nutrients_line
 import com.nutritrack.app.resources.source_fdc_branded
-import com.nutritrack.app.resources.source_fdc_foundation
 import com.nutritrack.app.resources.source_fdc_fndds
+import com.nutritrack.app.resources.source_fdc_foundation
 import com.nutritrack.app.resources.source_fdc_sr_legacy
 import com.nutritrack.app.resources.source_off
 import com.nutritrack.app.resources.source_user
@@ -22,6 +22,7 @@ import com.nutritrack.app.resources.state_cooked
 import com.nutritrack.app.resources.state_dry
 import com.nutritrack.app.resources.state_raw
 import com.nutritrack.app.ui.format.Formatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.Meal
@@ -29,7 +30,6 @@ import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.model.PrepState
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 /** Display texts for diary values that are shared by the diary, add food and the sheets. */
 internal object DiaryTexts {

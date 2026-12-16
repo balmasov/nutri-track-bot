@@ -44,4 +44,16 @@ class LayoutConventionsTest {
             assertEquals(emptyList(), filesCalling(fixed), "$fixed: use PrimaryScrollableTabRow or SecondaryScrollableTabRow")
         }
     }
+
+    /**
+     * Texts come through the app's own stringResource and getString (ui/text), never the resource library's: only
+     * those can be padded to a translation's length (the "Pad texts" debug setting), and a screen that imports the
+     * library's would stay short and hide the layouts that break in Russian.
+     */
+    @Test
+    fun textsComeThroughTheAppsOwnFunctions() {
+        val direct = Regex("""^import org\.jetbrains\.compose\.resources\.(stringResource|getString|pluralStringResource|getPluralString)\b""", RegexOption.MULTILINE)
+        val offenders = sources.filter { (path, text) -> !path.contains("/ui/text/") && direct.containsMatchIn(text) }.keys.sorted()
+        assertEquals(emptyList(), offenders, "import com.nutritrack.app.ui.text.stringResource (and the like) instead")
+    }
 }

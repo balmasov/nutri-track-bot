@@ -47,15 +47,15 @@ import com.nutritrack.app.resources.goal_offer_more
 import com.nutritrack.app.resources.goal_offer_question
 import com.nutritrack.app.resources.goal_offer_save
 import com.nutritrack.app.resources.goal_offer_skip
+import com.nutritrack.app.resources.ic_search
 import com.nutritrack.app.resources.lite_offer_no
 import com.nutritrack.app.resources.lite_offer_text
 import com.nutritrack.app.resources.lite_offer_title
 import com.nutritrack.app.resources.lite_offer_try
-import com.nutritrack.app.resources.ic_search
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.PreviewSurface
+import com.nutritrack.app.ui.text.stringResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The card the diary shows in place of its summary during the first run: [FirstLogCard] until the first entry,

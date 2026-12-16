@@ -25,13 +25,13 @@ import com.nutritrack.app.resources.recipe_unfinished_cooking
 import com.nutritrack.app.resources.recipe_unfinished_draft
 import com.nutritrack.app.resources.recipe_unfinished_finish
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.recipe.RecipeVersion
 import com.nutritrack.shared.recipe.UnfinishedRecipeException
 import com.nutritrack.shared.recipe.VersionStatus
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 
 /** What begins a new unfinished version: a new recipe, another cooking of one, or a change to one. */
 internal sealed interface RecipeAction {

@@ -43,12 +43,12 @@ import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.reminder.MealReminder
 import com.nutritrack.shared.reminder.ReminderSettings
 import kotlinx.datetime.LocalTime
-import org.jetbrains.compose.resources.stringResource
 
 /** The More row's state: "Off", or the meals with a reminder ("Lunch, dinner"). */
 @Composable

@@ -74,12 +74,12 @@ import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.format.SpokenUnit
 import com.nutritrack.app.ui.format.spokenQuantity
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.report.WeekDay
 import com.nutritrack.shared.report.WeekReport
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Report tab: one week (UX foundation 3.7, U17). Daily kcal bars with the goal line, the averages over the

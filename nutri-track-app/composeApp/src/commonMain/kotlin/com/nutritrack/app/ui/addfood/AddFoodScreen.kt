@@ -113,6 +113,8 @@ import com.nutritrack.app.ui.recipes.kcalPer100Text
 import com.nutritrack.app.ui.recipes.loadPortionTarget
 import com.nutritrack.app.ui.recipes.logPortion
 import com.nutritrack.app.ui.scanner.AddFromLabelScreen
+import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.barcode.BarcodeText
 import com.nutritrack.shared.diary.DiaryService
@@ -133,9 +135,7 @@ import com.nutritrack.shared.recipe.RecipeService
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Recent and Frequent (filtered in lite mode), the user's unit, and [serverHint]: on a clean install, where every

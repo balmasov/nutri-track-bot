@@ -8,9 +8,9 @@ import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.resources.unit_g
 import com.nutritrack.app.resources.unit_kcal
 import com.nutritrack.app.resources.unit_oz
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Units
-import org.jetbrains.compose.resources.stringResource
 
 /** Unit symbols of the current UI language ("g", "oz", "kcal" / "г", "унц.", "ккал"). */
 data class UnitSymbols(val gram: String, val ounce: String, val kcal: String) {

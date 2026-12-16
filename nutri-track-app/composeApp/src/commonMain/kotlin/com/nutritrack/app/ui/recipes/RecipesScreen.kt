@@ -67,6 +67,7 @@ import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.PrimaryActionFab
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.food.model.Nutrients
@@ -74,11 +75,10 @@ import com.nutritrack.shared.recipe.Cookware
 import com.nutritrack.shared.recipe.RecipeService
 import com.nutritrack.shared.recipe.RecipeVersion
 import com.nutritrack.shared.recipe.VersionStatus
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 /** The secondary tabs of the Recipes destination (UX foundation 3.5). */
 enum class RecipesTab(val title: StringResource) {

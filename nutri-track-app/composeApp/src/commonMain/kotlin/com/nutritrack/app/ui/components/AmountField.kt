@@ -28,10 +28,10 @@ import com.nutritrack.app.resources.amount_error
 import com.nutritrack.app.resources.amount_label
 import com.nutritrack.app.ui.format.AmountParser
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Units
-import org.jetbrains.compose.resources.stringResource
 
 /** The text of an [AmountField] and the number it stands for. Create it with [rememberAmountFieldState]. */
 @Stable
