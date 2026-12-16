@@ -4,6 +4,7 @@ import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.export.DiaryCsvExport.Companion.number
+import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.support.Fixtures
 import com.nutritrack.shared.support.MutableClock
 import com.nutritrack.shared.support.testCore
@@ -11,6 +12,7 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -44,18 +46,27 @@ class DiaryCsvExportTest {
         val lines = lines(file)
         assertEquals(
             "date,time,meal,item,type,grams,servings,kcal,protein_g,fat_g,carbs_g,source,food_id,off_code,recipe_id," +
-                "recipe_version,entry_id",
+                "recipe_version,entry_id,weighed_as,other_state_grams,yield_factor,yield_source",
             lines[0],
         )
         // The name has commas, so it is quoted; the time is in the diary's zone.
         assertEquals(
             "2026-12-02,12:00,lunch,\"Buckwheat groats, roasted, cooked\",food,210,," +
                 "${number(food.kcal)},${number(food.protein)},${number(food.fat)},${number(food.carbs)}," +
-                "fdc_sr_legacy,${Fixtures.BUCKWHEAT_COOKED},,,,${food.id}",
+                "fdc_sr_legacy,${Fixtures.BUCKWHEAT_COOKED},,,,${food.id},,,,",
             lines[1],
         )
         // Unknown fat and carbs stay empty, never 0.
-        assertEquals("2026-12-02,12:00,snack,Быстрое добавление,quick_add,,,350,20,,,user,,,,,${quick.id}", lines[2])
+        assertEquals("2026-12-02,12:00,snack,Быстрое добавление,quick_add,,,350,20,,,user,,,,,${quick.id},,,,", lines[2])
+    }
+
+    @Test
+    fun aFoodLoggedByItsCookedWeightSaysSo() {
+        val e = core.diary.logWeighed(assertNotNull(core.diary.weighed(Fixtures.RICE_COOKED, 196.0, WeighedAs.COOKED)), Meal.LUNCH, dec2)
+            .entries.single()
+        val line = lines(core.csvExport.export(dec2, dec2, "Quick add"))[1]
+        assertTrue(line.startsWith("2026-12-02,12:00,lunch,\"Rice, white, long-grain, regular, enriched, cooked\",food,196,,255.5,"), line)
+        assertTrue(line.endsWith(",${e.id},cooked,70,2.8,reference"), line)
     }
 
     @Test

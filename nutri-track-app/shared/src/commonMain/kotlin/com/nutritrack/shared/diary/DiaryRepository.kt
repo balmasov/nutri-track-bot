@@ -10,6 +10,8 @@ import com.nutritrack.shared.diary.model.NewEntry
 import com.nutritrack.shared.diary.model.RepeatCandidate
 import com.nutritrack.shared.diary.model.SavedMeal
 import com.nutritrack.shared.diary.model.SavedMealItem
+import com.nutritrack.shared.diary.model.Weighed
+import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.lite.EnergyDensity
 import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
@@ -31,10 +33,11 @@ class DiaryRepository(
 
     fun insert(date: LocalDate, batchId: Long, entry: NewEntry): Long = db.transactionWithResult {
         val n = entry.nutrients
+        val w = entry.weighed
         q.insertEntry(
             date.toString(), entry.meal.dbValue, entry.foodId, entry.recipeVersionId, entry.savedMealId, entry.offCode,
             entry.description, entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, batchId,
-            now(),
+            now(), w?.state?.dbValue, w?.otherGrams, w?.factor, w?.source?.let(Weighed::sourceDbValue),
         )
         q.lastInsertId().executeAsOne()
     }
@@ -46,7 +49,8 @@ class DiaryRepository(
                 q.insertEntry(
                     toDate.toString(), (toMeal ?: e.meal).dbValue, e.foodId, e.recipeVersionId, e.savedMealId,
                     e.offCode, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat, e.carbs, e.source,
-                    batchId, now(),
+                    batchId, now(), e.weighed?.state?.dbValue, e.weighed?.otherGrams, e.weighed?.factor,
+                    e.weighed?.source?.let(Weighed::sourceDbValue),
                 )
             }
         }
@@ -83,6 +87,14 @@ class DiaryRepository(
         q.updateAmount(grams, kcal, protein, fat, carbs, entryId)
     }
 
+    /** Rewrites a weighed entry (or an entry put back as it was): its food, name, amount, snapshot and factor. */
+    fun updateWeighed(entryId: Long, entry: NewEntry) {
+        val n = entry.nutrients
+        val w = entry.weighed
+        q.updateWeighed(entry.foodId, entry.description, entry.grams, n.kcal, n.protein, n.fat, n.carbs, entry.source,
+            w?.state?.dbValue, w?.otherGrams, w?.factor, w?.source?.let(Weighed::sourceDbValue), entryId)
+    }
+
     /** Daily totals of a date range; days without entries are absent. */
     fun dayTotals(from: LocalDate, to: LocalDate): List<DayTotal> =
         q.dayTotals(from.toString(), to.toString()).executeAsList().map {
@@ -96,8 +108,9 @@ class DiaryRepository(
     /** Repeatable items, newest entry first. */
     private fun items(): List<Item> = q.repeatItems().executeAsList().map {
         val dense = if (it.food_id != null) it.food_energy_dense == 1L else EnergyDensity.energyDense(it.kcal_100g, energyDenseKcal)
-        Item(RepeatCandidate(it.id, it.food_id, it.recipe_id, it.description, it.grams, 1, it.off_code, dense),
-            LocalDate.parse(it.local_date))
+        val weighed = it.weighed_as?.let(PrepState::fromDb)?.takeIf { s -> s == PrepState.RAW || s == PrepState.DRY || s == PrepState.COOKED }
+        Item(RepeatCandidate(it.id, it.food_id, it.recipe_id, it.description, it.grams, 1, it.off_code, dense,
+            it.servings, weighed), LocalDate.parse(it.local_date))
     }
 
     /** Last [limit] distinct foods and recipes, most recent first, with the last-used amount. */
@@ -165,5 +178,6 @@ class DiaryRepository(
     private fun Diary_entry.toEntry() = DiaryEntry(
         id, LocalDate.parse(local_date), Meal.fromDb(meal), food_id, recipe_version_id, saved_meal_id, description,
         grams, kcal, protein, fat, carbs, source, batch_id, Instant.fromEpochMilliseconds(created_at), off_code, servings,
+        Weighed.fromDb(weighed_as, other_grams, yield_factor, yield_source),
     )
 }

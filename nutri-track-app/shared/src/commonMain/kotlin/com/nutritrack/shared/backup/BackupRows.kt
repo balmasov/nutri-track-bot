@@ -137,16 +137,24 @@ internal data class DiaryEntryRow(
     val batch_id: Long,
     val created_at: Long,
     val deleted_at: Long? = null,
+    // Schema 6 (S3-01): logged by dry/raw or cooked weight. Absent in older files (an ordinary entry); an older app
+    // reading a newer file ignores them and keeps the entry with its snapshot.
+    val weighed_as: String? = null,
+    val other_grams: Double? = null,
+    val yield_factor: Double? = null,
+    val yield_source: String? = null,
 )
 
 internal fun Diary_entry.toRow(
     ) = DiaryEntryRow(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
-    servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at,
+    servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
+    yield_factor, yield_source,
 )
 
 internal fun DiaryEntryRow.toDb(
     ) = Diary_entry(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
-    servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at,
+    servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
+    yield_factor, yield_source,
 )
 
 @Serializable

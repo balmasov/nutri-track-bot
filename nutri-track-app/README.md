@@ -95,10 +95,11 @@ Also app-only: the dry/cooked switch remembered per food (`food.rawcooked.WeighP
 version silently: `start`/`edit`/`cookAgain` throw `UnfinishedRecipeException` unless called with
 `discardUnfinished = true`. Cookware can be renamed and deleted (soft delete; ready versions keep their tare).
 
-**Schema changes are migrations.** The schema version is 3: `sqldelight/migrations/1.sqm` takes a stage 1 database
+**Schema changes are migrations.** The schema version is 6: `sqldelight/migrations/1.sqm` takes a stage 1 database
 (version 1, snapshot in `sqldelight/databases/1.db`) to version 2, `2.sqm` adds `recipe_version.cooking_at` (when
-"Start cooking" was tapped; snapshot `2.db`), and `verifySqlDelightMigration` checks that the result equals a fresh
-database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it adds user data, also into
+"Start cooking" was tapped; snapshot `2.db`), `3.sqm` two Settings columns, `4.sqm` meal reminders, `5.sqm` how a
+food logged by dry/raw or cooked weight was weighed (snapshot `5.db`), and `verifySqlDelightMigration` checks that
+the result equals a fresh database. A change of a table goes into the `.sq` file **and** a new `<n>.sqm`; when it adds user data, also into
 the backup format (`BackupFormat.VERSION`, now 2; backups of format 1 still restore). A new nullable column needs
 no new format version: `cooking_at` is in the backup, and a backup without it restores with `null`.
 Offline packs carry the app's tables, so a change of `food`, `food_portion`, `branded_serving`, `food_alias`,
@@ -847,3 +848,42 @@ Screenshots 67–73 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 2. "+350 p20": one row, "350 ккал · Б 20 г · Ж – г · У – г"; the sheet opens filled in; Log stores 350 kcal,
    protein 20 and fat NULL; Undo removes it.
 3. EN at 200 %: "chicken breast 5 oz" opens the SR Legacy food on 5 oz; the quick add row wraps cleanly.
+
+## Log by dry or cooked weight (S3-01 part 1)
+
+The core promise (UX foundation 3.3): weigh rice dry or cooked, and the diary gets the right calories either way.
+Notes, decisions and open questions: [`docs/S3-01-NOTES.md`](docs/S3-01-NOTES.md).
+
+- **"I weighed it: dry | cooked"** on the amount sheet, for a food with a raw/cooked pair or a cooking factor of
+  the user's own. "Dry" for foods the data marks dry (grains, pasta, legumes), "raw" for the rest. It opens on the
+  state of a Recent entry or of a state typed in the search, else on the one last used for the food, else on the
+  food's own state. Switching changes the state, never the typed number.
+- **The conversion line** follows the typed amount: "70 g dry ≈ 189 g cooked", then the factor and its source
+  ("×2.7 · your measurement, Nov 12" = the median of the last three, "your factor", "USDA reference") and
+  **Change**, which opens My yields for this food.
+- **No factor:** "We don't have a cooking factor for this food yet." with **Enter both weights** (saves a measured
+  factor) and **Type a factor**. Factors outside 0.2–5 (`YieldMath`) are refused with the range shown.
+- **What is logged:** the food of the weighed state, the grams as typed, the other state's grams, the factor and
+  its source (`diary_entry.weighed_as`, `other_grams`, `yield_factor`, `yield_source`, migration `5.sqm`);
+  calories and macros are the raw food's values for the raw grams (`YieldConversionService`). In the backup and in
+  the CSV (four columns at the end).
+- **Search:** "rice 200g cooked", "рис 70 г сухого", "70 g dry rice → cooked" open the sheet on that amount and state.
+- **Recent, repeat and edit:** the row says "200 g cooked"; opening it or "+" keeps the state and the grams with
+  today's factor; the entry sheet changes the state and the grams (today's factor), Undo restores the entry.
+
+Tests: `DiaryWeighedTest`, `DiaryWeighedMigrationTest`, `WeighInfoTest`, `TypedShortcutTest`, `BackupServiceTest`,
+`DiaryCsvExportTest`.
+
+### Manual check (emulator, 2026-12-15)
+
+Screenshots 74–83 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
+
+1. RU, "rice 70g dry" → raw rice: "70 г сырого ≈ 189 г готового", "×2,7 · ваш замер, 12 дек."; logged with
+   `weighed_as = raw`, `other_grams = 189`, `yield_factor = 2.7`, `yield_source = measured`, 255.5 kcal.
+2. "rice 200g cooked" → opens on cooked; Change → My yields for rice; Enter both weights 100/700 is refused
+   ("Получается ×7, вне диапазона от 0,2 до 5"), 100/250 is saved (median ×2.6); Back: the sheet is still open
+   with 200 g and ×2.6.
+3. Buckwheat with its pair's reference factor removed on the emulator: the no-factor state; cooked can't be logged;
+   Enter both weights 70/182 → ×2.6 → logged; My yields lists buckwheat; Recent shows "100 g cooked" and reopens on
+   cooked.
+4. EN at 200 %: the cooked rice entry → raw → "200 g raw ≈ 520 g cooked", 730 kcal, Save; Undo restores it.

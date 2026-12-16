@@ -106,7 +106,9 @@ internal fun MyYieldsList(contentPadding: PaddingValues) {
             editing = null
         } else {
             YieldFactorDialog(
-                yield = row.yield,
+                name = row.yield.name,
+                initial = row.yield.typed ?: row.yield.factor.factor,
+                measuredFirst = row.yield.measuredCount > 0,
                 onSave = { factor -> editing = null; app.typeYield(undo, row.yield, factor, format.numbers.decimal(factor, 2)) },
                 onDismiss = { editing = null },
             )
@@ -183,12 +185,15 @@ private fun MyYieldListRow(row: MyYieldRow, onEdit: () -> Unit, onDelete: () -> 
     )
 }
 
-/** Types a factor for one food: prefilled with the one in use, saved only within the plausible range. */
+/**
+ * Types a factor for one food: prefilled with [initial] (the one in use; null: empty), saved only within the
+ * plausible range, which is shown. [measuredFirst]: the food has measured cooks, which still come first.
+ */
 @Composable
-private fun YieldFactorDialog(yield: MyYield, onSave: (Double) -> Unit, onDismiss: () -> Unit) {
+internal fun YieldFactorDialog(name: String, initial: Double?, measuredFirst: Boolean, onSave: (Double) -> Unit, onDismiss: () -> Unit) {
     val format = LocalFormatters.current
-    val state = remember(yield.foodId) {
-        AmountFieldState(format.numbers.decimal(yield.typed ?: yield.factor.factor, 2, grouping = false))
+    val state = remember(name) {
+        AmountFieldState(initial?.let { format.numbers.decimal(it, 2, grouping = false) }.orEmpty())
     }
     val factor = state.amount?.takeIf { YieldFactors.plausible(it) }
     val hint = stringResource(
@@ -198,7 +203,7 @@ private fun YieldFactorDialog(yield: MyYield, onSave: (Double) -> Unit, onDismis
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.my_yield_edit_title, yield.name)) },
+        title = { Text(stringResource(Res.string.my_yield_edit_title, name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AmountField(
@@ -210,7 +215,7 @@ private fun YieldFactorDialog(yield: MyYield, onSave: (Double) -> Unit, onDismis
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (yield.measuredCount > 0) {
+                if (measuredFirst) {
                     Text(
                         stringResource(Res.string.my_yield_edit_measured_first),
                         style = MaterialTheme.typography.bodyMedium,

@@ -58,6 +58,8 @@ class BackupServiceTest {
 
         val diary = core.diary
         diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH, yesterday)
+        // Logged by its dry weight: the state, the cooked grams and the factor come back too (schema 6).
+        diary.logWeighed(assertNotNull(diary.weighed(Fixtures.BUCKWHEAT_DRY, 70.0, WeighedAs.RAW)), Meal.DINNER, yesterday)
         diary.logQuickAdd(ParsedInput.QuickAdd(350.0, 20.0, null, null), Meal.SNACK, yesterday)
         core.offProducts.upsert(listOf(OffProduct("3017620422003", "Nutella", "Ferrero", Nutrients(539.0, 6.3, 30.9, 57.5),
             "15 g", 15.0, "en:france", null, "api", 400.0)))
@@ -180,7 +182,7 @@ class BackupServiceTest {
         val preview = core.backup.read(core.backup.exportJson()).preview
         assertEquals(clock.instant, preview.createdAt)
         assertEquals(BackupFormat.VERSION, preview.formatVersion)
-        assertEquals(5, preview.entries) // the deleted banana does not count
+        assertEquals(6, preview.entries) // the deleted banana does not count
         assertEquals(2, preview.daysWithEntries)
         assertEquals(yesterday, preview.firstDate)
         assertEquals(today, preview.lastDate)
@@ -207,7 +209,7 @@ class BackupServiceTest {
         val file = core.backup.read(broken)
         assertFailsWith<BackupException> { core.backup.restore(file) }
         assertEquals(before, core.backup.fingerprint())
-        assertEquals(5, core.backup.currentPreview().entries)
+        assertEquals(6, core.backup.currentPreview().entries)
     }
 
     @Test

@@ -29,6 +29,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -109,6 +111,7 @@ import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.RepeatCandidate
 import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.food.search.FoodSearchResult
 import com.nutritrack.shared.food.source.FoodSearchState
 import com.nutritrack.shared.packs.PackKind
@@ -198,8 +201,51 @@ internal data class SearchNotes(val offline: Boolean, val searchingServer: Boole
     }
 }
 
-/** @param unit the unit to open on when the user typed one ("chicken 5 oz"); null: the usual unit */
-private data class SheetRequest(val target: AmountTarget, val grams: Double?, val fromSearch: Boolean, val unit: DisplayUnit? = null)
+/**
+ * @param unit the unit to open on when the user typed one ("chicken 5 oz"); null: the usual unit
+ * @param weighed the "I weighed it" position to open on: the one of a Recent entry, or a state typed in the search
+ */
+internal data class SheetRequest(
+    val target: AmountTarget,
+    val grams: Double?,
+    val fromSearch: Boolean,
+    val unit: DisplayUnit? = null,
+    val weighed: WeighedAs? = null,
+) {
+    companion object {
+        /** Keeps the open sheet across a trip to My yields (Change) and back, and across rotation. */
+        val saver: Saver<SheetRequest?, Any> = listSaver(
+            save = { r ->
+                if (r == null) emptyList() else listOf(
+                    when (val t = r.target) {
+                        is AmountTarget.Food -> "f:" + t.ref.encode()
+                        is AmountTarget.Recipe -> "r:" + t.recipeId
+                    },
+                    r.target.name, r.grams?.toString().orEmpty(), r.fromSearch.toString(), r.unit?.name.orEmpty(),
+                    r.weighed?.name.orEmpty(),
+                )
+            },
+            restore = { saved ->
+                val kind = saved.getOrNull(0) as String?
+                val name = saved.getOrNull(1) as String?
+                val target = when {
+                    kind == null || name == null -> null
+                    kind.startsWith("r:") -> kind.substring(2).toLongOrNull()?.let { AmountTarget.Recipe(it, name) }
+                    else -> ProductRef.decode(kind.substring(2))?.let { AmountTarget.Food(it, name) }
+                }
+                target?.let {
+                    SheetRequest(
+                        it,
+                        (saved[2] as String).toDoubleOrNull(),
+                        (saved[3] as String).toBoolean(),
+                        (saved[4] as String).takeIf(String::isNotEmpty)?.let(DisplayUnit::valueOf),
+                        (saved[5] as String).takeIf(String::isNotEmpty)?.let(WeighedAs::valueOf),
+                    )
+                }
+            },
+        )
+    }
+}
 
 /**
  * Makes Add food the picker of a recipe's ingredients: the same search, online and offline, and a food from our
@@ -232,8 +278,9 @@ fun AddFoodScreen(
     onDone: () -> Unit,
     openQuickAdd: Boolean = false,
     onScan: ((Meal) -> Unit)? = null,
+    onOpenYield: ((foodId: Long) -> Unit)? = null,
 ) {
-    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null, onScan = onScan)
+    FoodSearchScreen(date, initialMeal, onDone, openQuickAdd, picker = null, onScan = onScan, onOpenYield = onOpenYield)
 }
 
 /**
@@ -262,6 +309,7 @@ private fun FoodSearchScreen(
     openQuickAdd: Boolean,
     picker: IngredientPicker?,
     onScan: ((Meal) -> Unit)?,
+    onOpenYield: ((foodId: Long) -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -272,7 +320,7 @@ private fun FoodSearchScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var added by rememberSaveable { mutableIntStateOf(0) }
     var mealMenu by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf<SheetRequest?>(null) }
+    var sheet by rememberSaveable(stateSaver = SheetRequest.saver) { mutableStateOf<SheetRequest?>(null) }
     var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
     var quickAddValues by remember { mutableStateOf<ParsedInput.QuickAdd?>(null) }
     val searchFocus = remember { FocusRequester() }
@@ -291,6 +339,7 @@ private fun FoodSearchScreen(
     val searchText = shortcut.searchText.orEmpty()
     val typedGrams = (shortcut as? TypedShortcut.WithAmount)?.grams
     val typedUnit = (shortcut as? TypedShortcut.WithAmount)?.let { if (it.ounces) DisplayUnit.OZ else DisplayUnit.G }
+    val typedWeighed = (shortcut as? TypedShortcut.WithAmount)?.weighed
     val language = stringResource(Res.string.locale_tag)
     // The phone's foods come first; in online mode our server's are added when they arrive. NutriCore.foodSearch
     // waits for a pause in typing before either, and a newer text drops the older one (this producer restarts).
@@ -417,11 +466,12 @@ private fun FoodSearchScreen(
                         }
                     }
                     items(rows.orEmpty(), key = { it.key }) { candidate ->
-                        val amount = format.amountWithUnit(candidate.grams, unit)
+                        val amount = candidate.weighedState?.let { weighedAmount(candidate.grams, it, unit) }
+                            ?: format.amountWithUnit(candidate.grams, unit)
                         NutriListRow(
                             headline = candidate.description,
                             valueSupporting = amount,
-                            onClick = { candidate.target()?.let { sheet = SheetRequest(it, candidate.grams, fromSearch = false) } },
+                            onClick = { candidate.target()?.let { sheet = SheetRequest(it, candidate.grams, fromSearch = false, weighed = candidate.weighedAs) } },
                             trailingAction = {
                                 RowActionButton(
                                     painterResource(Res.drawable.ic_add),
@@ -476,9 +526,9 @@ private fun FoodSearchScreen(
                             if (onScan != null) item { ScanRow { onScan(meal) } }
                             if (picker == null) item { QuickAddRow { quickAdd = true } }
                         } else {
-                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
-                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
-                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit) }
+                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
+                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
+                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
                         }
                         if (notes.searchingServer) item(key = "searching") { SearchNote(stringResource(Res.string.add_food_searching_server)) }
                     }
@@ -524,6 +574,8 @@ private fun FoodSearchScreen(
                 },
                 onDismiss = { sheet = null },
                 forIngredient = picker != null,
+                initialWeighed = request.weighed,
+                onChangeFactor = onOpenYield,
             )
         }
     }
@@ -704,7 +756,11 @@ internal class Logger(private val app: AppCore, private val undo: UndoSnackbar, 
         launchLog(name) {
             val product = target.product
             val recipe = target.recipe
+            val weigh = choice.weigh
+            // The switch is remembered for the food (UX 8.2 E), so the next log of it opens on the same state.
+            weigh?.let { weighPreferences.remember(it.rawFoodId, it.weighedAs) }
             when {
+                weigh?.conversion != null -> diary.logWeighed(weigh.conversion, meal, date)
                 product != null -> diary.logProduct(product, choice.grams, choice.servings, meal, date)
                 recipe != null -> diary.logRecipe(recipe, choice.grams, meal, date)
                 else -> null

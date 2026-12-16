@@ -1,6 +1,7 @@
 package com.nutritrack.app.ui.addfood
 
 import com.nutritrack.shared.diary.input.ParsedInput
+import com.nutritrack.shared.food.rawcooked.WeighedAs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -26,6 +27,28 @@ class TypedShortcutTest {
     @Test
     fun aBareNumberACountOrAVolumeIsSearchedAsTyped() {
         for (text in listOf("oatmeal 60", "молоко 3,2", "2 eggs", "banana 1", "milk 250 ml", "juice 8 fl oz", "oatmeal", "7up")) {
+            assertEquals(TypedShortcut.Search(text), TypedShortcut.of(text), text)
+        }
+    }
+
+    @Test
+    fun aTypedStateOpensTheSwitchOnIt() {
+        val cooked = TypedShortcut.of("rice 200g cooked") as TypedShortcut.WithAmount
+        assertEquals(200.0, cooked.grams)
+        assertEquals(WeighedAs.COOKED, cooked.weighed)
+        assertEquals("rice cooked", cooked.searchText) // the state word stays: "сухое молоко" is a food
+        val dry = TypedShortcut.of("рис 70 г сухого") as TypedShortcut.WithAmount
+        assertEquals(70.0, dry.grams)
+        assertEquals(WeighedAs.RAW, dry.weighed)
+        val arrow = TypedShortcut.of("70 g dry rice → cooked") as TypedShortcut.WithAmount
+        assertEquals(70.0, arrow.grams)
+        assertEquals(WeighedAs.RAW, arrow.weighed)
+        assertEquals(null, (TypedShortcut.of("oatmeal 60g") as TypedShortcut.WithAmount).weighed)
+    }
+
+    @Test
+    fun aStateWithoutAWeightUnitMakesNoAmount() {
+        for (text in listOf("rice 200 cooked", "рис 200 варёный в сухой", "rice cooked")) {
             assertEquals(TypedShortcut.Search(text), TypedShortcut.of(text), text)
         }
     }

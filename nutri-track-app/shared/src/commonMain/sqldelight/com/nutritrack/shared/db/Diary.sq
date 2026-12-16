@@ -50,7 +50,13 @@ CREATE TABLE diary_entry (
                                   'fdc_branded', 'off', 'user', 'label_ocr', 'ai_estimate')),
     batch_id          INTEGER NOT NULL,
     created_at        INTEGER NOT NULL,
-    deleted_at        INTEGER
+    deleted_at        INTEGER,
+    -- Logged by dry/raw or cooked weight (migration 5): the typed state, the other state's grams, the factor and
+    -- its source ('measured', 'manual', 'reference'). Null for an ordinary entry.
+    weighed_as        TEXT,
+    other_grams       REAL,
+    yield_factor      REAL,
+    yield_source      TEXT
 );
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
@@ -74,8 +80,9 @@ SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
 
 insertEntry:
 INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
-    servings, kcal, protein, fat, carbs, source, batch_id, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    servings, kcal, protein, fat, carbs, source, batch_id, created_at, weighed_as, other_grams, yield_factor,
+    yield_source)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 entryById:
 SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;
@@ -104,9 +111,16 @@ updatePlace:
 UPDATE diary_entry SET local_date = ?, meal = ? WHERE id = ? AND deleted_at IS NULL;
 
 updateAmount:
-UPDATE diary_entry SET servings = servings * :grams / grams, grams = :grams, kcal = :kcal, protein = :protein,
-    fat = :fat, carbs = :carbs
+UPDATE diary_entry SET servings = servings * :grams / grams, other_grams = other_grams * :grams / grams,
+    grams = :grams, kcal = :kcal, protein = :protein, fat = :fat, carbs = :carbs
 WHERE id = :id AND deleted_at IS NULL;
+
+-- A weighed entry changed (or put back by Undo): its food variant, name, amount, factor and snapshot.
+updateWeighed:
+UPDATE diary_entry SET food_id = :foodId, description = :description, grams = :grams, kcal = :kcal,
+    protein = :protein, fat = :fat, carbs = :carbs, source = :source, weighed_as = :weighedAs,
+    other_grams = :otherGrams, yield_factor = :yieldFactor, yield_source = :yieldSource
+WHERE id = :id;
 
 changes:
 SELECT changes();
@@ -126,7 +140,7 @@ GROUP BY local_date ORDER BY local_date;
 -- amount, newest first; archived recipes are left out. Energy density: the food's flag, else the product's or
 -- the recipe's latest ready version's kcal per 100 g.
 repeatItems:
-SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.local_date,
+SELECT e.id, e.food_id, e.off_code, v.recipe_id, e.description, e.grams, e.servings, e.weighed_as, e.local_date,
        f.energy_dense AS food_energy_dense,
        coalesce(o.kcal_100g, (SELECT lv.kcal_100g_cooked FROM recipe_version lv
                               WHERE lv.recipe_id = v.recipe_id AND lv.status = 'ready'
@@ -180,7 +194,8 @@ UPDATE diary_entry SET saved_meal_id = ? WHERE id = ?;
 
 exportEntries:
 SELECT e.id, e.local_date, e.created_at, e.meal, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat,
-    e.carbs, e.source, e.food_id, e.off_code, v.recipe_id, v.version_no
+    e.carbs, e.source, e.food_id, e.off_code, v.recipe_id, v.version_no, e.weighed_as, e.other_grams, e.yield_factor,
+    e.yield_source
 FROM diary_entry e LEFT JOIN recipe_version v ON v.id = e.recipe_version_id
 WHERE e.local_date BETWEEN :from AND :to AND e.deleted_at IS NULL
 ORDER BY e.local_date, e.created_at, e.id;

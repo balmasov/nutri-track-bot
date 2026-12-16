@@ -67,6 +67,7 @@ import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.recipe.RecipeVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -174,7 +175,6 @@ sealed interface AmountUnit {
     }
 }
 
-/** What is logged: [grams] always; [servings] when the amount was typed in label servings (their own values). */
 /** A bare weight or volume ("30 g", "100 мл"): it would only repeat the grams shown next to it. */
 private val bareAmount = Regex("""^\s*[\d.,]+\s*(g|gr|grams?|ml|г|гр|грамм\p{L}*|мл)\.?\s*$""", RegexOption.IGNORE_CASE)
 
@@ -182,7 +182,11 @@ private val bareAmount = Regex("""^\s*[\d.,]+\s*(g|gr|grams?|ml|г|гр|грам
 internal fun servingDescription(description: String?): String? =
     description?.trim()?.takeIf { it.isNotEmpty() && !bareAmount.matches(it) }
 
-internal data class AmountChoice(val grams: Double, val servings: Double?)
+/**
+ * What is logged: [grams] always; [servings] when the amount was typed in label servings (their own values);
+ * [weigh] when the food was weighed dry/raw or cooked (UX 3.3).
+ */
+internal data class AmountChoice(val grams: Double, val servings: Double?, val weigh: WeighChoice? = null)
 
 /** The choice the field stands for: null while it is empty, not a number or zero. */
 internal fun UnitAmountState<AmountUnit>.choice(): AmountChoice? {
@@ -211,6 +215,9 @@ internal fun amountFieldState(grams: Double?, unit: AmountUnit, format: Formatte
  * @param initialDate the diary day; null for a recipe ingredient (no date and no meal)
  * @param onLog logs the amount for the meal and day; the caller shows the Undo snackbar
  * @param forIngredient the amount of a recipe ingredient: there is no meal to choose and the button says "Add"
+ * @param initialWeighed the "I weighed it" position to open on (a repeat, a state typed in the search); null: the
+ * one last used for this food
+ * @param onChangeFactor opens My yields for the food (its uncooked food's id); null: Change types a factor here
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -223,6 +230,8 @@ internal fun AmountSheet(
     onLog: (LoadedTarget, AmountChoice, Meal, LocalDate?) -> Unit,
     onDismiss: () -> Unit,
     forIngredient: Boolean = false,
+    initialWeighed: WeighedAs? = null,
+    onChangeFactor: ((Long) -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -238,6 +247,18 @@ internal fun AmountSheet(
     var openedWithProduct by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // "I weighed it" (UX 3.3): loaded again when the user saves a factor here.
+    var weighVersion by remember { mutableIntStateOf(0) }
+    val weigh by produceState<WeighInfo?>(null, loaded, weighVersion) {
+        val foodId = (loaded?.product?.ref as? ProductRef.Food)?.foodId
+        value = if (foodId == null || forIngredient) null else app.io { weighInfo(foodId, initialWeighed) }
+    }
+    var weighedAsName by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(weigh) {
+        val info = weigh ?: return@LaunchedEffect
+        if (weighedAsName == null) weighedAsName = info.opening.name
+    }
+    var weighDialog by rememberSaveable { mutableStateOf(WeighDialog.NONE) }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Once the product is here: with no last-used amount, a product with a label serving opens on 1 serving.
@@ -290,6 +311,21 @@ internal fun AmountSheet(
                 }
             }
             val product = item?.product
+            val info = weigh?.takeIf { amount.unit is AmountUnit.Weight }
+            val weighedAs = weighedAsName?.let(WeighedAs::valueOf) ?: info?.opening
+            if (info != null && weighedAs != null && item != null) {
+                WeighSection(
+                    info = info,
+                    name = item.name ?: target.name,
+                    weighedAs = weighedAs,
+                    grams = amount.grams,
+                    unit = (amount.unit as? AmountUnit.Weight)?.unit ?: unit,
+                    onSwitch = { weighedAsName = it.name },
+                    onEnterBoth = { weighDialog = WeighDialog.BOTH },
+                    onTypeFactor = { weighDialog = WeighDialog.FACTOR },
+                    onChange = onChangeFactor?.let { open -> { open(info.rawFoodId) } },
+                )
+            }
             val sizeLine = when (val u = amount.unit) {
                 is AmountUnit.Serving -> product?.serving?.let { s ->
                     val size = format.withUnit(format.numbers.decimal(u.grams, 1), basisSymbol(product, format))
@@ -304,8 +340,21 @@ internal fun AmountSheet(
                 Text(sizeLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            val choice = amount.choice()
-            val preview = if (item != null && choice != null) item.preview(choice.grams, meal, choice.servings) else null
+            val plain = amount.choice()
+            val weighChoice = if (info != null && weighedAs != null) WeighChoice(info.rawFoodId, weighedAs, info.convert(plain?.grams, weighedAs)) else null
+            // Weighed: the conversion's values (raw food × raw grams); without a factor only the food as opened, in its
+            // own state; otherwise nothing can be logged yet.
+            val choice = when {
+                plain == null -> null
+                weighChoice == null -> plain
+                weighChoice.conversion != null || info?.plainAllowed(weighChoice.weighedAs) == true -> plain.copy(weigh = weighChoice)
+                else -> null
+            }
+            val preview = when {
+                item == null || choice == null -> null
+                choice.weigh?.conversion != null -> choice.weigh.conversion.total
+                else -> item.preview(choice.grams, meal, choice.servings)
+            }
             Text(
                 nutrientsLine(format, preview ?: Nutrients.EMPTY),
                 style = MaterialTheme.typography.bodyLarge.tabular,
@@ -352,7 +401,19 @@ internal fun AmountSheet(
             dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(stringResource(Res.string.action_cancel)) } },
         ) { DatePicker(pickerState) }
     }
+
+    weigh?.let { info ->
+        WeighDialogs(
+            info = info,
+            name = loaded?.name ?: target.name,
+            unit = (amount.unit as? AmountUnit.Weight)?.unit ?: unit,
+            dialog = weighDialog,
+            onClose = { weighDialog = WeighDialog.NONE },
+            onSaved = { weighVersion++ },
+        )
+    }
 }
+
 
 /** The chip and suffix of a unit: "g", "oz", "serving", "package". */
 @Composable

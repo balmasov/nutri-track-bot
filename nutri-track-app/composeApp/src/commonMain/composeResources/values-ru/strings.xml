@@ -651,4 +651,27 @@
 
     <!-- Stage 3, part 5: typed shortcuts -->
     <string name="add_food_shortcut_amount">Выберите продукт: откроется с количеством %1$s.</string>
+
+    <!-- S3-01 part 1: log by dry/raw or cooked weight. %1$s: an amount with its unit, "70 г" -->
+    <string name="weigh_amount_raw">%1$s сырого</string>
+    <string name="weigh_amount_dry">%1$s сухого</string>
+    <string name="weigh_amount_cooked">%1$s готового</string>
+    <string name="weigh_conversion">%1$s ≈ %2$s</string>
+    <string name="weigh_source_measured">ваш замер, %1$s</string>
+    <string name="weigh_source_manual">ваш коэффициент</string>
+    <string name="weigh_source_reference">справочник USDA</string>
+    <string name="weigh_change">Изменить</string>
+    <string name="weigh_change_description">Изменить коэффициент приготовления: %1$s</string>
+    <string name="weigh_no_factor">У нас пока нет коэффициента приготовления для этого продукта.</string>
+    <string name="weigh_enter_both">Ввести оба веса</string>
+    <string name="weigh_type_factor">Ввести коэффициент</string>
+    <string name="weigh_needs_factor">Чтобы записать по весу готового, сначала введите оба веса или коэффициент.</string>
+    <string name="weigh_both_title">Взвесить один раз: %1$s</string>
+    <string name="weigh_both_hint">Взвесьте продукт до приготовления и ещё раз готовым.</string>
+    <string name="weigh_raw_weight">Вес сырого</string>
+    <string name="weigh_dry_weight">Вес сухого</string>
+    <string name="weigh_cooked_weight">Вес готового</string>
+    <string name="weigh_both_out_of_range">Получается %1$s, вне диапазона от %2$s до %3$s. Проверьте оба веса.</string>
+    <string name="my_yield_in_use">Используется: %1$s</string>
+    <string name="my_yield_forget">Забыть мои коэффициенты</string>
 </resources>
