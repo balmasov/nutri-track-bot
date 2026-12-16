@@ -60,6 +60,9 @@ kotlin {
         // own helper (Robolectric downloads the Android classes it runs once, about 150 MB).
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
+            // Layout tests of shared components (ui/components/NutriListRowLayoutTest).
+            implementation(libs.compose.ui.test.junit4)
+            implementation(libs.compose.ui.test.manifest)
         }
     }
 }
