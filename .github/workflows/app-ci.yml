@@ -3,8 +3,8 @@ name: App CI
 # The mobile app (nutri-track-app/): unit tests of the domain and of the UI logic, the common (iOS-facing) code
 # compiles, the database migrations are valid, and a debug APK builds. The server has its own workflow (ci.yml).
 on:
+  # Every pull request, whatever its base: stacked app PRs (into another feature branch) get CI too.
   pull_request:
-    branches: [mobile-app, master]
     paths:
       - 'nutri-track-app/**'
       # The app is tested against the server's contract and pack schema (shared/src/jvmTest/.../contract).
