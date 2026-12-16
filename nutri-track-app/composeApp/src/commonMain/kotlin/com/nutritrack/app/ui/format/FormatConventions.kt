@@ -31,6 +31,8 @@ data class FormatConventions(
     val uses24Hour: Boolean,
     val am: String,
     val pm: String,
+    /** The measure words of household portion names to translate ([portionName]); none: shown as USDA writes them. */
+    val measureWords: List<MeasureWord> = emptyList(),
 ) {
     companion object {
         val EN = FormatConventions(
@@ -75,6 +77,11 @@ data class FormatConventions(
             uses24Hour = true,
             am = "AM",
             pm = "PM",
+            measureWords = listOf(
+                MeasureWord(listOf("cup", "cups"), one = "чашка", few = "чашки", many = "чашек"),
+                MeasureWord(listOf("tbsp", "tablespoon", "tablespoons"), one = "ст.${NBSP}л."),
+                MeasureWord(listOf("tsp", "teaspoon", "teaspoons"), one = "ч.${NBSP}л."),
+            ),
         )
 
         /** [tag] is the `locale_tag` string resource of the current UI language; anything unknown is English. */
