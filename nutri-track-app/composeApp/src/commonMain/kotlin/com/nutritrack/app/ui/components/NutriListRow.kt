@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,7 +31,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The row for diary entries, search results, recipes and settings: a name, an optional second line, and an
- * optional right-aligned number in tabular figures. Texts wrap; the row grows, nothing is clipped.
+ * optional right-aligned number in tabular figures. Texts wrap; the row grows, nothing is clipped. At large font
+ * sizes the number goes under the name, so a name never breaks inside a word.
  *
  * A screen reader reads the row as one item (name, second line, value). [trailingAction] stays a separate
  * 48 dp target; anything the row can do by swipe or long press must also be reachable from it or from a menu.
@@ -60,33 +62,53 @@ fun NutriListRow(
     } else {
         modifier.semantics(mergeDescendants = true) {}
     }
-    val hasTrailing = value != null || valueSupporting != null || trailingAction != null
+    // From 1.5 times the font size up, a phone has no room for the amount beside the name: a long word of the name
+    // ("ADIRONDACK") would break inside the word. The amount then goes under the name, the action stays on the right.
+    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    val values = listOfNotNull(value, valueSupporting)
+    val hasTrailing = if (stacked) trailingAction != null else values.isNotEmpty() || trailingAction != null
+    val hasSupporting = supporting != null || (stacked && values.isNotEmpty())
     ListItem(
         headlineContent = { Text(headline) },
         modifier = rowModifier,
-        supportingContent = supporting?.let { { Text(it) } },
+        supportingContent = if (!hasSupporting) null else {
+            {
+                Column {
+                    supporting?.let { Text(it) }
+                    if (stacked && values.isNotEmpty()) {
+                        Text(
+                            values.joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium.tabular,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
         leadingContent = leading,
         trailingContent = if (!hasTrailing) null else {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // At most about a third of a phone's width: a long amount ("1 serving (60 ml)", "200 g cooked") wraps
-                    // at 200 % font instead of squeezing the name into a column of letters.
-                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = TRAILING_MAX_WIDTH)) {
-                        if (value != null) {
-                            Text(
-                                value,
-                                style = MaterialTheme.typography.bodyMedium.tabular,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                        if (valueSupporting != null) {
-                            Text(
-                                valueSupporting,
-                                style = MaterialTheme.typography.bodyMedium.tabular,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.End,
-                            )
+                    if (!stacked && values.isNotEmpty()) {
+                        // At most about a third of a phone's width: a long amount ("1 serving (60 ml)", "200 g cooked")
+                        // wraps instead of squeezing the name into a column of letters.
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = TRAILING_MAX_WIDTH)) {
+                            if (value != null) {
+                                Text(
+                                    value,
+                                    style = MaterialTheme.typography.bodyMedium.tabular,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
+                            if (valueSupporting != null) {
+                                Text(
+                                    valueSupporting,
+                                    style = MaterialTheme.typography.bodyMedium.tabular,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
                         }
                     }
                     trailingAction?.invoke()
@@ -99,6 +121,9 @@ fun NutriListRow(
 }
 
 private val TRAILING_MAX_WIDTH = 144.dp
+
+/** The font scale from which the amount goes under the name (NutriListRowLayoutTest). */
+private const val STACKED_FONT_SCALE = 1.5f
 
 /** An icon button for a row ("+", edit, menu). The icon is 24 dp, the touch target 48 dp. */
 @Composable

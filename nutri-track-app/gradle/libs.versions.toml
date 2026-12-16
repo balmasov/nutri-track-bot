@@ -40,6 +40,10 @@ sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", ver
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 # Tests only: Android's own classes (the SQLite helper) on the host JVM, for composeApp/androidHostTest
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# Compose UI tests on the host JVM (Robolectric): layout checks at 200 % font size. The manifest library declares
+# the empty activity they run in; its version is the androidx Compose UI that Compose Multiplatform resolves to.
+compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "compose-multiplatform" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version = "1.13.1" }
 # The decoder test of :androidApp (androidTest): runs on a device or emulator, not in the CI command.
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
