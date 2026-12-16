@@ -2,17 +2,22 @@
 
 ## Summary
 
-_Updated after each part. Latest update: part 4 (lite mode) done._
+_Updated after each part. Latest update: part 5 (small items) done; all five parts are open as stacked PRs._
 
 ### PRs (stacked, into `mobile-app`, none merged)
 
 | Part | PR | Branch | Base | CI |
 |---|---|---|---|---|
-| 1. Log by dry or cooked weight | [#33](https://github.com/balmasov/nutri-track-bot/pull/33) | `feature/app-dry-cooked-logging` | `mobile-app` | green |
-| 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | local green |
-| 3. Open Food Facts products as ingredients | [#36](https://github.com/balmasov/nutri-track-bot/pull/36) | `feature/app-off-ingredients` | #35 | local green |
-| 4. Lite mode | [#37](https://github.com/balmasov/nutri-track-bot/pull/37) | `feature/app-lite-mode` | #36 | local green |
-| 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | local green (`mvn clean verify`) |
+| 1. Log by dry or cooked weight | [#33](https://github.com/balmasov/nutri-track-bot/pull/33) | `feature/app-dry-cooked-logging` | `mobile-app` | green (PR check) |
+| 2. Volume servings, opening unit | [#35](https://github.com/balmasov/nutri-track-bot/pull/35) | `feature/app-volume-servings` | #33 | green ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49582001960), started by hand) |
+| 3. Open Food Facts products as ingredients | [#36](https://github.com/balmasov/nutri-track-bot/pull/36) | `feature/app-off-ingredients` | #35 | green ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49582011369), started by hand) |
+| 4. Lite mode | [#37](https://github.com/balmasov/nutri-track-bot/pull/37) | `feature/app-lite-mode` | #36 | running ([run](https://github.com/balmasov/nutri-track-bot/actions/runs/49583979078), started by hand); local green |
+| 5. Small items | [#38](https://github.com/balmasov/nutri-track-bot/pull/38) | `feature/app-stage3-small` | #37 | see below; local green |
+| 2. Server: no gram portion for an ml serving | [#34](https://github.com/balmasov/nutri-track-bot/pull/34) | `fix/fdc-ml-serving-portion` | **`master`** | green (PR checks; `mvn clean verify` locally) |
+
+Local app CI on every branch: BUILD SUCCESSFUL, 0 skipped tests (564 → 584 → 596 → 602). The stacked PRs show
+no checks on GitHub because `app-ci.yml` only runs on PRs into `mobile-app`/`master`; their runs were started with
+`workflow_dispatch` (open question 25).
 
 ### Hand tests for the phone (not connected during this run)
 
@@ -65,91 +70,91 @@ _Updated after each part. Latest update: part 4 (lite mode) done._
 
 ### Open questions (most important first)
 
-0. **Maple syrup's first entry in grams: root cause found for Recent and search, not reproduced for the first scan.**
+1. **Maple syrup's first entry in grams: root cause found for Recent and search, not reproduced for the first scan.**
    `AmountUnit.initial` put the last amount before the label serving and Recent passed only grams, so maple syrup
    opened from Recent (and the search with a last amount) on "60 g", while the first scan opened on 1 serving. On
    the phone the first entry (60, no servings) came from the scanner, 6 s before the reopened one; today's build
    opens a first server scan and a later scan both on 1 serving (screenshots `stage3/` and the emulator check). The
    only scanner path to "60 g" left is switching the unit chip to g by hand. Decided: one opening rule for every way
-   in (below), with the test `aLabelProductOpensOnOneServingWhateverWasLoggedLast` that fails on the old rule. Please
+   in (see the opening rule below), with the test `aLabelProductOpensOnOneServingWhateverWasLoggedLast` that fails on the old rule. Please
    recheck the first scan on the phone (hand test 8).
-
-1. **Foods without a pair can't start a factor from the sheet.** UX 3.3 shows the switch "only when the food has a
+2. **Server PR #34 changes the bot too:** maple syrup and other ml label products lose their default portion, so
+   the bot's "maple syrup 2" (a count × the default portion) no longer counts 2 × 60 "g"; the label serving
+   buttons stay. Confirm this is wanted for the bot as well.
+3. **Three questions from the overnight notes still need you** (part 5 table): the address of a published privacy
+   policy, the CSV separator for Russian Excel, and whether a bare number in search ("oatmeal 60") means grams.
+4. **Open Food Facts drinks were counted in grams** (found during part 3 on the emulator: Coca-Cola's "1 portion
+   (330 ml)" opened as "330 g"). Decided: an Open Food Facts product whose serving text is a volume is measured in
+   ml (Open Food Facts gives a drink's values per 100 ml and its serving quantity in ml); without a serving text it
+   stays in grams, because nothing says otherwise. Entries of such drinks logged before this build keep the unit g
+   (migration 6 looked only at the food table; the calories are right, only the word is). Confirm, or ask for a
+   one-time fix of those entries.
+5. **The energy-dense threshold is 250, not 400.** The app's default was 400 (with a comment calling it the bot's
+   default); the bot's `LITE_ENERGY_DENSE_KCAL` defaults to 250. Decided: 250 from the build setting
+   `LITE_ENERGY_DENSE_KCAL` (Gradle property or environment, like `APP_API_BASE_URL`), and the offer rule from
+   `LITE_OFFER_MIN_DAYS_OF_USE`/`_WINDOW_DAYS`/`_MIN_MISSED_DAYS` (7/7/3), the bot's names and defaults. Recent and
+   Frequent now decide "energy-dense" when they are read, from kcal per 100 g, so a changed threshold applies to
+   every food at once (the stored `food.energy_dense` flags were computed with the old threshold). Confirm.
+6. **ml stays ml, also in oz mode** (no fl oz conversion), and a weight typed for an ml product with a known serving
+   weight is logged in ml (the product's values are per 100 ml), so the diary shows "30 ml" after typing 40 g.
+   Decided because the entry's snapshot and edits work in the basis unit; confirm or ask for "40 g" in the diary.
+7. **Which food a cooked log stores.** Decided: the food of the state the user weighed (cooked rice when weighed
+   cooked, raw rice when weighed raw), with the grams as typed, the other state's grams, the factor and its source,
+   and the raw food's values for the raw grams. The bot stores the cooked food with converted grams when the user
+   types raw; the app keeps what was typed, because the entry sheet edits that number. Confirm or change.
+8. **Edit uses today's factor.** Decided: changing the amount or the state of a weighed entry converts it with the
+   factor in use at the time of the edit (the user is correcting the entry with what the app knows now); if the
+   user deleted their factors since, the factor the entry was logged with is kept. Undo restores the entry exactly.
+   Plain +/− steps scale the snapshot and the other state's grams together (no new factor). Confirm or change.
+9. **Foods without a pair can't start a factor from the sheet.** UX 3.3 shows the switch "only when the food has a
    raw/cooked pair" (or, per the prompt, a factor of the user's own). A raw food without a pair (salmon) therefore
    shows no switch until the user cooks it once as a one-ingredient recipe. Showing the switch on every raw food
    would put "raw | cooked" on bananas. Decided: keep the rule; confirm, or allow a switch for raw/dry foods of
    chosen kinds (that needs a food-group signal in the data, which the app does not have).
-2. **Which food a cooked log stores.** Decided: the food of the state the user weighed (cooked rice when weighed
-   cooked, raw rice when weighed raw), with the grams as typed, the other state's grams, the factor and its source,
-   and the raw food's values for the raw grams. The bot stores the cooked food with converted grams when the user
-   types raw; the app keeps what was typed, because the entry sheet edits that number. Confirm or change.
-3. **Edit uses today's factor.** Decided: changing the amount or the state of a weighed entry converts it with the
-   factor in use at the time of the edit (the user is correcting the entry with what the app knows now); if the
-   user deleted their factors since, the factor the entry was logged with is kept. Undo restores the entry exactly.
-   Plain +/− steps scale the snapshot and the other state's grams together (no new factor). Confirm or change.
-4. **Saved meals of a weighed entry** keep the raw food and the raw grams (what the values are), so the meal logs
-   the same calories but appears as the raw food. Decided because a saved-meal item has no state column; confirm,
-   or ask for the state to be kept in saved meals too.
-5. **"Measured when cooked" for Enter both weights.** A pair of weights saves a measured factor (no recipe), and My
-   yields counts it among "cooks counted". Decided: same priority as a cooked recipe (the user measured it); the
-   wording is unchanged. Confirm or ask for a separate wording.
-6. **The state word stays in the search text** ("rice cooked"), because "сухое молоко" (powdered milk) and "сыр"
-   (cheese) contain state words; the state only matters for a food with a pair. Decided; confirm.
-7. **CSV:** four columns at the end (`weighed_as`, `other_state_grams`, `yield_factor`, `yield_source`). The bot's
-   table doesn't have them; columns were appended so that a reader of the old layout still works. Confirm.
-
-8. **The opening rule.** Decided, as the prompt says: a label product opens on 1 serving even when the user logged
-   2 servings or 45 ml last time; a product without a serving on the amount logged last, else 100 g (3.53 oz in oz
-   mode) or 100 ml; Recent and Repeat on what was logged, servings as servings. A weight typed in the search
-   ("maple syrup 60g") for a product without a known weight opens as usual (1 serving), because the app may not
-   turn grams into ml. Confirm.
-9. **ml stays ml, also in oz mode** (no fl oz conversion), and a weight typed for an ml product with a known serving
-   weight is logged in ml (the product's values are per 100 ml), so the diary shows "30 ml" after typing 40 g.
-   Decided because the entry's snapshot and edits work in the basis unit; confirm or ask for "40 g" in the diary.
-10. **The weight of a serving** is one number per product (`serving_weight`), from the label when it prints both
-    ("1 tbsp (15 g / 14 ml)") or typed by the user (needed for recipes). It unlocks g/oz on the sheet everywhere, not
-    only in recipes. Editing the product's serving drops a typed weight unless the serving stays the same. Confirm.
-11. **A label with both a volume and a weight** keeps the unit it uses last, as before ("1 cup (250 ml / 258 g)" is a
-    258 g serving); only an ml serving keeps the printed weight. Confirm.
-12. **CSV:** for an ml entry the `grams` and `ounces` cells stay empty and the amount goes into a new last column
-    `ml` (the bot's table has no such column). Confirm.
-13. **Draft recipes that already had an ml product as an ingredient** (allowed before, counted as grams) now show
-    "–" for that ingredient until its serving is weighed; ready versions keep their stored totals. Decided because
-    the old numbers were per 100 ml × "grams"; confirm.
-14. **Server PR #34 changes the bot too:** maple syrup and other ml label products lose their default portion, so
-    the bot's "maple syrup 2" (a count × the default portion) no longer counts 2 × 60 "g"; the label serving
-    buttons stay. Confirm this is wanted for the bot as well.
-
-15. **Open Food Facts drinks were counted in grams** (found during part 3 on the emulator: Coca-Cola's "1 portion
-    (330 ml)" opened as "330 g"). Decided: an Open Food Facts product whose serving text is a volume is measured in
-    ml (Open Food Facts gives a drink's values per 100 ml and its serving quantity in ml); without a serving text it
-    stays in grams, because nothing says otherwise. Entries of such drinks logged before this build keep the unit g
-    (migration 6 looked only at the food table; the calories are right, only the word is). Confirm, or ask for a
-    one-time fix of those entries.
-16. **The copy of an Open Food Facts product** is a product of the user's (`food.source = user`) with
+10. **The opening rule.** Decided, as the prompt says: a label product opens on 1 serving even when the user logged
+    2 servings or 45 ml last time; a product without a serving on the amount logged last, else 100 g (3.53 oz in oz
+    mode) or 100 ml; Recent and Repeat on what was logged, servings as servings. A weight typed in the search
+    ("maple syrup 60g") for a product without a known weight opens as usual (1 serving), because the app may not
+    turn grams into ml. Confirm.
+11. **The copy of an Open Food Facts product** is a product of the user's (`food.source = user`) with
     `food_barcode_user.origin = 'off'` (new column, migration 7, app only, not in the packs). It is made only when
     the product is added as an ingredient (or its serving weight is typed there), not when the sheet opens. It is a
     snapshot: a later Open Food Facts update does not change it, the user can edit it in My products. Undo of the
     ingredient keeps the copy. Confirm.
-17. **A product the user typed from the label with the same barcode** is reused as the ingredient (no copy), because
-    the barcode lookup finds it first anyway. Confirm.
-18. **Recent and Frequent in the ingredient picker** now offer Open Food Facts rows too (copied on add), not only
-    foods. Confirm.
-
-19. **The energy-dense threshold is 250, not 400.** The app's default was 400 (with a comment calling it the bot's
-    default); the bot's `LITE_ENERGY_DENSE_KCAL` defaults to 250. Decided: 250 from the build setting
-    `LITE_ENERGY_DENSE_KCAL` (Gradle property or environment, like `APP_API_BASE_URL`), and the offer rule from
-    `LITE_OFFER_MIN_DAYS_OF_USE`/`_WINDOW_DAYS`/`_MIN_MISSED_DAYS` (7/7/3), the bot's names and defaults. Recent and
-    Frequent now decide "energy-dense" when they are read, from kcal per 100 g, so a changed threshold applies to
-    every food at once (the stored `food.energy_dense` flags were computed with the old threshold). Confirm.
-20. **The offer is claimed when it is shown** (as the bot claims `lite_offered_at` when it sends it): if the user
+12. **Draft recipes that already had an ml product as an ingredient** (allowed before, counted as grams) now show
+    "–" for that ingredient until its serving is weighed; ready versions keep their stored totals. Decided because
+    the old numbers were per 100 ml × "grams"; confirm.
+13. **The offer is claimed when it is shown** (as the bot claims `lite_offered_at` when it sends it): if the user
     leaves the diary without answering, it does not come back. Decided because the prompt says "shown once ever";
     confirm, or ask for "until answered".
-21. **The lite note on Recent and Frequent** ("Lite mode: foods with 250 kcal or more per 100 g. All foods are in
+14. **The weight of a serving** is one number per product (`serving_weight`), from the label when it prints both
+    ("1 tbsp (15 g / 14 ml)") or typed by the user (needed for recipes). It unlocks g/oz on the sheet everywhere, not
+    only in recipes. Editing the product's serving drops a typed weight unless the serving stays the same. Confirm.
+15. **Saved meals of a weighed entry** keep the raw food and the raw grams (what the values are), so the meal logs
+    the same calories but appears as the raw food. Decided because a saved-meal item has no state column; confirm,
+    or ask for the state to be kept in saved meals too.
+16. **A product the user typed from the label with the same barcode** is reused as the ingredient (no copy), because
+    the barcode lookup finds it first anyway. Confirm.
+17. **Recipe ingredients are not filtered by lite mode**, because the filter is about quick logging, and a recipe
+    needs every ingredient. Confirm.
+18. **The lite note on Recent and Frequent** ("Lite mode: foods with 250 kcal or more per 100 g. All foods are in
     the search.") says what the list shows and where the rest is, with no judgment. The offer text says the same
     ("the foods with the most calories per 100 g"). Confirm the wording, EN and RU.
-22. **Recipe ingredients are not filtered by lite mode**, because the filter is about quick logging, and a recipe
-    needs every ingredient. Confirm.
+19. **Recent and Frequent in the ingredient picker** now offer Open Food Facts rows too (copied on add), not only
+    foods. Confirm.
+20. **A label with both a volume and a weight** keeps the unit it uses last, as before ("1 cup (250 ml / 258 g)" is a
+    258 g serving); only an ml serving keeps the printed weight. Confirm.
+21. **CSV:** for an ml entry the `grams` and `ounces` cells stay empty and the amount goes into a new last column
+    `ml` (the bot's table has no such column). Confirm.
+22. **CSV:** four columns at the end (`weighed_as`, `other_state_grams`, `yield_factor`, `yield_source`). The bot's
+    table doesn't have them; columns were appended so that a reader of the old layout still works. Confirm.
+23. **"Measured when cooked" for Enter both weights.** A pair of weights saves a measured factor (no recipe), and My
+    yields counts it among "cooks counted". Decided: same priority as a cooked recipe (the user measured it); the
+    wording is unchanged. Confirm or ask for a separate wording.
+24. **The state word stays in the search text** ("rice cooked"), because "сухое молоко" (powdered milk) and "сыр"
+    (cheese) contain state words; the state only matters for a food with a pair. Decided; confirm.
+25. **CI of stacked PRs**: `app-ci.yml` runs only on PRs into `mobile-app` or `master`, so I ran it by hand on each
+    stacked branch (part 5). Decided not to widen the trigger; confirm, or ask for all branches.
 
 ### Found and not reproduced
 
@@ -277,4 +282,39 @@ threshold, not the server's, is used.
 (`lite_offered_at` set); Try lite → the summary has kcal and protein only, Recent shows the note, raw rice (365 kcal)
 and maple syrup (350 kcal per 100 ml); EN at 200 %: Settings "What to track · Lite: calories and protein", the
 dialog, back to Full. Screenshots `stage3/95`–`99`. Local CI: 602 tests, 0 skipped, 0 failed.
+
+## Part 5: small items
+
+- **`app-ci.yml`** builds `:androidApp:assembleDebugAndroidTest` too (#31 had not added it), so the instrumented
+  decoder test at least compiles in CI; it still runs only on a device (README "Decoder test"). This also closes the
+  overnight open question 17.
+- **CI of stacked PRs.** `app-ci.yml` runs on pull requests into `mobile-app` or `master` only, so the stacked PRs
+  (#35 to #38) show no checks. I ran the workflow on each branch by hand (`workflow_dispatch`); the results are in
+  the table above. Decided not to widen the trigger, because the stack is one-off. Confirm, or ask for
+  `branches: ['**']`.
+- **`docs/prompts/app-stage2/README.md`** is not stale: it lists the stage 2 prompts only. Not changed.
+- **UX-FOUNDATION:** "Implementation notes (S3-01, 15 Dec 2026)" in the changelog: the dry/cooked switch, amounts by
+  volume and the opening rule, Open Food Facts ingredients, lite mode (closing the "not listed yet" note of stage 3),
+  list rows at 200 %.
+
+**Issue #32, "Open questions found on the phone":**
+
+| Item | Status |
+|---|---|
+| ml servings stored as grams | Done in part 2 (#35) and the server (#34). |
+| Default unit of the first sheet | Done in part 2: one opening rule; open question 1 asks for a recheck of the first scan on the phone. |
+| OVERNIGHT 1: cooking factors not used when logging | Done in part 1 (#33). |
+| OVERNIGHT 2: a product edit changes it in place | Unchanged, waits for your confirmation. |
+| OVERNIGHT 3: no lite-mode switch in Settings | Done in part 4 (#37). |
+| OVERNIGHT 4: the time zone follows the phone | Unchanged, waits for your confirmation. |
+| OVERNIGHT 5: privacy policy URL | **Needs you:** the address of a published privacy policy; the link stays out until then. |
+| OVERNIGHT 6: CSV separator for Russian Excel | **Needs you:** keep commas (the bot's format) or write semicolons and decimal commas for RU. |
+| OVERNIGHT 7: reminders not in the backup | Unchanged, waits for your confirmation. |
+| OVERNIGHT 8: bare numbers in search | **Needs you:** keep "only a typed unit makes an amount", or treat a bare number over 10 as grams like the bot. |
+| OVERNIGHT 9: Open Food Facts products refused as ingredients | Done in part 3 (#36): copied into My products. |
+| OVERNIGHT 10: own product before FDC Branded | Kept; part 3 relies on it (the copy is found first). |
+| OVERNIGHT 11–16 | Unchanged decisions, wait for your confirmation (copy snapshots, Move dialog, count texts, Meals tab, week start, the emulator goal). |
+| OVERNIGHT 17: decoder test in CI | Done here: compiled in CI. |
+
+Local CI with the new task: 602 tests, 0 skipped, 0 failed, `assembleDebugAndroidTest` built.
 
