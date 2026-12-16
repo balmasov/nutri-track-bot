@@ -33,7 +33,7 @@ accepted. It compiles against API 37.2 (required by the current AndroidX librari
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
 CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first six commands on every pull
-request into `mobile-app` or `master` that touches the app, the API contract or the pack schema. Its last step
+request, whatever its base (stacked PRs too), that touches the app, the API contract or the pack schema. Its last step
 prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
 
 `composeApp/src/androidHostTest/.../data/AndroidDriverFactoryTest` tests the Android `DriverFactory` of `shared`
