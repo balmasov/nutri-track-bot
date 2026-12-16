@@ -35,6 +35,7 @@ class ProductCatalog(
             ProductRef.food(food.id), food.name, food.brand, food.source, food.confidence, food.state,
             food.basisUnit, food.per100, serving, branded?.packageSize, servingGrams,
             copiedFromOff = food.source == FoodSource.USER && foods.userProductOrigin(food.id) == UserProductService.ORIGIN_OFF,
+            portions = HouseholdPortions.offered(food.source, food.basisUnit, foods.portions(food.id)),
         )
     }
 
