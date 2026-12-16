@@ -146,6 +146,17 @@ SELECT * FROM food
 WHERE source = 'fdc_branded' AND active = 1 AND search_name LIKE :pattern ESCAPE '\'
 LIMIT :limit;
 
+-- Branded foods the user has logged (entries not deleted) or put in a recipe, newest first: found by name like the
+-- user's own products, without a brand word and offline (UsedBrandedSearchProvider). Few rows: matched in Kotlin.
+usedBrandedFoods:
+SELECT * FROM food
+WHERE source = 'fdc_branded' AND active = 1 AND superseded_by IS NULL AND id IN (
+    SELECT food_id FROM diary_entry WHERE food_id IS NOT NULL AND deleted_at IS NULL
+    UNION
+    SELECT food_id FROM recipe_ingredient
+)
+ORDER BY id DESC;
+
 -- The user's own products (added from a label), newest first. Few rows: matched by name in Kotlin.
 userFoods:
 SELECT * FROM food WHERE source = 'user' AND active = 1 AND superseded_by IS NULL ORDER BY id DESC;

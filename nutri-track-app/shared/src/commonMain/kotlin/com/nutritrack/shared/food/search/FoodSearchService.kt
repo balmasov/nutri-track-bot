@@ -3,7 +3,8 @@ package com.nutritrack.shared.food.search
 import com.nutritrack.shared.food.model.FoodItem
 
 /**
- * Food search: (1) the user's own recipes and foods ([UserFoodSearchProvider]), (2) generic FDC foods,
+ * Food search: (1) the user's own recipes and foods, and branded foods they have used ([UserFoodSearchProvider]),
+ * (2) generic FDC foods,
  * near-duplicates collapsed, raw and cooked variants on the first page, (3) branded foods only when the query
  * contains a brand word or asks for packaged products. Works the same for English and Russian queries (Russian
  * matches the reviewed aliases).
@@ -21,7 +22,8 @@ class FoodSearchService(
         val brandFirst = query.packaged || repository.containsBrandWord(query.tokens)
         val branded = if (brandFirst) repository.searchBranded(query, limit) else emptyList()
         for (hit in branded + referenceFoods(query, limit)) results.add(toResult(hit.food))
-        return results.take(limit)
+        // A food the user has logged can also be a branded or generic hit: listed once, where it came first.
+        return results.distinctBy { (it.type == FoodSearchResult.Type.USER_RECIPE) to it.id }.take(limit)
     }
 
     /** Generic reference foods, ranked, collapsed and diversified. */

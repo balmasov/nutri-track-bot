@@ -1,6 +1,7 @@
 package com.nutritrack.shared.food.search
 
 import com.nutritrack.shared.barcode.UserProductService
+import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.model.FoodSource
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.label.LabelInput
@@ -94,6 +95,28 @@ class FoodSearchServiceTest {
         assertEquals(listOf(Fixtures.GRANOLA), ids("nature valley granola"))
         assertEquals(listOf(Fixtures.GRANOLA), ids("packaged granola"))
         assertEquals(listOf(Fixtures.COLA), ids("coca-cola"))
+    }
+
+    @Test
+    fun aBrandedFoodLoggedBeforeIsFoundByItsNameWithoutABrandWord() {
+        // Found on a phone (S3-02): offline, "parmesan" found nothing although BelGioioso Parmesan was in Recent. The
+        // phone has no brand words without the packs, and the offline mode promises the foods used before.
+        assertEquals(emptyList(), ids("granola"))
+        val logged = core.diary.logFood(Fixtures.GRANOLA, 51.0, Meal.BREAKFAST)
+
+        assertEquals(listOf(Fixtures.GRANOLA), ids("granola"))
+        assertEquals(listOf(Fixtures.GRANOLA), ids("crunch"))
+        assertEquals(FoodSearchResult.Type.REFERENCE_FOOD, search.search("granola", 5).single().type)
+        // With a brand word the branded search finds it too: listed once.
+        assertEquals(listOf(Fixtures.GRANOLA), ids("nature valley granola"))
+        assertTrue(Fixtures.GRANOLA !in ids("rice"))
+
+        // A deleted entry no longer counts; an ingredient of a recipe does.
+        core.diary.delete(logged.entries.map { it.id })
+        assertEquals(emptyList(), ids("granola"))
+        core.recipes.start("Granola bowl")
+        core.recipes.addIngredient(Fixtures.GRANOLA, 60.0)
+        assertEquals(listOf(Fixtures.GRANOLA), ids("granola"))
     }
 
     @Test
