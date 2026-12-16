@@ -37,10 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -51,9 +51,11 @@ import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.ic_close
 import com.nutritrack.app.resources.ic_flashlight_off
 import com.nutritrack.app.resources.ic_flashlight_on
+import com.nutritrack.app.resources.implausible_values_ml
 import com.nutritrack.app.resources.scanner_add_from_label
 import com.nutritrack.app.resources.scanner_allow
 import com.nutritrack.app.resources.scanner_camera_off
@@ -84,7 +86,6 @@ import com.nutritrack.app.resources.scanner_type
 import com.nutritrack.app.resources.scanner_type_button
 import com.nutritrack.app.resources.scanner_unreachable
 import com.nutritrack.app.resources.scanner_use_anyway
-import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.ui.addfood.AmountSheet
 import com.nutritrack.app.ui.addfood.AmountTarget
 import com.nutritrack.app.ui.addfood.IngredientPicker
@@ -301,7 +302,10 @@ private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraP
             Text(stringResource(Res.string.scanner_implausible), style = MaterialTheme.typography.titleMedium)
             Text(step.product.diaryName(), style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(Res.string.scanner_implausible_values, nutrientsLine(format, step.product.per100)),
+                stringResource(
+                    if (step.product.volume) Res.string.implausible_values_ml else Res.string.scanner_implausible_values,
+                    nutrientsLine(format, step.product.per100),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

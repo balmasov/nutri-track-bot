@@ -466,6 +466,10 @@
     <string name="scanner_implausible">These values look wrong</string>
     <!-- %1$s: the values per 100 g, "1,200 kcal · P 6 g · F 57 g · C 30 g" -->
     <string name="scanner_implausible_values">Per 100 g: %1$s</string>
+    <string name="implausible_values_ml">Per 100 ml: %1$s</string>
+    <!-- Under "These values look wrong" on the amount sheet (UX 8.3). -->
+    <string name="amount_implausible_note">Check them on the package before you log.</string>
+    <string name="amount_implausible_note_label">Check them on the package before you log. Enter from label saves the right ones as your product.</string>
     <string name="scanner_enter_from_label">Enter from label</string>
     <string name="scanner_use_anyway">Use anyway</string>
     <string name="scanner_code_label">Barcode digits</string>
