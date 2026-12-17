@@ -1,0 +1,314 @@
+package com.nutritrack.shared.p2
+
+import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.db.P2_plan
+import com.nutritrack.shared.diary.DiaryService
+import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.diary.model.NewEntry
+import com.nutritrack.shared.food.model.FoodSource
+import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.goals.DailyGoals
+import com.nutritrack.shared.goals.GoalSetter
+import com.nutritrack.shared.p2.PlanEdits.dayOn
+import com.nutritrack.shared.p2.PlanEdits.isEmpty
+import com.nutritrack.shared.p2.PlanEdits.lastDate
+import com.nutritrack.shared.p2.PlanEdits.meal
+import com.nutritrack.shared.p2.PlanEdits.start
+import com.nutritrack.shared.p2.envelope.EnvelopeException
+import com.nutritrack.shared.p2.envelope.Envelopes
+import com.nutritrack.shared.p2.envelope.MessageType
+import com.nutritrack.shared.p2.envelope.PlanBody
+import com.nutritrack.shared.p2.envelope.PlanDay
+import com.nutritrack.shared.p2.envelope.PlanDish
+import com.nutritrack.shared.p2.envelope.PlanReceivedBody
+import kotlinx.datetime.LocalDate
+import kotlin.time.Clock
+
+/**
+ * Plans (§4.2, UX 3.10 and 3.1): the coach makes and sends them, the student's diary shows them.
+ *
+ * Coach side: a plan is a draft until sent; an edit after sending makes a new draft version and the student keeps
+ * the sent one until the next send. `plan_received` from the student's phone marks the version as received.
+ *
+ * Student side: a plan from the coach is kept as it came (cleaned, [PlanEdits.sanitize]); a higher version
+ * replaces it. The diary shows the plan day of a date, "Ate as planned" logs a planned meal in one action, and a
+ * day's targets are the read-only goals of that date (UX 3.6).
+ */
+class P2Plans internal constructor(
+    private val db: NutriDatabase,
+    private val sync: P2Sync,
+    private val diary: DiaryService,
+    private val clock: Clock,
+) {
+    private val q get() = db.p2Queries
+    private fun now() = clock.now().toEpochMilliseconds()
+
+    // coach --------------------------------------------------------------------------------------------------------
+
+    /** Where a coach's plan stands (UX 3.10 "Draft and sent are separate states"). */
+    sealed interface Status {
+        /** Never sent. */
+        data object Draft : Status
+
+        /**
+         * Sent at [sentAt]; [received]: the student's phone confirmed this version (at [receivedAt]); [changes]: a
+         * newer draft is waiting to be sent.
+         */
+        data class Sent(val sentAt: Long, val received: Boolean, val receivedAt: Long?, val changes: Boolean) : Status
+    }
+
+    data class CoachPlan(val planId: String, val studentId: String, val body: PlanBody, val status: Status)
+
+    /** The student's current plan on this (the coach's) phone: the one made last. History is P3. */
+    fun currentPlan(studentId: String): CoachPlan? = q.coachPlans(studentId).executeAsList().firstOrNull()?.let(::coachPlan)
+
+    fun coachPlan(planId: String): CoachPlan? = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire }?.let(::coachPlan)
+
+    private fun coachPlan(row: P2_plan): CoachPlan? {
+        val version = row.draft_version ?: row.sent_version ?: return null
+        val body = content(row.plan_id, version) ?: return null
+        val status = when (val sent = row.sent_version) {
+            null -> Status.Draft
+            else -> {
+                val received = (row.received_version ?: 0) >= sent
+                Status.Sent(row.sent_at ?: 0, received, row.received_at.takeIf { received }, row.draft_version != null)
+            }
+        }
+        return CoachPlan(row.plan_id, row.contact_id, body, status)
+    }
+
+    /**
+     * A new plan for a student, as a draft: empty, or a copy of [from] (a template, UX 3.10 "Start from"). The
+     * student's earlier plan stays on both phones for the dates it covers.
+     */
+    fun newPlan(studentId: String, name: String, startDate: LocalDate, days: Int, from: PlanBody? = null): CoachPlan {
+        val id = randomUuid()
+        val empty = PlanEdits.empty(id, name, startDate, days)
+        val body = from?.let { empty.copy(days = PlanEdits.sanitize(it.copy(planId = id, version = 1, startDate = startDate.toString()))?.days ?: empty.days) } ?: empty
+        val now = now()
+        db.transaction {
+            q.insertPlan(id, studentId, ContactRole.COACH.wire, body.name, 1, null, null, null, null, now, now)
+            q.putPlanVersion(id, 1, body.startDate, encode(body), now)
+        }
+        return coachPlan(id)!!
+    }
+
+    /**
+     * Changes the plan: the first change after a send starts a new draft version (UX 3.10 "Editing a sent plan edits
+     * a new draft"). Returns the changed plan, or null when it is not a plan of this phone.
+     */
+    fun edit(planId: String, change: (PlanBody) -> PlanBody): CoachPlan? {
+        val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return null
+        val current = coachPlan(row) ?: return null
+        val version = row.draft_version ?: ((row.sent_version ?: 0L) + 1)
+        val body = change(current.body).copy(planId = planId, version = version.toInt())
+        val now = now()
+        db.transaction {
+            q.putPlanVersion(planId, version, body.startDate, encode(body), now)
+            q.setPlanDraft(version, body.name, now, planId)
+        }
+        return coachPlan(planId)
+    }
+
+    /** Drops the unsent changes of a sent plan; a plan never sent is deleted. */
+    fun discardDraft(planId: String) {
+        val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return
+        val draft = row.draft_version ?: return
+        db.transaction {
+            q.deletePlanVersion(planId, draft)
+            if (row.sent_version == null) q.deletePlan(planId)
+            else q.setPlanDraft(null, content(planId, row.sent_version)?.name ?: row.name, now(), planId)
+        }
+    }
+
+    enum class SendResult { SENT, NOT_CONNECTED, TOO_BIG, NOTHING_TO_SEND }
+
+    /**
+     * Queues the draft for the student (one envelope; the caller polls to send it now). The student's phone keeps
+     * the sent version until a newer one arrives.
+     */
+    suspend fun send(planId: String): SendResult {
+        val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return SendResult.NOTHING_TO_SEND
+        val draft = row.draft_version ?: return SendResult.NOTHING_TO_SEND
+        val body = content(planId, draft) ?: return SendResult.NOTHING_TO_SEND
+        val student = sync.contact(row.contact_id)?.takeIf { it.role == ContactRole.STUDENT && it.reachable }
+            ?: return SendResult.NOT_CONNECTED
+        try {
+            sync.enqueue(student, MessageType.PLAN, PlanBody.serializer(), body) ?: return SendResult.NOT_CONNECTED
+        } catch (e: EnvelopeException) {
+            return SendResult.TOO_BIG
+        }
+        val now = now()
+        db.transaction {
+            q.setPlanSent(draft, now, now, planId)
+            q.deleteOlderPlanVersions(planId, draft)
+        }
+        return SendResult.SENT
+    }
+
+    // templates (UX 3.10: snapshots) -------------------------------------------------------------------------------
+
+    data class Template(val id: String, val name: String, val body: PlanBody)
+
+    fun templates(): List<Template> = q.templates().executeAsList().mapNotNull { t ->
+        decode(t.content)?.let { Template(t.template_id, t.name, it) }
+    }
+
+    /** Saves a copy of [body] as a template: later edits of the plan or the template do not change each other. */
+    fun saveTemplate(name: String, body: PlanBody): Template {
+        val id = randomUuid()
+        val now = now()
+        val snapshot = body.copy(planId = "", version = 1, name = name.take(PlanEdits.MAX_NAME))
+        q.insertTemplate(id, snapshot.name, encode(snapshot), now, now)
+        return Template(id, snapshot.name, snapshot)
+    }
+
+    fun deleteTemplate(id: String) = q.deleteTemplate(id)
+
+    // student ------------------------------------------------------------------------------------------------------
+
+    /** A planned meal's state in the diary (UX 3.1). */
+    enum class MealState { PLANNED, EATEN, SKIPPED }
+
+    data class PlannedMeal(val meal: Meal, val kind: String, val dishes: List<PlanDish>, val targets: com.nutritrack.shared.p2.envelope.Macros?, val state: MealState)
+
+    /** The plan for one date in the student's diary. */
+    data class StudentDay(
+        val planId: String,
+        val version: Int,
+        val planName: String,
+        val coachName: String?,
+        val from: LocalDate,
+        val to: LocalDate,
+        val day: PlanDay,
+        val meals: List<PlannedMeal>,
+    ) {
+        fun meal(meal: Meal): PlannedMeal? = meals.firstOrNull { it.meal == meal }
+    }
+
+    /**
+     * The plan day of [date]: of the plans that cover it, the one that starts last (a newer plan from a later date
+     * takes over from there), then the one received last.
+     */
+    fun studentDay(date: LocalDate): StudentDay? {
+        val (row, body) = studentPlans()
+            .filter { (_, body) -> body.dayOn(date) != null }
+            .maxWithOrNull(compareBy<Pair<P2_plan, PlanBody>>({ it.second.startDate }, { it.first.received_at ?: 0 }))
+            ?: return null
+        val day = body.dayOn(date) ?: return null
+        val states = q.plannedMeals(row.plan_id, date.toString()).executeAsList().associate { it.meal to it.status }
+        val meals = day.meals.mapNotNull { m ->
+            val meal = Meal.entries.firstOrNull { it.dbValue == m.meal } ?: return@mapNotNull null
+            val state = when (states[m.meal]) {
+                EATEN -> MealState.EATEN
+                SKIPPED -> MealState.SKIPPED
+                else -> MealState.PLANNED
+            }
+            PlannedMeal(meal, m.kind, m.dishes, m.targets, state)
+        }
+        val coach = sync.contact(row.contact_id)?.name
+        return StudentDay(row.plan_id, body.version, body.name, coach, body.start(), body.lastDate(), day, meals)
+    }
+
+    /** The plans this phone received, newest start first (for "Coach and sharing"). */
+    fun studentPlanList(): List<PlanBody> = studentPlans().map { it.second }.sortedByDescending { it.startDate }
+
+    private fun studentPlans(): List<Pair<P2_plan, PlanBody>> = q.studentPlans().executeAsList().mapNotNull { row ->
+        content(row.plan_id, row.received_version ?: return@mapNotNull null)?.let { row to it }
+    }
+
+    /** The goals of [date] when a plan sets the day's targets: read-only for the student (UX 3.6). */
+    fun goalsFor(date: LocalDate): DailyGoals? {
+        val t = studentDay(date)?.day?.targets?.takeUnless { it.isEmpty } ?: return null
+        return DailyGoals(kcal = t.kcal, typedProtein = t.protein, typedFat = t.fat, typedCarbs = t.carbs, setBy = GoalSetter.COACH)
+    }
+
+    /**
+     * "Ate as planned" (UX 3.1): logs the planned dishes of a meal as one action (one Undo). [dishes] replaces the
+     * planned ones when the student changed amounts first ("Edit").
+     */
+    fun ateAsPlanned(date: LocalDate, meal: Meal, dishes: List<PlanDish>? = null): DiaryService.Logged? {
+        val day = studentDay(date) ?: return null
+        val planned = day.meal(meal)?.takeIf { it.kind == PlanBody.DISHES } ?: return null
+        val eaten = (dishes ?: planned.dishes).filter { it.grams > 0 }
+        if (eaten.isEmpty()) return null
+        return db.transactionWithResult {
+            val logged = diary.logEntries(
+                eaten.map { d ->
+                    val n = Nutrients(d.per100g.kcal, d.per100g.protein, d.per100g.fat, d.per100g.carbs).forGrams(d.grams)
+                    NewEntry(meal, null, null, null, d.name, d.grams, n, FoodSource.USER.dbValue)
+                },
+                date,
+            )
+            q.putPlannedMeal(day.planId, date.toString(), meal.dbValue, day.version.toLong(), EATEN, logged.entries.joinToString(",") { it.id.toString() }, now())
+            logged
+        }
+    }
+
+    /** Skips a planned meal: nothing is logged, the meal shows "Skipped". */
+    fun skip(date: LocalDate, meal: Meal) {
+        val day = studentDay(date) ?: return
+        if (day.meal(meal) == null) return
+        q.putPlannedMeal(day.planId, date.toString(), meal.dbValue, day.version.toLong(), SKIPPED, null, now())
+    }
+
+    /** Undoes "Ate as planned" (the entries it logged go) or a skip: the meal is planned again. */
+    fun undo(date: LocalDate, meal: Meal) {
+        val day = studentDay(date) ?: return
+        val row = q.plannedMeal(day.planId, date.toString(), meal.dbValue).executeAsOneOrNull() ?: return
+        db.transaction {
+            val ids = row.entry_ids?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+            if (ids.isNotEmpty()) diary.delete(ids)
+            q.deletePlannedMeal(day.planId, date.toString(), meal.dbValue)
+        }
+    }
+
+    // messages -----------------------------------------------------------------------------------------------------
+
+    internal fun register() {
+        sync.register(MessageType.PLAN) { onPlan(it) }
+        sync.register(MessageType.PLAN_RECEIVED) { onPlanReceived(it) }
+    }
+
+    private suspend fun onPlan(m: Incoming) {
+        val coach = m.contact?.takeIf { it.role == ContactRole.COACH } ?: return
+        val body = runCatching { m.body(PlanBody.serializer()) }.getOrNull()?.let(PlanEdits::sanitize) ?: return
+        val existing = q.plan(body.planId).executeAsOneOrNull()
+        // A plan id this phone uses for something else (its own plan, another coach's) is not overwritten.
+        if (existing != null && (existing.role != ContactRole.STUDENT.wire || existing.contact_id != coach.deviceId)) return
+        val now = now()
+        val newer = existing?.received_version == null || existing.received_version < body.version
+        if (newer) {
+            db.transaction {
+                if (existing == null) {
+                    q.insertPlan(body.planId, coach.deviceId, ContactRole.STUDENT.wire, body.name, null, null, null, body.version.toLong(), now, now, now)
+                } else {
+                    q.setStudentPlan(body.name, body.version.toLong(), now, now, body.planId)
+                }
+                q.putPlanVersion(body.planId, body.version.toLong(), body.startDate, encode(body), now)
+                q.deleteOlderPlanVersions(body.planId, body.version.toLong())
+            }
+        }
+        // Confirmed also for a version already here, so a lost confirmation is answered again.
+        if (coach.reachable) sync.enqueue(coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(body.planId, body.version))
+    }
+
+    private fun onPlanReceived(m: Incoming) {
+        val student = m.contact?.takeIf { it.role == ContactRole.STUDENT } ?: return
+        val body = runCatching { m.body(PlanReceivedBody.serializer()) }.getOrNull() ?: return
+        q.setPlanReceived(version = body.version.toLong(), at = now(), planId = body.planId, contactId = student.deviceId)
+    }
+
+    private fun content(planId: String, version: Long): PlanBody? =
+        q.planVersion(planId, version).executeAsOneOrNull()?.content?.let(::decode)
+
+    companion object {
+        private const val EATEN = "eaten"
+        private const val SKIPPED = "skipped"
+
+        internal fun encode(body: PlanBody): String = Envelopes.JSON.encodeToString(PlanBody.serializer(), body)
+
+        internal fun decode(content: String): PlanBody? =
+            runCatching { Envelopes.JSON.decodeFromString(PlanBody.serializer(), content) }.getOrNull()
+    }
+}

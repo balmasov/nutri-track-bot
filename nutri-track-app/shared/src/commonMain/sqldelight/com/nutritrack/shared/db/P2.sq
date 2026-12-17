@@ -362,3 +362,88 @@ DELETE FROM p2_day_sent;
 
 lastStudentDayWithEntries:
 SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND entries > 0;
+
+-- plans ------------------------------------------------------------------------------------------------------
+
+plan:
+SELECT * FROM p2_plan WHERE plan_id = ?;
+
+coachPlans:
+SELECT * FROM p2_plan WHERE role = 'coach' AND contact_id = ? ORDER BY created_at DESC, rowid DESC;
+
+studentPlans:
+SELECT * FROM p2_plan WHERE role = 'student';
+
+insertPlan:
+INSERT INTO p2_plan (plan_id, contact_id, role, name, draft_version, sent_version, sent_at, received_version,
+    received_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+setPlanDraft:
+UPDATE p2_plan SET draft_version = ?, name = ?, updated_at = ? WHERE plan_id = ?;
+
+setPlanSent:
+UPDATE p2_plan SET draft_version = NULL, sent_version = ?, sent_at = ?, updated_at = ? WHERE plan_id = ?;
+
+-- The coach's phone: the student's phone has this version.
+setPlanReceived:
+UPDATE p2_plan SET received_version = :version, received_at = :at
+WHERE plan_id = :planId AND role = 'coach' AND contact_id = :contactId
+  AND (received_version IS NULL OR received_version < :version);
+
+-- The student's phone: a plan (or a newer version) from the coach.
+setStudentPlan:
+UPDATE p2_plan SET name = ?, received_version = ?, received_at = ?, updated_at = ? WHERE plan_id = ?;
+
+deletePlan:
+DELETE FROM p2_plan WHERE plan_id = ?;
+
+deleteCoachPlansOf:
+DELETE FROM p2_plan WHERE role = 'coach' AND contact_id = ?;
+
+deleteOrphanPlanVersions:
+DELETE FROM p2_plan_version WHERE plan_id NOT IN (SELECT plan_id FROM p2_plan);
+
+planVersion:
+SELECT * FROM p2_plan_version WHERE plan_id = ? AND version = ?;
+
+putPlanVersion:
+INSERT OR REPLACE INTO p2_plan_version (plan_id, version, start_date, content, created_at) VALUES (?, ?, ?, ?, ?);
+
+deletePlanVersion:
+DELETE FROM p2_plan_version WHERE plan_id = ? AND version = ?;
+
+deletePlanVersions:
+DELETE FROM p2_plan_version WHERE plan_id = ?;
+
+deleteOlderPlanVersions:
+DELETE FROM p2_plan_version WHERE plan_id = ? AND version < ?;
+
+-- templates --------------------------------------------------------------------------------------------------
+
+templates:
+SELECT * FROM p2_template ORDER BY name COLLATE NOCASE;
+
+template:
+SELECT * FROM p2_template WHERE template_id = ?;
+
+insertTemplate:
+INSERT INTO p2_template (template_id, name, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);
+
+deleteTemplate:
+DELETE FROM p2_template WHERE template_id = ?;
+
+-- planned meals (student) ------------------------------------------------------------------------------------
+
+plannedMeals:
+SELECT * FROM p2_planned_meal WHERE plan_id = ? AND local_date = ?;
+
+plannedMeal:
+SELECT * FROM p2_planned_meal WHERE plan_id = ? AND local_date = ? AND meal = ?;
+
+putPlannedMeal:
+INSERT OR REPLACE INTO p2_planned_meal (plan_id, local_date, meal, version, status, entry_ids, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deletePlannedMeal:
+DELETE FROM p2_planned_meal WHERE plan_id = ? AND local_date = ? AND meal = ?;

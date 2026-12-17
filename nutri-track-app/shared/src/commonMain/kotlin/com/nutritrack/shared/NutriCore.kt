@@ -124,6 +124,10 @@ class NutriCore(
      */
     val p2 = P2Service(database, http, seedVault, clock, diary)
 
+    init {
+        goals.planGoals = { p2.plans.goalsFor(it) }
+    }
+
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null
 

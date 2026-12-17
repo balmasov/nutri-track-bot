@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_In progress (Parts 1–5 done). This section is rewritten after every part._
+_In progress (Parts 1–6 done). This section is rewritten after every part._
 
 ### Devices
 
@@ -31,6 +31,7 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
 | 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | green |
 | 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | see PR |
+| 7 | Plans: editor, templates, planned meals | PLANS_PR | `feat/app-p2-plans` | `feat/app-p2-day-sync` | see PR |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -94,6 +95,35 @@ Part 5 with the coach (emulator-5554) and the student (emulator-5556), RU and EN
 
 Screenshots: `docs/screenshots/stage4/p5-*.png`.
 
+Part 6 with the coach (emulator-5554, "Maria") and the student (emulator-5556, "Anna"), RU and EN at 200 %:
+- Plan tab empty state → New plan (name follows the start date, 7 days, from Empty) → the editor.
+- Day 1: day target 1800 kcal / 130 / 60 / 185 g; breakfast Oats 60 g + Bananas 120 g from the food search ("Planned:
+  335 kcal", updates at once); lunch as targets (600 kcal, protein 45 g); Copy day to Thu and Fri.
+- Send: "Sent … · waiting for the student's phone"; after the student's next poll "· received".
+- Student: the diary shows "Plan: Oats, dry 60 g · Bananas, raw 120 g" in breakfast with Ate as planned / Edit / Skip;
+  lunch shows its targets and "Log what you eat as usual"; the day's goal is 1800 kcal; Goals is read-only, "set by
+  your coach in the current plan".
+- Ate as planned logged both foods in one action (785 kcal) with a "Logged as planned" snackbar; Undo took both back;
+  Edit with 80 g oats and no banana logged one entry; Skip shows "Skipped" with Undo.
+- The coach's Day tab for Anna shows the plan of that day under a Show/Hide toggle.
+- Editing the sent plan (day target 1700) made a new draft: "Changes not sent yet", Send again; the student's goal
+  became 1700 and the meal she had eaten stayed "Eaten as planned".
+- Save as template "Week 1" → New plan from the template copies its days (the start defaults to the day after the
+  current plan) → Delete draft (now asks first) → the Plan tab shows the sent plan again.
+- Coach and sharing on the student shows "Plan from your coach: <name> · <dates>".
+- **Roles reversed:** Anna (also a coach) invited Maria, Maria accepted with "plans only", Anna made a plan with a chicken
+  lunch and sent it, Maria's diary showed it with the three buttons (screenshot in EN at 200 %). Then Maria left, Anna
+  removed her, Maria invited Anna again with "Full diary": back to coach Maria and student Anna.
+- Bugs found and fixed: the food picker's title said "Add ingredient"; Delete draft / Discard changes acted without a
+  question; the editor's status line did not say "Changes not sent yet"; the editor menu was labelled "Day menu"; the
+  student's plan line said "Plan: План с …"; **a coach's own student could accept that coach's invite** (one row per
+  device, so it would have turned the existing connection around); now the accept screen says "<name> is already your
+  student …" and the coach ignores such an accept (test in `P2PlansTest`).
+- Local server only: the server had no foods, so four foods (oats, bananas, chicken breast, rice) were added to the
+  local Postgres for the picker. Nothing was added to any migration.
+
+Screenshots: `docs/screenshots/stage4/p6-*.png`.
+
 ### Hand tests for you
 
 1. **Phone, before anything else:** open the app, More → Backup and export → make a backup to a file. Then install the
@@ -122,6 +152,16 @@ Screenshots: `docs/screenshots/stage4/p5-*.png`.
     moves under "No entries for 2+ days" with a flag. Log something on the student: after the next poll (open the coach
     app again) the flag is gone.
 14. Student: log a meal, leave the app at once; coach: open the student: the meal is there within a few seconds.
+
+15. Phone as coach: open your student → Plan → New plan. Set a day target, add two foods to breakfast, set targets for
+    lunch, Copy day to the next two days, Send. The status says "waiting for the student's phone", then "received".
+16. Student: Diary for that day shows the plan in breakfast. Ate as planned → both foods logged, Undo in the snackbar
+    takes them back; Edit with other grams; Skip and Undo. More → Goals is read-only for the plan's days and your own
+    goals come back after the plan's last day.
+17. Phone: edit the sent plan → "Changes not sent yet" → Send. Save as template, then New plan from it, then delete
+    that draft (it asks first).
+18. Phone at 200 % font in English: the Plan tab, the editor with a long food name, and the targets dialog are
+    readable and scroll.
 
 ### Open questions (most important first)
 
@@ -188,8 +228,36 @@ Screenshots: `docs/screenshots/stage4/p5-*.png`.
     service. Confirm or change.
 20. **The flag.** Decided: exactly the MVP rule, no entries for 2 or more days (counted from the connection date when
     nothing came yet), for students who share at least daily totals; a flag icon plus text. Confirm or change.
-21. **Plan target in the list row.** Decided: the row shows today's kcal without "/ target" and without a bar until
-    plans exist (Part 6). Confirm or change.
+21. **Plan target in the list row.** Decided: the row still shows today's kcal without "/ target" and without a bar,
+    also with a plan, because the plan's target is per day and the Day tab shows it next to the intake; a bar in the row
+    is P3. Confirm or change.
+
+22. **One current plan per student.** Decided: the coach's Plan tab shows the plan made last; a new plan for later
+    dates is a new plan, older ones stay on the student's phone (each still covers its own dates), and plan history is P3,
+    because 3.10 MVP has no history. Confirm or change.
+23. **Overlapping plans on the student.** Decided: for a date covered by two plans, the one with the later start date
+    wins (then the one received last), because a new plan from a given day replaces the old one from that day on.
+    Confirm or change.
+24. **Editing a sent plan.** Decided: the edit is a new draft version; the student keeps the sent version until Send;
+    "Discard changes" goes back to the sent one; a sent plan cannot be withdrawn, only replaced, because a message
+    already delivered cannot be taken back from the student's phone. Confirm or change.
+25. **What the student already did stays.** Decided: "eaten" and "skipped" are kept per date and meal across plan
+    versions, and the logged entries are normal diary entries, because a new version must not undo what was eaten.
+    Confirm or change.
+26. **Amounts in a plan are grams only.** Decided: yes, also when the coach uses ounces, because the student converts
+    on the phone and a plan must mean the same on both phones. Confirm or change.
+27. **Meals given as targets.** Decided: the student sees the targets and "Log what you eat as usual", with no button,
+    because there is nothing to log in one action. Confirm or change.
+28. **Goals from the plan.** Decided: on a date whose plan day has a target, Goals shows that target read-only ("set by
+    your coach"); on other dates the student's own goals apply and stay editable, because the prompt asks for
+    read-only goals when the plan sets them. Confirm or change.
+29. **Removing a student.** Decided: deletes that student's plans on the coach's phone; templates stay, because
+    templates are snapshots that belong to the coach. Confirm or change.
+30. **A pair connects one way only.** Decided: a coach's student cannot also become that coach's coach (the accept
+    screen explains it), because each phone keeps one connection per other phone. Confirm or change.
+31. **Logging "as planned".** Decided: the entries are stored as the coach's food name with the plan's macros per 100 g
+    (source "user"), not linked to the food database, because the student's phone may not have that food. Confirm or
+    change.
 
 ## Log per part
 
@@ -241,3 +309,15 @@ Screenshots: `docs/screenshots/stage4/p5-*.png`.
 - App: Students list with the flag, search and today's intake; student detail with Day and Access tabs.
 - `P2DaysTest` (7), `InviteScreensTest` (6).
 - Local CI: 448 shared JVM tests and 251 app host tests, 0 skipped.
+
+### Part 6: plans (PR PLANS_NUM)
+
+- Shared: `PlanEdits` (editor rules and `sanitize` for incoming plans), `P2Plans` (coach: drafts, versions, send,
+  templates; student: plans in the diary, Ate as planned with Undo, skip, goals for a date), plan queries in `P2.sq`,
+  `GoalService.forDate`, removing a student deletes its plans; a coach ignores an accept from its own coach.
+- App: Plan tab on the student detail, New plan dialog (from Empty or a template), plan editor (day tabs, totals, day
+  and meal targets, add food, grams, copy day, settings, Send, Save as template, Discard / Delete draft with a
+  question), the plan on the coach's Day tab, planned meals in the diary, read-only Goals, the plan line in Coach and
+  sharing.
+- `P2PlansTest` (10), `PlanScreensTest` (3).
+- Local CI: 458 shared JVM tests and 254 app host tests, 0 skipped.

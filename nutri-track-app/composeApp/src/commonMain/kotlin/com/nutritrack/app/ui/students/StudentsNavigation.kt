@@ -83,6 +83,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+import com.nutritrack.app.ui.plans.PlanAddFood
+import com.nutritrack.app.ui.plans.PlanAddFoodRoute
+import com.nutritrack.app.ui.plans.PlanEditor
+import com.nutritrack.app.ui.plans.PlanEditorRoute
 import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Instant
 
@@ -126,7 +130,19 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 onBack = { navController.popBackStack() },
                 onInviteAgain = { navController.navigate(Invite(replaces = it)) },
                 onFoodDatabases = onFoodDatabases,
+                onOpenPlan = { navController.navigate(PlanEditor(it)) },
             )
+        }
+        composable<PlanEditor> { entry ->
+            val planId = entry.toRoute<PlanEditor>().planId
+            PlanEditorRoute(
+                planId = planId,
+                onBack = { navController.popBackStack() },
+                onAddFood = { day, meal -> navController.navigate(PlanAddFood(planId, day, meal.dbValue)) },
+            )
+        }
+        composable<PlanAddFood> { entry ->
+            PlanAddFoodRoute(entry.toRoute<PlanAddFood>(), onDone = { navController.popBackStack() })
         }
         composable<Invite> { entry ->
             val route = entry.toRoute<Invite>()

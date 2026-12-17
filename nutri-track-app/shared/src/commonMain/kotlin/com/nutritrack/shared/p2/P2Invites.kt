@@ -133,6 +133,11 @@ class P2Invites internal constructor(
         data object Own : Read
         /** Already connected to another coach (one coach at a time). */
         data class OtherCoach(val name: String) : Read
+        /**
+         * The invite comes from this phone's own student: a pair is connected one way only (a contact is one row
+         * per device), so accepting would end that connection.
+         */
+        data class YourStudent(val name: String) : Read
         data class Failed(val problem: RelayProblem) : Read
     }
 
@@ -159,6 +164,9 @@ class P2Invites internal constructor(
         }
         val own = identity.state()
         if (own != null && own.deviceId == payload.coach) return Read.Own
+        q.contact(payload.coach).executeAsOneOrNull()
+            ?.takeIf { it.role == ContactRole.STUDENT.wire && ContactState.of(it.state).let { s -> s == ContactState.ACTIVE || s == ContactState.STOPPED } }
+            ?.let { return Read.YourStudent(it.name) }
         val coach = q.contactsByRole(ContactRole.COACH.wire).executeAsList()
             .firstOrNull { it.state != ContactState.GONE.wire && it.device_id != payload.coach }
         if (coach != null) return Read.OtherCoach(coach.name)
@@ -240,6 +248,9 @@ class P2Invites internal constructor(
         val own = identity.state() ?: return
         if (keys.deviceId == own.deviceId) return
         val existing = q.contact(keys.deviceId).executeAsOneOrNull()
+        // This phone's own coach cannot become its student as well (one row per device; the student side refuses
+        // such an invite first).
+        if (existing != null && existing.role == ContactRole.COACH.wire && existing.state != ContactState.GONE.wire) return
         db.transaction {
             val replaced = row.replaces
             if (replaced != null && replaced != keys.deviceId) {
