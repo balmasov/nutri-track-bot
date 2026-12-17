@@ -101,8 +101,9 @@ Three gzipped SQLite files, so the app can work offline after one download:
 
 ## Privacy
 
-- The app sends no user id, device id or account, and no endpoint asks for one. There are no cookies and no
-  sessions; the API only reads reference data.
+- The app sends no user id, device id or account to the food API, and no food endpoint asks for one. There are
+  no cookies and no sessions; the API only reads reference data. (The coach relay below is a separate API with
+  random device ids; the food API never sees them.)
 - Search text and barcodes are never logged together with a client address. The access log line of
   `/api/app/**` holds the method, the path **template** (e.g. `/api/app/v1/barcodes/{gtin}`), the status and
   the latency, and nothing else. Caddy is configured without an access log.
@@ -113,3 +114,66 @@ Three gzipped SQLite files, so the app can work offline after one download:
 - A barcode that neither FDC nor the Open Food Facts dump knows is looked up at Open Food Facts by the
   server (rate-limited, cached). Open Food Facts sees the server and the barcode, not the app's user; the
   server's log line of such a lookup names the barcode, without any client address.
+
+# Coach relay API
+
+The end-to-end-encrypted mailbox relay behind the app's coach and student features (app stage 4, S4-01).
+Contract: [`app-relay-api.yaml`](app-relay-api.yaml) (OpenAPI 3; `RelayApiIT` fails when the server's endpoints
+or responses and the file disagree). Design (crypto, envelopes, invites, threat model):
+`nutri-track-app/docs/p2/P2-DESIGN.md` §2–3. Phones exchange padded ciphertext phone to phone; the server stores
+it until the recipient acknowledges it and cannot read it.
+
+All paths start with `/api/app/v1/relay`. JSON; binary values are base64url **without padding**; times are
+epoch milliseconds; errors `{ "error": "<code>" }`.
+
+| Endpoint | Auth | Answer |
+|---|---|---|
+| `POST /devices` | signature | `{deviceId, signKey, boxKey, sig}` → `201` new / `200` same keys / `409 device_conflict` / `401 bad_signature` |
+| `POST /auth/challenge` | – | `{deviceId}` → `{nonce, expiresAt}` (5 min, single use); `404 unknown_device` |
+| `POST /auth/token` | signature | `{deviceId, nonce, sig}` → `{token, expiresAt}` (1 h); `401 bad_challenge` / `401 bad_signature` |
+| `GET /devices/{deviceId}` | bearer | `{deviceId, signKey, boxKey}`; `404 unknown_device` |
+| `DELETE /devices/me` | bearer | `204`: the device, its mailbox, tokens, challenges and invites are deleted |
+| `POST /messages` | bearer | `{messages: [{to, body}]}` (1–50) → `{results: [{to, id} \| {to, error}]}`, `error` = `unknown_recipient` / `mailbox_full` / `too_large` |
+| `GET /messages?after=&limit=` | bearer | own mailbox, ascending ids, `limit` 1–100 (default 50) → `{messages: [{id, from, body, receivedAt}], more}` |
+| `POST /messages/ack` | bearer | `{ids}` (≤ 500) → `{deleted}`; only the caller's own messages |
+| `POST /invites` | bearer | `{inviteId, payload}` (≤ 4096 bytes) → `201 {expiresAt}` (7 days); `409 invite_exists`; `400 too_large` |
+| `GET /invites/{inviteId}` | – | `{payload, expiresAt}`; `404 unknown_invite` (never existed, cancelled), `410 invite_gone` (used, expired) |
+| `POST /invites/{inviteId}/use` | bearer | `204` the first time (payload deleted), then `410 invite_gone` |
+| `DELETE /invites/{inviteId}` | bearer | `204` for the coach who made it; `404 unknown_invite` for anyone else |
+
+Signed texts (UTF-8, the base64url values exactly as sent): registration
+`"nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey`; login
+`"nt-relay-auth-v1\n" + deviceId + "\n" + nonce`. Keys are raw 32-byte Ed25519 / X25519 public keys, signatures
+64 bytes; the server verifies with the JDK's EdDSA. The server does not check that a device id is the hash of its
+signing key (no BLAKE2b in the JDK); the clients do.
+
+Limits and errors common to all endpoints: request body ≤ 6 MiB (`413 request_too_large`; a body needs a
+`Content-Length`, else `411 length_required`, so a client sends a long outbox in several requests), query string
+≤ 256 characters (`414`), malformed JSON / field / parameter `400 bad_request`, missing or expired token
+`401 unauthorized` (with `WWW-Authenticate: Bearer`; get a new token once), `X-App-Key` as in the food API
+(`401 app_key`), unknown path `404 not_found`, rate limit `429 rate_limited` with `Retry-After`. A page of
+`GET /messages` also ends after about 4 MiB of ciphertext (`more` is then `true`).
+
+| Rule | Default | Variable |
+|---|---|---|
+| Message body (decoded) | ≤ 262 144 bytes | fixed (contract) |
+| Mailbox quota | 1 000 messages and 32 MiB | `RELAY_MAILBOX_MAX_MESSAGES`, `RELAY_MAILBOX_MAX_SIZE` |
+| Unacked messages kept | 30 days | `RELAY_MESSAGE_RETENTION` |
+| Invite / token / challenge lifetime | 7 days / 1 hour / 5 minutes | `RELAY_INVITE_LIFETIME`, `RELAY_TOKEN_LIFETIME`, `RELAY_CHALLENGE_LIFETIME` |
+| Calls without a token, per client address | 30 per minute, bursts of 10 | `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE`, `RELAY_RATE_LIMIT_PUBLIC_BURST` |
+| Calls with a token, per device | 240 per minute, bursts of 60 | `RELAY_RATE_LIMIT_DEVICE_PER_MINUTE`, `RELAY_RATE_LIMIT_DEVICE_BURST` |
+
+A request with a missing or bad token costs its client address one call of the "without a token" budget.
+Retention runs as the db-scheduler task `relay-cleanup` (hourly, `RELAY_CLEANUP_INTERVAL`): messages older than the
+retention, invites after their expiry (used or not), expired tokens and challenges.
+
+## Relay privacy
+
+- Stored: random device ids, public keys, ciphertext with sender, recipient, size and time until acked, invite
+  payloads (encrypted with a key the server never sees) until used, SHA-256 of tokens, and the **day** a device
+  was last active (`last_seen_on`, a date, written at most once a day).
+- The access log line holds the method, the path template (`/api/app/v1/relay/invites/{inviteId}`), the status
+  and the latency: never a body, a header, a device id, a token, an invite id or the client address. Error
+  handlers do not log exception messages (a parse error quotes the body, a database error a key). `RelayApiIT`
+  checks the log of a whole flow for all of these.
+- The client address is the key of an in-memory rate-limit bucket and nothing else.

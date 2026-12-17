@@ -5,3 +5,9 @@
 # directly, with local sources.
 data-refresh:
   enabled: false
+
+# The relay cleanup must not delete rows behind a test's back (tests move a clock); RelayApiIT runs it directly.
+app-api:
+  relay:
+    cleanup:
+      enabled: false
