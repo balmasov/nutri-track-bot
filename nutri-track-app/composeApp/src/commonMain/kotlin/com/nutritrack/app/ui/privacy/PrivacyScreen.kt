@@ -22,6 +22,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.privacy_now_relay
+import com.nutritrack.app.resources.privacy_sync_off
+import com.nutritrack.app.resources.privacy_sync
+import com.nutritrack.app.resources.privacy_coach
+import com.nutritrack.app.resources.more_privacy_coach
 import com.nutritrack.app.resources.about_source
 import com.nutritrack.app.resources.more_privacy_offline
 import com.nutritrack.app.resources.more_privacy_online
@@ -69,12 +74,15 @@ import kotlinx.datetime.toLocalDateTime
  * @param hasServer     the build has a server; without one the online search row is not shown
  * @param backupState   `backupRowState(...)`, e.g. "Automatic · this phone only"
  * @param requests      [RequestLog.requests], newest first
+ * @param coach         coach features' line (`privacyCoachState`); null hides the coach rows (a build with no server)
  */
 data class PrivacyState(
     val sendsToServer: Boolean,
     val hasServer: Boolean,
     val backupState: String,
     val requests: List<RequestLog.Request>,
+    val coach: String? = null,
+    val relay: Boolean = false,
 ) {
     companion object {
         fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
@@ -83,8 +91,13 @@ data class PrivacyState(
 
 /** The More row's state line: what leaves the phone right now. */
 @Composable
-fun privacyRowState(sendsToServer: Boolean): String =
-    stringResource(if (sendsToServer) Res.string.more_privacy_online else Res.string.more_privacy_offline)
+fun privacyRowState(sendsToServer: Boolean, relay: Boolean = false): String = stringResource(
+    when {
+        sendsToServer && relay -> Res.string.more_privacy_coach
+        sendsToServer -> Res.string.more_privacy_online
+        else -> Res.string.more_privacy_offline
+    },
+)
 
 /**
  * Privacy (UX foundation 3.12, 6.2): what really leaves the phone right now, in plain sentences; the one switch that
@@ -99,6 +112,7 @@ fun PrivacyScreen(
     onBackup: () -> Unit,
     onClearLog: () -> Unit,
     modifier: Modifier = Modifier,
+    onCoach: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -107,7 +121,16 @@ fun PrivacyScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item { Heading(stringResource(Res.string.privacy_what_leaves)) }
             item {
-                Paragraph(stringResource(if (state.sendsToServer) Res.string.privacy_now_online else Res.string.privacy_now_offline))
+                Paragraph(
+                    stringResource(
+                        when {
+                            // Offline-only blocks the relay too, so "nothing leaves" stays true with coach features on.
+                            state.sendsToServer && state.relay -> Res.string.privacy_now_relay
+                            state.sendsToServer -> Res.string.privacy_now_online
+                            else -> Res.string.privacy_now_offline
+                        },
+                    ),
+                )
             }
             item { Paragraph(stringResource(Res.string.privacy_diary)) }
             item { Paragraph(stringResource(Res.string.privacy_promises)) }
@@ -120,6 +143,17 @@ fun PrivacyScreen(
                         ),
                         hint = stringResource(Res.string.privacy_search_online_hint),
                         onClick = onFoodDatabases,
+                    )
+                }
+            }
+            if (state.coach != null) {
+                item { LinkRow(title = stringResource(Res.string.privacy_coach), state = state.coach, onClick = onCoach) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.privacy_sync)) },
+                        supportingContent = {
+                            Text(stringResource(Res.string.privacy_sync_off), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
                     )
                 }
             }
