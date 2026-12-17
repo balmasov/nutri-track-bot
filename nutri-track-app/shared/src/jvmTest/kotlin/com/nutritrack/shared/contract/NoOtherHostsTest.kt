@@ -85,6 +85,30 @@ class NoOtherHostsTest {
         assertEquals(emptyList(), find(otherWays, kotlin).map { it.toString() }, "connections that do not go through AppHttp")
     }
 
+    /**
+     * Coach features (P2) talk to the relay endpoints of our server. The relay client is built in one place,
+     * `P2Service`, and every call goes through `P2Sync`, which refuses to make one while coach mode is off and no
+     * coach is connected (`P2SyncTest.withCoachModeOffAndNoCoachTheRelayIsNeverCalled`); offline-only mode is
+     * enforced by `AppHttp` like for every request (`P2SyncTest.offlineOnlyModeBlocksTheRelayToo`).
+     */
+    @Test
+    fun theRelayIsReachedOnlyThroughP2() {
+        val kotlin = files.filter { it.extension == "kt" }
+        assertEquals(
+            listOf("P2Service.kt", "RelayApi.kt"),
+            find(Regex("""::RelayApi\b|\bRelayApi\s*\("""), kotlin).map { it.file.substringAfterLast('/') }.distinct().sorted(),
+        )
+        assertEquals(
+            listOf("shared/src/commonMain/kotlin/com/nutritrack/shared/p2/relay/RelayApi.kt"),
+            find(Regex("""/api/app/v1/relay"""), kotlin).map { it.file }.distinct(),
+        )
+        // The relay client is used by the P2 package only.
+        assertEquals(
+            emptyList(),
+            find(Regex("""\bRelayApi\b"""), kotlin).filterNot { it.file.contains("/shared/p2/") }.map { it.toString() },
+        )
+    }
+
     @Test
     fun theBuildHasNoLibraryThatPhonesHome() {
         val scripts = files.filter { it.name.endsWith(".kts") || it.name.endsWith(".toml") }

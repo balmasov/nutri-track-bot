@@ -4,6 +4,7 @@ import android.app.Application
 import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.crash.AndroidCrashLog
+import com.nutritrack.app.p2.AndroidSeedVault
 import com.nutritrack.app.packs.AppCoreOwner
 import com.nutritrack.app.packs.WorkManagerPackDownloads
 import com.nutritrack.app.reminders.AndroidReminderAlarms
@@ -40,6 +41,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
                 BuildConfig.LITE_OFFER_WINDOW_DAYS,
                 BuildConfig.LITE_OFFER_MIN_MISSED_DAYS,
             ),
+            seedVault = AndroidSeedVault(noBackupFilesDir),
         )
         AppCore(
             core,

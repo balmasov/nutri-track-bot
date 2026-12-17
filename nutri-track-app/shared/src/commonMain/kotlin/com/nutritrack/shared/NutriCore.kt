@@ -40,6 +40,9 @@ import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.RequestLog
 import com.nutritrack.shared.reminder.ReminderService
 import com.nutritrack.shared.net.ServerAccess
+import com.nutritrack.shared.p2.P2Service
+import com.nutritrack.shared.p2.identity.MemorySeedVault
+import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
 import com.nutritrack.shared.packs.PackRemote
@@ -59,6 +62,7 @@ import kotlin.time.Clock
  * connection.
  *
  * @param server null: a build (or test) without a server; everything works on the phone's own data
+ * @param seedVault where the P2 seed is kept (Android: wrapped by the Keystore); never inside the database
  */
 class NutriCore(
     val database: NutriDatabase,
@@ -68,6 +72,7 @@ class NutriCore(
     /** The energy-dense threshold of lite mode, kcal per 100 g: configuration (the build's `LITE_ENERGY_DENSE_KCAL`). */
     val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
     liteOfferRule: LiteOfferRule = LiteOfferRule.DEFAULT,
+    seedVault: SeedVault = MemorySeedVault(),
 ) {
     val foods = FoodRepository(database)
     val offProducts = OffProductRepository(database, clock)
@@ -112,6 +117,12 @@ class NutriCore(
     /** Privacy's activity log: the requests sent to our server since the app started (memory only). */
     val requestLog = RequestLog(clock)
     private val api = http?.let { FoodApi(it, requestLog) }
+
+    /**
+     * Coach and student (P2): keys, the relay, contacts. Loads libsodium only when used; with coach mode off and no
+     * coach connected, it never calls the relay.
+     */
+    val p2 = P2Service(database, http, seedVault, clock)
 
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null

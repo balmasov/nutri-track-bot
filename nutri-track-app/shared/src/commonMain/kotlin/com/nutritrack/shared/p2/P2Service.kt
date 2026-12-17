@@ -1,0 +1,76 @@
+package com.nutritrack.shared.p2
+
+import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.net.AppHttp
+import com.nutritrack.shared.net.RemoteException
+import com.nutritrack.shared.p2.envelope.MessageType
+import com.nutritrack.shared.p2.identity.SeedVault
+import com.nutritrack.shared.p2.relay.RelayApi
+import com.nutritrack.shared.p2.relay.RelayRefused
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
+import kotlin.time.Clock
+
+/**
+ * Coach and student (P2): the entry point for the screens. The parts are [identity] (keys and phrase) and [sync]
+ * (outbox, poll, message handlers); the coach and student features register their handlers on [sync].
+ *
+ * @param http null: a build without a server; nothing of P2 can be turned on
+ */
+class P2Service(
+    private val db: NutriDatabase,
+    http: AppHttp?,
+    vault: SeedVault,
+    private val clock: Clock,
+) {
+    private val q get() = db.p2Queries
+    val identity = P2Identity(db, vault, clock)
+    val sync = P2Sync(db, identity, http?.let(::RelayApi), clock)
+    val hasServer: Boolean = http != null
+
+    /** Result of [turnOff]. */
+    enum class TurnOffResult { DONE, OFFLINE_ONLY, UNREACHABLE }
+
+    /**
+     * Turns coach features (and any coach connection) off: tells every connected contact (students get
+     * `remove_student`, the coach `leave_coach`), deletes this phone's ID, mailbox and invites from the server
+     * (`DELETE /devices/me`), then forgets the identity, the contacts with their synced days, the invites and the
+     * outbox on this phone. Plans and templates stay: they are the user's own work.
+     *
+     * The server must be reachable, so the ID really is gone there; otherwise nothing changes on the phone.
+     */
+    suspend fun turnOff(): TurnOffResult {
+        val state = identity.state() ?: return TurnOffResult.DONE
+        val keys = identity.keys()
+        if (keys != null && state.registered && hasServer) {
+            try {
+                for (c in sync.contacts().filter { it.reachable }) {
+                    val type = if (c.role == ContactRole.STUDENT) MessageType.REMOVE_STUDENT else MessageType.LEAVE_COACH
+                    sync.enqueue(c, type, JsonObject(emptyMap()))
+                }
+                sync.poll()
+                sync.authed { api, token -> api.deleteMe(token) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RemoteException) {
+                return if (e.reason == RemoteException.Reason.OFFLINE_ONLY) TurnOffResult.OFFLINE_ONLY else TurnOffResult.UNREACHABLE
+            } catch (e: RelayRefused) {
+                if (e.status != 404) return TurnOffResult.UNREACHABLE
+            }
+        }
+        forgetLocally()
+        return TurnOffResult.DONE
+    }
+
+    /** Removes every trace of the identity and connections on this phone (plans and templates stay). */
+    internal suspend fun forgetLocally() {
+        db.transaction {
+            q.clearOutbox()
+            q.clearProcessed()
+            q.deleteAllInvites()
+            q.deleteAllContacts()
+        }
+        identity.forget()
+        sync.forgetSession()
+    }
+}
