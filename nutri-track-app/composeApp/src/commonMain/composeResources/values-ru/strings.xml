@@ -1004,4 +1004,24 @@
     <string name="sharing_plan">План от тренера</string>
     <!-- Coach features (P2): invites -->
     <string name="accept_your_student">%1$s уже ваш ученик. Нельзя одновременно быть его учеником: человек может быть либо вашим тренером, либо учеником.</string>
+    <!-- Coach features (P2): restore -->
+    <string name="restore_keys_title">Нужна фраза восстановления</string>
+    <string name="restore_keys_text">Эти данные восстановлены из копии телефона с функциями тренера. Введите 12 слов фразы восстановления, чтобы связи продолжились как раньше. Без неё они не продолжатся: каждому ученику нужно будет принять новое приглашение.</string>
+    <string name="restore_keys_enter">Ввести фразу восстановления</string>
+    <string name="restore_keys_none">У меня её нет</string>
+    <string name="restore_none_title">Продолжить без фразы?</string>
+    <string name="restore_none_text">Все связи будут отмечены как прерванные. Планы, шаблоны и список учеников останутся. Снова включите функции тренера с новой фразой, затем нажмите «Пригласить снова» у каждого ученика. Это нельзя отменить.</string>
+    <string name="restore_none_confirm">Продолжить без фразы</string>
+    <string name="restore_phrase_title">Фраза восстановления</string>
+    <string name="restore_phrase_hint">Введите 12 слов по порядку, через пробел.</string>
+    <string name="restore_phrase_field">12 слов</string>
+    <string name="restore_phrase_restore">Восстановить</string>
+    <string name="restore_phrase_invalid">Это не 12 слов из списка фраз восстановления, или в каком-то слове опечатка.</string>
+    <string name="restore_phrase_other">Эта фраза от другого профиля, а не от того, что в этой копии.</string>
+    <string name="restore_phrase_done">Связи восстановлены. Телефоны учеников снова пришлют свои дни.</string>
+    <string name="coach_broken_state">Связь с %1$s не может продолжиться на этом телефоне: он восстановлен без ключей. Попросите %1$s пригласить вас снова.</string>
+    <string name="more_coach_broken">Связь прервана</string>
+    <string name="more_coach_keys">Нужна фраза восстановления</string>
+    <string name="accept_replaces">%1$s сообщает, что это новая связь, потому что прежняя потеряна. Приложение не может доказать, что это тот же человек: уточните у %1$s вне приложения, прежде чем принять. Принятие заменит вашу связь с %2$s.</string>
+    <string name="student_invite_again_hint">Нажмите «Пригласить снова», если у %1$s новый телефон или связь перестала работать. Новая связь заменит эту, когда %1$s примет приглашение.</string>
 </resources>

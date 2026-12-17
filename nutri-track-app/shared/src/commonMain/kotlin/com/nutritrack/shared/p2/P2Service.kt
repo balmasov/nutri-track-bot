@@ -83,11 +83,75 @@ class P2Service(
      */
     suspend fun leaveCoach(): TurnOffResult {
         val coach = sharing.coach() ?: return TurnOffResult.DONE
+        // A connection broken by a restore without the phrase: there is no identity and nobody to tell.
+        if (identity.state() == null) {
+            q.deleteContact(coach.deviceId)
+            return TurnOffResult.DONE
+        }
         if (identity.state()?.coachMode != true) return turnOff()
         if (coach.reachable) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
         q.deleteContact(coach.deviceId)
         sync.poll()
         return TurnOffResult.DONE
+    }
+
+    // restore (UX 6.5, P2-DESIGN.md §6) -------------------------------------------------------------------------
+
+    /**
+     * After a restore, and at every start: a backup brings the identity row but never the seed, and Android's own
+     * backup can bring the database without the Keystore key. When this installation cannot produce the keys of the
+     * identity in the database, the keys are missing. A phone whose phrase was confirmed (a coach) may enter it
+     * ([restoreWithPhrase]) or go on without ([withoutPhrase]); a phone that never confirmed a phrase (a student)
+     * has none to enter, so its connections are marked broken at once.
+     *
+     * @return true when the keys turned out to be missing just now
+     */
+    suspend fun checkKeys(): Boolean {
+        val s = identity.state() ?: return false
+        if (s.keysMissing || identity.keys() != null) return false
+        identity.markKeysMissing()
+        sync.forgetSession()
+        if (!s.phraseConfirmed) withoutPhrase()
+        return true
+    }
+
+    /**
+     * The recovery phrase entered after a restore: valid only if it gives the identity of the backup. Then every
+     * connection resumes as it was: the server still keeps this phone's ID and mailbox, so what the students sent in
+     * the meantime arrives with the next poll. The students' days are not in the backup, so every connected student
+     * gets `resync_request` and answers with a complete day sync.
+     */
+    suspend fun restoreWithPhrase(phrase: String): P2Identity.PhraseResult {
+        if (identity.state()?.keysMissing != true) return P2Identity.PhraseResult.INVALID
+        val result = identity.restore(phrase)
+        if (result != P2Identity.PhraseResult.RESTORED) return result
+        identity.markPhraseConfirmed()
+        sync.forgetSession()
+        q.clearAllDaysSent()
+        for (student in sync.contacts().filter { it.role == ContactRole.STUDENT && it.state == ContactState.ACTIVE }) {
+            sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
+        }
+        sync.poll()
+        return result
+    }
+
+    /**
+     * "I don't have the phrase": the identity is cleared and every connection is marked broken. Plans, templates,
+     * received plans and the student list stay. A coach turns coach features on again with a new phrase and mends
+     * each connection with "Invite again"; a student waits for the coach's new invite. Nothing is sent: without the
+     * keys nothing can be.
+     */
+    suspend fun withoutPhrase() {
+        if (identity.state()?.keysMissing != true) return
+        db.transaction {
+            q.clearOutbox()
+            q.clearProcessed()
+            q.deleteAllInvites()
+            q.clearAllDaysSent()
+            q.breakAllContacts(clock.now().toEpochMilliseconds())
+        }
+        identity.forget()
+        sync.forgetSession()
     }
 
     /** Removes every trace of the identity and connections on this phone (plans and templates stay). */

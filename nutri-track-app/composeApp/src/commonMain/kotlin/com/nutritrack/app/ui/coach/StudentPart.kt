@@ -32,6 +32,7 @@ import com.nutritrack.app.resources.accept_nothing
 import com.nutritrack.app.resources.accept_totals
 import com.nutritrack.app.resources.change_save
 import com.nutritrack.app.resources.change_title
+import com.nutritrack.app.resources.coach_broken_state
 import com.nutritrack.app.resources.coach_can_see
 import com.nutritrack.app.resources.coach_cancel
 import com.nutritrack.app.resources.coach_change
@@ -72,6 +73,8 @@ data class StudentPartState(
     val stoppedOn: String?,
     /** The coach ended the connection on this date; null: connected. */
     val goneOn: String?,
+    /** The connection was broken by a restore without the keys (then [goneOn] is set too). */
+    val broken: Boolean = false,
     val lastSent: String?,
     val offlineOnly: Boolean,
     val busy: Boolean = false,
@@ -100,7 +103,10 @@ fun StudentPart(
             }
         }
         if (state.goneOn != null) {
-            Body(stringResource(Res.string.coach_gone_state, coach, state.goneOn), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Body(
+                if (state.broken) stringResource(Res.string.coach_broken_state, coach) else stringResource(Res.string.coach_gone_state, coach, state.goneOn),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
             OutlinedButton(onClick = onLeave, enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(stringResource(Res.string.coach_forget))
             }

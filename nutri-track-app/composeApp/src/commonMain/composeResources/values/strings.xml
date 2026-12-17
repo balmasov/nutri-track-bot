@@ -1034,4 +1034,24 @@
     <string name="sharing_plan">Plan from your coach</string>
     <!-- Coach features (P2): invites -->
     <string name="accept_your_student">%1$s is already your student. You can’t also be their student: one person is either your coach or your student.</string>
+    <!-- Coach features (P2): restore -->
+    <string name="restore_keys_title">Recovery phrase needed</string>
+    <string name="restore_keys_text">This data came from a backup of a phone with coach features. Enter your 12-word recovery phrase to resume your connections as they were. Without it they can’t continue: each student has to accept a new invite.</string>
+    <string name="restore_keys_enter">Enter recovery phrase</string>
+    <string name="restore_keys_none">I don’t have it</string>
+    <string name="restore_none_title">Continue without the phrase?</string>
+    <string name="restore_none_text">Every connection is marked as broken. Your plans, templates and student list stay. Turn coach features on again with a new phrase, then use Invite again for each student. This can’t be undone.</string>
+    <string name="restore_none_confirm">Continue without</string>
+    <string name="restore_phrase_title">Recovery phrase</string>
+    <string name="restore_phrase_hint">Type the 12 words in order, separated by spaces.</string>
+    <string name="restore_phrase_field">12 words</string>
+    <string name="restore_phrase_restore">Restore</string>
+    <string name="restore_phrase_invalid">These aren’t 12 words from the recovery phrase list, or one is misspelled.</string>
+    <string name="restore_phrase_other">This phrase belongs to another identity, not to the one in this backup.</string>
+    <string name="restore_phrase_done">Connections resumed. Your students’ phones will send their days again.</string>
+    <string name="coach_broken_state">The connection with %1$s can’t continue on this phone: it was restored without its keys. Ask %1$s to invite you again.</string>
+    <string name="more_coach_broken">Connection broken</string>
+    <string name="more_coach_keys">Recovery phrase needed</string>
+    <string name="accept_replaces">%1$s says this is a new connection because the old one was lost. The app can’t prove it is the same person: check with %1$s outside the app before you accept. Accepting replaces your connection with %2$s.</string>
+    <string name="student_invite_again_hint">Use Invite again if %1$s has a new phone or the connection stopped working. The new connection replaces this one when %1$s accepts.</string>
 </resources>

@@ -2,7 +2,9 @@
 
 ## Morning summary
 
-_In progress (Parts 1–6 done). This section is rewritten after every part._
+**All seven parts are done:** one server PR and eight stacked app PRs, all open, none merged, CI green (table
+below). The only gap is the phone: it is locked, so every phone check is a hand test (below). Nothing was installed
+or changed on it.
 
 ### Devices
 
@@ -12,11 +14,14 @@ _In progress (Parts 1–6 done). This section is rewritten after every part._
   an in-app backup before the first install of the new schema, and that needs the app open, **nothing was installed on
   the phone and no phone setting was changed**. Its diary is untouched (app 0.1, installed 2026-12-15). Every phone
   check is in "Hand tests" below.
-- Coach: emulator `Pixel_7_API_35` (emulator-5554, RU). Student: emulator `Pixel_API_31` (emulator-5556), used from
-  Part 4 on. Both use `adb reverse tcp:8080 tcp:8080` and a debug build made with
-  `-PAPP_API_BASE_URL=http://localhost:8080`.
-- Local server: `feat/relay-server` (PR #52) on port 8080, Postgres 16 in Docker container `nutri-s401-pg`
-  (127.0.0.1:55441, database `nutri_bot`).
+- **State now:** coach "Maria" on emulator `Pixel_7_API_35` (emulator-5554, RU), student "Anna" on emulator
+  `Pixel_API_31` (emulator-5556, RU), connected with "Full diary", one plan sent and received. Both run the debug
+  build of the last PR (`-PAPP_API_BASE_URL=http://localhost:8080`) with `adb reverse tcp:8080 tcp:8080`. Both
+  emulators' apps were wiped and restored from their own backups in Part 7 (emulators only, as the prompt allows).
+- Local server: `feat/relay-server` (PR #52) on port 8080, started from a copy of its jar
+  (`%TEMP%\s401-server.jar`, logs `%TEMP%\s401-server.log`) so `mvn clean` can run; Postgres 16 in Docker
+  container `nutri-s401-pg` (127.0.0.1:55441, database `nutri_bot`). Four dev foods were added to that local database
+  only (oats, bananas, chicken breast, rice), because it had no food data for the plan editor's search.
 - Emulator settings changed for the EN 200 % screenshots (font scale 2.0, app language EN) were set back (1.0, RU).
 
 ### PRs (merge order)
@@ -30,8 +35,9 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 3 | App crypto core, relay client, real-server test | [#53](https://github.com/balmasov/nutri-track-bot/pull/53) | `feat/app-p2-crypto-core` | `feat/app-p2-design` | green |
 | 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
 | 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | green |
-| 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | see PR |
-| 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | see PR |
+| 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | green |
+| 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
+| 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -124,6 +130,35 @@ Part 6 with the coach (emulator-5554, "Maria") and the student (emulator-5556, "
 
 Screenshots: `docs/screenshots/stage4/p6-*.png`.
 
+Part 7, restore on a new installation, **emulators only** (the phone's app was never touched):
+- **Coach with the phrase (emulator-5554, Maria):** in-app backup to a file in Downloads, then `pm clear` of the
+  emulator's app, then "Restore from a backup" on the welcome screen. More said "Recovery phrase needed", the Students
+  tab was gone, and nothing went to the relay. Coach and sharing showed the card; a wrong phrase was refused with a
+  message; the real phrase restored the keys (same device id). The student list came back with "nothing logged today"
+  (the students' days are not in the backup); once Anna's app polled (answering `resync_request` with a complete day
+  sync), Maria's list showed "Full diary · today 754 kcal" again. The plan came back as "Sent … · received".
+- **Student without the phrase (emulator-5556, Anna; she also has coach features, so she was asked):** backup, `pm
+  clear`, restore, "I don't have it" → confirmation → "The connection with Maria can't continue on this phone … Ask
+  Maria to invite you again" with "Remove the connection"; the diary and the received plan ("Eaten as planned") stayed.
+  Maria: Access → Invite again (the new hint says when to use it) → Anna opened the link: no warning (same coach),
+  accepted with "Full diary" → Maria's list had one Anna again, with today's 754 kcal and the plan moved over to the
+  new connection.
+- Checked in tests, not on a device: a coach without the phrase (`P2RestoreTest`: plans and templates stay, every
+  student broken, a new invite carries `renew`, the student's phone warns and replaces the old coach); the warning on
+  the accept screen and the broken texts (`RestoreScreensTest`).
+- Found while testing: wiping the app also drops its language choice (it is kept by Android, not in the app's data or
+  the backup). Both emulators were set back to Russian.
+
+**Phone-lost table (UX 6.5), cell by cell:**
+
+| Who | With backup and phrase | With backup, no phrase | With nothing |
+|---|---|---|---|
+| Student | Same path as the coach row (`restoreWithPhrase`); its days go as a complete sync because `p2_day_sent` is not in the backup (`P2DaysTest`) | Device (Anna) + `P2RestoreTest`: broken at once when no phrase was ever confirmed; diary and plans stay; Invite again mends it | A fresh install: the coach uses Invite again (now offered for every student) |
+| Coach | Device (Maria) + `P2RestoreTest`: same id, connections resume, students re-send | `P2RestoreTest`: plans, templates and the student list stay, all broken; after a new phrase, Invite again; the student is warned and the old coach replaced | A fresh identity and plain invites: each student must leave the old coach first (no student list, so no Invite again) |
+| Regular user | Not affected by P2 (backup tests of stage 3) | same | same |
+
+Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the phrase screen blocks screenshots).
+
 ### Hand tests for you
 
 1. **Phone, before anything else:** open the app, More → Backup and export → make a backup to a file. Then install the
@@ -162,8 +197,17 @@ Screenshots: `docs/screenshots/stage4/p6-*.png`.
     that draft (it asks first).
 18. Phone at 200 % font in English: the Plan tab, the editor with a long food name, and the targets dialog are
     readable and scroll.
+19. On the coach phone, open a student → Access: the "Invite again" hint reads well. Do not tap it unless you mean it
+    (the student would get a new invite to accept).
+20. Only when you really move to a new phone: restore the backup there, then Coach and sharing → Enter recovery
+    phrase. Do not keep using the old phone afterwards: both would read the same mailbox (open question 38).
 
-### Open questions (most important first)
+### Open questions (most important first: see the next line)
+
+They are numbered in the order they came up. The ones that matter most, in order: **1** (binding the student's keys),
+**35** (a new connection that replaces a coach), **38** (one identity on two installations), **24** (a sent plan
+cannot be withdrawn), **2** (reading an invite before consent), **32** (when missing keys are detected), **5**
+(polling without push).
 
 1. **Binding the student's keys to the invite.** Decided: the coach opens `invite_accept` with the box key the
    server reports for the sender and accepts it only with a valid `proof` keyed by the invite token
@@ -259,6 +303,32 @@ Screenshots: `docs/screenshots/stage4/p6-*.png`.
     (source "user"), not linked to the food database, because the student's phone may not have that food. Confirm or
     change.
 
+32. **When the app checks for missing keys.** Decided: after every restore and at every start, because Android's own
+    backup can bring the database back without the Keystore key, which looks exactly like a restore. Nothing goes to
+    the relay while the keys are missing. Confirm or change.
+33. **A restored student without a phrase.** Decided: a phone that never confirmed a phrase (a student without coach
+    features) is marked broken at once, without a card, because there is no phrase it could enter. Confirm or change.
+34. **"Invite again" for every student.** Decided: shown on Access for every student, with "Use Invite again if Anna
+    has a new phone or the connection stopped working", because a student who lost the keys still looks connected on
+    the coach's side, and the UX 6.5 table needs the coach to re-invite. Confirm or change.
+35. **A new connection that replaces a coach on another device.** Decided: an "Invite again" invite carries `renew`; a
+    student whose coach is on another device (broken, or `renew` set) sees a red warning, "… check with Maria outside
+    the app before you accept. Accepting replaces your connection with …", and accepting moves the received plans to
+    the new connection and sends `leave_coach` to the old device, because UX 6.5 says the student must be told to
+    confirm outside the app. Without `renew` a second coach still has to wait until the student leaves. Confirm or
+    change.
+36. **A coach who starts with nothing.** Decided: a fresh identity and plain invites; each student must leave the old
+    coach first, because without the student list the app cannot know which connection an invite replaces. Confirm or
+    change.
+37. **Lost devices on the server.** Decided: a device whose keys were lost stays registered (id, public keys,
+    last-seen date) and its mailbox empties after 30 days; nobody can sign in as it. A cleanup of devices unseen for,
+    say, 180 days is P3. Confirm or change.
+38. **The same identity on two installations** (restored with the phrase on a new phone while the old one still runs).
+    Decided: not detected; both would read one mailbox and each would miss what the other acknowledged, because the
+    server cannot tell two copies of one key apart. Device linking (UX 6.5) is the real answer and is P3. Confirm or
+    change.
+
+
 ## Log per part
 
 ### Part 1: design doc + server relay
@@ -321,3 +391,16 @@ Screenshots: `docs/screenshots/stage4/p6-*.png`.
   sharing.
 - `P2PlansTest` (10), `PlanScreensTest` (3).
 - Local CI: 458 shared JVM tests and 254 app host tests, 0 skipped.
+
+### Part 7: restore (PR #58)
+
+- Shared: `P2Service.checkKeys` (after a restore and at start), `restoreWithPhrase` (`resync_request` to every active
+  student; the student answers with a complete day sync in the same poll), `withoutPhrase` (everything broken, the
+  identity cleared, plans, templates and the student list kept); `renew` in the invite payload; a replaced coach or
+  student hands its plans to the new connection; removing a broken coach connection works without an identity.
+- App: "Recovery phrase needed" card in Coach and sharing and in the More row, the phrase screen (one field, blocks
+  screenshots), "Continue without the phrase?", the broken text for a student, the warning on the accept screen,
+  "Invite again" for every student.
+- `P2RestoreTest` (6), `RestoreScreensTest` (4), `InviteScreensTest` updated.
+- Design doc: restore rules and `renew` (also copied to the server PR).
+- Local CI: 464 shared JVM tests and 258 app host tests, 0 skipped.

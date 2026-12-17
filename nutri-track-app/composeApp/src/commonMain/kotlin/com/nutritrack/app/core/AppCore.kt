@@ -72,6 +72,11 @@ class AppCore(
         _changes.update { it + 1 }
         refreshAppearance()
         firstRun.restored()
+        // The backup brings the identity but never its keys.
+        scope.launch {
+            runCatching { withContext(Dispatchers.Default) { core.p2.checkKeys() } }
+            refreshP2()
+        }
         // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,
         // the pack downloads that run or wait included.
         scope.launch {
@@ -137,6 +142,8 @@ class AppCore(
         refreshAppearance()
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
+            // Android's own backup can bring the database back without the Keystore key that wraps the seed.
+            runCatching { withContext(Dispatchers.Default) { core.p2.checkKeys() } }
             firstRun.refresh()
             changed()
             pollRelay()

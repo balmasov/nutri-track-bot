@@ -6,7 +6,9 @@ import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.level_full
 import com.nutritrack.app.resources.level_plans_only
 import com.nutritrack.app.resources.level_totals
+import com.nutritrack.app.resources.more_coach_broken
 import com.nutritrack.app.resources.more_coach_gone
+import com.nutritrack.app.resources.more_coach_keys
 import com.nutritrack.app.resources.more_coach_off
 import com.nutritrack.app.resources.more_coach_on
 import com.nutritrack.app.resources.more_coach_setup
@@ -23,7 +25,9 @@ import com.nutritrack.shared.p2.envelope.AccessLevel
 fun coachRowState(p2: P2Status): String {
     val coach = p2.coach
     return when {
+        p2.identity?.keysMissing == true -> stringResource(Res.string.more_coach_keys)
         p2.coachActive -> stringResource(Res.string.more_coach_on)
+        coach != null && coach.state == ContactState.BROKEN -> stringResource(Res.string.more_coach_broken)
         coach != null && !coach.reachable -> stringResource(Res.string.more_coach_gone)
         coach != null -> stringResource(
             Res.string.more_coach_student,

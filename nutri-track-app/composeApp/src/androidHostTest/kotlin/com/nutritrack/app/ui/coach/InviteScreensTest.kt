@@ -134,13 +134,15 @@ class InviteScreensTest {
         compose.onNodeWithText("Anna receives plans and doesn’t share a diary.").assertExists()
 
         compose.onNodeWithText("Access").performClick()
-        compose.onNodeWithText("Remove student").performClick()
+        compose.onNodeWithText("Use Invite again if Anna has a new phone", substring = true).assertExists()
+        compose.onNodeWithText("Remove student").performScrollTo().performClick()
         compose.onNodeWithText("Remove Anna?").assertExists()
         compose.onAllNodesWithText("Remove student").onLast().performClick()
         assertEquals(1, removed)
 
         state = state.copy(status = StudentStatus.Broken, day = DayTab.NoDiary)
-        compose.onNodeWithText("Invite again").performClick()
+        compose.onNodeWithText("Use Invite again", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Invite again").performScrollTo().performClick()
         assertEquals(1, again)
     }
 
