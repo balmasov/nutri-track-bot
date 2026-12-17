@@ -96,7 +96,7 @@ coach. "Invite again" makes a new token.
 `docs/api/app-relay-api.yaml`. The food API's guard (no bodies, no identity) does not apply under `/relay`; the
 relay has its own guard with the same logging rule.
 
-### 3.1 Tables (Flyway `V10__relay.sql`, schema `nutri_bot`)
+### 3.1 Tables (Flyway `V11__relay.sql`, schema `nutri_bot`; `V10` is taken on `master`)
 
 | Table | Columns |
 |---|---|
@@ -137,6 +137,17 @@ Rules:
   `Retry-After`.
 - **Retention** (db-scheduler recurring task `relay-cleanup`, hourly): unacked messages after 30 days, invites after
   their expiry (7 days), expired tokens and challenges. `last_seen_on` is a date only.
+- **Request size:** a request body is at most 6 MiB (`413 request_too_large`) and must carry `Content-Length`
+  (`411 length_required`), so the size is checked before the body is read. 50 messages of the largest size do not
+  fit: the client sends at most 4 MB of raw envelopes per request. A page of `GET /messages` also ends after about
+  4 MiB of ciphertext (always at least one message) with `more: true`.
+- **Other errors:** `400 bad_request` (malformed JSON, field, parameter; base64 with `=` padding), `400 too_large`
+  (invite payload), `401 unauthorized` (missing or bad token, `WWW-Authenticate: Bearer`), `401 bad_signature`,
+  `414 uri_too_long`, `429 rate_limited`. A malformed send is refused whole with `400`; per-item errors are only
+  `unknown_recipient`, `mailbox_full` and `too_large`. An expired invite answers `410` until the hourly cleanup,
+  `404` after it. A challenge is used up by any token attempt.
+- **Not checked by the server:** that a device id is the BLAKE2b hash of its sign key (the JDK has no BLAKE2b);
+  clients check it (§3.4).
 - **Logging:** method, path template, status and latency. Never a body, a header, a device id, a token or an
   address. A test checks the log output of a full relay flow for bodies, ids and tokens.
 

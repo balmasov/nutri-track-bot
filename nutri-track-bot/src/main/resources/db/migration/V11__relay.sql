@@ -1,6 +1,6 @@
 -- App stage 4 (S4-01): the end-to-end-encrypted mailbox relay for coach and student (P2-DESIGN.md §3).
 -- The server stores only random device ids, public keys, opaque padded ciphertext and dates. No names, no
--- diary data, no client addresses. (The design names this migration V10; V10 was already taken.)
+-- diary data, no client addresses.
 --
 -- Every row hangs off relay_device with ON DELETE CASCADE: "Turn off" (DELETE /devices/me) removes the device,
 -- its mailbox, tokens, challenges and invites. relay_message.sender is not a foreign key: a message stays
