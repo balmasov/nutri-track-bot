@@ -26,7 +26,13 @@ public final class RelayDto {
     public record Challenge(String nonce, long expiresAt) {
     }
 
-    public record TokenRequest(String deviceId, String nonce, String sig) {
+    /**
+     * @param installationId 16 random bytes of this installation (base64url); null only for the first login
+     *                       format, accepted while no installation is active for the device
+     * @param claim          true: make this installation the active one (restore with the phrase, "Use it on
+     *                       this phone instead"); signed with the rest
+     */
+    public record TokenRequest(String deviceId, String nonce, String installationId, Boolean claim, String sig) {
     }
 
     public record Token(String token, long expiresAt) {

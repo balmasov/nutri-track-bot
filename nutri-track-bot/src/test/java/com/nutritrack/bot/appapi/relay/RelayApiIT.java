@@ -232,7 +232,7 @@ class RelayApiIT {
 
         String nonce = challenge(device);
         Map<String, Object> forged = tokenRequest(device, nonce);
-        forged.put("sig", RelayCrypto.b64(other.sign("nt-relay-auth-v1\n" + device.id() + "\n" + nonce)));
+        forged.put("sig", other.authSig(nonce, device.installation(), false));
         assertError(post("/auth/token", null, forged), 401, "bad_signature");
         assertError(post("/auth/token", null, tokenRequest(device, nonce)), 401, "bad_challenge");
 
@@ -249,6 +249,88 @@ class RelayApiIT {
 
         // a nonce that was never issued
         assertError(post("/auth/token", null, tokenRequest(device, RelayCrypto.b64(new byte[32]))), 401, "bad_challenge");
+    }
+
+    @Test
+    void theFirstInstallationIsActiveAndAnotherIsSupersededUntilItClaims() {
+        TestDevice device = new TestDevice();
+        register(device);
+        String first = device.installation();
+        String second = TestDevice.newInstallation();
+
+        String firstToken = login(device);
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(first));
+        // the same installation again: fine, and its earlier token stays valid
+        String firstAgain = login(device);
+        assertThat(get("/messages", firstToken).status()).isEqualTo(200);
+
+        // the same identity on another installation (a restore on another phone)
+        assertError(post("/auth/token", null, tokenRequest(device, challenge(device), second, false)), 409, "superseded");
+        assertThat(get("/messages", firstToken).status()).isEqualTo(200);
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(first));
+
+        // ... until it claims the device: the first installation's sessions end
+        Response claimed = post("/auth/token", null, tokenRequest(device, challenge(device), second, true));
+        assertThat(claimed.status()).isEqualTo(200);
+        String secondToken = claimed.json().get("token").asText();
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(second));
+        assertError(get("/messages", firstToken), 401, "unauthorized");
+        assertError(get("/messages", firstAgain), 401, "unauthorized");
+        assertThat(get("/messages", secondToken).status()).isEqualTo(200);
+        assertError(post("/auth/token", null, tokenRequest(device, challenge(device), first, false)), 409, "superseded");
+        // a claim from the active installation changes nothing
+        Response again = post("/auth/token", null, tokenRequest(device, challenge(device), second, true));
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(get("/messages", secondToken).status()).isEqualTo(200);
+
+        // "Use it on this phone instead" on the first one
+        assertThat(post("/auth/token", null, tokenRequest(device, challenge(device), first, true)).status()).isEqualTo(200);
+        assertError(get("/messages", secondToken), 401, "unauthorized");
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(first));
+    }
+
+    @Test
+    void theInstallationAndTheClaimAreSignedAndWellFormed() {
+        TestDevice device = new TestDevice();
+        register(device);
+        login(device);
+        String other = TestDevice.newInstallation();
+
+        // a login signature turned into a claim
+        String nonce = challenge(device);
+        Map<String, Object> claim = tokenRequest(device, nonce, other, false);
+        claim.put("claim", true);
+        assertError(post("/auth/token", null, claim), 401, "bad_signature");
+        // another installation id under the active one's signature
+        String next = challenge(device);
+        Map<String, Object> swapped = tokenRequest(device, next, device.installation(), false);
+        swapped.put("installationId", other);
+        assertError(post("/auth/token", null, swapped), 401, "bad_signature");
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(device.installation()));
+
+        assertError(post("/auth/token", null, tokenRequest(device, challenge(device), RelayCrypto.b64(new byte[15]), false)),
+                400, "bad_request");
+        assertError(post("/auth/token", null, tokenRequest(device, challenge(device), device.installation() + "=", false)),
+                400, "bad_request");
+        Map<String, Object> claimWithoutInstallation = tokenRequestV1(device, challenge(device));
+        claimWithoutInstallation.put("claim", true);
+        assertError(post("/auth/token", null, claimWithoutInstallation), 400, "bad_request");
+    }
+
+    @Test
+    void theFirstLoginFormatWorksOnlyUntilAnInstallationIsActive() {
+        TestDevice device = new TestDevice();
+        register(device);
+        Response old = post("/auth/token", null, tokenRequestV1(device, challenge(device)));
+        assertThat(old.status()).isEqualTo(200);
+        assertThat(activeInstallation(device)).isNull();
+        String oldToken = old.json().get("token").asText();
+
+        // the first login with an installation id sets it and ends the sessions of the old format
+        login(device);
+        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(device.installation()));
+        assertError(get("/messages", oldToken), 401, "unauthorized");
+        assertError(post("/auth/token", null, tokenRequestV1(device, challenge(device))), 409, "superseded");
     }
 
     @Test
@@ -808,7 +890,8 @@ class RelayApiIT {
 
         // the request schemas name the fields the tests (as a client) send
         assertThat(properties(schemas, "RegisterRequest")).containsExactlyElementsOf(registerRequest(fresh).keySet());
-        assertThat(properties(schemas, "TokenRequest")).containsExactlyElementsOf(tokenRequest(fresh, nonce).keySet());
+        assertThat(properties(schemas, "TokenRequest")).containsExactlyElementsOf(
+                tokenRequest(fresh, nonce, fresh.installation(), true).keySet());
         assertThat(properties(schemas, "OutgoingMessage")).containsExactlyElementsOf(message(bob.id(), new byte[1]).keySet());
     }
 
@@ -870,11 +953,33 @@ class RelayApiIT {
     }
 
     private static Map<String, Object> tokenRequest(TestDevice device, String nonce) {
+        return tokenRequest(device, nonce, device.installation(), false);
+    }
+
+    private static Map<String, Object> tokenRequest(TestDevice device, String nonce, String installation, boolean claim) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("deviceId", device.id());
         request.put("nonce", nonce);
-        request.put("sig", device.authSig(nonce));
+        request.put("installationId", installation);
+        if (claim) {
+            request.put("claim", true);
+        }
+        request.put("sig", device.authSig(nonce, installation, claim));
         return request;
+    }
+
+    /** The first login format: no installation id. */
+    private static Map<String, Object> tokenRequestV1(TestDevice device, String nonce) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("deviceId", device.id());
+        request.put("nonce", nonce);
+        request.put("sig", device.authSigV1(nonce));
+        return request;
+    }
+
+    private byte[] activeInstallation(TestDevice device) {
+        return jdbc.queryForObject("SELECT installation_id FROM nutri_bot.relay_device WHERE device_id = ?",
+                byte[].class, device.id());
     }
 
     private String login(TestDevice device) {

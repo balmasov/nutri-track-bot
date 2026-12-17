@@ -21,6 +21,8 @@ final class TestDevice {
     private final KeyPair keys;
     private final String id;
     private final byte[] boxKey = RelayCrypto.randomBytes(32);
+    /** This installation of the app (a restore on another phone is another TestDevice-like installation id). */
+    private final String installation = newInstallation();
 
     TestDevice() {
         this(randomId());
@@ -76,7 +78,21 @@ final class TestDevice {
         return RelayCrypto.b64(sign("nt-relay-register-v1\n" + id + "\n" + signKeyB64() + "\n" + boxKeyB64()));
     }
 
-    String authSig(String nonce) {
+    static String newInstallation() {
+        return RelayCrypto.b64(RelayCrypto.randomBytes(16));
+    }
+
+    String installation() {
+        return installation;
+    }
+
+    /** The first login format, without an installation id. */
+    String authSigV1(String nonce) {
         return RelayCrypto.b64(sign("nt-relay-auth-v1\n" + id + "\n" + nonce));
+    }
+
+    String authSig(String nonce, String installationId, boolean claim) {
+        return RelayCrypto.b64(sign("nt-relay-auth-v2\n" + id + "\n" + nonce + "\n" + installationId + "\n"
+                + (claim ? "claim" : "login")));
     }
 }

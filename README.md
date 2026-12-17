@@ -572,7 +572,9 @@ with a token that only travels in the coach's QR code or link, never to the serv
 - **What the server keeps:** device ids and public keys until the phone turns coach features off
   (`DELETE /devices/me` deletes the device with its mailbox, tokens and invites), each message until it is
   acknowledged (at most `RELAY_MESSAGE_RETENTION`, 30 days), invites until used or expired (7 days), the SHA-256 of
-  tokens, and the **day** (a date, not a time) a device was last active.
+  tokens, the **day** (a date, not a time) a device was last active, and the random id of the device's active
+  installation of the app: a login signs it, so the same identity restored on a second phone is noticed
+  (`409 superseded` for the other one, until a signed claim moves the device back).
 - **Limits:** a message is at most 256 KiB, a mailbox holds at most `RELAY_MAILBOX_MAX_MESSAGES` (1 000) messages and
   `RELAY_MAILBOX_MAX_SIZE` (32 MiB), a request at most `RELAY_MAX_REQUEST_SIZE` (6 MiB). Rate limits: calls without a
   token (register, challenge, token, read invite) per client address, `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE` (30) with

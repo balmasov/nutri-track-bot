@@ -1054,4 +1054,24 @@
     <string name="more_coach_keys">Recovery phrase needed</string>
     <string name="accept_replaces">%1$s says this is a new connection because the old one was lost. The app can’t prove it is the same person: check with %1$s outside the app before you accept. Accepting replaces your connection with %2$s.</string>
     <string name="student_invite_again_hint">Use Invite again if %1$s has a new phone or the connection stopped working. The new connection replaces this one when %1$s accepts.</string>
+    <!-- Coach features (P2): moved to another phone, withdrawn plans -->
+    <string name="moved_title">Your coach connection moved to another phone</string>
+    <string name="moved_text">Since %1$s another phone uses this coach connection: it was restored there with the recovery phrase. This phone no longer sends or receives anything for it.</string>
+    <string name="moved_use">Use it on this phone instead</string>
+    <string name="moved_confirm_title">Use it on this phone?</string>
+    <string name="moved_confirm_text">The other phone stops at once and shows this message instead. What it received in the meantime does not come here: students are asked to send their days again. Do this only if the other phone is yours.</string>
+    <string name="moved_confirm">Use it here</string>
+    <string name="moved_done">The coach connection is on this phone again</string>
+    <string name="moved_pending">The server is not reachable. This phone takes over as soon as it is.</string>
+    <string name="more_coach_moved">Moved to another phone</string>
+    <string name="plan_withdraw">Withdraw plan</string>
+    <string name="plan_withdraw_title">Withdraw the plan?</string>
+    <string name="plan_withdraw_text">The plan disappears from %1$s’s diary from today on. Meals already eaten or skipped stay, and so do the days before. You can send it again later.</string>
+    <string name="plan_withdraw_confirm">Withdraw</string>
+    <string name="plan_withdrawn">Plan withdrawn</string>
+    <string name="plan_status_withdrawn">Withdrawn on %1$s</string>
+    <string name="plan_send_again">Send again</string>
+    <string name="plan_withdrawn_by_coach">Withdrawn by the coach on %1$s</string>
+    <!-- Coach features (P2): the installation id the server sees -->
+    <string name="server_sees_install">a random ID for this installation of the app, so it notices when your coach connection is restored on another phone</string>
 </resources>

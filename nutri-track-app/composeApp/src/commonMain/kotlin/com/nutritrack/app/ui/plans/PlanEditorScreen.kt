@@ -89,6 +89,7 @@ import com.nutritrack.app.resources.plan_planned
 import com.nutritrack.app.resources.plan_remove_dish
 import com.nutritrack.app.resources.plan_save_template
 import com.nutritrack.app.resources.plan_send
+import com.nutritrack.app.resources.plan_send_again
 import com.nutritrack.app.resources.plan_sent
 import com.nutritrack.app.resources.plan_set_day_target
 import com.nutritrack.app.resources.plan_set_targets
@@ -98,6 +99,8 @@ import com.nutritrack.app.resources.plan_status_changes
 import com.nutritrack.app.resources.plan_targets_title
 import com.nutritrack.app.resources.plan_template_saved
 import com.nutritrack.app.resources.plan_too_big
+import com.nutritrack.app.resources.plan_withdraw
+import com.nutritrack.app.resources.plan_withdrawn
 import com.nutritrack.app.ui.addfood.IngredientPicker
 import com.nutritrack.app.ui.addfood.IngredientPickerScreen
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
@@ -161,6 +164,16 @@ internal suspend fun com.nutritrack.app.core.AppCore.sendPlan(planId: String, ho
     }
 }
 
+/** Withdraws a sent plan (`plan_withdraw`) and says so; polls so it goes at once. */
+internal suspend fun com.nutritrack.app.core.AppCore.withdrawPlan(planId: String, host: androidx.compose.material3.SnackbarHostState) {
+    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { core.p2.plans.withdraw(planId) }
+    changed()
+    if (result == P2Plans.WithdrawResult.WITHDRAWN) {
+        pollRelay()
+        host.showSnackbar(getString(Res.string.plan_withdrawn))
+    }
+}
+
 @Composable
 fun PlanEditorRoute(planId: String, onBack: () -> Unit, onAddFood: (day: Int, meal: Meal) -> Unit) {
     val app = LocalAppCore.current
@@ -185,6 +198,7 @@ fun PlanEditorRoute(planId: String, onBack: () -> Unit, onAddFood: (day: Int, me
         onDay = { day = it },
         onEdit = { change -> app.write({ p2.plans.edit(planId, change) }) },
         onSend = { app.scope.launch { app.sendPlan(planId, host) } },
+        onWithdraw = { app.scope.launch { app.withdrawPlan(planId, host) } },
         onDiscard = { app.write({ p2.plans.discardDraft(planId) }) },
         onSaveTemplate = { name ->
             app.scope.launch {
@@ -235,6 +249,7 @@ private sealed interface EditorDialog {
     data object Settings : EditorDialog
     data object SaveTemplate : EditorDialog
     data object Discard : EditorDialog
+    data object Withdraw : EditorDialog
 }
 
 /**
@@ -255,17 +270,21 @@ fun PlanEditorScreen(
     onSaveTemplate: (String) -> Unit,
     onAddFood: (Meal) -> Unit,
     onBack: () -> Unit,
+    onWithdraw: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     val body = plan.body
-    val unsent = plan.status == P2Plans.Status.Draft || (plan.status as? P2Plans.Status.Sent)?.changes == true
+    val unsent = plan.status.unsent
+    val again = plan.status is P2Plans.Status.Withdrawn && !unsent
     var dialog by remember { mutableStateOf<EditorDialog?>(null) }
     var menu by remember { mutableStateOf(false) }
     val planDay = body.day(day)
     Scaffold(
         topBar = {
             NutriTopAppBar(body.name, onBack = onBack, actions = {
-                TextButton(onClick = onSend, enabled = unsent && canSend) { Text(stringResource(Res.string.plan_send)) }
+                TextButton(onClick = onSend, enabled = (unsent || again) && canSend) {
+                    Text(stringResource(if (again) Res.string.plan_send_again else Res.string.plan_send))
+                }
                 Box {
                     TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.plan_menu)) { menu = true }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -274,6 +293,9 @@ fun PlanEditorScreen(
                         if (unsent) {
                             val discard = if (plan.status == P2Plans.Status.Draft) Res.string.plan_delete_draft else Res.string.plan_discard
                             DropdownMenuItem(text = { Text(stringResource(discard)) }, onClick = { menu = false; dialog = EditorDialog.Discard })
+                        }
+                        if (plan.status is P2Plans.Status.Sent && canSend) {
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.plan_withdraw)) }, onClick = { menu = false; dialog = EditorDialog.Withdraw })
                         }
                     }
                 }
@@ -286,7 +308,7 @@ fun PlanEditorScreen(
                 listOfNotNull(
                     stringResource(Res.string.plan_for_student, studentName),
                     planStatusText(plan.status),
-                    if ((plan.status as? P2Plans.Status.Sent)?.changes == true) stringResource(Res.string.plan_status_changes) else null,
+                    if (plan.status.hasChanges) stringResource(Res.string.plan_status_changes) else null,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -397,6 +419,7 @@ fun PlanEditorScreen(
                 dismissButton = { TextButton(onClick = close) { Text(stringResource(Res.string.coach_cancel)) } },
             )
         }
+        EditorDialog.Withdraw -> WithdrawPlanDialog(studentName, onWithdraw, onDismiss = close)
         EditorDialog.SaveTemplate -> MealNameDialog(
             title = stringResource(Res.string.plan_save_template),
             initialName = body.name,

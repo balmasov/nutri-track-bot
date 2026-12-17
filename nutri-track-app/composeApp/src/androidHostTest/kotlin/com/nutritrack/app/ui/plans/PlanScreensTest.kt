@@ -117,6 +117,72 @@ class PlanScreensTest {
     }
 
     @Test
+    fun aSentPlanCanBeWithdrawnAfterAQuestionAndSentAgain() {
+        var sent = 0
+        var withdrawn = 0
+        var plan by mutableStateOf(
+            PlanSummary("p", "December", start, LocalDate(2026, 12, 22), P2Plans.Status.Sent(SENT_AT, received = true, receivedAt = SENT_AT, changes = false)),
+        )
+        compose.setContent {
+            NutriTheme {
+                PlanPart(plan, "Anna", canSend = true, onNew = {}, onEdit = {}, onSend = { sent++ }, onSaveTemplate = {}, onWithdraw = { withdrawn++ })
+            }
+        }
+        compose.onNodeWithText("Withdraw plan").performClick()
+        compose.onNodeWithText("Withdraw the plan?").assertExists()
+        compose.onNodeWithText("Anna’s diary from today on", substring = true).assertExists()
+        assertEquals(0, withdrawn)
+        compose.onNodeWithText("Withdraw").performClick()
+        assertEquals(1, withdrawn)
+
+        plan = plan.copy(status = P2Plans.Status.Withdrawn(SENT_AT, LocalDate(2026, 12, 18), changes = false))
+        compose.onNodeWithText("Withdrawn on", substring = true).assertExists()
+        compose.onNodeWithText("Withdraw plan").assertDoesNotExist()
+        compose.onNodeWithText("Send again").performClick()
+        assertEquals(1, sent)
+
+        // With unsent changes, Send sends them (and ends the withdrawal).
+        plan = plan.copy(status = P2Plans.Status.Withdrawn(SENT_AT, LocalDate(2026, 12, 18), changes = true))
+        compose.onNodeWithText("Changes not sent yet").assertExists()
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(2, sent)
+    }
+
+    @Test
+    fun theEditorMenuWithdrawsASentPlanAndSendsAWithdrawnOneAgain() {
+        val body = PlanEdits.empty("p", "December", start, 3).addDish(1, Meal.BREAKFAST, oats)
+        var withdrawn = 0
+        var status by mutableStateOf<P2Plans.Status>(P2Plans.Status.Sent(SENT_AT, received = true, receivedAt = SENT_AT, changes = false))
+        compose.setContent {
+            NutriTheme {
+                PlanEditorScreen(
+                    plan = P2Plans.CoachPlan("p", "anna", body, status), studentName = "Anna", canSend = true, day = 1,
+                    onDay = {}, onEdit = {}, onSend = {}, onDiscard = {}, onSaveTemplate = {},
+                    onAddFood = {}, onBack = {}, onWithdraw = { withdrawn++ },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Plan menu").performClick()
+        compose.onNodeWithText("Withdraw plan").performClick()
+        compose.onNodeWithText("Withdraw").performClick()
+        assertEquals(1, withdrawn)
+
+        status = P2Plans.Status.Withdrawn(SENT_AT, LocalDate(2026, 12, 18), changes = false)
+        compose.onNodeWithText("Send again").assertIsEnabled()
+        compose.onNodeWithText("Withdrawn on", substring = true).assertExists()
+    }
+
+    @Test
+    fun aMealKeptFromAWithdrawnPlanSaysSo() {
+        val planned = P2Plans.PlannedMeal(Meal.BREAKFAST, PlanBody.DISHES, listOf(oats), null, P2Plans.MealState.EATEN, LocalDate(2026, 12, 16))
+        compose.setContent {
+            NutriTheme { PlannedBlock(planned, enabled = true, onAte = {}, onEdit = {}, onSkip = {}, onUndo = {}) }
+        }
+        compose.onNodeWithText("Eaten as planned").assertExists()
+        compose.onNodeWithText("Withdrawn by the coach on", substring = true).assertExists()
+    }
+
+    @Test
     fun aPlannedMealOffersOneActionAndThenUndo() {
         var ate = 0
         var skipped = 0

@@ -21,6 +21,7 @@ import com.nutritrack.shared.p2.envelope.PlanBody
 import com.nutritrack.shared.p2.envelope.PlanDay
 import com.nutritrack.shared.p2.envelope.PlanDish
 import com.nutritrack.shared.p2.envelope.PlanReceivedBody
+import com.nutritrack.shared.p2.envelope.PlanWithdrawBody
 import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
 
@@ -55,6 +56,18 @@ class P2Plans internal constructor(
          * newer draft is waiting to be sent.
          */
         data class Sent(val sentAt: Long, val received: Boolean, val receivedAt: Long?, val changes: Boolean) : Status
+
+        /**
+         * Sent, then taken back on [on] (at [at]): the student's phone drops it from that day on. "Send again" sends
+         * it as a new version; [changes]: a draft is waiting, and that is what goes.
+         */
+        data class Withdrawn(val at: Long, val on: LocalDate, val changes: Boolean) : Status
+
+        /** A newer draft is waiting while an earlier version is with the student (or was withdrawn). */
+        val hasChanges: Boolean get() = (this as? Sent)?.changes == true || (this as? Withdrawn)?.changes == true
+
+        /** Something here was not sent yet: a new plan, or changes after a send. */
+        val unsent: Boolean get() = this == Draft || hasChanges
     }
 
     data class CoachPlan(val planId: String, val studentId: String, val body: PlanBody, val status: Status)
@@ -67,8 +80,12 @@ class P2Plans internal constructor(
     private fun coachPlan(row: P2_plan): CoachPlan? {
         val version = row.draft_version ?: row.sent_version ?: return null
         val body = content(row.plan_id, version) ?: return null
-        val status = when (val sent = row.sent_version) {
-            null -> Status.Draft
+        val withdrawnOn = row.withdrawn_on?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val sent = row.sent_version
+        val withdrawnAt = row.withdrawn_at
+        val status = when {
+            sent == null -> Status.Draft
+            withdrawnAt != null && withdrawnOn != null -> Status.Withdrawn(withdrawnAt, withdrawnOn, row.draft_version != null)
             else -> {
                 val received = (row.received_version ?: 0) >= sent
                 Status.Sent(row.sent_at ?: 0, received, row.received_at.takeIf { received }, row.draft_version != null)
@@ -125,14 +142,14 @@ class P2Plans internal constructor(
 
     /**
      * Queues the draft for the student (one envelope; the caller polls to send it now). The student's phone keeps
-     * the sent version until a newer one arrives.
+     * the sent version until a newer one arrives. A withdrawn plan without a draft is sent again as a new version.
      */
     suspend fun send(planId: String): SendResult {
         val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return SendResult.NOTHING_TO_SEND
-        val draft = row.draft_version ?: return SendResult.NOTHING_TO_SEND
-        val body = content(planId, draft) ?: return SendResult.NOTHING_TO_SEND
         val student = sync.contact(row.contact_id)?.takeIf { it.role == ContactRole.STUDENT && it.reachable }
             ?: return SendResult.NOT_CONNECTED
+        val draft = row.draft_version ?: againAfterWithdraw(row) ?: return SendResult.NOTHING_TO_SEND
+        val body = content(planId, draft) ?: return SendResult.NOTHING_TO_SEND
         try {
             sync.enqueue(student, MessageType.PLAN, PlanBody.serializer(), body) ?: return SendResult.NOT_CONNECTED
         } catch (e: EnvelopeException) {
@@ -144,6 +161,39 @@ class P2Plans internal constructor(
             q.deleteOlderPlanVersions(planId, draft)
         }
         return SendResult.SENT
+    }
+
+    /** "Send again" of a withdrawn plan: its last sent content as the next version, a draft until it is sent. */
+    private fun againAfterWithdraw(row: P2_plan): Long? {
+        if (row.withdrawn_at == null) return null
+        val sent = row.sent_version ?: return null
+        val body = content(row.plan_id, sent) ?: return null
+        val next = sent + 1
+        val now = now()
+        db.transaction {
+            q.putPlanVersion(row.plan_id, next, body.startDate, encode(body.copy(version = next.toInt())), now)
+            q.setPlanDraft(next, body.name, now, row.plan_id)
+        }
+        return next
+    }
+
+    enum class WithdrawResult { WITHDRAWN, NOT_CONNECTED, NOTHING_TO_WITHDRAW }
+
+    /**
+     * Takes a sent plan back (`plan_withdraw`, §4.2): the student's phone drops the planned meals of this plan from
+     * its today on that were neither eaten nor skipped; earlier days stay. A draft of changes stays a draft. The
+     * caller polls to send it now.
+     */
+    suspend fun withdraw(planId: String): WithdrawResult {
+        val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return WithdrawResult.NOTHING_TO_WITHDRAW
+        val sent = row.sent_version ?: return WithdrawResult.NOTHING_TO_WITHDRAW
+        if (row.withdrawn_at != null) return WithdrawResult.NOTHING_TO_WITHDRAW
+        val student = sync.contact(row.contact_id)?.takeIf { it.role == ContactRole.STUDENT && it.reachable }
+            ?: return WithdrawResult.NOT_CONNECTED
+        sync.enqueue(student, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody(planId, sent.toInt()))
+            ?: return WithdrawResult.NOT_CONNECTED
+        q.setPlanWithdrawn(at = now(), on = diary.today().toString(), planId = planId)
+        return WithdrawResult.WITHDRAWN
     }
 
     // templates (UX 3.10: snapshots) -------------------------------------------------------------------------------
@@ -170,7 +220,15 @@ class P2Plans internal constructor(
     /** A planned meal's state in the diary (UX 3.1). */
     enum class MealState { PLANNED, EATEN, SKIPPED }
 
-    data class PlannedMeal(val meal: Meal, val kind: String, val dishes: List<PlanDish>, val targets: com.nutritrack.shared.p2.envelope.Macros?, val state: MealState)
+    data class PlannedMeal(
+        val meal: Meal,
+        val kind: String,
+        val dishes: List<PlanDish>,
+        val targets: com.nutritrack.shared.p2.envelope.Macros?,
+        val state: MealState,
+        /** The coach withdrew the plan on this day (the meal stays because it was eaten or skipped). */
+        val withdrawnOn: LocalDate? = null,
+    )
 
     /** The plan for one date in the student's diary. */
     data class StudentDay(
@@ -182,6 +240,8 @@ class P2Plans internal constructor(
         val to: LocalDate,
         val day: PlanDay,
         val meals: List<PlannedMeal>,
+        /** The coach withdrew the plan on this day (this date is on or after it: only the meals done stay). */
+        val withdrawnOn: LocalDate? = null,
     ) {
         fun meal(meal: Meal): PlannedMeal? = meals.firstOrNull { it.meal == meal }
     }
@@ -192,11 +252,14 @@ class P2Plans internal constructor(
      */
     fun studentDay(date: LocalDate): StudentDay? {
         val (row, body) = studentPlans()
-            .filter { (_, body) -> body.dayOn(date) != null }
+            .filter { (row, body) -> body.dayOn(date) != null && covers(row, date) }
             .maxWithOrNull(compareBy<Pair<P2_plan, PlanBody>>({ it.second.startDate }, { it.first.received_at ?: 0 }))
             ?: return null
-        val day = body.dayOn(date) ?: return null
+        val planDay = body.dayOn(date) ?: return null
         val states = q.plannedMeals(row.plan_id, date.toString()).executeAsList().associate { it.meal to it.status }
+        // Withdrawn from this date on: only what was eaten or skipped stays, and the plan sets no targets.
+        val withdrawn = row.withdrawnFrom(date)
+        val day = if (withdrawn == null) planDay else planDay.copy(targets = null, meals = planDay.meals.filter { it.meal in states })
         val meals = day.meals.mapNotNull { m ->
             val meal = Meal.entries.firstOrNull { it.dbValue == m.meal } ?: return@mapNotNull null
             val state = when (states[m.meal]) {
@@ -204,14 +267,27 @@ class P2Plans internal constructor(
                 SKIPPED -> MealState.SKIPPED
                 else -> MealState.PLANNED
             }
-            PlannedMeal(meal, m.kind, m.dishes, m.targets, state)
+            PlannedMeal(meal, m.kind, m.dishes, m.targets, state, withdrawn)
         }
         val coach = sync.contact(row.contact_id)?.name
-        return StudentDay(row.plan_id, body.version, body.name, coach, body.start(), body.lastDate(), day, meals)
+        return StudentDay(row.plan_id, body.version, body.name, coach, body.start(), body.lastDate(), day, meals, withdrawn)
     }
 
+    /** The withdrawal day of this (student's) plan when [date] is on or after it; null otherwise. */
+    private fun P2_plan.withdrawnFrom(date: LocalDate): LocalDate? =
+        withdrawn_on?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.takeIf { date >= it }
+
+    /** A withdrawn plan still covers a date from its withdrawal on only where a meal was eaten or skipped. */
+    private fun covers(row: P2_plan, date: LocalDate): Boolean =
+        row.withdrawnFrom(date) == null || q.plannedMeals(row.plan_id, date.toString()).executeAsList().isNotEmpty()
+
+    /** A plan this phone received, and when the coach withdrew it (null: not withdrawn). */
+    data class ReceivedPlan(val body: PlanBody, val withdrawnOn: LocalDate?)
+
     /** The plans this phone received, newest start first (for "Coach and sharing"). */
-    fun studentPlanList(): List<PlanBody> = studentPlans().map { it.second }.sortedByDescending { it.startDate }
+    fun studentPlanList(): List<ReceivedPlan> = studentPlans()
+        .map { (row, body) -> ReceivedPlan(body, row.withdrawn_on?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+        .sortedByDescending { it.body.startDate }
 
     private fun studentPlans(): List<Pair<P2_plan, PlanBody>> = q.studentPlans().executeAsList().mapNotNull { row ->
         content(row.plan_id, row.received_version ?: return@mapNotNull null)?.let { row to it }
@@ -268,6 +344,7 @@ class P2Plans internal constructor(
     internal fun register() {
         sync.register(MessageType.PLAN) { onPlan(it) }
         sync.register(MessageType.PLAN_RECEIVED) { onPlanReceived(it) }
+        sync.register(MessageType.PLAN_WITHDRAW) { onPlanWithdraw(it) }
     }
 
     private suspend fun onPlan(m: Incoming) {
@@ -297,6 +374,21 @@ class P2Plans internal constructor(
         val student = m.contact?.takeIf { it.role == ContactRole.STUDENT } ?: return
         val body = runCatching { m.body(PlanReceivedBody.serializer()) }.getOrNull() ?: return
         q.setPlanReceived(version = body.version.toLong(), at = now(), planId = body.planId, contactId = student.deviceId)
+    }
+
+    /**
+     * The coach took the plan back: from today on, the planned meals not eaten or skipped go (they are derived from
+     * the plan, so marking the plan is enough); a version older than the one here (a withdrawal that crossed a newer
+     * send) changes nothing.
+     */
+    private fun onPlanWithdraw(m: Incoming) {
+        val coach = m.contact?.takeIf { it.role == ContactRole.COACH } ?: return
+        val body = runCatching { m.body(PlanWithdrawBody.serializer()) }.getOrNull() ?: return
+        val row = q.plan(body.planId).executeAsOneOrNull() ?: return
+        if (row.role != ContactRole.STUDENT.wire || row.contact_id != coach.deviceId || row.withdrawn_at != null) return
+        val received = row.received_version ?: return
+        if (body.version < received) return
+        q.setPlanWithdrawn(at = now(), on = diary.today().toString(), planId = body.planId)
     }
 
     private fun content(planId: String, version: Long): PlanBody? =

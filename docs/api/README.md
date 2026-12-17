@@ -130,7 +130,7 @@ epoch milliseconds; errors `{ "error": "<code>" }`.
 |---|---|---|
 | `POST /devices` | signature | `{deviceId, signKey, boxKey, sig}` → `201` new / `200` same keys / `409 device_conflict` / `401 bad_signature` |
 | `POST /auth/challenge` | – | `{deviceId}` → `{nonce, expiresAt}` (5 min, single use); `404 unknown_device` |
-| `POST /auth/token` | signature | `{deviceId, nonce, sig}` → `{token, expiresAt}` (1 h); `401 bad_challenge` / `401 bad_signature` |
+| `POST /auth/token` | signature | `{deviceId, nonce, installationId, claim, sig}` → `{token, expiresAt}` (1 h); `401 bad_challenge` / `401 bad_signature`; `409 superseded` when another installation of the identity is the active one (a signed `claim` moves it, and the other installation's tokens go) |
 | `GET /devices/{deviceId}` | bearer | `{deviceId, signKey, boxKey}`; `404 unknown_device` |
 | `DELETE /devices/me` | bearer | `204`: the device, its mailbox, tokens, challenges and invites are deleted |
 | `POST /messages` | bearer | `{messages: [{to, body}]}` (1–50) → `{results: [{to, id} \| {to, error}]}`, `error` = `unknown_recipient` / `mailbox_full` / `too_large` |

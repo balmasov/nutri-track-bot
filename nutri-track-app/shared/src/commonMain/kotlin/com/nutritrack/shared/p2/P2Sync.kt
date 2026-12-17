@@ -96,7 +96,12 @@ fun interface P2Handler {
  * The bearer token of this device, registered first if the server does not know it yet (§3.2). The token lives in
  * memory only and is renewed after a `401`.
  */
-class RelaySession(private val api: RelayApi, private val identity: P2Identity, private val clock: Clock) {
+class RelaySession(
+    private val api: RelayApi,
+    private val identity: P2Identity,
+    private val installation: P2Installation,
+    private val clock: Clock,
+) {
     private val lock = Mutex()
     private var token: String? = null
     private var tokenUntil: Long = 0
@@ -120,17 +125,31 @@ class RelaySession(private val api: RelayApi, private val identity: P2Identity, 
             identity.markRegistered()
         }
         val fresh = try {
-            api.token(keys)
+            login(keys)
         } catch (e: RelayRefused) {
             if (e.code != "unknown_device") throw e
             // The server lost this device (it was deleted there): register again.
             api.register(keys)
             identity.markRegistered()
-            api.token(keys)
+            login(keys)
         }
         token = fresh
         tokenUntil = now + TOKEN_LIFETIME.inWholeMilliseconds
         fresh
+    }
+
+    /**
+     * One login with this installation's id; a claim when one is pending. `409 superseded`: another installation of
+     * the identity is the active one, so this one stops (P2-DESIGN.md §5) until the user claims it back.
+     */
+    private suspend fun login(keys: P2Keys): String {
+        val claim = installation.claimPending()
+        return try {
+            api.token(keys, installation.id(), claim).also { installation.loggedIn() }
+        } catch (e: RelayRefused) {
+            if (e.status == 409 && e.code == RelayApi.SUPERSEDED) installation.markSuperseded(keys.deviceId)
+            throw e
+        }
     }
 
     fun forget() {
@@ -163,9 +182,10 @@ class P2Sync(
     private val identity: P2Identity,
     private val api: RelayApi?,
     private val clock: Clock,
+    val installation: P2Installation = P2Installation(db, clock),
 ) {
     private val q get() = db.p2Queries
-    private val session = api?.let { RelaySession(it, identity, clock) }
+    private val session = api?.let { RelaySession(it, identity, installation, clock) }
     private val handlers = HashMap<String, P2Handler>()
     private val pollLock = Mutex()
 
@@ -183,12 +203,14 @@ class P2Sync(
     }
 
     /**
-     * True when this phone may talk to the relay: an identity with keys, and coach mode on or a coach connected or
-     * an invite of this phone still pending. Offline-only mode is enforced below this, in `AppHttp`.
+     * True when this phone may talk to the relay: an identity with keys, not superseded by another installation, and
+     * coach mode on or a coach connected or an invite of this phone still pending. Offline-only mode is enforced below
+     * this, in `AppHttp`.
      */
     fun relayAllowed(): Boolean {
         val s = identity.state() ?: return false
         if (s.keysMissing) return false
+        if (installation.supersededAt(s.deviceId) != null) return false
         if (s.coachMode) return true
         return q.contactsByRole(ContactRole.COACH.wire).executeAsList().any { it.state != ContactState.GONE.wire } ||
             q.outboxCount().executeAsOne() > 0
@@ -271,7 +293,7 @@ class P2Sync(
             if (sent + received > 0) onChange?.invoke()
             PollReport(sent = sent, received = received, dropped = dropped, failure = e.reason.name)
         } catch (e: RelayRefused) {
-            if (sent + received > 0) onChange?.invoke()
+            if (sent + received > 0 || e.code == RelayApi.SUPERSEDED) onChange?.invoke()
             PollReport(sent = sent, received = received, dropped = dropped, failure = "${e.status} ${e.code}")
         }
     }

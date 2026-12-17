@@ -54,13 +54,19 @@ import com.nutritrack.app.resources.plan_none
 import com.nutritrack.app.resources.plan_not_connected
 import com.nutritrack.app.resources.plan_save_template
 import com.nutritrack.app.resources.plan_send
+import com.nutritrack.app.resources.plan_send_again
 import com.nutritrack.app.resources.plan_start
 import com.nutritrack.app.resources.plan_start_from
 import com.nutritrack.app.resources.plan_status_changes
 import com.nutritrack.app.resources.plan_status_draft
 import com.nutritrack.app.resources.plan_status_received
 import com.nutritrack.app.resources.plan_status_waiting
+import com.nutritrack.app.resources.plan_status_withdrawn
 import com.nutritrack.app.resources.plan_template_delete
+import com.nutritrack.app.resources.plan_withdraw
+import com.nutritrack.app.resources.plan_withdraw_confirm
+import com.nutritrack.app.resources.plan_withdraw_text
+import com.nutritrack.app.resources.plan_withdraw_title
 import com.nutritrack.app.resources.preview_carbs
 import com.nutritrack.app.resources.preview_fat
 import com.nutritrack.app.resources.preview_protein
@@ -104,7 +110,20 @@ internal fun planStatusText(status: P2Plans.Status): String {
             if (status.received) Res.string.plan_status_received else Res.string.plan_status_waiting,
             format.dateTimeOf(status.sentAt),
         )
+        is P2Plans.Status.Withdrawn -> stringResource(Res.string.plan_status_withdrawn, format.dates.shortDate(status.on))
     }
+}
+
+/** "Withdraw the plan?" (`plan_withdraw`, §4.2): what the student keeps and that it can be sent again. */
+@Composable
+internal fun WithdrawPlanDialog(studentName: String, onWithdraw: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.plan_withdraw_title)) },
+        text = { Text(stringResource(Res.string.plan_withdraw_text, studentName), Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onWithdraw() }) { Text(stringResource(Res.string.plan_withdraw_confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.coach_cancel)) } },
+    )
 }
 
 /**
@@ -120,8 +139,10 @@ fun PlanPart(
     onEdit: () -> Unit,
     onSend: () -> Unit,
     onSaveTemplate: () -> Unit,
+    onWithdraw: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
+    var confirmWithdraw by rememberSaveable { mutableStateOf(false) }
     val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!canSend) Text(stringResource(Res.string.plan_not_connected, studentName), pad)
@@ -136,18 +157,23 @@ fun PlanPart(
                 Column {
                     Text(stringResource(Res.string.plan_dates, format.dates.shortDate(plan.from), format.dates.shortDate(plan.to)))
                     Text(planStatusText(plan.status))
-                    if ((plan.status as? P2Plans.Status.Sent)?.changes == true) Text(stringResource(Res.string.plan_status_changes))
+                    if (plan.status.hasChanges) Text(stringResource(Res.string.plan_status_changes))
                 }
             },
         )
-        val unsent = plan.status == P2Plans.Status.Draft || (plan.status as? P2Plans.Status.Sent)?.changes == true
         Button(onClick = onEdit, modifier = pad) { Text(stringResource(Res.string.plan_edit)) }
-        if (unsent) {
-            Button(onClick = onSend, enabled = canSend, modifier = pad) { Text(stringResource(Res.string.plan_send)) }
+        when {
+            plan.status.unsent -> Button(onClick = onSend, enabled = canSend, modifier = pad) { Text(stringResource(Res.string.plan_send)) }
+            plan.status is P2Plans.Status.Withdrawn ->
+                Button(onClick = onSend, enabled = canSend, modifier = pad) { Text(stringResource(Res.string.plan_send_again)) }
         }
         OutlinedButton(onClick = onSaveTemplate, modifier = pad) { Text(stringResource(Res.string.plan_save_template)) }
         OutlinedButton(onClick = onNew, modifier = pad) { Text(stringResource(Res.string.plan_new)) }
+        if (plan.status is P2Plans.Status.Sent) {
+            OutlinedButton(onClick = { confirmWithdraw = true }, enabled = canSend, modifier = pad) { Text(stringResource(Res.string.plan_withdraw)) }
+        }
     }
+    if (confirmWithdraw) WithdrawPlanDialog(studentName, onWithdraw, onDismiss = { confirmWithdraw = false })
 }
 
 /**

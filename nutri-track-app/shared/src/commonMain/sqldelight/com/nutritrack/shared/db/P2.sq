@@ -128,7 +128,9 @@ CREATE TABLE p2_plan (
     received_version INTEGER,
     received_at      INTEGER,
     created_at       INTEGER NOT NULL,
-    updated_at       INTEGER NOT NULL
+    updated_at       INTEGER NOT NULL,
+    withdrawn_at     INTEGER,
+    withdrawn_on     TEXT
 );
 
 -- content: the plan as the `plan` message body (JSON, §4.2), so what is sent is what is stored.
@@ -161,6 +163,18 @@ CREATE TABLE p2_planned_meal (
     entry_ids  TEXT,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (plan_id, local_date, meal)
+);
+
+-- This installation of the app (§3.2): a random id signed into every login, so the server tells two installations
+-- of one identity apart. Never in a backup: a restore on a new installation makes a new id. superseded_device: the
+-- identity whose login was answered 409 superseded here (another installation is active); claim: send a claim with
+-- the next login (after a restore with the phrase, or "Use it on this phone instead").
+CREATE TABLE p2_installation (
+    id                INTEGER PRIMARY KEY CHECK (id = 1),
+    installation_id   BLOB    NOT NULL,
+    superseded_device TEXT,
+    superseded_at     INTEGER,
+    claim             INTEGER NOT NULL DEFAULT 0 CHECK (claim IN (0, 1))
 );
 
 -- identity -------------------------------------------------------------------------------------------------
@@ -383,7 +397,13 @@ setPlanDraft:
 UPDATE p2_plan SET draft_version = ?, name = ?, updated_at = ? WHERE plan_id = ?;
 
 setPlanSent:
-UPDATE p2_plan SET draft_version = NULL, sent_version = ?, sent_at = ?, updated_at = ? WHERE plan_id = ?;
+UPDATE p2_plan SET draft_version = NULL, sent_version = ?, sent_at = ?, updated_at = ?, withdrawn_at = NULL,
+    withdrawn_on = NULL
+WHERE plan_id = ?;
+
+-- The coach took a sent plan back (plan_withdraw), or the student's phone was told so.
+setPlanWithdrawn:
+UPDATE p2_plan SET withdrawn_at = :at, withdrawn_on = :on, updated_at = :at WHERE plan_id = :planId;
 
 -- The coach's phone: the student's phone has this version.
 setPlanReceived:
@@ -393,7 +413,9 @@ WHERE plan_id = :planId AND role = 'coach' AND contact_id = :contactId
 
 -- The student's phone: a plan (or a newer version) from the coach.
 setStudentPlan:
-UPDATE p2_plan SET name = ?, received_version = ?, received_at = ?, updated_at = ? WHERE plan_id = ?;
+UPDATE p2_plan SET name = ?, received_version = ?, received_at = ?, updated_at = ?, withdrawn_at = NULL,
+    withdrawn_on = NULL
+WHERE plan_id = ?;
 
 deletePlan:
 DELETE FROM p2_plan WHERE plan_id = ?;
@@ -455,3 +477,21 @@ UPDATE p2_contact SET state = 'broken', state_at = ? WHERE state <> 'gone';
 
 movePlans:
 UPDATE p2_plan SET contact_id = :newId WHERE contact_id = :oldId AND role = :role;
+
+-- installation -----------------------------------------------------------------------------------------------
+
+installation:
+SELECT * FROM p2_installation WHERE id = 1;
+
+insertInstallation:
+INSERT OR IGNORE INTO p2_installation (id, installation_id) VALUES (1, ?);
+
+setSuperseded:
+UPDATE p2_installation SET superseded_device = ?, superseded_at = ?, claim = 0 WHERE id = 1;
+
+setClaim:
+UPDATE p2_installation SET claim = ? WHERE id = 1;
+
+-- A login succeeded: as a claim, or with nothing to claim.
+clearSuperseded:
+UPDATE p2_installation SET superseded_device = NULL, superseded_at = NULL, claim = 0 WHERE id = 1;
