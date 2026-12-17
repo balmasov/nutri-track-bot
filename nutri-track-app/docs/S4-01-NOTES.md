@@ -2,7 +2,9 @@
 
 ## Morning summary
 
-_In progress (Parts 1–6 done). This section is rewritten after every part._
+**All seven parts are done:** one server PR and eight stacked app PRs, all open, none merged, CI green (table
+below). The only gap is the phone: it is locked, so every phone check is a hand test (below). Nothing was installed
+or changed on it.
 
 ### Devices
 
@@ -12,11 +14,14 @@ _In progress (Parts 1–6 done). This section is rewritten after every part._
   an in-app backup before the first install of the new schema, and that needs the app open, **nothing was installed on
   the phone and no phone setting was changed**. Its diary is untouched (app 0.1, installed 2026-12-15). Every phone
   check is in "Hand tests" below.
-- Coach: emulator `Pixel_7_API_35` (emulator-5554, RU). Student: emulator `Pixel_API_31` (emulator-5556), used from
-  Part 4 on. Both use `adb reverse tcp:8080 tcp:8080` and a debug build made with
-  `-PAPP_API_BASE_URL=http://localhost:8080`.
-- Local server: `feat/relay-server` (PR #52) on port 8080, Postgres 16 in Docker container `nutri-s401-pg`
-  (127.0.0.1:55441, database `nutri_bot`).
+- **State now:** coach "Maria" on emulator `Pixel_7_API_35` (emulator-5554, RU), student "Anna" on emulator
+  `Pixel_API_31` (emulator-5556, RU), connected with "Full diary", one plan sent and received. Both run the debug
+  build of the last PR (`-PAPP_API_BASE_URL=http://localhost:8080`) with `adb reverse tcp:8080 tcp:8080`. Both
+  emulators' apps were wiped and restored from their own backups in Part 7 (emulators only, as the prompt allows).
+- Local server: `feat/relay-server` (PR #52) on port 8080, started from a copy of its jar
+  (`%TEMP%\s401-server.jar`, logs `%TEMP%\s401-server.log`) so `mvn clean` can run; Postgres 16 in Docker
+  container `nutri-s401-pg` (127.0.0.1:55441, database `nutri_bot`). Four dev foods were added to that local database
+  only (oats, bananas, chicken breast, rice), because it had no food data for the plan editor's search.
 - Emulator settings changed for the EN 200 % screenshots (font scale 2.0, app language EN) were set back (1.0, RU).
 
 ### PRs (merge order)
@@ -30,9 +35,9 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 3 | App crypto core, relay client, real-server test | [#53](https://github.com/balmasov/nutri-track-bot/pull/53) | `feat/app-p2-crypto-core` | `feat/app-p2-design` | green |
 | 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
 | 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | green |
-| 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | see PR |
-| 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | see PR |
-| 8 | Restore with and without the phrase | RESTORE_PR | `feat/app-p2-restore` | `feat/app-p2-plans` | see PR |
+| 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | green |
+| 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
+| 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -197,7 +202,12 @@ Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the ph
 20. Only when you really move to a new phone: restore the backup there, then Coach and sharing → Enter recovery
     phrase. Do not keep using the old phone afterwards: both would read the same mailbox (open question 38).
 
-### Open questions (most important first)
+### Open questions (most important first: see the next line)
+
+They are numbered in the order they came up. The ones that matter most, in order: **1** (binding the student's keys),
+**35** (a new connection that replaces a coach), **38** (one identity on two installations), **24** (a sent plan
+cannot be withdrawn), **2** (reading an invite before consent), **32** (when missing keys are detected), **5**
+(polling without push).
 
 1. **Binding the student's keys to the invite.** Decided: the coach opens `invite_accept` with the box key the
    server reports for the sender and accepts it only with a valid `proof` keyed by the invite token
@@ -382,7 +392,7 @@ Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the ph
 - `P2PlansTest` (10), `PlanScreensTest` (3).
 - Local CI: 458 shared JVM tests and 254 app host tests, 0 skipped.
 
-### Part 7: restore (PR RESTORE_NUM)
+### Part 7: restore (PR #58)
 
 - Shared: `P2Service.checkKeys` (after a restore and at start), `restoreWithPhrase` (`resync_request` to every active
   student; the student answers with a complete day sync in the same poll), `withoutPhrase` (everything broken, the
