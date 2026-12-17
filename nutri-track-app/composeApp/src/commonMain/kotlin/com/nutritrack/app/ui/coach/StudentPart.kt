@@ -53,9 +53,10 @@ import com.nutritrack.app.resources.coach_stopped_state
 import com.nutritrack.app.resources.have_coach
 import com.nutritrack.app.resources.have_coach_text
 import com.nutritrack.app.resources.level_full
-import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.level_totals
+import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.scan_invite
+import com.nutritrack.app.resources.sharing_plan
 import com.nutritrack.app.resources.your_coach
 import com.nutritrack.app.resources.your_coach_row
 import com.nutritrack.app.ui.text.stringResource
@@ -74,6 +75,8 @@ data class StudentPartState(
     val lastSent: String?,
     val offlineOnly: Boolean,
     val busy: Boolean = false,
+    /** "December · Dec 21 – Dec 27": the coach's plan that runs today or comes next. */
+    val plan: String? = null,
 )
 
 @Composable
@@ -124,6 +127,7 @@ fun StudentPart(
                 headlineContent = { Text(stringResource(Res.string.coach_last_sent)) },
                 supportingContent = { Text(state.lastSent ?: stringResource(Res.string.coach_never_sent)) },
             )
+            state.plan?.let { ListItem(headlineContent = { Text(stringResource(Res.string.sharing_plan)) }, supportingContent = { Text(it) }) }
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),

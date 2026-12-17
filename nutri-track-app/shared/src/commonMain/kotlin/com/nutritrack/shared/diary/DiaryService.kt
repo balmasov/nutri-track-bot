@@ -106,6 +106,9 @@ class DiaryService(
     /** Logs an entry whose snapshot was computed by the caller (e.g. a cooked food logged by its raw weight). */
     fun logEntry(entry: NewEntry, date: LocalDate = today()): Logged = log(date, listOf(entry))
 
+    /** Several entries as one logging action (one confirmation, one Undo), e.g. a planned meal eaten as planned. */
+    fun logEntries(entries: List<NewEntry>, date: LocalDate): Logged = log(date, entries)
+
     /**
      * Logs a food by its dry/raw or cooked weight (UX foundation 3.3): the amount as typed in its state, the other
      * state's grams, the factor and its source; energy and macros are the raw food's values for the raw grams.

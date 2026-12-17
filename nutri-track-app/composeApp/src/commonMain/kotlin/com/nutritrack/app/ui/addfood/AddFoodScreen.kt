@@ -135,6 +135,7 @@ import com.nutritrack.shared.recipe.RecipeService
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -296,10 +297,14 @@ internal data class SheetRequest(
  * Makes Add food the picker of a recipe's ingredients: the same search, online and offline, and a food from our
  * server is stored on the phone when it is opened. What is chosen goes to [add] instead of the diary.
  *
+ * @param title the screen's title; null: "Add ingredient"
  * @param add stores the food with its amount in grams; returns how to take it back (the snackbar's Undo), or null
  * when nothing was stored
  */
-class IngredientPicker(val add: suspend (foodId: Long, grams: Double) -> (suspend () -> Unit)?)
+class IngredientPicker(
+    val title: StringResource? = null,
+    val add: suspend (foodId: Long, grams: Double) -> (suspend () -> Unit)?,
+)
 
 /** What can be an ingredient among the search results: foods, the user's own included, but not other recipes. */
 internal fun pickableResults(results: List<FoodSearchResult>): List<FoodSearchResult> =
@@ -450,7 +455,7 @@ private fun FoodSearchScreen(
                 },
                 title = {
                     if (picker != null) {
-                        Text(stringResource(Res.string.recipe_add_ingredient))
+                        Text(stringResource(picker.title ?: Res.string.recipe_add_ingredient))
                     } else {
                         Box {
                             TextButton(onClick = { mealMenu = true }) {

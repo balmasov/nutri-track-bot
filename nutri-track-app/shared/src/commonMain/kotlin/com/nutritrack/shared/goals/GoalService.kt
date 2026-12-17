@@ -63,6 +63,15 @@ class GoalService(
         q.clearGoal()
     }
 
-    /** The diary summary of [date] with the goal (lite mode from the profile). */
-    fun daySummary(date: LocalDate): DaySummary = DaySummary.of(date, diary.day(date), get(), profiles.get().lite)
+    /**
+     * The goals a coach's plan sets for a date (a plan day's targets, UX 3.6: read-only for the student); null when
+     * no plan sets them. Wired by the core to the coach-and-student feature.
+     */
+    var planGoals: ((LocalDate) -> DailyGoals?)? = null
+
+    /** The goal that holds on [date]: the plan's targets for that day, else the user's own goal. */
+    fun forDate(date: LocalDate): DailyGoals? = planGoals?.invoke(date) ?: get()
+
+    /** The diary summary of [date] with the goal of that day (lite mode from the profile). */
+    fun daySummary(date: LocalDate): DaySummary = DaySummary.of(date, diary.day(date), forDate(date), profiles.get().lite)
 }

@@ -81,7 +81,7 @@ data class GoalsData(val goals: DailyGoals?, val lite: Boolean)
 fun GoalsScreen(onBack: () -> Unit) {
     val app = LocalAppCore.current
     val data by produceState<GoalsData?>(null) {
-        value = app.io { GoalsData(goals.get(), profiles.get().lite) }
+        value = app.io { GoalsData(goals.forDate(diary.today()), profiles.get().lite) }
     }
     GoalsContent(
         data = data,

@@ -27,18 +27,25 @@ import com.nutritrack.app.resources.invite_copied
 import com.nutritrack.app.resources.invite_failed
 import com.nutritrack.app.resources.invite_share_text
 import com.nutritrack.app.resources.invite_title
+import com.nutritrack.app.resources.plan_dates
+import com.nutritrack.app.resources.sharing_plan
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.export.rememberTextCopier
 import com.nutritrack.app.ui.export.rememberTextSharer
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.text.getString
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.ContactState
 import com.nutritrack.shared.p2.P2Invites
 import com.nutritrack.shared.p2.P2Service
+import com.nutritrack.shared.p2.PlanEdits.lastDate
+import com.nutritrack.shared.p2.PlanEdits.start
 import com.nutritrack.shared.p2.RelayProblem
 import com.nutritrack.shared.p2.SharedDays
 import com.nutritrack.shared.p2.envelope.AccessLevel
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,9 +53,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
-import com.nutritrack.app.ui.text.getString
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /** An invite of the coach: [inviteId] shows an open one again; null makes a new one ([replaces]: "Invite again"). */
 @Serializable
@@ -178,6 +182,7 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
         P2Invites.Read.Own -> AcceptUi.Problem(AcceptUi.Problem.Kind.OWN)
         P2Invites.Read.NotALink -> AcceptUi.Problem(AcceptUi.Problem.Kind.NOT_A_LINK)
         is P2Invites.Read.OtherCoach -> AcceptUi.Problem(AcceptUi.Problem.Kind.OTHER_COACH, r.name)
+        is P2Invites.Read.YourStudent -> AcceptUi.Problem(AcceptUi.Problem.Kind.YOUR_STUDENT, r.name)
         is P2Invites.Read.Failed -> AcceptUi.Problem(
             if (r.problem == RelayProblem.OFFLINE_ONLY) AcceptUi.Problem.Kind.OFFLINE_ONLY else AcceptUi.Problem.Kind.UNREACHABLE,
         )
@@ -240,6 +245,14 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
     val format = LocalFormatters.current
     val status by app.p2.collectAsState()
     var busy by remember { mutableStateOf(false) }
+    val changes by app.changes.collectAsState()
+    // The plan that runs today, or the next one.
+    val plan by produceState<com.nutritrack.shared.p2.envelope.PlanBody?>(null, changes) {
+        value = withContext(Dispatchers.Default) {
+            val today = app.core.diary.today()
+            app.core.p2.plans.studentPlanList().filter { it.lastDate() >= today }.minByOrNull { it.startDate }
+        }
+    }
     val coach = status.coach
     if (coach == null) {
         if (status.hasServer) HaveCoachPart(onScan)
@@ -264,6 +277,9 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
             lastSent = coach.lastSentAt?.let { format.dateOf(it) },
             offlineOnly = status.offlineOnly,
             busy = busy,
+            plan = plan?.let {
+                it.name + " · " + stringResource(Res.string.plan_dates, format.dates.shortDate(it.start()), format.dates.shortDate(it.lastDate()))
+            },
         ),
         onChange = { level ->
             act {
