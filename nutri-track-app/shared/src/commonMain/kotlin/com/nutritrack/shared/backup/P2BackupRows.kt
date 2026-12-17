@@ -165,6 +165,7 @@ internal object P2Backup {
     /** Every P2 table, children first (one statement per query: SQLDelight runs only the first of a group). */
     fun wipe(db: NutriDatabase) {
         val q = db.backupQueries
+        q.wipeP2_day_sent()
         q.wipeP2_student_item()
         q.wipeP2_student_day()
         q.wipeP2_planned_meal()

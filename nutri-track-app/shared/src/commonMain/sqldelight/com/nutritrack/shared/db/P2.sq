@@ -104,6 +104,16 @@ CREATE TABLE p2_student_item (
     FOREIGN KEY (device_id, local_date) REFERENCES p2_student_day (device_id, local_date) ON DELETE CASCADE
 );
 
+-- What this phone (a student's) last sent its coach for each day: a digest of the day as sent. A day goes again
+-- when its digest changes; no rows for the coach means the next sync is a complete one. Not in the backup.
+CREATE TABLE p2_day_sent (
+    device_id  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    digest     TEXT    NOT NULL,
+    sent_at    INTEGER NOT NULL,
+    PRIMARY KEY (device_id, local_date)
+);
+
 -- Plans. role = coach: made on this phone for contact_id (a student); role = student: received from contact_id.
 -- A coach's plan: draft_version is being edited (NULL: nothing unsent), sent_version went out at sent_at,
 -- received_version came back in plan_received. A student's plan: received_version is the one in the diary.
@@ -324,5 +334,31 @@ DELETE FROM p2_student_day WHERE device_id = ?;
 clearStudentItemFlags:
 UPDATE p2_student_day SET has_items = 0 WHERE device_id = ?;
 
+deleteStudentDay:
+DELETE FROM p2_student_day WHERE device_id = ? AND local_date = ?;
+
+lastStudentUpdate:
+SELECT max(received_at) AS last_update FROM p2_student_day WHERE device_id = ?;
+
+-- days sent to the coach (student) ----------------------------------------------------------------------------
+
+daysSent:
+SELECT local_date, digest FROM p2_day_sent WHERE device_id = ?;
+
+upsertDaySent:
+INSERT OR REPLACE INTO p2_day_sent (device_id, local_date, digest, sent_at) VALUES (?, ?, ?, ?);
+
+pruneDaysSent:
+DELETE FROM p2_day_sent WHERE device_id = ? AND local_date < ?;
+
+clearDaysSent:
+DELETE FROM p2_day_sent WHERE device_id = ?;
+
+clearDaysSentExcept:
+DELETE FROM p2_day_sent WHERE device_id <> ?;
+
+clearAllDaysSent:
+DELETE FROM p2_day_sent;
+
 lastStudentDayWithEntries:
-SELECT max(local_date) FROM p2_student_day WHERE device_id = ? AND entries > 0;
+SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND entries > 0;

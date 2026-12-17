@@ -1,0 +1,9 @@
+-- Schema 9 → 10: what a student's phone last sent its coach per day (P2 day sync, docs/p2/P2-DESIGN.md §4). The same
+-- DDL as P2.sq. Not in the backup: after a restore every day goes again in full.
+CREATE TABLE p2_day_sent (
+    device_id  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    digest     TEXT    NOT NULL,
+    sent_at    INTEGER NOT NULL,
+    PRIMARY KEY (device_id, local_date)
+);
