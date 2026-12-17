@@ -27,8 +27,8 @@ public final class RelayDto {
     }
 
     /**
-     * @param installationId 16 random bytes of this installation (base64url); null only for the first login
-     *                       format, accepted while no installation is active for the device
+     * @param installationId 16 random bytes of this installation (base64url); required (a login without it, the
+     *                       first format, is refused)
      * @param claim          true: make this installation the active one (restore with the phrase, "Use it on
      *                       this phone instead"); signed with the rest
      */
