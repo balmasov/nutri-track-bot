@@ -49,6 +49,8 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.snakeyaml)
+            implementation(libs.testcontainers)
+            implementation(libs.testcontainers.postgresql)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)

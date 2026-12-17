@@ -17,6 +17,8 @@ camerax = "1.6.2"
 zxing-cpp = "3.2.2"
 libsodium-bindings = "0.9.6"
 snakeyaml = "2.7"
+# JVM tests only: RealRelayTest builds the relay server and Postgres in Docker (same version as the server).
+testcontainers = "1.21.4"
 robolectric = "4.18.1"
 androidx-test-runner = "1.7.0"
 junit4 = "4.13.2"
@@ -39,6 +41,8 @@ sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", versi
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
 # Tests only: reads the OpenAPI contract of the server
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
 # Tests only: Android's own classes (the SQLite helper) on the host JVM, for composeApp/androidHostTest
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 # Compose UI tests on the host JVM (Robolectric): layout checks at 200 % font size. The manifest library declares
