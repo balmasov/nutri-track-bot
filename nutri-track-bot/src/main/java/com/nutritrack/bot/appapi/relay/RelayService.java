@@ -32,9 +32,11 @@ public class RelayService {
     public static final int MAX_INVITE_PAYLOAD_BYTES = 4096;
     public static final int NONCE_BYTES = 32;
     public static final int TOKEN_BYTES = 32;
+    public static final int INSTALLATION_BYTES = 16;
 
     static final String REGISTER_CONTEXT = "nt-relay-register-v1\n";
     static final String AUTH_CONTEXT = "nt-relay-auth-v1\n";
+    static final String AUTH_CONTEXT_V2 = "nt-relay-auth-v2\n";
 
     /** b64(SHA-256(T)): 32 bytes, 43 characters. */
     private static final Pattern INVITE_ID = Pattern.compile("^[A-Za-z0-9_-]{43}$");
@@ -105,10 +107,23 @@ public class RelayService {
         return new RelayDto.Challenge(RelayCrypto.b64(nonce), expiresAt.toEpochMilli());
     }
 
+    /**
+     * Login (§3.2). The second format signs this installation's id and whether it claims the device:
+     * {@code "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("login" | "claim")}.
+     * The first login with an installation id makes it the device's active installation; a login from another
+     * installation is {@code 409 superseded}, unless it is a claim, which makes it the active one and ends the
+     * other installation's sessions (its tokens go). The first format (no installation id) is accepted only while
+     * no installation is active for the device, and changes nothing.
+     */
     public RelayDto.Token token(RelayDto.TokenRequest request) {
         String deviceId = deviceId(request.deviceId());
         byte[] nonce = RelayCrypto.fromB64(request.nonce());
         byte[] sig = signature(request.sig());
+        byte[] installation = request.installationId() == null ? null : installation(request.installationId());
+        boolean claim = Boolean.TRUE.equals(request.claim());
+        if (installation == null && claim) {
+            throw badRequest();
+        }
         if (nonce == null || nonce.length != NONCE_BYTES) {
             throw error(HttpStatus.UNAUTHORIZED, "bad_challenge");
         }
@@ -120,14 +135,35 @@ public class RelayService {
         }
         RelayRepository.StoredDevice device = repository.findDevice(deviceId)
                 .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "bad_challenge"));
-        if (!RelayCrypto.verifyEd25519(device.signKey(), AUTH_CONTEXT + deviceId + "\n" + request.nonce(), sig)) {
+        String signed = installation == null
+                ? AUTH_CONTEXT + deviceId + "\n" + request.nonce()
+                : AUTH_CONTEXT_V2 + deviceId + "\n" + request.nonce() + "\n" + request.installationId() + "\n"
+                + (claim ? "claim" : "login");
+        if (!RelayCrypto.verifyEd25519(device.signKey(), signed, sig)) {
             throw error(HttpStatus.UNAUTHORIZED, "bad_signature");
         }
-        byte[] token = RelayCrypto.randomBytes(TOKEN_BYTES);
-        Instant tokenExpiresAt = now.plus(properties.tokenLifetime());
-        repository.insertToken(tokenHash(token), deviceId, tokenExpiresAt);
-        repository.touch(deviceId, today(now));
-        return new RelayDto.Token(RelayCrypto.b64(token), tokenExpiresAt.toEpochMilli());
+        return transactions.execute(status -> {
+            RelayRepository.ActiveInstallation active = repository.lockInstallation(deviceId)
+                    .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "bad_challenge")); // deleted in between
+            byte[] current = active.installationId();
+            if (installation == null) {
+                if (current != null) {
+                    throw error(HttpStatus.CONFLICT, "superseded");
+                }
+            } else if (!java.util.Arrays.equals(current, installation)) {
+                if (current != null && !claim) {
+                    throw error(HttpStatus.CONFLICT, "superseded");
+                }
+                // a new active installation: whatever session another one had ends here
+                repository.deleteTokens(deviceId);
+                repository.setInstallation(deviceId, installation);
+            }
+            byte[] token = RelayCrypto.randomBytes(TOKEN_BYTES);
+            Instant tokenExpiresAt = now.plus(properties.tokenLifetime());
+            repository.insertToken(tokenHash(token), deviceId, tokenExpiresAt);
+            repository.touch(deviceId, today(now));
+            return new RelayDto.Token(RelayCrypto.b64(token), tokenExpiresAt.toEpochMilli());
+        });
     }
 
     /**
@@ -312,6 +348,14 @@ public class RelayService {
             throw badRequest();
         }
         return key;
+    }
+
+    private static byte[] installation(String value) {
+        byte[] id = RelayCrypto.fromB64(value);
+        if (id == null || id.length != INSTALLATION_BYTES) {
+            throw badRequest();
+        }
+        return id;
     }
 
     private static byte[] signature(String value) {
