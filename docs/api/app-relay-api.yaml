@@ -25,6 +25,9 @@ info:
       exchanges the signed nonce for a bearer token (32 bytes, valid 1 hour; the server stores only its
       SHA-256). Every endpoint marked with the `bearer` security scheme needs `Authorization: Bearer <token>`;
       a missing, unknown or expired token is `401 unauthorized`: get a new token once and retry.
+    - One identity, one active installation: every login signs the installation's random 16-byte id. The
+      first login sets the device's active installation; another installation gets `409 superseded`
+      unless its login is a signed claim, which moves the device to it and ends the other's sessions.
 
     Limits
     - Request body at most 6 MiB (`413 request_too_large`; a body must have a `Content-Length`, else
@@ -119,6 +122,12 @@ paths:
         The challenge is used up by this call, whatever its outcome. `401 bad_challenge`: unknown, already
         used, expired, or issued to another device; `401 bad_signature`: the signature does not verify with
         the device's signing key.
+
+        Installations: the first login with an `installationId` makes it the device's active installation.
+        A login from another installation is `409 superseded` (the identity was restored on another phone),
+        unless `claim` is true: then the caller's installation becomes the active one and every token of the
+        device is deleted, so the other installation's next call is `401` and its next login `409`. A login
+        without `installationId` (the first format) is accepted only while no installation is active.
       parameters:
         - $ref: '#/components/parameters/AppKey'
       requestBody:
@@ -134,6 +143,7 @@ paths:
               schema: { $ref: '#/components/schemas/Token' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/BadLogin' }
+        '409': { $ref: '#/components/responses/Superseded' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/app/v1/relay/devices/{deviceId}:
     get:
@@ -399,9 +409,23 @@ components:
       properties:
         deviceId: { $ref: '#/components/schemas/DeviceId' }
         nonce: { $ref: '#/components/schemas/Key' }
+        installationId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: |
+            16 random bytes made by this installation of the app (never in a backup), base64url without
+            padding. Clients send it; without it (the first format) the login is refused once the device has
+            an active installation.
+        claim:
+          type: boolean
+          default: false
+          description: Make this installation the active one (needs `installationId`).
         sig:
           allOf: [{ $ref: '#/components/schemas/Signature' }]
-          description: 'Over "nt-relay-auth-v1\n" + deviceId + "\n" + nonce (the nonce as returned).'
+          description: |
+            With `installationId`: over "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId
+            + "\n" + ("claim" when claim is true, else "login"). Without: over "nt-relay-auth-v1\n" + deviceId
+            + "\n" + nonce. Values exactly as sent.
     Token:
       type: object
       required: [token, expiresAt]
@@ -512,6 +536,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     BadLogin:
       description: '`bad_challenge`, `bad_signature`, or `app_key`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Superseded:
+      description: '`superseded`: another installation of this identity is the active one.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

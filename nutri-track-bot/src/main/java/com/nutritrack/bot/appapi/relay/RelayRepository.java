@@ -40,6 +40,10 @@ public class RelayRepository {
     public record Usage(long messages, long bytes) {
     }
 
+    /** The installation active for a device; {@code installationId} is null before the first such login. */
+    public record ActiveInstallation(byte[] installationId) {
+    }
+
     public record CleanupCounts(int messages, int invites, int tokens, int challenges) {
     }
 
@@ -71,6 +75,24 @@ public class RelayRepository {
     /** Deletes the device; its mailbox, tokens, challenges and invites go with it (ON DELETE CASCADE). */
     public int deleteDevice(String deviceId) {
         return jdbc.update("DELETE FROM nutri_bot.relay_device WHERE device_id = ?", deviceId);
+    }
+
+    /**
+     * Locks the device row until the end of the transaction (two logins of one device are decided one after the
+     * other) and returns its active installation; empty when there is no such device.
+     */
+    public Optional<ActiveInstallation> lockInstallation(String deviceId) {
+        return jdbc.query("SELECT installation_id FROM nutri_bot.relay_device WHERE device_id = ? FOR NO KEY UPDATE",
+                (rs, row) -> new ActiveInstallation(rs.getBytes(1)), deviceId).stream().findFirst();
+    }
+
+    public void setInstallation(String deviceId, byte[] installationId) {
+        jdbc.update("UPDATE nutri_bot.relay_device SET installation_id = ? WHERE device_id = ?", installationId, deviceId);
+    }
+
+    /** Ends every session of the device: its tokens go (the next call of any installation is {@code 401}). */
+    public int deleteTokens(String deviceId) {
+        return jdbc.update("DELETE FROM nutri_bot.relay_token WHERE device_id = ?", deviceId);
     }
 
     // ---- challenges and tokens ----------------------------------------------------------------------

@@ -108,7 +108,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   request attribute `RelayGuard.DEVICE`), rate limits per address (public calls and bad tokens) / per device
   (`AppApiRateLimiter`, `ClientIp`). `RelayCrypto` = JDK Ed25519 verify on raw 32-byte keys (X.509 prefix), SHA-256,
   base64url without padding. `RelayService` (injected `Clock`, quota under a row lock per mailbox) → `RelayRepository`
-  (`JdbcTemplate`, tables `relay_*` of `V11__relay.sql`); retention = db-scheduler task `relay-cleanup`
+  (`JdbcTemplate`, tables `relay_*` of `V11__relay.sql`; `V12` adds the device's active installation: a login signs a
+  random installation id, another installation gets `409 superseded` unless it sends a signed claim); retention = db-scheduler task `relay-cleanup`
   (`RelayCleanupJob`). `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
   **Never log a body, a header, a device id, a token, a nonce, an invite id or a client address there** (access line =
   method, path template, status, latency; `RelayApiIT` checks a whole flow), and never store more than the design lists.
