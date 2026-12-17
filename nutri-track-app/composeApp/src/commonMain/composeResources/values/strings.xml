@@ -885,7 +885,6 @@
     <string name="preview_nothing">Nothing from your diary. Your coach can send you plans.</string>
     <string name="preview_empty">Your diary has no entries in the last 30 days. Days you log from now on are sent like this.</string>
     <string name="preview_intro">Your last days with entries, exactly as they would be sent:</string>
-    <string name="preview_totals">%1$s kcal · protein %2$s g · fat %3$s g · carbs %4$s g</string>
     <string name="preview_entries">Entries: %1$d</string>
     <string name="preview_no_items">Without the list of foods</string>
     <string name="your_coach">Your coach</string>
@@ -925,4 +924,36 @@
     <string name="scan_no_camera">This phone has no camera. Open the invite link instead.</string>
     <string name="more_coach_student">Coach: %1$s · %2$s</string>
     <string name="more_coach_gone">Coach ended the connection</string>
+    <!-- Coach features (P2): student list and student detail -->
+    <string name="students_flagged">No entries for 2+ days (%1$d)</string>
+    <string name="students_others">Everyone else</string>
+    <string name="student_today">%1$s · %2$s today</string>
+    <string name="student_nothing_today">%1$s · nothing logged today</string>
+    <string name="students_search">Search students</string>
+    <string name="students_search_close">Close search</string>
+    <string name="students_no_match">No student named “%1$s”</string>
+    <string name="student_flag">Needs attention</string>
+    <string name="detail_tab_day">Day</string>
+    <string name="detail_tab_access">Access</string>
+    <string name="detail_totals_only">%1$s shares daily totals only. Ask for the full diary if you need the list of foods.</string>
+    <string name="detail_plans_only">%1$s receives plans and doesn’t share a diary.</string>
+    <string name="detail_no_diary">%1$s doesn’t share a diary now. What was shared has been deleted from this phone.</string>
+    <string name="detail_nothing_day">Nothing logged on this day, or it hasn’t arrived yet.</string>
+    <string name="detail_last_update">Last update received %1$s</string>
+    <string name="detail_no_update">No update received yet</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_connected">Connected</string>
+    <string name="detail_shares">Shares</string>
+    <string name="detail_since">Connected since</string>
+    <string name="detail_choice">The student chooses what to share and can change it at any time in their app.</string>
+    <!-- Coach features (P2): a synced day's totals -->
+    <string name="preview_protein">protein %1$s</string>
+    <string name="preview_fat">fat %1$s</string>
+    <string name="preview_carbs">carbs %1$s</string>
+    <string name="student_no_entries">No entries for %1$s</string>
+    <plurals name="unit_days">
+        <item quantity="one">%1$s&#160;day</item>
+        <item quantity="other">%1$s&#160;days</item>
+    </plurals>
+    <string name="unit_days_fraction">%1$s&#160;days</string>
 </resources>

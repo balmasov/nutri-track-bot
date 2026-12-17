@@ -1,6 +1,7 @@
 package com.nutritrack.shared.p2
 
 import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.net.RemoteException
 import com.nutritrack.shared.p2.envelope.MessageType
@@ -22,17 +23,21 @@ class P2Service(
     http: AppHttp?,
     vault: SeedVault,
     private val clock: Clock,
+    diary: DiaryService,
 ) {
     private val q get() = db.p2Queries
     val identity = P2Identity(db, vault, clock)
     val sync = P2Sync(db, identity, http?.let(::RelayApi), clock)
     val invites = P2Invites(db, identity, sync, clock)
     val sharing = P2Sharing(db, sync, clock)
+    val days = P2Days(db, sync, diary, clock)
     val hasServer: Boolean = http != null
 
     init {
         sync.register(MessageType.INVITE_ACCEPT) { invites.onAccept(it) }
         sharing.register()
+        days.register()
+        sync.beforeFlush = { days.queueChanged() }
     }
 
     /** Result of [turnOff]. */
@@ -90,6 +95,7 @@ class P2Service(
             q.clearProcessed()
             q.deleteAllInvites()
             q.deleteAllContacts()
+            q.clearAllDaysSent()
         }
         identity.forget()
         sync.forgetSession()

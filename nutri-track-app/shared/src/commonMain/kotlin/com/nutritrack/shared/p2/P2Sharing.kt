@@ -30,7 +30,11 @@ class P2Sharing internal constructor(
     suspend fun changeAccess(level: AccessLevel, recipes: Boolean): Boolean {
         val coach = coach()?.takeIf { it.reachable } ?: return false
         val now = clock.now().toEpochMilliseconds()
-        q.setContactLevel(level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, coach.deviceId)
+        db.transaction {
+            q.setContactLevel(level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, coach.deviceId)
+            // Everything goes again at the new level (a complete day sync, after this message).
+            q.clearDaysSent(coach.deviceId)
+        }
         sync.enqueue(coach, MessageType.ACCESS_CHANGE, AccessChangeBody.serializer(), AccessChangeBody(level.wire, recipes))
         sync.poll()
         return true
@@ -40,7 +44,10 @@ class P2Sharing internal constructor(
     suspend fun stopSharing(): Boolean {
         val coach = coach()?.takeIf { it.reachable } ?: return false
         val now = clock.now().toEpochMilliseconds()
-        q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, ContactState.STOPPED.wire, now, now, coach.deviceId)
+        db.transaction {
+            q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, ContactState.STOPPED.wire, now, now, coach.deviceId)
+            q.clearDaysSent(coach.deviceId)
+        }
         sync.enqueue(coach, MessageType.STOP_SHARING, JsonObject(emptyMap()))
         sync.poll()
         return true

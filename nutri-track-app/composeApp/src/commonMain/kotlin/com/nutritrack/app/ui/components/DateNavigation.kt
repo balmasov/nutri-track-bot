@@ -89,6 +89,8 @@ fun DateNavigationTitle(
     onDateChange: (LocalDate) -> Unit,
     onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The last day one can move to (a student's days end today); null: no limit. */
+    lastDate: LocalDate? = null,
 ) {
     val dates = LocalFormatters.current.dates
     val previous = date.minus(1, DateTimeUnit.DAY)
@@ -119,7 +121,7 @@ fun DateNavigationTitle(
                     liveRegion = LiveRegionMode.Polite
                 },
         )
-        IconButton(onClick = { onDateChange(next) }) {
+        IconButton(onClick = { onDateChange(next) }, enabled = lastDate == null || next <= lastDate) {
             Icon(
                 painterResource(Res.drawable.ic_chevron_right),
                 contentDescription = stringResource(Res.string.date_next_day, dates.spokenDate(next)),

@@ -233,6 +233,9 @@ SELECT * FROM p2_template ORDER BY template_id;
 allP2PlannedMeals:
 SELECT * FROM p2_planned_meal ORDER BY plan_id, local_date, meal;
 
+wipeP2_day_sent:
+DELETE FROM p2_day_sent;
+
 wipeP2_student_item:
 DELETE FROM p2_student_item;
 

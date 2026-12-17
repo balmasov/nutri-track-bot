@@ -122,7 +122,7 @@ class NutriCore(
      * Coach and student (P2): keys, the relay, contacts. Loads libsodium only when used; with coach mode off and no
      * coach connected, it never calls the relay.
      */
-    val p2 = P2Service(database, http, seedVault, clock)
+    val p2 = P2Service(database, http, seedVault, clock, diary)
 
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null

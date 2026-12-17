@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.resources.diary_quick_add_name
+import com.nutritrack.shared.diary.DiaryService
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -11,7 +13,9 @@ import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.preview_entries
 import com.nutritrack.app.resources.preview_no_items
-import com.nutritrack.app.resources.preview_totals
+import com.nutritrack.app.resources.preview_carbs
+import com.nutritrack.app.resources.preview_fat
+import com.nutritrack.app.resources.preview_protein
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -25,16 +29,21 @@ import kotlinx.datetime.LocalDate
  * and the coach's view of a student show it the same way.
  */
 @Composable
-fun SyncedDayView(day: SyncedDay, modifier: Modifier = Modifier) {
+fun SyncedDayView(day: SyncedDay, modifier: Modifier = Modifier, showDate: Boolean = true) {
     val format = LocalFormatters.current
     Column(modifier) {
-        val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
-        Text(date?.let(format.dates::dayTitle) ?: day.date, style = MaterialTheme.typography.titleSmall)
+        if (showDate) {
+            val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
+            Text(date?.let(format.dates::dayTitle) ?: day.date, style = MaterialTheme.typography.titleSmall)
+        }
+        // A macro the diary does not know is left out, not shown as "– g".
         Text(
-            stringResource(
-                Res.string.preview_totals,
-                format.kcal(day.kcal), format.macro(day.protein), format.macro(day.fat), format.macro(day.carbs),
-            ),
+            listOfNotNull(
+                format.kcalWithUnit(day.kcal),
+                day.protein?.let { stringResource(Res.string.preview_protein, format.macroWithUnit(it)) },
+                day.fat?.let { stringResource(Res.string.preview_fat, format.macroWithUnit(it)) },
+                day.carbs?.let { stringResource(Res.string.preview_carbs, format.macroWithUnit(it)) },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
@@ -56,11 +65,16 @@ fun SyncedDayView(day: SyncedDay, modifier: Modifier = Modifier) {
                     Text(
                         listOfNotNull(
                             meal?.let { stringResource(DiaryTexts.mealName(it)) },
-                            item.name,
+                            // The student's diary stores a quick add under a fixed English name and translates it on screen.
+                            if (item.grams == null && item.name == DiaryService.QUICK_ADD_DESCRIPTION) {
+                                stringResource(Res.string.diary_quick_add_name)
+                            } else {
+                                item.name
+                            },
                             item.grams?.let { format.amountWithUnit(it, DisplayUnit.G) },
                             format.kcalWithUnit(item.kcal),
                         ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
