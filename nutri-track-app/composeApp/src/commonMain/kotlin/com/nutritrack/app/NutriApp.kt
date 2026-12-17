@@ -3,7 +3,11 @@ package com.nutritrack.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.LocalNutriCore
@@ -19,8 +23,9 @@ import com.nutritrack.app.ui.theme.NutriTheme
  * The whole app. Platform entry points (Android `MainActivity`, later iOS) call only this.
  *
  * [core] is the app's one domain instance (created once per process by the platform). The theme mode and wallpaper
- * colours come from Settings ([AppCore.appearance]); [appearance] overrides them (previews, tests). [coachMode]
- * adds the Students destination.
+ * colours come from Settings ([AppCore.appearance]); [appearance] overrides them (previews, tests). The Students
+ * destination shows with coach mode on ([AppCore.p2]); [coachMode] forces it (previews, tests). Each time the app
+ * comes to the foreground it asks the relay for new messages, if coach features or a coach connection are on.
  */
 @Composable
 fun NutriApp(
@@ -29,13 +34,20 @@ fun NutriApp(
     coachMode: Boolean = false,
 ) {
     val stored by core.appearance.collectAsState()
+    val p2 by core.p2.collectAsState()
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, core) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) core.pollRelay() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
     val padTexts = core.debugTools?.padTexts?.collectAsState()?.value ?: false
     // Set before the texts below are read, so the first frame already has them padded.
     if (PseudoLength.enabled != padTexts) PseudoLength.enabled = padTexts
     CompositionLocalProvider(LocalAppCore provides core, LocalNutriCore provides core.core) {
         AutomaticBackupEffect(core.backup)
         NutriTheme(appearance ?: stored ?: AppearanceSettings()) {
-            FirstRunGate(core.firstRun, core.backup) { NutriAppShell(coachMode = coachMode) }
+            FirstRunGate(core.firstRun, core.backup) { NutriAppShell(coachMode = coachMode || p2.coachActive) }
             CrashOffer(core)
         }
     }

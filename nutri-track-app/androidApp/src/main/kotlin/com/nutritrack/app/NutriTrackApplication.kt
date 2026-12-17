@@ -5,6 +5,7 @@ import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.crash.AndroidCrashLog
 import com.nutritrack.app.p2.AndroidSeedVault
+import com.nutritrack.app.p2.WorkManagerP2Polling
 import com.nutritrack.app.packs.AppCoreOwner
 import com.nutritrack.app.packs.WorkManagerPackDownloads
 import com.nutritrack.app.reminders.AndroidReminderAlarms
@@ -51,6 +52,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             crashLog,
             // Only a debug build has them (src/debug); the release source set returns null.
             buildDebugTools(this),
+            WorkManagerP2Polling(this),
         )
     }
 

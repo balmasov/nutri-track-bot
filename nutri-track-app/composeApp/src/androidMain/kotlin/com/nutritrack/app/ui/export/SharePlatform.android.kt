@@ -88,3 +88,18 @@ actual fun rememberTextCopier(): TextCopier {
         }
     }
 }
+
+@Composable
+actual fun rememberSecretCopier(): TextCopier {
+    val context = LocalContext.current
+    return remember(context) {
+        TextCopier { label, text ->
+            val clip = ClipData.newPlainText(label, text)
+            clip.description.extras = android.os.PersistableBundle().apply {
+                // ClipDescription.EXTRA_IS_SENSITIVE (API 33); the key is read by older versions' keyboards too.
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        }
+    }
+}

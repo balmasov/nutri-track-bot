@@ -27,3 +27,10 @@ fun interface TextCopier {
 
 @Composable
 expect fun rememberTextCopier(): TextCopier
+
+/**
+ * Puts a secret (the recovery phrase) on the clipboard, marked sensitive: Android 13+ then hides it from the
+ * clipboard preview and keyboard suggestions.
+ */
+@Composable
+expect fun rememberSecretCopier(): TextCopier

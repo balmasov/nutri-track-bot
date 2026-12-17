@@ -95,7 +95,7 @@ fun NutriAppShell(
                         app.openDay(date)
                         navController.navigateToTopLevel(TopLevelDestination.DIARY)
                     })
-                    studentsGraph(navController)
+                    studentsGraph(navController, onFoodDatabases = { navController.navigate(com.nutritrack.app.ui.more.FoodDatabases) })
                     moreGraph(navController)
                 }
             }

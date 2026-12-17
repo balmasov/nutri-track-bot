@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.more_about
 import com.nutritrack.app.resources.more_about_state
+import com.nutritrack.app.resources.more_coach
 import com.nutritrack.app.resources.more_backup
 import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.more_goals
@@ -41,6 +42,8 @@ data class MoreRowsState(
     val settings: String = "",
     val privacy: String = "",
     val reminders: String = "",
+    /** "Coach and sharing" state line; null hides the row (a build with no server). */
+    val coach: String? = null,
 )
 
 /**
@@ -59,6 +62,7 @@ fun MoreScreen(
     onSettings: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onReminders: () -> Unit = {},
+    onCoach: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     Scaffold(
@@ -96,6 +100,15 @@ fun MoreScreen(
                     state = state.reminders,
                     onClick = onReminders,
                 )
+            }
+            if (state.coach != null) {
+                item {
+                    MoreRow(
+                        title = stringResource(Res.string.more_coach),
+                        state = state.coach,
+                        onClick = onCoach,
+                    )
+                }
             }
             item {
                 MoreRow(
