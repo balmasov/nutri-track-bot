@@ -318,19 +318,23 @@ class RelayApiIT {
     }
 
     @Test
-    void theFirstLoginFormatWorksOnlyUntilAnInstallationIsActive() {
+    void theFirstLoginFormatIsRefused() {
         TestDevice device = new TestDevice();
         register(device);
-        Response old = post("/auth/token", null, tokenRequestV1(device, challenge(device)));
-        assertThat(old.status()).isEqualTo(200);
-        assertThat(activeInstallation(device)).isNull();
-        String oldToken = old.json().get("token").asText();
 
-        // the first login with an installation id sets it and ends the sessions of the old format
+        // no installation id, signed "nt-relay-auth-v1": refused, on a new device and on an active one alike
+        String nonce = challenge(device);
+        assertError(post("/auth/token", null, tokenRequestV1(device, nonce)), 400, "bad_request");
+        assertThat(activeInstallation(device)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_token WHERE device_id = ?",
+                Integer.class, device.id())).isZero();
+
         login(device);
-        assertThat(activeInstallation(device)).isEqualTo(RelayCrypto.fromB64(device.installation()));
-        assertError(get("/messages", oldToken), 401, "unauthorized");
-        assertError(post("/auth/token", null, tokenRequestV1(device, challenge(device))), 409, "superseded");
+        assertError(post("/auth/token", null, tokenRequestV1(device, challenge(device))), 400, "bad_request");
+        // a v1 signature under a v2 request does not pass either
+        Map<String, Object> v1Signed = tokenRequest(device, challenge(device));
+        v1Signed.put("sig", device.authSigV1(v1Signed.get("nonce").toString()));
+        assertError(post("/auth/token", null, v1Signed), 401, "bad_signature");
     }
 
     @Test
@@ -657,6 +661,8 @@ class RelayApiIT {
         assertThat(register(bob.device()).status()).isEqualTo(201);
         String token = login(bob.device());
         assertThat(get("/messages", token).json().get("messages")).isEmpty();
+        // the relay-wide count followed the cascade
+        assertUsageMatchesTheMailboxes();
     }
 
     // ---- retention ----------------------------------------------------------------------------------
@@ -696,9 +702,71 @@ class RelayApiIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_challenge WHERE device_id = ?",
                 Integer.class, alice.id())).isEqualTo(1);
         assertThat(post("/auth/token", null, tokenRequest(alice.device(), challengeNow)).status()).isEqualTo(200);
-        // the devices themselves stay
+        // the devices themselves stay (seen within 180 days)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_device WHERE device_id IN (?, ?)",
                 Integer.class, alice.id(), bob.id())).isEqualTo(2);
+        assertUsageMatchesTheMailboxes();
+    }
+
+    @Test
+    void theCleanupTaskDeletesDevicesUnseenFor180DaysAndDevicesThatNeverLoggedInAfter7Days() {
+        Phone active = phone();
+        Phone idle = phone();
+        TestDevice neverLoggedIn = new TestDevice();
+        register(neverLoggedIn);
+        sendOne(active.token(), idle.id());
+        sendOne(idle.token(), active.id());
+        createInvite(idle);
+        long usageBefore = totalUsage();
+
+        // day 7 exactly: the unused device is still there
+        clock.set(START.plus(Duration.ofDays(7)));
+        runCleanup();
+        assertThat(deviceExists(neverLoggedIn.id())).isTrue();
+        clock.set(START.plus(Duration.ofDays(7)).plusSeconds(1));
+        runCleanup();
+        assertThat(deviceExists(neverLoggedIn.id())).isFalse();
+        assertThat(deviceExists(idle.id())).isTrue();
+
+        // the active phone keeps coming back; the idle one was last seen on day 0
+        clock.set(START.plus(Duration.ofDays(150)));
+        login(active.device());
+        clock.set(START.plus(Duration.ofDays(180)));
+        runCleanup();
+        assertThat(deviceExists(idle.id())).as("seen 180 days ago: kept").isTrue();
+        clock.set(START.plus(Duration.ofDays(181)));
+        runCleanup();
+        assertThat(deviceExists(idle.id())).isFalse();
+        assertThat(deviceExists(active.id())).isTrue();
+        // everything of it went: its invites and the counts; what it sent stays deliverable (but is 30 days old here)
+        assertThat(inviteIds(idle.id())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_sender_day WHERE device_id = ?",
+                Integer.class, idle.id())).isZero();
+        assertThat(totalUsage()).isLessThan(usageBefore);
+        assertUsageMatchesTheMailboxes();
+        // a phone that comes back after that registers again
+        assertThat(register(idle.device()).status()).isEqualTo(201);
+        assertThat(get("/messages", login(active.device())).status()).isEqualTo(200);
+    }
+
+    @Test
+    void sendsAreCountedPerSenderAndDayAndOldDaysAreForgotten() {
+        Phone sender = phone();
+        Phone recipient = phone();
+        sendOne(sender.token(), recipient.id());
+        sendOne(sender.token(), recipient.id());
+        assertThat(jdbc.queryForObject("SELECT bytes FROM nutri_bot.relay_sender_day WHERE device_id = ? AND day = ?",
+                Long.class, sender.id(), LocalDate.of(2026, 12, 16))).isEqualTo(2 * 1064L);
+        // refused messages cost nothing
+        post("/messages", sender.token(), Map.of("messages",
+                List.of(message(recipient.id(), RelayCrypto.randomBytes(RelayService.MAX_MESSAGE_BYTES + 1)))));
+        assertThat(jdbc.queryForObject("SELECT bytes FROM nutri_bot.relay_sender_day WHERE device_id = ?",
+                Long.class, sender.id())).isEqualTo(2 * 1064L);
+
+        clock.set(START.plus(Duration.ofDays(1)));
+        runCleanup();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_sender_day WHERE device_id = ?",
+                Integer.class, sender.id())).isZero();
     }
 
     // ---- rate limits --------------------------------------------------------------------------------
@@ -1017,6 +1085,21 @@ class RelayApiIT {
 
     private void runCleanup() {
         relayCleanupTask.execute(relayCleanupTask.instance(RecurringTask.INSTANCE), null);
+    }
+
+    private long totalUsage() {
+        return jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage WHERE id = 1", Long.class);
+    }
+
+    /** The triggers keep {@code relay_usage} equal to the sum of the mailboxes (inserts, acks, cascades, cleanup). */
+    private void assertUsageMatchesTheMailboxes() {
+        assertThat(totalUsage()).isEqualTo(jdbc.queryForObject(
+                "SELECT coalesce(sum(size), 0) FROM nutri_bot.relay_message", Long.class));
+    }
+
+    private boolean deviceExists(String deviceId) {
+        return jdbc.queryForObject("SELECT count(*) FROM nutri_bot.relay_device WHERE device_id = ?",
+                Integer.class, deviceId) == 1;
     }
 
     private List<Long> messageIds(String recipient) {

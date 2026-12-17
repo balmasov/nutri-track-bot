@@ -112,8 +112,11 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   (`AppApiRateLimiter`, `ClientIp`). `RelayCrypto` = JDK Ed25519 verify on raw 32-byte keys (X.509 prefix), SHA-256,
   base64url without padding. `RelayService` (injected `Clock`, quota under a row lock per mailbox) → `RelayRepository`
   (`JdbcTemplate`, tables `relay_*` of `V11__relay.sql`; `V12` adds the device's active installation: a login signs a
-  random installation id, another installation gets `409 superseded` unless it sends a signed claim); retention = db-scheduler task `relay-cleanup`
-  (`RelayCleanupJob`). `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
+  random installation id, another installation gets `409 superseded` unless it sends a signed claim; a login without it is
+  `400`; `V13__relay_limits.sql`: `relay_usage`, kept by statement triggers on `relay_message`, for the relay-wide cap
+  `relay_full`, and `relay_sender_day` for the per-sender daily quota `daily_quota`; new devices per address per day in
+  `RelayService`); retention = db-scheduler task `relay-cleanup` (`RelayCleanupJob`, also devices unseen 180 days or
+  never logged in after 7). `AppApiRateLimiter` fails closed when its map is full (a new client gets 429). `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
   **Never log a body, a header, a device id, a token, a nonce, an invite id or a client address there** (access line =
   method, path template, status, latency; `RelayApiIT` checks a whole flow), and never store more than the design lists.
 - `appapi/packs/`: offline packs `generic`, `branded` (CC0) and `off_us` (ODbL, separate file) as gzipped SQLite in

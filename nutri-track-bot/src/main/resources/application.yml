@@ -142,11 +142,19 @@ app-api:
     # Quota per mailbox; beyond it a send gets mailbox_full for that recipient.
     mailbox-max-messages: ${RELAY_MAILBOX_MAX_MESSAGES:1000}
     mailbox-max-size: ${RELAY_MAILBOX_MAX_SIZE:32MB}
+    # Ciphertext waiting in all mailboxes together; beyond it a send gets relay_full (protects the shared database).
+    max-total-size: ${RELAY_MAX_TOTAL_BYTES:2GB}
+    # Bytes one device may store per day (UTC); beyond it a send gets daily_quota.
+    sender-daily-size: ${RELAY_SENDER_DAILY_BYTES:64MB}
     # Retention and lifetimes.
     message-retention: ${RELAY_MESSAGE_RETENTION:30d}
     invite-lifetime: ${RELAY_INVITE_LIFETIME:7d}
     token-lifetime: ${RELAY_TOKEN_LIFETIME:1h}
     challenge-lifetime: ${RELAY_CHALLENGE_LIFETIME:5m}
+    # A device not seen for this long is deleted (with its mailbox, tokens and invites) by relay-cleanup.
+    device-retention: ${RELAY_DEVICE_RETENTION:180d}
+    # A registered device that never logged in is deleted after this.
+    unused-device-retention: ${RELAY_UNUSED_DEVICE_RETENTION:7d}
     cleanup:
       # Recurring db-scheduler task relay-cleanup: deletes old messages, expired invites, tokens and challenges.
       enabled: ${RELAY_CLEANUP_ENABLED:true}
@@ -158,6 +166,8 @@ app-api:
       # Per device for the calls with a token.
       device-per-minute: ${RELAY_RATE_LIMIT_DEVICE_PER_MINUTE:240}
       device-burst: ${RELAY_RATE_LIMIT_DEVICE_BURST:60}
+      # New devices per client address (IPv6: per /64) per day, on top of the per-minute budget.
+      registrations-per-day: ${RELAY_REGISTRATIONS_PER_DAY:20}
 
 # Weekly refresh of the reference data (new FDC releases, Open Food Facts dump) and of the offline packs.
 data-refresh:

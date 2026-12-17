@@ -35,10 +35,15 @@ info:
       characters (`414 uri_too_long`).
     - A message body is at most 262 144 bytes decoded; at most 50 messages per send, 500 ids per ack.
     - Per mailbox at most 1 000 messages and 32 MiB waiting (beyond: `mailbox_full` for that recipient).
+    - In all mailboxes together at most 2 GiB waiting (beyond: `relay_full`), and a device may store at most
+      64 MiB per day, UTC (beyond: `daily_quota`). Both are per message; retry later.
     - Rate limits (`429 rate_limited` with `Retry-After` in seconds): per client address for the endpoints
       without a token (30 per minute, bursts of 10; a request with a bad token counts here too), per device
-      for the others (240 per minute, bursts of 60).
-    - Unacked messages are deleted after 30 days; invites expire after 7 days.
+      for the others (240 per minute, bursts of 60). A client address registers at most 20 new devices a day
+      (registering a known device again costs nothing). When the server tracks too many clients at once, a
+      new client gets `429` until some budget refills.
+    - Unacked messages are deleted after 30 days; invites expire after 7 days. A device not seen for 180 days,
+      or registered and never logged in within 7 days, is deleted with its mailbox, tokens and invites.
     - Optional header `X-App-Key`, as in the food API: only when the server operator set one (`401 app_key`).
 
     Privacy: the server logs only method, path template, status and latency of a request: never a body, a
@@ -127,7 +132,7 @@ paths:
         A login from another installation is `409 superseded` (the identity was restored on another phone),
         unless `claim` is true: then the caller's installation becomes the active one and every token of the
         device is deleted, so the other installation's next call is `401` and its next login `409`. A login
-        without `installationId` (the first format) is accepted only while no installation is active.
+        without `installationId` (the first format, `nt-relay-auth-v1`) is refused with `400 bad_request`.
       parameters:
         - $ref: '#/components/parameters/AppKey'
       requestBody:
@@ -189,7 +194,9 @@ paths:
       description: |
         Each message is stored or refused on its own; `results` has one entry per message, in request order:
         `{to, id}` when stored, `{to, error}` when not (`unknown_recipient`: no such device, e.g. it turned
-        off; `mailbox_full`: the recipient's quota is reached; `too_large`: the body is over 262 144 bytes).
+        off; `mailbox_full`: the recipient's quota is reached; `too_large`: the body is over 262 144 bytes;
+        `relay_full`: the relay-wide storage cap is reached; `daily_quota`: the sender stored its bytes of
+        the day, UTC). `relay_full` and `daily_quota` are temporary: retry later.
         A malformed request (bad device id or base64url, empty body, more than 50 messages) is refused as a
         whole with `400 bad_request` and nothing is stored.
       security: [{ bearer: [] }]
@@ -405,7 +412,7 @@ components:
         expiresAt: { type: integer, format: int64, description: Epoch milliseconds. }
     TokenRequest:
       type: object
-      required: [deviceId, nonce, sig]
+      required: [deviceId, nonce, installationId, sig]
       properties:
         deviceId: { $ref: '#/components/schemas/DeviceId' }
         nonce: { $ref: '#/components/schemas/Key' }
@@ -414,8 +421,7 @@ components:
           pattern: '^[A-Za-z0-9_-]{22}$'
           description: |
             16 random bytes made by this installation of the app (never in a backup), base64url without
-            padding. Clients send it; without it (the first format) the login is refused once the device has
-            an active installation.
+            padding. Required: a login without it (the first format) is `400 bad_request`.
         claim:
           type: boolean
           default: false
@@ -423,9 +429,8 @@ components:
         sig:
           allOf: [{ $ref: '#/components/schemas/Signature' }]
           description: |
-            With `installationId`: over "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId
-            + "\n" + ("claim" when claim is true, else "login"). Without: over "nt-relay-auth-v1\n" + deviceId
-            + "\n" + nonce. Values exactly as sent.
+            Over "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("claim" when
+            claim is true, else "login"). Values exactly as sent.
     Token:
       type: object
       required: [token, expiresAt]
@@ -463,7 +468,7 @@ components:
       properties:
         to: { $ref: '#/components/schemas/DeviceId' }
         id: { type: integer, format: int64 }
-        error: { type: string, enum: [unknown_recipient, mailbox_full, too_large] }
+        error: { type: string, enum: [unknown_recipient, mailbox_full, too_large, relay_full, daily_quota] }
     MessagePage:
       type: object
       required: [messages, more]

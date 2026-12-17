@@ -1,12 +1,14 @@
 package com.nutritrack.bot.appapi.relay;
 
 import com.nutritrack.bot.appapi.AppApiException;
+import com.nutritrack.bot.appapi.AppApiRateLimiter;
 import com.nutritrack.bot.appapi.AppDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -35,8 +37,12 @@ public class RelayService {
     public static final int INSTALLATION_BYTES = 16;
 
     static final String REGISTER_CONTEXT = "nt-relay-register-v1\n";
-    static final String AUTH_CONTEXT = "nt-relay-auth-v1\n";
-    static final String AUTH_CONTEXT_V2 = "nt-relay-auth-v2\n";
+    /** The only login format: the first one ({@code nt-relay-auth-v1}, no installation id) is refused. */
+    static final String AUTH_CONTEXT = "nt-relay-auth-v2\n";
+
+    /** Per-item send errors beyond the mailbox's own ({@code unknown_recipient}, {@code mailbox_full}, {@code too_large}). */
+    static final String RELAY_FULL = "relay_full";
+    static final String DAILY_QUOTA = "daily_quota";
 
     /** b64(SHA-256(T)): 32 bytes, 43 characters. */
     private static final Pattern INVITE_ID = Pattern.compile("^[A-Za-z0-9_-]{43}$");
@@ -45,6 +51,8 @@ public class RelayService {
     private final RelayProperties properties;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    /** New devices per client address per day (in memory, never logged). */
+    private final AppApiRateLimiter registrations;
 
     public RelayService(RelayRepository repository, RelayProperties properties, TransactionTemplate transactions,
                         Clock clock) {
@@ -52,6 +60,9 @@ public class RelayService {
         this.properties = properties;
         this.transactions = transactions;
         this.clock = clock;
+        RelayProperties.RateLimit limit = properties.rateLimit();
+        this.registrations = new AppApiRateLimiter(limit.registrationsPerDay(), Duration.ofDays(1),
+                limit.registrationsPerDay(), limit.maxClients());
     }
 
     /** What {@code POST /devices} did. */
@@ -59,7 +70,11 @@ public class RelayService {
 
     // ---- devices ------------------------------------------------------------------------------------
 
-    public Registration register(RelayDto.RegisterRequest request) {
+    /**
+     * @param client the caller's rate-limit key (its address, IPv6 by /64); a <b>new</b> device costs one of the
+     *               address's registrations of the day, the same device again (every app login renews it) costs none
+     */
+    public Registration register(RelayDto.RegisterRequest request, String client) {
         String deviceId = deviceId(request.deviceId());
         byte[] signKey = key(request.signKey());
         byte[] boxKey = key(request.boxKey());
@@ -67,6 +82,12 @@ public class RelayService {
         String signed = REGISTER_CONTEXT + deviceId + "\n" + request.signKey() + "\n" + request.boxKey();
         if (!RelayCrypto.verifyEd25519(signKey, signed, sig)) {
             throw error(HttpStatus.UNAUTHORIZED, "bad_signature");
+        }
+        if (repository.findDevice(deviceId).isEmpty()) {
+            long retryAfter = registrations.tryAcquire(client == null ? "unknown" : client);
+            if (retryAfter > 0) {
+                throw new RelayRateLimited(retryAfter);
+            }
         }
         Instant now = clock.instant();
         if (repository.insertDevice(deviceId, signKey, boxKey, now, today(now))) {
@@ -108,22 +129,18 @@ public class RelayService {
     }
 
     /**
-     * Login (§3.2). The second format signs this installation's id and whether it claims the device:
+     * Login (§3.2). The signature covers this installation's id and whether it claims the device:
      * {@code "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("login" | "claim")}.
-     * The first login with an installation id makes it the device's active installation; a login from another
-     * installation is {@code 409 superseded}, unless it is a claim, which makes it the active one and ends the
-     * other installation's sessions (its tokens go). The first format (no installation id) is accepted only while
-     * no installation is active for the device, and changes nothing.
+     * The first login makes its installation the device's active one; a login from another installation is
+     * {@code 409 superseded}, unless it is a claim, which makes it the active one and ends the other installation's
+     * sessions (its tokens go). A login without an installation id (the first format) is a {@code 400}.
      */
     public RelayDto.Token token(RelayDto.TokenRequest request) {
         String deviceId = deviceId(request.deviceId());
         byte[] nonce = RelayCrypto.fromB64(request.nonce());
         byte[] sig = signature(request.sig());
-        byte[] installation = request.installationId() == null ? null : installation(request.installationId());
+        byte[] installation = installation(request.installationId());
         boolean claim = Boolean.TRUE.equals(request.claim());
-        if (installation == null && claim) {
-            throw badRequest();
-        }
         if (nonce == null || nonce.length != NONCE_BYTES) {
             throw error(HttpStatus.UNAUTHORIZED, "bad_challenge");
         }
@@ -135,9 +152,7 @@ public class RelayService {
         }
         RelayRepository.StoredDevice device = repository.findDevice(deviceId)
                 .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "bad_challenge"));
-        String signed = installation == null
-                ? AUTH_CONTEXT + deviceId + "\n" + request.nonce()
-                : AUTH_CONTEXT_V2 + deviceId + "\n" + request.nonce() + "\n" + request.installationId() + "\n"
+        String signed = AUTH_CONTEXT + deviceId + "\n" + request.nonce() + "\n" + request.installationId() + "\n"
                 + (claim ? "claim" : "login");
         if (!RelayCrypto.verifyEd25519(device.signKey(), signed, sig)) {
             throw error(HttpStatus.UNAUTHORIZED, "bad_signature");
@@ -146,11 +161,7 @@ public class RelayService {
             RelayRepository.ActiveInstallation active = repository.lockInstallation(deviceId)
                     .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "bad_challenge")); // deleted in between
             byte[] current = active.installationId();
-            if (installation == null) {
-                if (current != null) {
-                    throw error(HttpStatus.CONFLICT, "superseded");
-                }
-            } else if (!java.util.Arrays.equals(current, installation)) {
+            if (!java.util.Arrays.equals(current, installation)) {
                 if (current != null && !claim) {
                     throw error(HttpStatus.CONFLICT, "superseded");
                 }
@@ -224,6 +235,11 @@ public class RelayService {
         return new RelayDto.SendResponse(results);
     }
 
+    /**
+     * One message, in its own transaction: the recipient's mailbox quota (under a lock of the recipient's row), the
+     * relay-wide cap (under a lock of the usage row, so it is exact), then the sender's quota of the day, which is
+     * charged only when the message is stored.
+     */
     private RelayDto.SendResult store(String sender, String to, byte[] body, Instant now) {
         if (!repository.lockMailbox(to)) {
             return RelayDto.SendResult.refused(to, "unknown_recipient");
@@ -231,6 +247,12 @@ public class RelayService {
         if (!QuotaCheck.fits(repository.mailboxUsage(to), body.length, properties.mailboxMaxMessages(),
                 properties.mailboxMaxSize().toBytes())) {
             return RelayDto.SendResult.refused(to, "mailbox_full");
+        }
+        if (repository.lockTotalUsage() + body.length > properties.maxTotalSize().toBytes()) {
+            return RelayDto.SendResult.refused(to, RELAY_FULL);
+        }
+        if (!repository.chargeSender(sender, today(now), body.length, properties.senderDailySize().toBytes())) {
+            return RelayDto.SendResult.refused(to, DAILY_QUOTA);
         }
         return RelayDto.SendResult.stored(to, repository.insertMessage(to, sender, body, now));
     }
@@ -322,7 +344,10 @@ public class RelayService {
 
     public RelayRepository.CleanupCounts cleanup() {
         Instant now = clock.instant();
-        return repository.cleanup(now, now.minus(properties.messageRetention()));
+        LocalDate today = today(now);
+        LocalDate seenBefore = today(now.minus(properties.deviceRetention()));
+        return repository.cleanup(now, now.minus(properties.messageRetention()), seenBefore,
+                now.minus(properties.unusedDeviceRetention()), today);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------

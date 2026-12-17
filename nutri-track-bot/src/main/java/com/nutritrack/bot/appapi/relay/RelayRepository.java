@@ -44,7 +44,7 @@ public class RelayRepository {
     public record ActiveInstallation(byte[] installationId) {
     }
 
-    public record CleanupCounts(int messages, int invites, int tokens, int challenges) {
+    public record CleanupCounts(int devices, int messages, int invites, int tokens, int challenges, int senderDays) {
     }
 
     // ---- devices ------------------------------------------------------------------------------------
@@ -145,6 +145,36 @@ public class RelayRepository {
                 (rs, row) -> new Usage(rs.getLong(1), rs.getLong(2)), recipient);
     }
 
+    /**
+     * Locks the relay-wide usage row until the end of the transaction (sends are counted against the global cap
+     * one after the other) and returns the bytes waiting in all mailboxes.
+     */
+    public long lockTotalUsage() {
+        return jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage WHERE id = 1 FOR UPDATE", Long.class);
+    }
+
+    /** The bytes waiting in all mailboxes (kept by triggers on {@code relay_message}). */
+    public long totalUsage() {
+        return jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage WHERE id = 1", Long.class);
+    }
+
+    /**
+     * Adds {@code bytes} to what {@code sender} stored on {@code day}, only if that stays within {@code max}.
+     *
+     * @return false when it would not (nothing changed then)
+     */
+    public boolean chargeSender(String sender, LocalDate day, long bytes, long max) {
+        if (bytes > max) {
+            return false;
+        }
+        return !jdbc.queryForList("""
+                        INSERT INTO nutri_bot.relay_sender_day AS d (device_id, day, bytes) VALUES (?, ?, ?)
+                        ON CONFLICT (device_id, day) DO UPDATE SET bytes = d.bytes + EXCLUDED.bytes
+                        WHERE d.bytes + EXCLUDED.bytes <= ?
+                        RETURNING bytes""",
+                Long.class, sender, day, bytes, max).isEmpty();
+    }
+
     public long insertMessage(String recipient, String sender, byte[] body, Instant now) {
         return jdbc.queryForObject("""
                         INSERT INTO nutri_bot.relay_message (recipient, sender, body, size, created_at)
@@ -208,15 +238,25 @@ public class RelayRepository {
     // ---- retention ----------------------------------------------------------------------------------
 
     /**
-     * @param now            expired invites (used or not), tokens and challenges go
-     * @param messagesBefore unacked messages stored before this go
+     * @param now                 expired invites (used or not), tokens and challenges go
+     * @param messagesBefore      unacked messages stored before this go
+     * @param seenBefore          devices last seen before this day go, with everything of theirs (cascade)
+     * @param unusedCreatedBefore devices that never logged in (no active installation) and were registered before
+     *                            this go too
+     * @param today               per-sender counts of earlier days go
      */
-    public CleanupCounts cleanup(Instant now, Instant messagesBefore) {
+    public CleanupCounts cleanup(Instant now, Instant messagesBefore, LocalDate seenBefore, Instant unusedCreatedBefore,
+                                 LocalDate today) {
+        int devices = jdbc.update("""
+                DELETE FROM nutri_bot.relay_device
+                WHERE last_seen_on < ? OR (installation_id IS NULL AND created_at < ?)""",
+                seenBefore, at(unusedCreatedBefore));
         int messages = jdbc.update("DELETE FROM nutri_bot.relay_message WHERE created_at < ?", at(messagesBefore));
         int invites = jdbc.update("DELETE FROM nutri_bot.relay_invite WHERE expires_at <= ?", at(now));
         int tokens = jdbc.update("DELETE FROM nutri_bot.relay_token WHERE expires_at <= ?", at(now));
         int challenges = jdbc.update("DELETE FROM nutri_bot.relay_challenge WHERE expires_at <= ?", at(now));
-        return new CleanupCounts(messages, invites, tokens, challenges);
+        int senderDays = jdbc.update("DELETE FROM nutri_bot.relay_sender_day WHERE day < ?", today);
+        return new CleanupCounts(devices, messages, invites, tokens, challenges, senderDays);
     }
 
     private static OffsetDateTime at(Instant instant) {
