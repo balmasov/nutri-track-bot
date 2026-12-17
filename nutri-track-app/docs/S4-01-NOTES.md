@@ -31,7 +31,7 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
 | 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | green |
 | 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | see PR |
-| 7 | Plans: editor, templates, planned meals | PLANS_PR | `feat/app-p2-plans` | `feat/app-p2-day-sync` | see PR |
+| 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | see PR |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -310,7 +310,7 @@ Screenshots: `docs/screenshots/stage4/p6-*.png`.
 - `P2DaysTest` (7), `InviteScreensTest` (6).
 - Local CI: 448 shared JVM tests and 251 app host tests, 0 skipped.
 
-### Part 6: plans (PR PLANS_NUM)
+### Part 6: plans (PR #57)
 
 - Shared: `PlanEdits` (editor rules and `sanitize` for incoming plans), `P2Plans` (coach: drafts, versions, send,
   templates; student: plans in the diary, Ate as planned with Undo, skip, goals for a date), plan queries in `P2.sq`,
