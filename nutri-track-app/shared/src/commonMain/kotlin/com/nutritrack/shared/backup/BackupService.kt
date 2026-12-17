@@ -19,8 +19,10 @@ import kotlin.time.Instant
  * version and ingredient, cookware, yields, the unfinished recipe, per-food weigh preferences, the user's own
  * products (with label servings and barcodes), and copies of the reference foods and Open Food Facts products
  * that user data points at, so a restore works on a fresh install whatever food database it has.
- * Not in it: the reference food database itself, the offline packs and what is installed of them, and caches
- * (barcode request log). A restored phone downloads its packs again; the online/offline mode does come back.
+ * Coach and student (format 3): the identity's public half, contacts, invites, plans, templates and planned meals.
+ * Not in it: the reference food database itself, the offline packs and what is installed of them, caches
+ * (barcode request log), and of coach and student the seed (keys come back only from the recovery phrase), the
+ * days students shared, the outbox and the processed message ids. A restored phone downloads its packs again; the online/offline mode does come back.
  */
 object BackupFormat {
     const val MAGIC = "nutritrack-backup"
@@ -28,8 +30,10 @@ object BackupFormat {
     /**
      * 1: first version (Dec 2026).
      * 2: `app_states.food_mode` (online or offline-only) replaces `off_lookup_enabled`. Format 1 files restore.
+     * 3: `p2`: coach and student (identity public keys, contacts, invites, plans, templates, planned meals). Older
+     *    files restore without it (and clear what this phone had of it).
      */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Suggested file name for a backup made at [at] (UTC date). */
     fun fileName(at: Instant): String = "nutritrack-backup-${at.toString().take(10)}.json"
@@ -147,6 +151,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             d.weighPrefs.forEach { q.restoreWeighPref(it.copy(food_id = foodRequired(it.food_id)).toDb()) }
             d.servingWeights.forEach { row -> food(row.food_id)?.let { q.restoreServingWeight(row.copy(food_id = it).toDb()) } }
             q.fillAmountUnits()
+            P2Backup.restore(db, d.p2 ?: P2BackupData())
             q.unlockRestore()
         }
         return file.preview
@@ -169,6 +174,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
         q.wipeProfile()
         q.wipeGoal()
         q.wipeAppState()
+        P2Backup.wipe(db)
     }
 
     /** Maps every food id of the backup to an id in this database, adding the foods it lacks. */
@@ -226,6 +232,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             brandedServings = foodIds.chunked(CHUNK).flatMap { q.brandedServingsOf(it).executeAsList() }.map { it.toRow() },
             portions = foodIds.chunked(CHUNK).flatMap { q.portionsOf(it).executeAsList() }.map { it.toRow() },
             offProducts = q.backupOffProducts().executeAsList().map { it.toRow() },
+            p2 = P2Backup.snapshot(db).takeUnless { it.isEmpty },
         )
         return BackupContent(BackupFormat.MAGIC, BackupFormat.VERSION, clock.now().toEpochMilliseconds(), data)
     }
@@ -302,4 +309,6 @@ internal class BackupData(
     @SerialName("branded_servings") val brandedServings: List<BrandedServingRow> = emptyList(),
     val portions: List<FoodPortionRow> = emptyList(),
     @SerialName("off_products") val offProducts: List<OffProductRow> = emptyList(),
+    /** Format 3; null when this phone never used coach features (so older apps' files and fingerprints stay equal). */
+    val p2: P2BackupData? = null,
 )

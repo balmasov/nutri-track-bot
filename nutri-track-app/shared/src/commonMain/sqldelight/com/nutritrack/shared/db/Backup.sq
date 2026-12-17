@@ -209,3 +209,80 @@ fillAmountUnits:
 UPDATE diary_entry SET amount_unit = CASE
     WHEN food_id IN (SELECT id FROM food WHERE basis_unit = 'ml') THEN 'ml' ELSE 'g' END
 WHERE grams IS NOT NULL AND amount_unit IS NULL;
+
+-- coach and student (P2, backup format 3). Not here: synced student days, the outbox, processed ids, the seed. ---
+
+allP2Identity:
+SELECT * FROM p2_identity;
+
+allP2Contacts:
+SELECT * FROM p2_contact ORDER BY device_id;
+
+allP2Invites:
+SELECT * FROM p2_invite ORDER BY invite_id;
+
+allP2Plans:
+SELECT * FROM p2_plan ORDER BY plan_id;
+
+allP2PlanVersions:
+SELECT * FROM p2_plan_version ORDER BY plan_id, version;
+
+allP2Templates:
+SELECT * FROM p2_template ORDER BY template_id;
+
+allP2PlannedMeals:
+SELECT * FROM p2_planned_meal ORDER BY plan_id, local_date, meal;
+
+wipeP2_student_item:
+DELETE FROM p2_student_item;
+
+wipeP2_student_day:
+DELETE FROM p2_student_day;
+
+wipeP2_planned_meal:
+DELETE FROM p2_planned_meal;
+
+wipeP2_plan_version:
+DELETE FROM p2_plan_version;
+
+wipeP2_plan:
+DELETE FROM p2_plan;
+
+wipeP2_template:
+DELETE FROM p2_template;
+
+wipeP2_outbox:
+DELETE FROM p2_outbox;
+
+wipeP2_processed:
+DELETE FROM p2_processed;
+
+wipeP2_invite:
+DELETE FROM p2_invite;
+
+wipeP2_contact:
+DELETE FROM p2_contact;
+
+wipeP2_identity:
+DELETE FROM p2_identity;
+
+restoreP2Identity:
+INSERT INTO p2_identity VALUES ?;
+
+restoreP2Contact:
+INSERT INTO p2_contact VALUES ?;
+
+restoreP2Invite:
+INSERT INTO p2_invite VALUES ?;
+
+restoreP2Plan:
+INSERT INTO p2_plan VALUES ?;
+
+restoreP2PlanVersion:
+INSERT INTO p2_plan_version VALUES ?;
+
+restoreP2Template:
+INSERT INTO p2_template VALUES ?;
+
+restoreP2PlannedMeal:
+INSERT INTO p2_planned_meal VALUES ?;

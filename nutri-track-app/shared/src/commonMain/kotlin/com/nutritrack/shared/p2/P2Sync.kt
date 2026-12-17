@@ -1,0 +1,357 @@
+package com.nutritrack.shared.p2
+
+import com.nutritrack.shared.db.NutriDatabase
+import com.nutritrack.shared.db.P2_contact
+import com.nutritrack.shared.net.RemoteException
+import com.nutritrack.shared.p2.envelope.AccessLevel
+import com.nutritrack.shared.p2.envelope.EnvelopeException
+import com.nutritrack.shared.p2.envelope.Envelopes
+import com.nutritrack.shared.p2.envelope.MessageType
+import com.nutritrack.shared.p2.envelope.Plain
+import com.nutritrack.shared.p2.identity.KeyDerivation
+import com.nutritrack.shared.p2.identity.P2Keys
+import com.nutritrack.shared.p2.identity.PublicKeys
+import com.nutritrack.shared.p2.relay.RelayApi
+import com.nutritrack.shared.p2.relay.RelayRefused
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+enum class ContactRole(val wire: String) { STUDENT("student"), COACH("coach") }
+
+enum class ContactState(val wire: String) {
+    ACTIVE("active"),
+    STOPPED("stopped"),
+    LEFT("left"),
+    BROKEN("broken"),
+    GONE("gone"),
+    ;
+
+    companion object {
+        fun of(wire: String) = entries.firstOrNull { it.wire == wire } ?: ACTIVE
+    }
+}
+
+/** A student or the coach (a `p2_contact` row). */
+data class Contact(
+    val deviceId: String,
+    val role: ContactRole,
+    val name: String,
+    val keys: PublicKeys,
+    val level: AccessLevel,
+    val recipes: Boolean,
+    val state: ContactState,
+    val since: Long,
+    val stateAt: Long,
+    val stateSent: Long,
+    val lastReceivedAt: Long?,
+    val lastSentAt: Long?,
+    val inviteId: String?,
+) {
+    /** Messages can go to this contact: connected and the other phone still has its identity. */
+    val reachable: Boolean get() = state == ContactState.ACTIVE || state == ContactState.STOPPED
+}
+
+internal fun P2_contact.toContact() = Contact(
+    deviceId = device_id,
+    role = if (role == "coach") ContactRole.COACH else ContactRole.STUDENT,
+    name = name,
+    keys = PublicKeys(sign_key, box_key),
+    level = AccessLevel.of(level),
+    recipes = recipes == 1L,
+    state = ContactState.of(state),
+    since = since,
+    stateAt = state_at,
+    stateSent = state_sent,
+    lastReceivedAt = last_received_at,
+    lastSentAt = last_sent_at,
+    inviteId = invite_id,
+)
+
+/** A message that was opened and checked, for a [P2Handler]. */
+class Incoming(
+    val plain: Plain,
+    /** The sender as a contact; null only for `invite_accept` from a device not yet in the contacts. */
+    val contact: Contact?,
+    /** The sender's keys (for an unknown sender: as the server reported them, to be checked by the handler). */
+    val senderKeys: PublicKeys,
+) {
+    fun <T> body(serializer: KSerializer<T>): T = Envelopes.JSON.decodeFromJsonElement(serializer, plain.body)
+}
+
+/** Applies one message type. Runs inside the poll; it must not call the relay itself (queue replies in the outbox). */
+fun interface P2Handler {
+    suspend fun handle(message: Incoming)
+}
+
+/**
+ * The bearer token of this device, registered first if the server does not know it yet (§3.2). The token lives in
+ * memory only and is renewed after a `401`.
+ */
+class RelaySession(private val api: RelayApi, private val identity: P2Identity, private val clock: Clock) {
+    private val lock = Mutex()
+    private var token: String? = null
+    private var tokenUntil: Long = 0
+
+    /** Runs [block] with a valid token; one retry with a new token after a `401`. */
+    suspend fun <T> authed(keys: P2Keys, block: suspend (String) -> T): T {
+        val first = token(keys, renew = false)
+        return try {
+            block(first)
+        } catch (e: RelayRefused) {
+            if (e.status != RelayApi.UNAUTHORIZED) throw e
+            block(token(keys, renew = true))
+        }
+    }
+
+    private suspend fun token(keys: P2Keys, renew: Boolean): String = lock.withLock {
+        val now = clock.now().toEpochMilliseconds()
+        token?.takeIf { !renew && now < tokenUntil }?.let { return@withLock it }
+        if (identity.state()?.registered != true || renew) {
+            api.register(keys)
+            identity.markRegistered()
+        }
+        val fresh = try {
+            api.token(keys)
+        } catch (e: RelayRefused) {
+            if (e.code != "unknown_device") throw e
+            // The server lost this device (it was deleted there): register again.
+            api.register(keys)
+            identity.markRegistered()
+            api.token(keys)
+        }
+        token = fresh
+        tokenUntil = now + TOKEN_LIFETIME.inWholeMilliseconds
+        fresh
+    }
+
+    fun forget() {
+        token = null
+        tokenUntil = 0
+    }
+
+    companion object {
+        /** A little under the server's hour. */
+        val TOKEN_LIFETIME: Duration = (50 * 60).seconds
+    }
+}
+
+/** What one [P2Sync.poll] did. */
+data class PollReport(
+    val skipped: Boolean = false,
+    val sent: Int = 0,
+    val received: Int = 0,
+    val dropped: Int = 0,
+    /** Null: the relay was reached. Otherwise why not (offline-only, unreachable, refused). */
+    val failure: String? = null,
+)
+
+/**
+ * The relay side of P2 (§5): the outbox and the poll. Everything is gated by [relayAllowed]: with coach mode off,
+ * no coach and no invite in progress, nothing here makes a request.
+ */
+class P2Sync(
+    private val db: NutriDatabase,
+    private val identity: P2Identity,
+    private val api: RelayApi?,
+    private val clock: Clock,
+) {
+    private val q get() = db.p2Queries
+    private val session = api?.let { RelaySession(it, identity, clock) }
+    private val handlers = HashMap<String, P2Handler>()
+    private val pollLock = Mutex()
+
+    /** Called after a poll that received or sent something (screens refresh). */
+    var onChange: (() -> Unit)? = null
+
+    fun register(type: String, handler: P2Handler) {
+        handlers[type] = handler
+    }
+
+    /**
+     * True when this phone may talk to the relay: an identity with keys, and coach mode on or a coach connected or
+     * an invite of this phone still pending. Offline-only mode is enforced below this, in `AppHttp`.
+     */
+    fun relayAllowed(): Boolean {
+        val s = identity.state() ?: return false
+        if (s.keysMissing) return false
+        if (s.coachMode) return true
+        return q.contactsByRole(ContactRole.COACH.wire).executeAsList().any { it.state != ContactState.GONE.wire } ||
+            q.outboxCount().executeAsOne() > 0
+    }
+
+    /** Should the periodic job run: [relayAllowed] (the job itself is the platform's). */
+    fun wantsPolling(): Boolean = relayAllowed()
+
+    fun contacts(): List<Contact> = q.contacts().executeAsList().map { it.toContact() }
+
+    fun contact(deviceId: String): Contact? = q.contact(deviceId).executeAsOneOrNull()?.toContact()
+
+    /**
+     * Encrypts a message to [to] and queues it in the outbox; [poll] sends it. Returns the message id, or null when
+     * there are no keys.
+     *
+     * @throws EnvelopeException when it is larger than one envelope (the caller splits)
+     */
+    suspend fun enqueue(to: Contact, type: String, body: JsonObject): String? {
+        val keys = identity.keys() ?: return null
+        val id = randomUuid()
+        val now = clock.now().toEpochMilliseconds()
+        val plain = Plain(type = type, from = keys.deviceId, to = to.deviceId, id = id, sent = now, body = body)
+        val wire = Envelopes.seal(plain, keys, to.keys)
+        q.enqueue(id, to.deviceId, type, wire, now, now)
+        return id
+    }
+
+    suspend fun <T> enqueue(to: Contact, type: String, serializer: KSerializer<T>, body: T): String? =
+        enqueue(to, type, Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject)
+
+    /** Calls the relay with this device's token (registering first if needed). */
+    suspend fun <T> authed(block: suspend (RelayApi, String) -> T): T {
+        val api = api ?: throw RemoteException(RemoteException.Reason.UNREACHABLE, "no server in this build")
+        val keys = identity.keys() ?: throw IllegalStateException("no identity")
+        return session!!.authed(keys) { block(api, it) }
+    }
+
+    /** The relay without a token (reading an invite). */
+    fun anonymous(): RelayApi = api ?: throw RemoteException(RemoteException.Reason.UNREACHABLE, "no server in this build")
+
+    fun forgetSession() = session?.forget()
+
+    /**
+     * Sends what is due in the outbox, then reads and processes the mailbox until it is empty. Never throws for a
+     * network problem: the report says what happened.
+     */
+    suspend fun poll(): PollReport = pollLock.withLock {
+        if (api == null || !relayAllowed()) return@withLock PollReport(skipped = true)
+        val keys = identity.keys() ?: return@withLock PollReport(skipped = true)
+        var sent = 0
+        var received = 0
+        var dropped = 0
+        try {
+            sent = flush(keys)
+            var after: Long? = null
+            while (true) {
+                val page = session!!.authed(keys) { api.messages(it, after) }
+                val done = ArrayList<Long>()
+                for (m in page.messages) {
+                    when (process(keys, m.from, m.body)) {
+                        true -> received++
+                        false -> dropped++
+                    }
+                    done.add(m.id)
+                    after = m.id
+                }
+                session.authed(keys) { api.ack(it, done) }
+                if (!page.more || page.messages.isEmpty()) break
+            }
+            // Replies queued by the handlers go out in the same poll.
+            sent += flush(keys)
+            q.pruneProcessed((clock.now() - PROCESSED_KEPT).toEpochMilliseconds())
+            if (sent + received > 0) onChange?.invoke()
+            PollReport(sent = sent, received = received, dropped = dropped)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RemoteException) {
+            if (sent + received > 0) onChange?.invoke()
+            PollReport(sent = sent, received = received, dropped = dropped, failure = e.reason.name)
+        } catch (e: RelayRefused) {
+            if (sent + received > 0) onChange?.invoke()
+            PollReport(sent = sent, received = received, dropped = dropped, failure = "${e.status} ${e.code}")
+        }
+    }
+
+    /** @return messages delivered to the relay */
+    private suspend fun flush(keys: P2Keys): Int {
+        var delivered = 0
+        while (true) {
+            val now = clock.now().toEpochMilliseconds()
+            val due = q.dueOutbox(now, RelayApi.MAX_BATCH.toLong()).executeAsList()
+            if (due.isEmpty()) return delivered
+            val results = try {
+                session!!.authed(keys) { token -> api!!.send(token, due.map { it.recipient to it.wire }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                due.forEach { q.retryLater(now + backoff(it.attempts).inWholeMilliseconds, e.message?.take(80), it.id) }
+                throw e
+            }
+            due.forEachIndexed { i, row ->
+                val result = results.getOrNull(i)
+                when {
+                    result?.id != null -> {
+                        q.deleteOutbox(row.id)
+                        q.contactSent(now, row.recipient)
+                        delivered++
+                    }
+                    result?.error == "unknown_recipient" -> {
+                        // The other phone turned coach features off: nothing will reach it again.
+                        q.deleteOutboxFor(row.recipient)
+                        q.setContactState(ContactState.GONE.wire, now, 0, row.recipient)
+                    }
+                    result?.error == "too_large" -> q.deleteOutbox(row.id)
+                    else -> q.retryLater(now + backoff(row.attempts).inWholeMilliseconds, result?.error ?: "no result", row.id)
+                }
+            }
+            if (delivered == 0 && results.none { it.id != null }) return delivered
+        }
+    }
+
+    /** @return true: applied; false: dropped (cannot open, unknown sender, duplicate, no handler) */
+    private suspend fun process(keys: P2Keys, from: String, body: String): Boolean {
+        val wire = runCatching { B64.decode(body) }.getOrNull() ?: return false
+        val contact = q.contact(from).executeAsOneOrNull()?.toContact()
+        val senderKeys = contact?.keys ?: unknownSenderKeys(keys, from) ?: return false
+        val plain = try {
+            Envelopes.open(wire, from, senderKeys, keys)
+        } catch (e: EnvelopeException) {
+            return false
+        }
+        if (contact == null && plain.type != MessageType.INVITE_ACCEPT) return false
+        if (q.isProcessed(plain.id).executeAsOne()) return false
+        val handler = handlers[plain.type]
+        db.transaction {
+            q.markProcessed(plain.id, clock.now().toEpochMilliseconds())
+            if (contact != null) q.contactReceived(clock.now().toEpochMilliseconds(), from)
+        }
+        if (handler == null) return false
+        handler.handle(Incoming(plain, contact, senderKeys))
+        return true
+    }
+
+    /**
+     * A sender this phone does not know can only be a student accepting an invite of this phone. Its keys come from
+     * the server here; the `invite_accept` handler checks them against the invite token (§2.3).
+     */
+    private suspend fun unknownSenderKeys(keys: P2Keys, from: String): PublicKeys? {
+        if (!KeyDerivation.isDeviceId(from)) return null
+        if (q.pendingInvites(clock.now().toEpochMilliseconds() - INVITE_GRACE.inWholeMilliseconds).executeAsList().isEmpty()) return null
+        val reported = try {
+            session!!.authed(keys) { api!!.deviceKeys(it, from) }
+        } catch (e: RelayRefused) {
+            return null
+        }
+        val k = runCatching { PublicKeys(B64.decode(reported.signKey), B64.decode(reported.boxKey)) }.getOrNull() ?: return null
+        return k.takeIf { it.deviceId == from }
+    }
+
+    companion object {
+        val PROCESSED_KEPT = 60.days
+
+        /** An accept may arrive a little after the invite expired on this phone's clock. */
+        val INVITE_GRACE = 1.days
+
+        fun backoff(attempts: Long): Duration {
+            val seconds = 30L shl attempts.coerceIn(0, 7).toInt()
+            return minOf(seconds.seconds, 1.hours)
+        }
+    }
+}

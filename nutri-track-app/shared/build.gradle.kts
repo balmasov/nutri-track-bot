@@ -32,6 +32,7 @@ kotlin {
             api(libs.ktor.client.core)
             api(libs.sqldelight.runtime)
             implementation(libs.io.core)
+            implementation(libs.libsodium.bindings)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
