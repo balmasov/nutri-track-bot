@@ -274,7 +274,7 @@ class P2Sync(
         var delivered = 0
         while (true) {
             val now = clock.now().toEpochMilliseconds()
-            val due = q.dueOutbox(now, RelayApi.MAX_BATCH.toLong()).executeAsList()
+            val due = RelayApi.fitting(q.dueOutbox(now, RelayApi.MAX_BATCH.toLong()).executeAsList()) { it.wire.size }
             if (due.isEmpty()) return delivered
             val results = try {
                 session!!.authed(keys) { token -> api!!.send(token, due.map { it.recipient to it.wire }) }

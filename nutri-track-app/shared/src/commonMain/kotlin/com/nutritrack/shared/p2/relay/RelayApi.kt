@@ -207,6 +207,24 @@ class RelayApi(private val http: AppHttp) {
         const val MAX_ACK = 500
         const val MAX_BATCH = 50
 
+        /**
+         * Raw envelope bytes in one send: base64 makes them about 5.3 MB, below the server's 6 MiB request limit
+         * (`RELAY_MAX_REQUEST_SIZE`). One message always goes, whatever its size (at most 256 KiB).
+         */
+        const val MAX_SEND_BYTES = 4_000_000
+
+        /** The longest head of [items] whose sizes add up to [MAX_SEND_BYTES] at most (at least one item). */
+        fun <T> fitting(items: List<T>, size: (T) -> Int): List<T> {
+            var total = 0
+            val out = ArrayList<T>()
+            for (item in items) {
+                total += size(item)
+                if (out.isNotEmpty() && total > MAX_SEND_BYTES) break
+                out += item
+            }
+            return out
+        }
+
         /** Status of an expired or unknown token. */
         val UNAUTHORIZED = HttpStatusCode.Unauthorized.value
     }
