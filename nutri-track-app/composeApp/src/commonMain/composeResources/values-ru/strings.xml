@@ -1024,4 +1024,24 @@
     <string name="more_coach_keys">Нужна фраза восстановления</string>
     <string name="accept_replaces">%1$s сообщает, что это новая связь, потому что прежняя потеряна. Приложение не может доказать, что это тот же человек: уточните у %1$s вне приложения, прежде чем принять. Принятие заменит вашу связь с %2$s.</string>
     <string name="student_invite_again_hint">Нажмите «Пригласить снова», если у %1$s новый телефон или связь перестала работать. Новая связь заменит эту, когда %1$s примет приглашение.</string>
+    <!-- Coach features (P2): moved to another phone, withdrawn plans -->
+    <string name="moved_title">Связь тренера и ученика теперь на другом телефоне</string>
+    <string name="moved_text">С %1$s этой связью пользуется другой телефон: на нём её восстановили по фразе восстановления. Этот телефон больше ничего по ней не отправляет и не получает.</string>
+    <string name="moved_use">Пользоваться на этом телефоне</string>
+    <string name="moved_confirm_title">Пользоваться на этом телефоне?</string>
+    <string name="moved_confirm_text">Другой телефон сразу перестанет пользоваться связью и покажет такое же сообщение. Полученное им за это время сюда не придёт: ученики пришлют свои дни заново. Делайте так, только если другой телефон ваш.</string>
+    <string name="moved_confirm">Пользоваться здесь</string>
+    <string name="moved_done">Связь снова на этом телефоне</string>
+    <string name="moved_pending">Сервер недоступен. Телефон переключится, как только сервер ответит.</string>
+    <string name="more_coach_moved">На другом телефоне</string>
+    <string name="plan_withdraw">Отозвать план</string>
+    <string name="plan_withdraw_title">Отозвать план?</string>
+    <string name="plan_withdraw_text">%1$s больше не увидит этот план начиная с сегодняшнего дня. Уже съеденные и пропущенные приёмы пищи и прошлые дни останутся. Позже план можно отправить снова.</string>
+    <string name="plan_withdraw_confirm">Отозвать</string>
+    <string name="plan_withdrawn">План отозван</string>
+    <string name="plan_status_withdrawn">Отозван %1$s</string>
+    <string name="plan_send_again">Отправить снова</string>
+    <string name="plan_withdrawn_by_coach">Отозван тренером %1$s</string>
+    <!-- Coach features (P2): the installation id the server sees -->
+    <string name="server_sees_install">случайный ID этой установки приложения, чтобы заметить, если связь с тренером восстановят на другом телефоне</string>
 </resources>

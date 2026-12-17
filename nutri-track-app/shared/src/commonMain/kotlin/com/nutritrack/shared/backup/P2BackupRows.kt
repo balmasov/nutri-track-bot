@@ -74,6 +74,8 @@ internal data class P2PlanRow(
     val received_at: Long? = null,
     val created_at: Long,
     val updated_at: Long,
+    val withdrawn_at: Long? = null,
+    val withdrawn_on: String? = null,
 )
 
 @Serializable
@@ -125,7 +127,7 @@ internal object P2Backup {
             },
             plans = q.allP2Plans().executeAsList().map {
                 P2PlanRow(it.plan_id, it.contact_id, it.role, it.name, it.draft_version, it.sent_version, it.sent_at,
-                    it.received_version, it.received_at, it.created_at, it.updated_at)
+                    it.received_version, it.received_at, it.created_at, it.updated_at, it.withdrawn_at, it.withdrawn_on)
             },
             versions = q.allP2PlanVersions().executeAsList().map { P2PlanVersionRow(it.plan_id, it.version, it.start_date, it.content, it.created_at) },
             templates = q.allP2Templates().executeAsList().map { P2TemplateRow(it.template_id, it.name, it.content, it.created_at, it.updated_at) },
@@ -153,7 +155,7 @@ internal object P2Backup {
         }
         d.plans.forEach {
             q.restoreP2Plan(P2_plan(it.plan_id, it.contact_id, it.role, it.name, it.draft_version, it.sent_version, it.sent_at,
-                it.received_version, it.received_at, it.created_at, it.updated_at))
+                it.received_version, it.received_at, it.created_at, it.updated_at, it.withdrawn_at, it.withdrawn_on))
         }
         d.versions.forEach { q.restoreP2PlanVersion(P2_plan_version(it.plan_id, it.version, it.start_date, it.content, it.created_at)) }
         d.templates.forEach { q.restoreP2Template(P2_template(it.template_id, it.name, it.content, it.created_at, it.updated_at)) }

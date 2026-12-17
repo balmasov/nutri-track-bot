@@ -1,0 +1,12 @@
+-- Schema 10 → 11 (P2, docs/p2/P2-DESIGN.md §3.2, §4.2, §6): this installation's id, and withdrawn plans. The same
+-- DDL as P2.sq. p2_installation is not in the backup.
+CREATE TABLE p2_installation (
+    id                INTEGER PRIMARY KEY CHECK (id = 1),
+    installation_id   BLOB    NOT NULL,
+    superseded_device TEXT,
+    superseded_at     INTEGER,
+    claim             INTEGER NOT NULL DEFAULT 0 CHECK (claim IN (0, 1))
+);
+
+ALTER TABLE p2_plan ADD COLUMN withdrawn_at INTEGER;
+ALTER TABLE p2_plan ADD COLUMN withdrawn_on TEXT;

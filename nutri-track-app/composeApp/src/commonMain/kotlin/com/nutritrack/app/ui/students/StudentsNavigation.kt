@@ -122,6 +122,7 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 onRecheck = { navController.navigate(StudentsRecheck) },
                 onRecheckLater = { app.write({ p2.identity.snoozeRecheck() }) },
                 onFoodDatabases = onFoodDatabases,
+                banner = { com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp)) },
             )
         }
         composable<StudentDetail> { entry ->
@@ -231,6 +232,7 @@ fun StudentsHomeScreen(
     onRecheckLater: () -> Unit,
     onFoodDatabases: () -> Unit,
     modifier: Modifier = Modifier,
+    banner: @Composable () -> Unit = {},
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -273,6 +275,7 @@ fun StudentsHomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+            banner()
             if (state.offlineOnly) OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
             if (state.recheckDue) RecheckCard(onCheck = onRecheck, onLater = onRecheckLater, modifier = Modifier.padding(16.dp))
             if (empty) {

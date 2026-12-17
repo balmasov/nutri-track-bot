@@ -94,6 +94,7 @@ fun CoachSettingsScreen(
     studentPart: @Composable () -> Unit = {},
     onEnterPhrase: () -> Unit = {},
     onWithoutPhrase: () -> Unit = {},
+    banner: @Composable () -> Unit = {},
 ) {
     var confirmOff by rememberSaveable { mutableStateOf(false) }
     var confirmWithout by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +107,7 @@ fun CoachSettingsScreen(
             if (state.offlineOnly && (state.coachActive || state.setupPending)) {
                 OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
             }
+            banner()
             if (state.keysMissing) {
                 CoachHeading(stringResource(Res.string.restore_keys_title), Modifier.padding(horizontal = 16.dp))
                 Body(stringResource(Res.string.restore_keys_text), Modifier.padding(horizontal = 16.dp))

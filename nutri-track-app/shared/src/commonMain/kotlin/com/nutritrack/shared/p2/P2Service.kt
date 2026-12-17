@@ -56,7 +56,10 @@ class P2Service(
     suspend fun turnOff(): TurnOffResult {
         val state = identity.state() ?: return TurnOffResult.DONE
         val keys = identity.keys()
-        if (keys != null && state.registered && hasServer) {
+        // Superseded: the identity lives on in another installation, which keeps the server's device and mailbox and
+        // tells the contacts whatever it decides. Here it is only forgotten.
+        val moved = movedAt() != null
+        if (keys != null && state.registered && hasServer && !moved) {
             try {
                 for (c in sync.contacts().filter { it.reachable }) {
                     val type = if (c.role == ContactRole.STUDENT) MessageType.REMOVE_STUDENT else MessageType.LEAVE_COACH
@@ -89,7 +92,7 @@ class P2Service(
             return TurnOffResult.DONE
         }
         if (identity.state()?.coachMode != true) return turnOff()
-        if (coach.reachable) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
+        if (coach.reachable && movedAt() == null) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
         q.deleteContact(coach.deviceId)
         sync.poll()
         return TurnOffResult.DONE
@@ -126,13 +129,42 @@ class P2Service(
         val result = identity.restore(phrase)
         if (result != P2Identity.PhraseResult.RESTORED) return result
         identity.markPhraseConfirmed()
+        // The old phone may still run this identity: this installation becomes the active one (§3.2).
+        sync.installation.requestClaim()
         sync.forgetSession()
+        askForEverythingAgain()
+        sync.poll()
+        return result
+    }
+
+    /** The students re-send all their days (`resync_request`); this phone, as a student, re-sends all of its own. */
+    private suspend fun askForEverythingAgain() {
         q.clearAllDaysSent()
         for (student in sync.contacts().filter { it.role == ContactRole.STUDENT && it.state == ContactState.ACTIVE }) {
             sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
         }
-        sync.poll()
-        return result
+    }
+
+    // two installations of one identity (P2-DESIGN.md §3.2, §6) ---------------------------------------------------
+
+    /**
+     * When the server said that another installation of this identity is the active one ("Your coach connection
+     * moved to another phone"); null: this phone is the active one (or has no identity). Nothing goes to the relay
+     * from here while it is set.
+     */
+    fun movedAt(): Long? = identity.state()?.let { sync.installation.supersededAt(it.deviceId) }
+
+    /**
+     * "Use it on this phone instead": the next login claims the identity back, so the other phone stops at its next
+     * login. Whatever the other phone took from the mailbox meanwhile is not here, so the students re-send their
+     * days (and this phone, as a student, its own), as after a restore.
+     */
+    suspend fun useOnThisPhone(): PollReport {
+        if (movedAt() == null) return PollReport(skipped = true)
+        sync.installation.requestClaim()
+        sync.forgetSession()
+        askForEverythingAgain()
+        return sync.poll()
     }
 
     /**
@@ -151,6 +183,7 @@ class P2Service(
             q.breakAllContacts(clock.now().toEpochMilliseconds())
         }
         identity.forget()
+        sync.installation.reset()
         sync.forgetSession()
     }
 
@@ -164,6 +197,7 @@ class P2Service(
             q.clearAllDaysSent()
         }
         identity.forget()
+        sync.installation.reset()
         sync.forgetSession()
     }
 }

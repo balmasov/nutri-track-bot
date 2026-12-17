@@ -34,6 +34,7 @@ Encodings used below:
 | Signing key pair | `crypto_sign_seed_keypair(crypto_kdf_derive_from_key(32, 1, "NTsign01", M))` (Ed25519) |
 | Box key pair | `crypto_box_seed_keypair(crypto_kdf_derive_from_key(32, 2, "NTbox001", M))` (X25519) |
 | Device id | `b32(first 16 bytes of crypto_generichash(32, signPk))`: 26 characters, `^[A-Z2-7]{26}$`. |
+| Installation id | 16 random bytes made by this installation of the app the first time it logs in (`p2_installation`, never in a backup, never derived from the phrase). It tells two installations of one identity apart (§3.2, §6). |
 
 The seed is kept only in storage wrapped by the Android Keystore (an AES-GCM key that never leaves the Keystore,
 the same `KeystoreCipher` the backup uses), **outside** the database, so it is never in a backup file. Keys come back
@@ -106,7 +107,7 @@ relay has its own guard with the same logging rule.
 
 | Table | Columns |
 |---|---|
-| `relay_device` | `device_id` text PK, `sign_key` bytea(32), `box_key` bytea(32), `created_at`, `last_seen_on` **date** |
+| `relay_device` | `device_id` text PK, `sign_key` bytea(32), `box_key` bytea(32), `created_at`, `last_seen_on` **date**, `installation_id` bytea(16), the active installation (`V12__relay_installation.sql`; NULL before the first login with one) |
 | `relay_challenge` | `nonce` bytea PK, `device_id` FK, `expires_at` (5 min, single use) |
 | `relay_token` | `token_hash` bytea PK (SHA-256 of the token), `device_id` FK, `expires_at` (1 h) |
 | `relay_message` | `id` bigserial PK, `recipient` FK, `sender` text, `body` bytea, `size` int, `created_at` |
@@ -123,7 +124,7 @@ All JSON. Errors: `{"error": "<code>"}`. Authenticated calls send `Authorization
 |---|---|---|
 | `POST /devices` | proof | `{deviceId, signKey, boxKey, sig}` → `201` new, `200` same keys again (idempotent), `409 device_conflict` other keys. `sig` = Ed25519 over `"nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey`. |
 | `POST /auth/challenge` | – | `{deviceId}` → `{nonce, expiresAt}`; `404 unknown_device` |
-| `POST /auth/token` | proof | `{deviceId, nonce, sig}`, `sig` over `"nt-relay-auth-v1\n" + deviceId + "\n" + nonce` → `{token, expiresAt}`; `401 bad_signature` / `401 bad_challenge` |
+| `POST /auth/token` | proof | `{deviceId, nonce, installationId, claim, sig}`, `sig` over `"nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("claim" or "login")` → `{token, expiresAt}`; `401 bad_signature` / `401 bad_challenge`; `409 superseded` (another installation is active) |
 | `GET /devices/{deviceId}` | bearer | `{deviceId, signKey, boxKey}`; `404 unknown_device` |
 | `DELETE /devices/me` | bearer | `204`; deletes the device, its mailbox, tokens, challenges and invites |
 | `POST /messages` | bearer | `{messages: [{to, body}]}` (≤ 50, each `body` ≤ 256 KiB decoded) → `{results: [{to, id}` or `{to, error: unknown_recipient / mailbox_full / too_large}]}` |
@@ -137,6 +138,12 @@ All JSON. Errors: `{"error": "<code>"}`. Authenticated calls send `Authorization
 Rules:
 - **Tokens** are 32 random bytes, valid 1 hour; only `SHA-256(token)` is stored. Challenges: 32 random bytes,
   5 minutes, deleted when used.
+- **One active installation per device:** the first login with an installation id makes it the active one. A
+  login from another installation is `409 superseded`, unless it is a **claim** (`claim: true`, signed): then that
+  installation becomes the active one and every token of the device is deleted, so the other installation's next
+  call is `401` and its next login `409`. The app sends a claim once, after "restore with the phrase" and after
+  "Use it on this phone instead". The first format (`nt-relay-auth-v1`, no installation id) is still accepted while
+  no installation is active, so older builds of this stack keep working until they log in once with an id.
 - **Quota per mailbox:** 1 000 messages and 32 MiB; beyond that `mailbox_full` for that recipient only.
 - **Rate limits** (in memory, never logged): per client address for the calls without a token (register,
   challenge, token, read invite) 30/min, burst 10; per device for authenticated calls 240/min, burst 60. `429` with
@@ -162,6 +169,7 @@ Rules:
 | Sees | Stores | Never sees |
 |---|---|---|
 | a random device id and two public keys | them, until "Turn off" | names, foods, amounts, numbers from a diary, plans, goals |
+| a random installation id per installation of the app, signed into each login | the active one per device, until "Turn off" | which phone or person it is; it is not derived from anything |
 | who sends to whom, when, and the padded size (1 KiB steps) | per message until acked (≤ 30 days) | the invite token, so not the coach's name in an invite |
 | the IP address while connected | nothing (not logged, rate-limit bucket in memory only) | the recovery phrase or any private key |
 | how many invites a device made and when they are used | until used or 7 days | |
@@ -178,6 +186,7 @@ Rules:
 | Replay of an old message | Dedupe table; `to` is signed; state applies in `sent` order | A replay older than 60 days with a newer state is ignored by order |
 | Squatting a device id (registering another phone's id with other keys) | Ids are random 128-bit; `409` on conflict; clients check id = hash(signKey) | Denial of service for that id only |
 | Lost phone | Phrase (required for coaches) restores the keys; see the table in UX 6.5 | Without phrase: connections break, "Invite again" |
+| One identity restored on a second phone while the first still runs (two installations reading one mailbox, each acking what the other never sees) | Installation id signed into each login; one active installation per device; the other gets `409 superseded`, stops polling and says "Your coach connection moved to another phone" | Messages the other installation took before the claim are not delivered again; a coach re-asks its students for their days (`resync_request`) |
 | Stolen unlocked phone | Out of scope (the diary is on it anyway) | – |
 | Abuse of the relay as storage | Quotas, size limits, 30-day expiry, rate limits | – |
 
@@ -194,6 +203,7 @@ Rules:
 | `day_sync` | student → coach | below |
 | `plan` | coach → student | below |
 | `plan_received` | student → coach | `{planId, version}` |
+| `plan_withdraw` | coach → student | `{planId, version}`: the coach takes the plan back (below) |
 
 ### 4.1 `day_sync`
 
@@ -227,6 +237,13 @@ Rules:
   date (UX 8.4); dishes are food snapshots (name and nutrients per 100 g), never references into a database.
 - A higher `version` of the same `planId` replaces the older one on the student's phone.
 
+**`plan_withdraw`** `{planId, version}`: the coach withdraws a sent plan. On the student's phone, if `version` is at
+least the received one, the plan's planned meals from the student's today on that were neither eaten nor skipped
+disappear, and so do its targets for those dates; earlier days and the meals already eaten or skipped stay. The plan
+shows "Withdrawn by the coach on <date>" and no longer covers those dates (an earlier plan that does shows again).
+A later `plan` with a higher version undoes it. On the coach's phone the plan is "Withdrawn on <date>"; "Send
+again" sends it as a new version (with any draft changes).
+
 ## 5. Sync
 
 - The app polls (`RelayPoller`): when it opens; every 15 minutes in the foreground on coach screens; and through a
@@ -235,8 +252,10 @@ Rules:
 - Outgoing messages are encrypted into the `p2_outbox` table at once and sent with backoff (30 s doubling to 1 h);
   `unknown_recipient` ends a message and marks the contact as gone.
 - The token is cached in memory; a `401` gets a new one once.
+- A login answered `409 superseded` marks this installation superseded: polling stops (also the WorkManager job)
+  until the user chooses "Use it on this phone instead", which sends a claim with the next login.
 
-## 6. Storage on the phone (SQLDelight, schema 8)
+## 6. Storage on the phone (SQLDelight, schemas 8–10)
 
 | Table | Role | In the backup |
 |---|---|---|
@@ -246,9 +265,10 @@ Rules:
 | `p2_outbox` | encrypted envelopes waiting to be sent | no |
 | `p2_processed` | processed message ids | no |
 | `p2_student_day`, `p2_student_item` | days received from students (never mixed with the own diary) | **no** |
-| `p2_plan`, `p2_plan_version` | plans (coach: drafts and sent; student: received) | yes |
+| `p2_plan`, `p2_plan_version` | plans (coach: drafts and sent; student: received); `withdrawn_at`/`withdrawn_on` when withdrawn | yes |
 | `p2_template` | the coach's templates (snapshots) | yes |
 | `p2_planned_meal` | the student's state per planned meal: eaten (with entry ids) / skipped | yes |
+| `p2_installation` | this installation's id, superseded flag, a claim to send with the next login | **no** (a restore on a new installation makes a new id) |
 
 The wrapped seed is a file next to the database, outside the backup.
 
@@ -260,6 +280,10 @@ The wrapped seed is a file next to the database, outside the backup.
   server kept the device, its keys and its mailbox). A coach sends `resync_request` to every active student; a
   student answers with a complete `day_sync` in the same poll. A restored student sends a complete `day_sync` anyway,
   because `p2_day_sent` is not in the backup.
+- The restore with the phrase also **claims** the device (§3.2): if the old phone still runs the same identity, it
+  gets `409 superseded` at its next login and shows "Your coach connection moved to another phone" with "Use it on
+  this phone instead" (a claim back, after a warning). The claiming phone of a coach sends `resync_request` to its
+  students, as after a restore, because the other phone may have taken messages meanwhile.
 - Without the phrase: the identity is cleared, every connection is marked `broken` ("Invite again" for a coach,
   "Ask your coach to invite you again" for a student). Coach features stay off until a new phrase is confirmed. A
   phone that never confirmed a phrase (a student) has none to enter, so this happens at once.

@@ -33,6 +33,7 @@ import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.action_edit
 import com.nutritrack.app.resources.action_undo
 import com.nutritrack.app.resources.plan_field_grams
+import com.nutritrack.app.resources.plan_withdrawn_by_coach
 import com.nutritrack.app.resources.planned_ate
 import com.nutritrack.app.resources.planned_eaten
 import com.nutritrack.app.resources.planned_edit_title
@@ -95,6 +96,13 @@ internal fun PlannedBlock(
                     Text(stringResource(done), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = onUndo, enabled = enabled) { Text(stringResource(Res.string.action_undo)) }
                 }
+            }
+            planned.withdrawnOn?.let {
+                Text(
+                    stringResource(Res.string.plan_withdrawn_by_coach, format.dates.shortDate(it)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
         }
     }

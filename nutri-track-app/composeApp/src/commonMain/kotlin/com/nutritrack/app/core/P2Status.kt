@@ -27,6 +27,8 @@ data class P2Status(
     val days: Map<String, StudentDays> = emptyMap(),
     /** This phone's today, for "today" and "no entries for N days". */
     val today: LocalDate? = null,
+    /** When the server said that another phone runs this identity now (P2-DESIGN.md §3.2); null: this one does. */
+    val movedAt: Long? = null,
 ) {
     /** Turned on but not finished: an identity exists, the phrase is not confirmed yet and coach mode is off. */
     val setupPending: Boolean get() = identity != null && !identity.coachMode && !identity.phraseConfirmed && coach == null
@@ -53,6 +55,7 @@ data class P2Status(
                     s.deviceId to StudentDays(day?.kcal, day?.entries ?: 0, core.p2.days.lastDayWithEntries(s.deviceId), core.p2.days.lastUpdate(s.deviceId))
                 },
                 today = today,
+                movedAt = core.p2.movedAt(),
             )
         }
     }

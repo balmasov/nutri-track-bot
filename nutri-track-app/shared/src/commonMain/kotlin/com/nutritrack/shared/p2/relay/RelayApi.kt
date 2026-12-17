@@ -37,7 +37,7 @@ internal data class ChallengeRequest(val deviceId: String)
 internal data class ChallengeResponse(val nonce: String, val expiresAt: JsonElement? = null)
 
 @Serializable
-internal data class TokenRequest(val deviceId: String, val nonce: String, val sig: String)
+internal data class TokenRequest(val deviceId: String, val nonce: String, val installationId: String, val claim: Boolean, val sig: String)
 
 @Serializable
 internal data class TokenResponse(val token: String, val expiresAt: JsonElement? = null)
@@ -94,13 +94,19 @@ class RelayApi(private val http: AppHttp) {
         }
     }
 
-    /** Challenge → signature → bearer token (valid 1 hour). */
-    suspend fun token(keys: P2Keys): String {
+    /**
+     * Challenge → signature → bearer token (valid 1 hour). The signature covers this installation's id and whether
+     * the login [claim]s the identity for it (§3.2); another installation being the active one is
+     * `409 superseded` ([RelayRefused]).
+     */
+    suspend fun token(keys: P2Keys, installationId: ByteArray, claim: Boolean): String {
         val challenge = call(ChallengeRequest.serializer(), ChallengeRequest(keys.deviceId), ChallengeResponse.serializer()) {
             post(http.url("$BASE/auth/challenge")) { it() }
         }
-        val sig = B64.encode(keys.sign("nt-relay-auth-v1\n${keys.deviceId}\n${challenge.nonce}".encodeToByteArray()))
-        return call(TokenRequest.serializer(), TokenRequest(keys.deviceId, challenge.nonce, sig), TokenResponse.serializer()) {
+        val installation = B64.encode(installationId)
+        val signed = "nt-relay-auth-v2\n${keys.deviceId}\n${challenge.nonce}\n$installation\n${if (claim) "claim" else "login"}"
+        val sig = B64.encode(keys.sign(signed.encodeToByteArray()))
+        return call(TokenRequest.serializer(), TokenRequest(keys.deviceId, challenge.nonce, installation, claim, sig), TokenResponse.serializer()) {
             post(http.url("$BASE/auth/token")) { it() }
         }.token
     }
@@ -227,5 +233,8 @@ class RelayApi(private val http: AppHttp) {
 
         /** Status of an expired or unknown token. */
         val UNAUTHORIZED = HttpStatusCode.Unauthorized.value
+
+        /** Error code of a login from an installation that is not the active one (§3.2). */
+        const val SUPERSEDED = "superseded"
     }
 }
