@@ -26,7 +26,14 @@ class P2Service(
     private val q get() = db.p2Queries
     val identity = P2Identity(db, vault, clock)
     val sync = P2Sync(db, identity, http?.let(::RelayApi), clock)
+    val invites = P2Invites(db, identity, sync, clock)
+    val sharing = P2Sharing(db, sync, clock)
     val hasServer: Boolean = http != null
+
+    init {
+        sync.register(MessageType.INVITE_ACCEPT) { invites.onAccept(it) }
+        sharing.register()
+    }
 
     /** Result of [turnOff]. */
     enum class TurnOffResult { DONE, OFFLINE_ONLY, UNREACHABLE }
@@ -59,6 +66,20 @@ class P2Service(
             }
         }
         forgetLocally()
+        return TurnOffResult.DONE
+    }
+
+    /**
+     * The student leaves the coach ("Stop and leave coach", UX 3.11). Without coach features of its own this phone
+     * needs its identity no more, so it is turned off as a whole ([turnOff] tells the coach first). A coach who is
+     * also a student only drops the coach and tells it.
+     */
+    suspend fun leaveCoach(): TurnOffResult {
+        val coach = sharing.coach() ?: return TurnOffResult.DONE
+        if (identity.state()?.coachMode != true) return turnOff()
+        if (coach.reachable) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
+        q.deleteContact(coach.deviceId)
+        sync.poll()
         return TurnOffResult.DONE
     }
 

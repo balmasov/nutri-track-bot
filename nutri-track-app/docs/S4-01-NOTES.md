@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_In progress. This section is rewritten after every part._
+_In progress (Parts 1–4 done). This section is rewritten after every part._
 
 ### Devices
 
@@ -28,7 +28,8 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 1 | Server relay + design copy | [#52](https://github.com/balmasov/nutri-track-bot/pull/52) | `feat/relay-server` | `master` | green |
 | 2 | Design doc + these notes | [#51](https://github.com/balmasov/nutri-track-bot/pull/51) | `feat/app-p2-design` | `mobile-app` | green |
 | 3 | App crypto core, relay client, real-server test | [#53](https://github.com/balmasov/nutri-track-bot/pull/53) | `feat/app-p2-crypto-core` | `feat/app-p2-design` | green |
-| 4 | Coach opt-in + recovery phrase | see below | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | see PR |
+| 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
+| 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | see PR |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -55,6 +56,27 @@ Part 3 on the coach emulator (RU, and EN at 200 % font):
 
 Screenshots: `docs/screenshots/stage4/p3-*.png`. None of them shows phrase words.
 
+Part 4 with the coach (emulator-5554, "Maria") and the student (emulator-5556, "Anna"), RU and EN at 200 %:
+- Invite: QR + link + "valid once, until …". The QR decoded from a screenshot (ZXing) equals the link.
+- The link (VIEW intent, as a camera app would open it) opens the accept screen. Before "Start sharing" the only
+  request was `GET /invites/{inviteId}`. "Nothing" is preselected; the preview shows the real day at the chosen level
+  (totals: 450 kcal and macros, "without the list of foods").
+- An empty name is refused; "Start sharing" with a name: `auth/token`, `invites/{id}/use` 204, one message; the coach
+  fetches the sender's keys and lists "Anna · Daily totals".
+- Student changes to Full diary → the coach shows "Full diary" after its next poll; Stop sharing → the student sees
+  "Sharing stopped on … · plans still arrive", the coach "Stopped sharing on …"; Share again at totals.
+- Coach removes the student (one confirmation) → the student sees "Maria ended the connection on …" and "Remove
+  connection"; removing it turns P2 off (the server then had only the coach's device).
+- Coach cancels an open invite → the student opening that link sees "already used, cancelled or expired".
+- **Roles reversed:** the student phone turned on coach features (phrase, check, name) and invited; the first coach
+  (still a coach) accepted it as a student, then left: the new coach sees "Left on …", the first coach keeps its coach
+  features and its server registration.
+- Bug found and fixed: Russian short dates end with a dot ("23 дек."), so "до 23 дек.." had two. The two new texts
+  that end with a date no longer add a period.
+- Not checked on a device: scanning the QR code inside the app (the emulator camera shows a virtual room). Hand test 9.
+
+Screenshots: `docs/screenshots/stage4/p4-*.png`.
+
 ### Hand tests for you
 
 1. **Phone, before anything else:** open the app, More → Backup and export → make a backup to a file. Then install the
@@ -68,6 +90,16 @@ Screenshots: `docs/screenshots/stage4/p3-*.png`. None of them shows phrase words
 6. Phone: Food databases → Only offline → Coach and sharing shows the banner and refuses to turn off. Switch back.
 7. Phone at 200 % font in English: the turn-on screen, the details dialog and the coach settings are readable and
    scroll.
+8. Phone as coach, emulator (or a second phone) as student: Students → Invite a student. The QR code and link show,
+   with "Works once, until …".
+9. **QR scan with a real camera:** on the student device, Coach and sharing → Scan an invite QR code → point it at the
+   phone's QR code. The accept screen opens. Also try the phone's own camera app on the QR code: it offers to open
+   NutriTrack.
+10. Accept with "Daily totals", tap "See exactly what … will get" first: it shows your last days with totals only.
+11. On the student: Change → Full diary, Stop sharing, Share again, Stop and leave; the coach's list follows each
+    (open the app again to poll at once).
+12. On the coach: Remove a student, Cancel an open invite; tap Share link once and check the share sheet text (do not
+    send it anywhere real).
 
 ### Open questions (most important first)
 
@@ -93,6 +125,37 @@ Screenshots: `docs/screenshots/stage4/p3-*.png`. None of them shows phrase words
    per request (the rest goes in the next one), because Base64 and JSON add about a third. Confirm or change.
 7. **Phrase re-check.** Decided: every 30 days a card on the Students tab asks to check 3 words; "Later" snoozes it
    for 7 days; it can be switched off in the coach settings. Confirm or change.
+
+8. **One coach at a time.** Decided: a student with a coach who opens another coach's invite is told to leave the first
+   coach first, because two coaches would mean two plans and two access levels for one diary, which UX 3.11 does not
+   cover. Confirm or change.
+9. **The student's name on the accept screen.** Decided: a name field ("Your name, as Maria will see it"), prefilled
+   from the coach name if this phone is also a coach, required, sent only inside the encrypted accept, because the
+   coach needs to tell students apart and the student has no other place to set it. Confirm or change.
+10. **"Also my recipes".** Decided: the checkbox is shown with "(sent in a later version)", stored, and not sent yet,
+    because recipes are not part of this stage's messages. Confirm or change.
+11. **Creating and cancelling an invite need the server at that moment.** Decided: yes; creating uploads the
+    encrypted invite at once (else the link would not work), and Cancel tells the server first (410 = the student
+    already accepted, shown as such), because a link that still works after "Cancel" would be a broken promise.
+    Confirm or change.
+12. **Link form.** Decided: the QR code and the shared link are `nutritrack://invite/<token>`; the
+    `https://…/invite/<token>` form is understood when scanned or pasted but has no intent filter, because there is no
+    web host to verify for Android App Links yet. Confirm or change.
+13. **Polling while an invite is open.** Decided: the invite screen asks the relay every 5 s while it is shown, and
+    the app every 15 minutes in the foreground besides app start and resume, because the coach is usually looking at
+    the screen while the student accepts. Confirm or change.
+14. **A student without coach features who leaves.** Decided: "Stop and leave" also turns P2 off (`DELETE
+    /devices/me`), and so does removing a connection the coach ended, because the server should not keep a device that
+    has no connection. A phone with coach features keeps its registration. Confirm or change.
+15. **When the coach removes a student.** Decided: the student's phone shows "… ended the connection on …" with
+    "Remove connection" until the student taps it, because a coach that silently vanishes would look like a bug.
+    Confirm or change.
+16. **Changing access while offline-only.** Decided: Change and Stop sharing are allowed; they apply on the phone at
+    once and the message goes out when online search is back on. Stop and leave on a phone without coach features is
+    refused with a message, because it turns P2 off and the server must be told to delete the device. Narrowing access
+    must never wait for the network. Confirm or change.
+17. **More row for a phone that is both.** Decided: the row says "Coach features on" when coach features are on, even
+    if the phone also has a coach; the screen shows both parts, because one line cannot say both. Confirm or change.
 
 ## Log per part
 
@@ -126,3 +189,13 @@ Screenshots: `docs/screenshots/stage4/p3-*.png`. None of them shows phrase words
   turning off a setup that never reached the server needs no server; offline-only turn-off changes nothing; re-check
   timing.
 - Local CI: 425 shared JVM tests and 245 app host tests, 0 skipped.
+
+### Part 4: invites + the student side (PR #55)
+
+- Coach: invite screen (QR from the app's own encoder, link, Copy, Share, Cancel), open invites in the Students list,
+  student rows by state, Remove, Invite again.
+- Student: accept screen (3.11) from the link or the in-app QR scan, preview from real days, student part of Coach and
+  sharing (change, stop, share again, leave, coach gone).
+- `P2InvitesTest` (11), `QrCodeTest` (5, ZXing reads every version back; ZXing is a test-only dependency),
+  `InviteScreensTest` (5, Robolectric).
+- Local CI: 441 shared JVM tests and 250 app host tests, 0 skipped.

@@ -64,6 +64,14 @@ fun NutriAppShell(
         if (onHiddenTab) navController.navigateToTopLevel(TopLevelDestination.DIARY)
     }
 
+    // The app was opened with an invite link: the accept screen, on top of whatever is open.
+    val inviteLink by app.inviteLink.collectAsState()
+    LaunchedEffect(inviteLink) {
+        val link = inviteLink ?: return@LaunchedEffect
+        app.inviteLinkShown()
+        navController.navigate(com.nutritrack.app.ui.coach.AcceptInvite(link))
+    }
+
     CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
         NavigationSuiteScaffold(
             navigationSuiteItems = {

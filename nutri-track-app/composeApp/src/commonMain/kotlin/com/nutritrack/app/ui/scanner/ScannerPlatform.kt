@@ -57,3 +57,10 @@ expect fun BarcodeCamera(
     modifier: Modifier = Modifier,
 )
 
+
+/**
+ * The camera view for an invite QR code (UX 3.11): [onText] gets the text of a QR code in a frame, or null. Decoded on
+ * the phone like the barcodes. Called on the main thread.
+ */
+@Composable
+expect fun QrCamera(onText: (String?) -> Unit, modifier: Modifier = Modifier)
