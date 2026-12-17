@@ -44,11 +44,13 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
 | 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
 | 9 | Owner's answers: moved to another phone (38), withdrawing a plan (24) | [#59](https://github.com/balmasov/nutri-track-bot/pull/59) | `feat/app-p2-moved-and-withdraw` | `feat/app-p2-restore` | green |
+| 10 | Security review fixes (app; the server's are new commits on #52) | [#60](https://github.com/balmasov/nutri-track-bot/pull/60) | `feat/app-p2-security-fixes` | `feat/app-p2-moved-and-withdraw` | see PR |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
 through the app PR. #59 merges `feat/relay-server` again (its new commit `V12`, the installation rule), so the
-same holds for it: #52 has to be merged (with that commit) before #59.
+same holds for it: #52 has to be merged (with that commit) before #59. #60 merges it once more (the security fixes:
+v1 login removed), so #52 with commits `2b674c4` and `a14043b` comes before #60.
 
 ### What was checked, and where
 
@@ -465,7 +467,7 @@ They are numbered in the order they came up.
   back ("Пользоваться здесь"): B then showed the card and made no relay call at all at the next two starts; Anna
   re-sent her days to A. Screenshots `docs/screenshots/stage4/p8-*.png` (no phrase words anywhere).
 
-### Security review fixes (#52 commits `2b674c4`, `a14043b`; app PR on top of #59)
+### Security review fixes (#52 commits `2b674c4`, `a14043b`; app #60 on top of #59)
 
 Findings of the review comments on #52 and #53, fixed as the owner asked. Questions 39 and 41 changed (above); 40,
 42–45 confirmed.
