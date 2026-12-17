@@ -35,6 +35,7 @@ object MessageType {
     const val PLAN = "plan"
     const val PLAN_RECEIVED = "plan_received"
     const val PLAN_WITHDRAW = "plan_withdraw"
+    const val PLANS_REQUEST = "plans_request"
 }
 
 /** Why an envelope was refused; the message is acked and dropped either way. */

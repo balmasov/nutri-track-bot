@@ -169,19 +169,21 @@ fun ConfirmPhraseScreen(
             Body(stringResource(Res.string.confirm_intro), Modifier.padding(top = 8.dp))
             positions.forEachIndexed { i, position ->
                 val typed = answers[i]
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { v -> answers = answers.toMutableList().also { it[i] = v.trim().lowercase() } },
-                    label = { Text(stringResource(Res.string.confirm_word_label, position + 1)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Password,
-                        imeAction = if (i == positions.lastIndex) ImeAction.Done else ImeAction.Next,
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
+                NoImeLearning {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { v -> answers = answers.toMutableList().also { it[i] = v.trim().lowercase() } },
+                        label = { Text(stringResource(Res.string.confirm_word_label, position + 1)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Password,
+                            imeAction = if (i == positions.lastIndex) ImeAction.Done else ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
                 val suggestions = Bip39.suggestions(typed).filter { it != typed }
                 if (typed.length >= 2 && suggestions.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

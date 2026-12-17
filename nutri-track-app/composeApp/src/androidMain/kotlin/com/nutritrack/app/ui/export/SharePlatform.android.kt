@@ -89,20 +89,47 @@ actual fun rememberTextCopier(): TextCopier {
     }
 }
 
+/**
+ * Copies a secret (the recovery phrase): marked sensitive, so the clipboard preview and keyboards hide it, and
+ * cleared [SECRET_CLIP_SECONDS] later unless something else was copied since.
+ */
 @Composable
 actual fun rememberSecretCopier(): TextCopier {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     return remember(context) {
         TextCopier { label, text ->
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@TextCopier
             val clip = ClipData.newPlainText(label, text)
             clip.description.extras = android.os.PersistableBundle().apply {
                 // ClipDescription.EXTRA_IS_SENSITIVE (API 33); the key is read by older versions' keyboards too.
                 putBoolean("android.content.extra.IS_SENSITIVE", true)
             }
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+            clipboard.setPrimaryClip(clip)
+            // The system stamps the clip when it becomes the primary one: that stamp tells it apart from a later copy.
+            val stamp = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed({ clearSecret(clipboard, label, stamp) }, SECRET_CLIP_SECONDS * 1000L)
         }
     }
 }
+
+/**
+ * Clears the clipboard if it still holds the secret. In the background Android may not let the app read the
+ * clipboard (no description): then it is cleared too, since the secret may still be there.
+ */
+private fun clearSecret(clipboard: ClipboardManager, label: String, stamp: Long?) {
+    val description = runCatching { clipboard.primaryClipDescription }.getOrNull()
+    if (description != null) {
+        val same = if (stamp != null) description.timestamp == stamp else description.label?.toString() == label
+        if (!same) return
+    }
+    runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+    }
+}
+
+/** How long a copied secret stays on the clipboard. */
+internal const val SECRET_CLIP_SECONDS = 60L
 
 @Composable
 actual fun rememberTextSharer(): TextSharer {

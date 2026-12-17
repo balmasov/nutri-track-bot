@@ -217,8 +217,8 @@ Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the ph
 ### Open questions (most important first: see the next line)
 
 **Owner's answers (2026-12-17):** 1, 35 and every other "Decided" of 1–37 are confirmed; 24 and 38 were changed and
-are built (#59). Still open, all new with #59: **39**–**45**, most important first: **41** (messages the other
-installation already took), **39** (the first login format), **40** (turning off a superseded phone).
+are built (#59). With the security review fixes, 40 and 42–45 are confirmed, and 39 (v1 login removed) and 41 (plans
+heal themselves after a move) were changed and are built; see "Security review fixes" below. Nothing is open.
 
 They are numbered in the order they came up.
 
@@ -342,28 +342,27 @@ They are numbered in the order they came up.
     the first one is set; another one gets `409 superseded` unless the request is a signed claim, which restore with
     the phrase sends once. A superseded phone stops polling and shows "Your coach connection moved to another phone"
     with "Use it on this phone instead" (a claim, after a warning). The installation id is in "what the server sees".
-39. **The first login format.** Decided: a login without an installation id (the format of PRs #53–#58) is still
-    accepted while the device has no active installation, and refused with `409 superseded` once it has one, because
-    the stacked PRs must keep working against the new server and the old format cannot steal an installation.
-    Confirm or change.
+39. **The first login format.** **Changed by the owner (security review):** the v1 login is gone entirely, because no
+    released app uses it and #59 sends v2. A token request without an installation id is `400 bad_request`; the
+    code path is removed from #52 and `RelayApiIT` checks the refusal.
 40. **Turning off a superseded phone.** Decided: it only forgets the identity on that phone (no messages to contacts,
     no `DELETE /devices/me`), because the identity now lives on the other phone and deleting it on the server would
-    break that one. Confirm or change.
-41. **What the other installation already took.** Decided: a claim asks every active student to re-send their days
-    (and a student phone that claims re-sends its own), but messages the other installation acknowledged before the
-    claim (for example a plan sent to the student while the student used the other phone) are gone and must be sent
-    again; the warning before "Use it here" says so, because the server keeps no copy after an acknowledgement.
-    Confirm or change.
+    break that one. Confirmed.
+41. **What the other installation already took.** **Changed by the owner (security review): it heals itself.** After
+    any claim or restore with the phrase, a student phone sends `plans_request` to its coach and a `plan_received`
+    for every plan it holds; the coach re-sends the last sent (not withdrawn) version of each plan for that student,
+    and `plan_withdraw` for a withdrawn one. A coach phone sends `resync_request` as before; the students now also
+    confirm their plans with it. No plan is lost after a move (`P2MovedTest`, and the emulator check below).
 42. **A withdrawn plan and the dates it covered.** Decided: from the withdrawal day on, the plan covers only the dates
     where a meal was eaten or skipped; another plan that also covers those dates shows again there, because the
-    student should see what still applies. Confirm or change.
+    student should see what still applies. Confirmed.
 43. **"Send again".** Decided: sends a new version (sent version + 1), with any unsent edits, because the student must
-    see it as newer than the withdrawn one. Confirm or change.
+    see it as newer than the withdrawn one. Confirmed.
 44. **Backup format.** Decided: stays at format 3; the two withdrawal fields are optional (older backups restore as
-    "not withdrawn"), and the installation id is never in a backup. Confirm or change.
+    "not withdrawn"), and the installation id is never in a backup. Confirmed.
 45. **Where the moved card shows.** Decided: at the top of Coach and sharing, the Students tab and a student's detail,
     plus the More row "Moved to another phone"; nothing else in the app changes, because the diary is local and still
-    works. Confirm or change.
+    works. Confirmed.
 
 
 ## Log per part
@@ -465,3 +464,51 @@ They are numbered in the order they came up.
   `409 superseded`, and A showed "Связь тренера и ученика теперь на другом телефоне" (card and More row). A claimed it
   back ("Пользоваться здесь"): B then showed the card and made no relay call at all at the next two starts; Anna
   re-sent her days to A. Screenshots `docs/screenshots/stage4/p8-*.png` (no phrase words anywhere).
+
+### Security review fixes (#52 commits `2b674c4`, `a14043b`; app PR on top of #59)
+
+Findings of the review comments on #52 and #53, fixed as the owner asked. Questions 39 and 41 changed (above); 40,
+42–45 confirmed.
+
+- Server (#52, two new commits, migration `V13__relay_limits.sql`):
+  - a relay-wide cap on stored bytes, `RELAY_MAX_TOTAL_BYTES` (2 GiB). It is a counter kept by statement triggers
+    and locked like the mailbox, and gives the per-item error `relay_full`.
+  - a per-sender daily byte quota, `RELAY_SENDER_DAILY_BYTES` (64 MiB), with the error `daily_quota`.
+  - new devices per client address per day, `RELAY_REGISTRATIONS_PER_DAY` (20), on top of the per-minute limit.
+  - `relay-cleanup` deletes devices unseen for 180 days, and registered devices that never logged in after 7 days.
+  - the rate limiter fails closed: only idle buckets are evicted, and a new client gets `429` while the map is full.
+  - login v1 is removed (`400`).
+  - `RelayLimitsIT` checks that a flood from one address stops at each limit. `mvn clean verify`: 400 unit tests
+    and 134 ITs, 0 failures.
+- App:
+  - The seed vault tells "no seed file" from "cannot decrypt". On a decrypt error the keys are marked missing and
+    everything stops. The file stays, `KeystoreCipher` never makes a key while decrypting, and every start tries
+    again. No identity is created over an identity row or a seed file.
+  - A message is marked processed in one transaction with its handler's writes. A failing handler is rolled back,
+    counted as dropped and acked.
+  - One state gate covers every message: `left`, `gone`, `broken` and unknown senders may send only `invite_accept`.
+  - Replay window: a message older than 59 days, or older than the contact's `since` (with 1 h for clock skew), is
+    dropped. The coach's `since` for a student is now the accept's `sent`.
+  - `openPayload` checks the coach id against the signing key.
+  - Invite tokens are no longer in the backup. Restored open invites come back expired and are cancelled on the
+    server at the next poll.
+  - `plans_request`: after a claim or a restore with the phrase, nothing is lost. The coach re-sends each plan's
+    last sent version (or its withdrawal), and both sides confirm the plans held.
+  - The phrase screens clear the clipboard 60 s after Copy. The phrase inputs set
+    `IME_FLAG_NO_PERSONALIZED_LEARNING`. `FLAG_SECURE` and the sensitive clipboard stay.
+  - Tests: `P2SecurityTest` (9), `P2MovedTest` +3, `AndroidSeedVaultTest` (3).
+- Local CI: 487 shared JVM tests (with `RealRelayTest` against the new relay) and 266 app host tests, 0 failures,
+  0 skipped; `verifySqlDelightMigration`, assemble and androidTest assemble green.
+- Emulators: the AVD of Maria's emulator booted from its Dec 13 snapshot, so Maria (5554) turned coach features on
+  again with a new identity. Anna (5556) turned coach features on too, to get a phrase, and confirmed it. She left
+  the stale coach and accepted Maria's new invite. Anna's backup was saved to a file. Maria then sent a plan
+  (lunch 650 kcal), and Anna's phone received it and acked it. On the third emulator (5558, app data cleared), Anna's
+  backup was restored and her phrase entered. That claimed the identity and sent `plans_request`. Maria's next
+  poll re-sent the plan, and 5558 showed "Plan: 650 kcal · protein 48 g". The old phone showed "Связь тренера и
+  ученика теперь на другом телефоне", and Maria showed "получен".
+  - Checked on the same run: the phrase screen cannot be captured (empty screencap). Copy, then a paste within
+    60 s, gives the words; after the clear, a paste gives nothing and the host clipboard is empty. `dumpsys
+    input_method` shows `imeOptions=0x3000005` on the confirm fields and `0x3000006` on the restore field, both
+    with `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+  - The emulator mirrors its clipboard to the Windows clipboard; one copy re-arrived from the host with a new stamp
+    and was rightly left alone. That cannot happen on a phone.

@@ -84,22 +84,51 @@ object KeyDerivation {
 /**
  * Where the seed lives: the platform's protected storage (Android: a file wrapped with a key that never leaves the
  * Android Keystore), **outside the database**, so no backup contains it. Keys come back only from the phrase.
+ *
+ * "No seed" and "a seed that cannot be read" are different answers: only the first lets a new identity be made
+ * (P2-DESIGN.md §6). A read error never makes the vault forget or replace what it holds.
  */
 interface SeedVault {
+    /**
+     * The stored seed, or null when none is stored.
+     *
+     * @throws SeedUnreadableException when a seed is stored but cannot be read (the platform key is gone or failed)
+     */
     fun load(): ByteArray?
 
+    /** True when a seed is stored, readable or not. */
+    fun exists(): Boolean
+
+    /**
+     * Stores [seed] where none is stored.
+     *
+     * @throws IllegalStateException when a seed is already stored ([clear] it first, only on the user's choice)
+     */
     fun save(seed: ByteArray)
 
     fun clear()
 }
 
+/** A seed is stored but cannot be decrypted: the identity is not usable on this installation, and must not be replaced. */
+class SeedUnreadableException(cause: Throwable? = null) : Exception("the stored seed cannot be read", cause)
+
 /** A vault in memory: tests, and builds without protected storage (nothing survives the process). */
 class MemorySeedVault : SeedVault {
     private var seed: ByteArray? = null
 
-    override fun load(): ByteArray? = seed?.copyOf()
+    /** Tests: the stored seed cannot be read, as after a Keystore failure. */
+    var unreadable: Boolean = false
+
+    override fun load(): ByteArray? {
+        val stored = seed ?: return null
+        if (unreadable) throw SeedUnreadableException()
+        return stored.copyOf()
+    }
+
+    override fun exists(): Boolean = seed != null
 
     override fun save(seed: ByteArray) {
+        check(this.seed == null) { "a seed is already stored" }
         this.seed = seed.copyOf()
     }
 

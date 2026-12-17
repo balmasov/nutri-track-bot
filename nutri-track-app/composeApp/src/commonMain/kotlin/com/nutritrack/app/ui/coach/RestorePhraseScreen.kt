@@ -94,21 +94,23 @@ fun RestorePhraseScreen(
                 null, P2Identity.PhraseResult.RESTORED -> null
                 else -> stringResource(Res.string.restore_phrase_invalid)
             }
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(Res.string.restore_phrase_field)) },
-                isError = message != null,
-                supportingText = message?.let { { Text(it) } },
-                minLines = 3,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            NoImeLearning {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(Res.string.restore_phrase_field)) },
+                    isError = message != null,
+                    supportingText = message?.let { { Text(it) } },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Button(onClick = { onRestore(text.trim().lowercase()) }, enabled = !busy && text.isNotBlank()) {
                 Text(stringResource(Res.string.restore_phrase_restore))

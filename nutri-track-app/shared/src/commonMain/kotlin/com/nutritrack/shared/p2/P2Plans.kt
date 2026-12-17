@@ -23,6 +23,7 @@ import com.nutritrack.shared.p2.envelope.PlanDish
 import com.nutritrack.shared.p2.envelope.PlanReceivedBody
 import com.nutritrack.shared.p2.envelope.PlanWithdrawBody
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.jsonObject
 import kotlin.time.Clock
 
 /**
@@ -345,9 +346,58 @@ class P2Plans internal constructor(
         sync.register(MessageType.PLAN) { onPlan(it) }
         sync.register(MessageType.PLAN_RECEIVED) { onPlanReceived(it) }
         sync.register(MessageType.PLAN_WITHDRAW) { onPlanWithdraw(it) }
+        sync.register(MessageType.PLANS_REQUEST) { onPlansRequest(it) }
     }
 
-    private suspend fun onPlan(m: Incoming) {
+    // after a move (P2-DESIGN.md §6, open question 41) --------------------------------------------------------------
+
+    /**
+     * Student: this phone claimed the identity or was restored with the phrase, so plans (and withdrawals) the other
+     * installation took from the mailbox are not here. Asks every reachable coach for them again (`plans_request`)
+     * and confirms the plans this phone holds (`plan_received`), so the coach's "received" is right too.
+     */
+    internal suspend fun askCoachesAgain() {
+        val keys = sync.keys() ?: return
+        for (coach in sync.contacts().filter { it.role == ContactRole.COACH && it.reachable }) {
+            sync.enqueue(keys, coach, MessageType.PLANS_REQUEST, kotlinx.serialization.json.JsonObject(emptyMap()))
+            for (body in held(coach)) {
+                sync.enqueue(keys, coach, MessageType.PLAN_RECEIVED, Envelopes.JSON.encodeToJsonElement(PlanReceivedBody.serializer(), body).jsonObject)
+            }
+        }
+    }
+
+    /** Student: the coach moved or restored (`resync_request`): confirms again the plans this phone holds from it. */
+    internal fun onResyncRequest(m: Incoming) {
+        val coach = m.contact?.takeIf { it.role == ContactRole.COACH && it.reachable } ?: return
+        for (body in held(coach)) sync.reply(m, coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), body)
+    }
+
+    private fun held(coach: Contact): List<PlanReceivedBody> = q.studentPlans().executeAsList()
+        .filter { it.contact_id == coach.deviceId }
+        .mapNotNull { row -> row.received_version?.let { PlanReceivedBody(row.plan_id, it.toInt()) } }
+
+    /**
+     * Coach: the student's phone asks for its plans again. Each plan's last sent version goes again (the student's
+     * phone keeps a version it has and confirms it); a withdrawn plan gets its `plan_withdraw` again. Drafts stay.
+     */
+    private fun onPlansRequest(m: Incoming) {
+        val student = m.contact?.takeIf { it.role == ContactRole.STUDENT && it.reachable } ?: return
+        for (row in q.coachPlans(student.deviceId).executeAsList()) {
+            val sent = row.sent_version ?: continue
+            if (row.withdrawn_at != null) {
+                sync.reply(m, student, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody(row.plan_id, sent.toInt()))
+                continue
+            }
+            val body = content(row.plan_id, sent) ?: continue
+            try {
+                sync.reply(m, student, MessageType.PLAN, PlanBody.serializer(), body)
+            } catch (e: EnvelopeException) {
+                // It fitted one envelope when it was sent; nothing else to do if it does not now.
+            }
+        }
+    }
+
+    private fun onPlan(m: Incoming) {
         val coach = m.contact?.takeIf { it.role == ContactRole.COACH } ?: return
         val body = runCatching { m.body(PlanBody.serializer()) }.getOrNull()?.let(PlanEdits::sanitize) ?: return
         val existing = q.plan(body.planId).executeAsOneOrNull()
@@ -367,7 +417,9 @@ class P2Plans internal constructor(
             }
         }
         // Confirmed also for a version already here, so a lost confirmation is answered again.
-        if (coach.reachable) sync.enqueue(coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(body.planId, body.version))
+        // The confirmation is about what this phone holds now (a newer version may be here already).
+        val held = q.plan(body.planId).executeAsOneOrNull()?.received_version?.toInt() ?: return
+        if (coach.reachable) sync.reply(m, coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(body.planId, held))
     }
 
     private fun onPlanReceived(m: Incoming) {

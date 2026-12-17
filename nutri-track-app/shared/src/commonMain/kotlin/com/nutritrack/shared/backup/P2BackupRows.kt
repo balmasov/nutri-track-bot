@@ -1,5 +1,6 @@
-// The coach-and-student tables in the backup file (format 3, docs/p2/P2-DESIGN.md §6). Public keys and invite
-// tokens are base64url strings. Not in the backup: students' synced days, the outbox, processed ids and the seed.
+// The coach-and-student tables in the backup file (format 3, docs/p2/P2-DESIGN.md §6). Public keys are base64url
+// strings. Not in the backup: students' synced days, the outbox, processed ids, the seed and invite tokens (anyone
+// reading the file could accept an open invite with one).
 @file:Suppress("PropertyName")
 
 package com.nutritrack.shared.backup
@@ -13,6 +14,7 @@ import com.nutritrack.shared.db.P2_plan_version
 import com.nutritrack.shared.db.P2_planned_meal
 import com.nutritrack.shared.db.P2_template
 import com.nutritrack.shared.p2.B64
+import com.nutritrack.shared.p2.P2Invites
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -51,7 +53,8 @@ internal data class P2ContactRow(
 @Serializable
 internal data class P2InviteRow(
     val invite_id: String,
-    val token: String,
+    /** Always empty since the security fixes; older files may hold one, which a restore ignores. */
+    val token: String = "",
     val created_at: Long,
     val expires_at: Long,
     val state: String,
@@ -123,7 +126,7 @@ internal object P2Backup {
                     it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id)
             },
             invites = q.allP2Invites().executeAsList().map {
-                P2InviteRow(it.invite_id, it.token, it.created_at, it.expires_at, it.state, it.state_at, it.student_id, it.replaces, it.uploaded)
+                P2InviteRow(it.invite_id, "", it.created_at, it.expires_at, it.state, it.state_at, it.student_id, it.replaces, it.uploaded)
             },
             plans = q.allP2Plans().executeAsList().map {
                 P2PlanRow(it.plan_id, it.contact_id, it.role, it.name, it.draft_version, it.sent_version, it.sent_at,
@@ -149,8 +152,11 @@ internal object P2Backup {
             q.restoreP2Contact(P2_contact(it.device_id, it.role, it.name, B64.decode(it.sign_key), B64.decode(it.box_key), it.level,
                 it.recipes, it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id))
         }
+        // Without its token an open invite cannot check an accept: it comes back expired, and P2Invites.cancelRestored
+        // cancels it on the server at the next poll (pending with an empty token marks it).
         d.invites.forEach {
-            q.restoreP2Invite(P2_invite(it.invite_id, it.token, it.created_at, it.expires_at, it.state, it.state_at, it.student_id,
+            val expires = if (it.state == P2Invites.STATE_PENDING) minOf(it.expires_at, it.created_at) else it.expires_at
+            q.restoreP2Invite(P2_invite(it.invite_id, "", it.created_at, expires, it.state, it.state_at, it.student_id,
                 it.replaces, it.uploaded))
         }
         d.plans.forEach {

@@ -10,6 +10,8 @@ import com.nutritrack.shared.p2.envelope.Envelopes
 import com.nutritrack.shared.p2.envelope.MessageType
 import com.nutritrack.shared.p2.envelope.SyncedDay
 import com.nutritrack.shared.p2.envelope.SyncedItem
+import com.nutritrack.shared.p2.identity.P2Keys
+import kotlinx.serialization.json.jsonObject
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -36,6 +38,11 @@ class P2Days internal constructor(
 
     /** Queues the days that changed since the last sync, if this phone shares a diary with a coach. */
     internal suspend fun queueChanged() {
+        val keys = sync.keys() ?: return
+        queueChanged(keys)
+    }
+
+    private fun queueChanged(keys: P2Keys) {
         val coach = sync.contacts().firstOrNull { it.role == ContactRole.COACH }
         if (coach == null) {
             q.clearAllDaysSent()
@@ -66,7 +73,7 @@ class P2Days internal constructor(
             val syncId = randomUuid()
             parts.forEachIndexed { i, part ->
                 val body = DaySyncBody(coach.level.wire, complete, syncId, part = i + 1, parts = parts.size, days = part)
-                sync.enqueue(coach, MessageType.DAY_SYNC, DaySyncBody.serializer(), body) ?: return
+                sync.enqueue(keys, coach, MessageType.DAY_SYNC, Envelopes.JSON.encodeToJsonElement(DaySyncBody.serializer(), body).jsonObject)
             }
         } else if (!complete) {
             return
@@ -108,17 +115,16 @@ class P2Days internal constructor(
 
     internal fun register() {
         sync.register(MessageType.DAY_SYNC) { onDaySync(it) }
-        sync.register(MessageType.RESYNC_REQUEST) { onResyncRequest(it) }
     }
 
     /**
      * Student: the coach restored its phone with the phrase and lost the days it had (they are not in its backup):
      * forget what was sent, so the days go again as a complete sync, in this same poll.
      */
-    private suspend fun onResyncRequest(m: Incoming) {
+    internal fun onResyncRequest(m: Incoming) {
         val coach = m.contact?.takeIf { it.role == ContactRole.COACH && it.state == ContactState.ACTIVE } ?: return
         q.clearDaysSent(coach.deviceId)
-        queueChanged()
+        queueChanged(m.keys)
     }
 
     private fun onDaySync(m: Incoming) {
