@@ -2,7 +2,7 @@
 
 ## Morning summary
 
-_In progress (Parts 1–4 done). This section is rewritten after every part._
+_In progress (Parts 1–5 done). This section is rewritten after every part._
 
 ### Devices
 
@@ -29,7 +29,8 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 2 | Design doc + these notes | [#51](https://github.com/balmasov/nutri-track-bot/pull/51) | `feat/app-p2-design` | `mobile-app` | green |
 | 3 | App crypto core, relay client, real-server test | [#53](https://github.com/balmasov/nutri-track-bot/pull/53) | `feat/app-p2-crypto-core` | `feat/app-p2-design` | green |
 | 4 | Coach opt-in + recovery phrase | [#54](https://github.com/balmasov/nutri-track-bot/pull/54) | `feat/app-p2-coach-optin` | `feat/app-p2-crypto-core` | green |
-| 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | see PR |
+| 5 | Invites + the student side | [#55](https://github.com/balmasov/nutri-track-bot/pull/55) | `feat/app-p2-invites` | `feat/app-p2-coach-optin` | green |
+| 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | see PR |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -77,6 +78,22 @@ Part 4 with the coach (emulator-5554, "Maria") and the student (emulator-5556, "
 
 Screenshots: `docs/screenshots/stage4/p4-*.png`.
 
+Part 5 with the coach (emulator-5554) and the student (emulator-5556), RU and EN at 200 %:
+- The student accepted with "Full diary": the coach's list showed "Весь дневник · сегодня 450 ккал" right away (the
+  accept and the first day went out in one request).
+- A quick add logged for yesterday on the student went out when the student app went to the background (one more
+  `POST /messages` in the server log); the coach saw it under "Вчера" with "Обед · Быстрое добавление · 620 ккал".
+- Changed to "Daily totals": the coach's day lost its food list and says "Anna делится только итогами дня …".
+- Stop sharing: the row says "Закрыл(а) доступ …", the Day tab "… сейчас не делится дневником"; Share again: the days
+  came back in full.
+- Search by name; Access tab; the arrow to the next day is disabled on today.
+- Bugs found and fixed: the quick add showed as "Quick add" in English on a Russian coach phone (the diary stores a
+  fixed name and translates it on screen); an unknown macro showed as "жиры – г"; the arrow to tomorrow did nothing.
+- Not seen on a device: the "No entries for 2+ days" flag (needs two days without entries); `InviteScreensTest`
+  checks it, and hand test 13 covers it.
+
+Screenshots: `docs/screenshots/stage4/p5-*.png`.
+
 ### Hand tests for you
 
 1. **Phone, before anything else:** open the app, More → Backup and export → make a backup to a file. Then install the
@@ -100,6 +117,11 @@ Screenshots: `docs/screenshots/stage4/p4-*.png`.
     (open the app again to poll at once).
 12. On the coach: Remove a student, Cancel an open invite; tap Share link once and check the share sheet text (do not
     send it anywhere real).
+
+13. Coach with a student who shares totals or the full diary: if the student logs nothing for two days, the student
+    moves under "No entries for 2+ days" with a flag. Log something on the student: after the next poll (open the coach
+    app again) the flag is gone.
+14. Student: log a meal, leave the app at once; coach: open the student: the meal is there within a few seconds.
 
 ### Open questions (most important first)
 
@@ -157,6 +179,18 @@ Screenshots: `docs/screenshots/stage4/p4-*.png`.
 17. **More row for a phone that is both.** Decided: the row says "Coach features on" when coach features are on, even
     if the phone also has a coach; the screen shows both parts, because one line cannot say both. Confirm or change.
 
+18. **What day sync sends.** Decided: the last 30 days at each poll, only the days whose content changed (a digest
+    per day on the student's phone), and a complete re-send after an access change, sharing again or a restore,
+    because UX 3.9 needs today and recent days and the prompt caps it at 30 days. Older days the coach already has
+    stay until a complete sync or the student stops sharing. Confirm or change.
+19. **When the student's phone sends.** Decided: at every poll (app start, coming forward, going to the background,
+    every 15 minutes in the foreground, WorkManager), so a meal reaches the coach within minutes, without a push
+    service. Confirm or change.
+20. **The flag.** Decided: exactly the MVP rule, no entries for 2 or more days (counted from the connection date when
+    nothing came yet), for students who share at least daily totals; a flag icon plus text. Confirm or change.
+21. **Plan target in the list row.** Decided: the row shows today's kcal without "/ target" and without a bar until
+    plans exist (Part 6). Confirm or change.
+
 ## Log per part
 
 ### Part 1: design doc + server relay
@@ -199,3 +233,11 @@ Screenshots: `docs/screenshots/stage4/p4-*.png`.
 - `P2InvitesTest` (11), `QrCodeTest` (5, ZXing reads every version back; ZXing is a test-only dependency),
   `InviteScreensTest` (5, Robolectric).
 - Local CI: 441 shared JVM tests and 250 app host tests, 0 skipped.
+
+### Part 5: day sync + student list and detail (PR #56)
+
+- Shared: `P2Days` (student: queue changed days before each poll; coach: keep them, never above the agreed level),
+  migration `9.sqm` (`p2_day_sent`), poll hook in `P2Sync`.
+- App: Students list with the flag, search and today's intake; student detail with Day and Access tabs.
+- `P2DaysTest` (7), `InviteScreensTest` (6).
+- Local CI: 448 shared JVM tests and 251 app host tests, 0 skipped.
