@@ -117,6 +117,31 @@ class RealRelayTest {
         // The coach's remove_student (sent on turning off) or the unknown recipient: either way not reachable.
         assertTrue(!after.reachable, "state ${after.state}")
     }
+
+    /** One identity on two installations (P2-DESIGN.md §3.2): the claim moves it, the other one is superseded. */
+    @Test
+    fun aClaimFromAnotherInstallationSupersedesTheFirst() = runBlocking {
+        val a = phone()
+        val keys = a.p2.identity.create("Maria", coachMode = true)
+        assertEquals(null, a.p2.sync.poll().failure)
+
+        // The same phrase on another installation, as after a restore with the phrase.
+        val b = phone()
+        assertEquals(P2Identity.PhraseResult.RESTORED, b.p2.identity.restore(keys.phrase.joinToString(" ")))
+        b.p2.identity.setCoachMode(true)
+        assertEquals("409 superseded", b.p2.sync.poll().failure, "without a claim the second installation is refused")
+        assertNotNull(b.p2.movedAt())
+        assertEquals(null, b.p2.useOnThisPhone().failure)
+        assertNull(b.p2.movedAt())
+
+        assertEquals("409 superseded", a.p2.sync.poll().failure, "the first installation's token was deleted")
+        assertNotNull(a.p2.movedAt())
+        assertTrue(a.p2.sync.poll().skipped)
+
+        assertEquals(null, a.p2.useOnThisPhone().failure)
+        assertEquals("409 superseded", b.p2.sync.poll().failure)
+        assertEquals(P2Service.TurnOffResult.DONE, a.p2.turnOff())
+    }
 }
 
 /** The relay server and its database, started once for the test run. */

@@ -2,8 +2,10 @@
 
 ## Morning summary
 
-**All seven parts are done:** one server PR and eight stacked app PRs, all open, none merged, CI green (table
-below). The only gap is the phone: it is locked, so every phone check is a hand test (below). Nothing was installed
+**All seven parts are done, and so are the owner's answers of 2026-12-17:** one server PR and nine stacked app PRs,
+all open, none merged, CI green (table below). Every "Decided" is confirmed; 38 (one identity on two installations)
+and 24 (withdrawing a sent plan) were changed and are built in the new PR #9 of the table (app) plus a new commit
+in #52 (server, migration `V12`); see "Owner's answers" below. The only gap is the phone: it is locked, so every phone check is a hand test (below). Nothing was installed
 or changed on it.
 
 ### Devices
@@ -22,6 +24,9 @@ or changed on it.
   (`%TEMP%\s401-server.jar`, logs `%TEMP%\s401-server.log`) so `mvn clean` can run; Postgres 16 in Docker
   container `nutri-s401-pg` (127.0.0.1:55441, database `nutri_bot`). Four dev foods were added to that local database
   only (oats, bananas, chicken breast, rice), because it had no food data for the plan editor's search.
+- Owner's answers (PR #9 of the table): a third emulator `Pixel_API_26` (emulator-5558) played "the other phone" of
+  Maria: her in-app backup was restored there and her phrase entered. It was shut down afterwards; Maria on
+  emulator-5554 is the active installation again (she claimed it back), and Anna got the plan sent again.
 - Emulator settings changed for the EN 200 % screenshots (font scale 2.0, app language EN) were set back (1.0, RU).
 
 ### PRs (merge order)
@@ -38,10 +43,12 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | green |
 | 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
 | 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
+| 9 | Owner's answers: moved to another phone (38), withdrawing a plan (24) | PR9LINK | `feat/app-p2-moved-and-withdraw` | `feat/app-p2-restore` | green |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
-through the app PR.
+through the app PR. PR 9 merges `feat/relay-server` again (its new commit `V12`, the installation rule), so the
+same holds for it: #52 has to be merged (with that commit) before PR 9.
 
 ### What was checked, and where
 
@@ -200,133 +207,163 @@ Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the ph
 19. On the coach phone, open a student → Access: the "Invite again" hint reads well. Do not tap it unless you mean it
     (the student would get a new invite to accept).
 20. Only when you really move to a new phone: restore the backup there, then Coach and sharing → Enter recovery
-    phrase. Do not keep using the old phone afterwards: both would read the same mailbox (open question 38).
+    phrase. The old phone then shows "Your coach connection moved to another phone" at its next start and stops
+    syncing (checked on emulators, see "Owner's answers"). "Use it on this phone instead" takes it back after a
+    warning; tap it only on the phone you keep.
+21. Phone as coach with a student: Plan → Withdraw plan → Withdraw. The student's diary keeps what was eaten or
+    skipped today and earlier, and shows "Withdrawn by the coach on …" there; later days lose the plan. Then Send
+    again on the coach.
 
 ### Open questions (most important first: see the next line)
 
-They are numbered in the order they came up. The ones that matter most, in order: **1** (binding the student's keys),
-**35** (a new connection that replaces a coach), **38** (one identity on two installations), **24** (a sent plan
-cannot be withdrawn), **2** (reading an invite before consent), **32** (when missing keys are detected), **5**
-(polling without push).
+**Owner's answers (2026-12-17):** 1, 35 and every other "Decided" of 1–37 are confirmed; 24 and 38 were changed and
+are built (PR 9). Still open, all new with PR 9: **39**–**45**, most important first: **41** (messages the other
+installation already took), **39** (the first login format), **40** (turning off a superseded phone).
+
+They are numbered in the order they came up.
 
 1. **Binding the student's keys to the invite.** Decided: the coach opens `invite_accept` with the box key the
    server reports for the sender and accepts it only with a valid `proof` keyed by the invite token
    (`P2-DESIGN.md` §2.3), because `crypto_box_easy` needs the sender's key before the coach can know it, and without
-   the proof a server could swap keys at that moment. Confirm or change.
+   the proof a server could swap keys at that moment. Confirmed.
 2. **Reading an invite before consent.** Decided: opening a link fetches the encrypted invite from the server
    (`GET /invites/{id}`) to show "Maria wants to be your coach", before "Start sharing"; that request carries only the
    token's hash and no device id, and the device registers only on "Start sharing". Because the accept screen
-   (3.11) must show the coach's name. Confirm or change.
+   (3.11) must show the coach's name. Confirmed.
 3. **Turning off while offline-only is on.** Decided: refused with "Offline-only mode is on. To turn coach features
    off, switch to online search in Food databases first …", and nothing changes, because turning off promises that the server deletes this
    phone's ID and waiting messages, and that needs a request. A setup that never reached the server turns off
-   without one. Confirm or change.
+   without one. Confirmed.
 4. **Phrase screens block screenshots** (FLAG_SECURE, also hidden in recent apps). Decided: yes, because the 12
    words are the whole identity, and a screenshot ends up in the photo backup. Copy and Save as file stay as the ways
-   to keep them. Confirm or change.
+   to keep them. Confirmed.
 5. **Polling.** Decided: on app start and when the app comes to the front, plus WorkManager periodic work every 15
    minutes (Android's minimum) with network, only while coach mode is on or a coach is connected, because there is
-   no push service. Confirm or change.
+   no push service. Confirmed.
 6. **Request size.** Decided: the server takes at most 6 MiB per request and the app sends at most 4 MB of envelopes
-   per request (the rest goes in the next one), because Base64 and JSON add about a third. Confirm or change.
+   per request (the rest goes in the next one), because Base64 and JSON add about a third. Confirmed.
 7. **Phrase re-check.** Decided: every 30 days a card on the Students tab asks to check 3 words; "Later" snoozes it
-   for 7 days; it can be switched off in the coach settings. Confirm or change.
+   for 7 days; it can be switched off in the coach settings. Confirmed.
 
 8. **One coach at a time.** Decided: a student with a coach who opens another coach's invite is told to leave the first
    coach first, because two coaches would mean two plans and two access levels for one diary, which UX 3.11 does not
-   cover. Confirm or change.
+   cover. Confirmed.
 9. **The student's name on the accept screen.** Decided: a name field ("Your name, as Maria will see it"), prefilled
    from the coach name if this phone is also a coach, required, sent only inside the encrypted accept, because the
-   coach needs to tell students apart and the student has no other place to set it. Confirm or change.
+   coach needs to tell students apart and the student has no other place to set it. Confirmed.
 10. **"Also my recipes".** Decided: the checkbox is shown with "(sent in a later version)", stored, and not sent yet,
-    because recipes are not part of this stage's messages. Confirm or change.
+    because recipes are not part of this stage's messages. Confirmed.
 11. **Creating and cancelling an invite need the server at that moment.** Decided: yes; creating uploads the
     encrypted invite at once (else the link would not work), and Cancel tells the server first (410 = the student
     already accepted, shown as such), because a link that still works after "Cancel" would be a broken promise.
-    Confirm or change.
+    Confirmed.
 12. **Link form.** Decided: the QR code and the shared link are `nutritrack://invite/<token>`; the
     `https://…/invite/<token>` form is understood when scanned or pasted but has no intent filter, because there is no
-    web host to verify for Android App Links yet. Confirm or change.
+    web host to verify for Android App Links yet. Confirmed.
 13. **Polling while an invite is open.** Decided: the invite screen asks the relay every 5 s while it is shown, and
     the app every 15 minutes in the foreground besides app start and resume, because the coach is usually looking at
-    the screen while the student accepts. Confirm or change.
+    the screen while the student accepts. Confirmed.
 14. **A student without coach features who leaves.** Decided: "Stop and leave" also turns P2 off (`DELETE
     /devices/me`), and so does removing a connection the coach ended, because the server should not keep a device that
-    has no connection. A phone with coach features keeps its registration. Confirm or change.
+    has no connection. A phone with coach features keeps its registration. Confirmed.
 15. **When the coach removes a student.** Decided: the student's phone shows "… ended the connection on …" with
     "Remove connection" until the student taps it, because a coach that silently vanishes would look like a bug.
-    Confirm or change.
+    Confirmed.
 16. **Changing access while offline-only.** Decided: Change and Stop sharing are allowed; they apply on the phone at
     once and the message goes out when online search is back on. Stop and leave on a phone without coach features is
     refused with a message, because it turns P2 off and the server must be told to delete the device. Narrowing access
-    must never wait for the network. Confirm or change.
+    must never wait for the network. Confirmed.
 17. **More row for a phone that is both.** Decided: the row says "Coach features on" when coach features are on, even
-    if the phone also has a coach; the screen shows both parts, because one line cannot say both. Confirm or change.
+    if the phone also has a coach; the screen shows both parts, because one line cannot say both. Confirmed.
 
 18. **What day sync sends.** Decided: the last 30 days at each poll, only the days whose content changed (a digest
     per day on the student's phone), and a complete re-send after an access change, sharing again or a restore,
     because UX 3.9 needs today and recent days and the prompt caps it at 30 days. Older days the coach already has
-    stay until a complete sync or the student stops sharing. Confirm or change.
+    stay until a complete sync or the student stops sharing. Confirmed.
 19. **When the student's phone sends.** Decided: at every poll (app start, coming forward, going to the background,
     every 15 minutes in the foreground, WorkManager), so a meal reaches the coach within minutes, without a push
-    service. Confirm or change.
+    service. Confirmed.
 20. **The flag.** Decided: exactly the MVP rule, no entries for 2 or more days (counted from the connection date when
-    nothing came yet), for students who share at least daily totals; a flag icon plus text. Confirm or change.
+    nothing came yet), for students who share at least daily totals; a flag icon plus text. Confirmed.
 21. **Plan target in the list row.** Decided: the row still shows today's kcal without "/ target" and without a bar,
     also with a plan, because the plan's target is per day and the Day tab shows it next to the intake; a bar in the row
-    is P3. Confirm or change.
+    is P3. Confirmed.
 
 22. **One current plan per student.** Decided: the coach's Plan tab shows the plan made last; a new plan for later
     dates is a new plan, older ones stay on the student's phone (each still covers its own dates), and plan history is P3,
-    because 3.10 MVP has no history. Confirm or change.
+    because 3.10 MVP has no history. Confirmed.
 23. **Overlapping plans on the student.** Decided: for a date covered by two plans, the one with the later start date
     wins (then the one received last), because a new plan from a given day replaces the old one from that day on.
-    Confirm or change.
-24. **Editing a sent plan.** Decided: the edit is a new draft version; the student keeps the sent version until Send;
-    "Discard changes" goes back to the sent one; a sent plan cannot be withdrawn, only replaced, because a message
-    already delivered cannot be taken back from the student's phone. Confirm or change.
+    Confirmed.
+24. **Editing and withdrawing a sent plan.** Confirmed: the edit is a new draft version; the student keeps the sent
+    version until Send; "Discard changes" goes back to the sent one. **Changed by the owner, built in PR 9:**
+    `plan_withdraw {planId, version}` goes from coach to student. The student removes the planned meals of that plan
+    from today on that are not eaten or skipped; past and done ones stay, and the plan shows "Withdrawn by the coach
+    on …" (in the diary under a kept meal and in Coach and sharing). The coach sees "Withdrawn on …" and can send it
+    again later (a new version). A withdrawal older than the version the student has is ignored.
 25. **What the student already did stays.** Decided: "eaten" and "skipped" are kept per date and meal across plan
     versions, and the logged entries are normal diary entries, because a new version must not undo what was eaten.
-    Confirm or change.
+    Confirmed.
 26. **Amounts in a plan are grams only.** Decided: yes, also when the coach uses ounces, because the student converts
-    on the phone and a plan must mean the same on both phones. Confirm or change.
+    on the phone and a plan must mean the same on both phones. Confirmed.
 27. **Meals given as targets.** Decided: the student sees the targets and "Log what you eat as usual", with no button,
-    because there is nothing to log in one action. Confirm or change.
+    because there is nothing to log in one action. Confirmed.
 28. **Goals from the plan.** Decided: on a date whose plan day has a target, Goals shows that target read-only ("set by
     your coach"); on other dates the student's own goals apply and stay editable, because the prompt asks for
-    read-only goals when the plan sets them. Confirm or change.
+    read-only goals when the plan sets them. Confirmed.
 29. **Removing a student.** Decided: deletes that student's plans on the coach's phone; templates stay, because
-    templates are snapshots that belong to the coach. Confirm or change.
+    templates are snapshots that belong to the coach. Confirmed.
 30. **A pair connects one way only.** Decided: a coach's student cannot also become that coach's coach (the accept
-    screen explains it), because each phone keeps one connection per other phone. Confirm or change.
+    screen explains it), because each phone keeps one connection per other phone. Confirmed.
 31. **Logging "as planned".** Decided: the entries are stored as the coach's food name with the plan's macros per 100 g
-    (source "user"), not linked to the food database, because the student's phone may not have that food. Confirm or
-    change.
+    (source "user"), not linked to the food database, because the student's phone may not have that food. Confirmed.
 
 32. **When the app checks for missing keys.** Decided: after every restore and at every start, because Android's own
     backup can bring the database back without the Keystore key, which looks exactly like a restore. Nothing goes to
-    the relay while the keys are missing. Confirm or change.
+    the relay while the keys are missing. Confirmed.
 33. **A restored student without a phrase.** Decided: a phone that never confirmed a phrase (a student without coach
-    features) is marked broken at once, without a card, because there is no phrase it could enter. Confirm or change.
+    features) is marked broken at once, without a card, because there is no phrase it could enter. Confirmed.
 34. **"Invite again" for every student.** Decided: shown on Access for every student, with "Use Invite again if Anna
     has a new phone or the connection stopped working", because a student who lost the keys still looks connected on
-    the coach's side, and the UX 6.5 table needs the coach to re-invite. Confirm or change.
+    the coach's side, and the UX 6.5 table needs the coach to re-invite. Confirmed.
 35. **A new connection that replaces a coach on another device.** Decided: an "Invite again" invite carries `renew`; a
     student whose coach is on another device (broken, or `renew` set) sees a red warning, "… check with Maria outside
     the app before you accept. Accepting replaces your connection with …", and accepting moves the received plans to
     the new connection and sends `leave_coach` to the old device, because UX 6.5 says the student must be told to
-    confirm outside the app. Without `renew` a second coach still has to wait until the student leaves. Confirm or
-    change.
+    confirm outside the app. Without `renew` a second coach still has to wait until the student leaves. Confirmed.
 36. **A coach who starts with nothing.** Decided: a fresh identity and plain invites; each student must leave the old
-    coach first, because without the student list the app cannot know which connection an invite replaces. Confirm or
-    change.
+    coach first, because without the student list the app cannot know which connection an invite replaces. Confirmed.
 37. **Lost devices on the server.** Decided: a device whose keys were lost stays registered (id, public keys,
     last-seen date) and its mailbox empties after 30 days; nobody can sign in as it. A cleanup of devices unseen for,
-    say, 180 days is P3. Confirm or change.
+    say, 180 days is P3. Confirmed.
 38. **The same identity on two installations** (restored with the phrase on a new phone while the old one still runs).
-    Decided: not detected; both would read one mailbox and each would miss what the other acknowledged, because the
-    server cannot tell two copies of one key apart. Device linking (UX 6.5) is the real answer and is P3. Confirm or
-    change.
+    **Changed by the owner, built in PR 9 and #52 (`V12`):** each installation makes a random 16-byte installation id
+    (not in any backup) and signs it into `POST /auth/token`. The server keeps the active installation per device:
+    the first one is set; another one gets `409 superseded` unless the request is a signed claim, which restore with
+    the phrase sends once. A superseded phone stops polling and shows "Your coach connection moved to another phone"
+    with "Use it on this phone instead" (a claim, after a warning). The installation id is in "what the server sees".
+39. **The first login format.** Decided: a login without an installation id (the format of PRs #53–#58) is still
+    accepted while the device has no active installation, and refused with `409 superseded` once it has one, because
+    the stacked PRs must keep working against the new server and the old format cannot steal an installation.
+    Confirm or change.
+40. **Turning off a superseded phone.** Decided: it only forgets the identity on that phone (no messages to contacts,
+    no `DELETE /devices/me`), because the identity now lives on the other phone and deleting it on the server would
+    break that one. Confirm or change.
+41. **What the other installation already took.** Decided: a claim asks every active student to re-send their days
+    (and a student phone that claims re-sends its own), but messages the other installation acknowledged before the
+    claim (for example a plan sent to the student while the student used the other phone) are gone and must be sent
+    again; the warning before "Use it here" says so, because the server keeps no copy after an acknowledgement.
+    Confirm or change.
+42. **A withdrawn plan and the dates it covered.** Decided: from the withdrawal day on, the plan covers only the dates
+    where a meal was eaten or skipped; another plan that also covers those dates shows again there, because the
+    student should see what still applies. Confirm or change.
+43. **"Send again".** Decided: sends a new version (sent version + 1), with any unsent edits, because the student must
+    see it as newer than the withdrawn one. Confirm or change.
+44. **Backup format.** Decided: stays at format 3; the two withdrawal fields are optional (older backups restore as
+    "not withdrawn"), and the installation id is never in a backup. Confirm or change.
+45. **Where the moved card shows.** Decided: at the top of Coach and sharing, the Students tab and a student's detail,
+    plus the More row "Moved to another phone"; nothing else in the app changes, because the diary is local and still
+    works. Confirm or change.
 
 
 ## Log per part
@@ -404,3 +441,27 @@ cannot be withdrawn), **2** (reading an invite before consent), **32** (when mis
 - `P2RestoreTest` (6), `RestoreScreensTest` (4), `InviteScreensTest` updated.
 - Design doc: restore rules and `renew` (also copied to the server PR).
 - Local CI: 464 shared JVM tests and 258 app host tests, 0 skipped.
+
+### Owner's answers: moved to another phone (38) and withdrawing a plan (24) (PR 9, #52 commit `V12`)
+
+- Server (#52, new commit): `V12__relay_installation.sql` (`relay_device.installation_id`), `/auth/token` v2 signature
+  `nt-relay-auth-v2` over device id, nonce, installation id and `claim`/`login`; one active installation per device
+  under a row lock; a claim deletes the other installation's tokens; `409 superseded`; OpenAPI, README, API README.
+  `RelayApiIT` +3 tests. `mvn clean verify`: 399 unit + 129 IT, 0 failures, 0 skipped.
+- Shared: `P2Installation` (`p2_installation`, not in the backup), the claim in `RelaySession`, `movedAt`,
+  `useOnThisPhone`; `plan_withdraw`, `P2Plans.withdraw`, `Status.Withdrawn`, `ReceivedPlan`. Schema 10 (`10.sqm`).
+  `P2MovedTest` (5), `P2WithdrawTest` (5), `P2BackupTest` updated, `RealRelayTest` +1 (a claim against the real
+  server supersedes the first installation and back).
+- App: the moved card (Coach and sharing, Students, a student's detail) with its warning, the More row, the
+  installation bullet in "What our server sees", Withdraw plan (Plan tab and editor menu) with a question, Send again,
+  "Withdrawn by the coach on …" for the student. `MovedCardTest` (2), `PlanScreensTest` +3.
+- Local CI: 475 shared JVM tests and 263 app host tests, 0 failures, 0 skipped; `verifySqlDelightMigration`, assemble
+  and androidTest assemble green.
+- Emulators (RU, plus EN at 200 %): Maria withdrew the plan Anna had (Dec 16–22): Anna's today kept the skipped
+  breakfast with "Отозван тренером 17 дек.", lost the planned lunch and the plan's targets, Dec 16 kept everything,
+  Dec 18 shows nothing; Coach and sharing showed the withdrawal; Maria saw "Отозван 17 дек.", then "Отправить
+  снова" → "получен", and Anna's plan row lost the withdrawal. Then Maria's backup was restored on a third emulator
+  (B, API 26) with her phrase while Maria's emulator (A) still ran: the server took B's claim, A's next login got
+  `409 superseded`, and A showed "Связь тренера и ученика теперь на другом телефоне" (card and More row). A claimed it
+  back ("Пользоваться здесь"): B then showed the card and made no relay call at all at the next two starts; Anna
+  re-sent her days to A. Screenshots `docs/screenshots/stage4/p8-*.png` (no phrase words anywhere).
