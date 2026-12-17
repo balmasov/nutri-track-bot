@@ -75,6 +75,20 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
             onName = { navController.navigate(CoachName(setup = false)) },
             onSeePhrase = { navController.navigate(RecoveryPhrase(setup = false)) },
             onFoodDatabases = onFoodDatabases,
+            onScan = { navController.navigate(ScanInvite) },
+        )
+    }
+    composable<ScanInvite> {
+        ScanInviteScreen(
+            onBack = { navController.popBackStack() },
+            onInvite = { link -> navController.navigate(AcceptInvite(link)) { popUpTo<ScanInvite> { inclusive = true } } },
+        )
+    }
+    composable<AcceptInvite> { entry ->
+        AcceptInviteRoute(
+            link = entry.toRoute<AcceptInvite>().link,
+            onClose = { navController.popBackStack() },
+            onFoodDatabases = onFoodDatabases,
         )
     }
     composable<TurnOnCoach> {
@@ -175,6 +189,7 @@ private fun CoachSettingsRoute(
     onName: () -> Unit,
     onSeePhrase: () -> Unit,
     onFoodDatabases: () -> Unit,
+    onScan: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
@@ -219,6 +234,7 @@ private fun CoachSettingsRoute(
             }
         },
         onFoodDatabases = onFoodDatabases,
+        studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases) },
     )
 }
 

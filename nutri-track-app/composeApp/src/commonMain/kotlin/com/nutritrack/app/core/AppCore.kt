@@ -89,6 +89,22 @@ class AppCore(
      */
     val packDownloads: PackDownloads = packDownloads ?: InAppPackDownloads(core.packs, scope, ::changed)
 
+    private val _inviteLink = MutableStateFlow<String?>(null)
+
+    /**
+     * An invite link the app was opened with (`nutritrack://invite/…`), waiting for the screens to show the accept
+     * screen; [inviteLinkShown] clears it.
+     */
+    val inviteLink: StateFlow<String?> = _inviteLink.asStateFlow()
+
+    fun openInviteLink(link: String) {
+        _inviteLink.value = link
+    }
+
+    fun inviteLinkShown() {
+        _inviteLink.value = null
+    }
+
     private val _p2 = MutableStateFlow(P2Status.NONE)
 
     /** Coach and student state (coach mode, contacts, offline-only); follows every change. */

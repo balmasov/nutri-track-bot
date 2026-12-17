@@ -4,6 +4,7 @@ import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.p2.Contact
 import com.nutritrack.shared.p2.ContactRole
 import com.nutritrack.shared.p2.IdentityState
+import com.nutritrack.shared.p2.P2Invites
 
 /**
  * Coach and student state for the screens, read in one go after every data change.
@@ -19,6 +20,8 @@ data class P2Status(
     val offlineOnly: Boolean,
     val hasServer: Boolean,
     val recheckDue: Boolean,
+    /** The coach's open invites, newest first. */
+    val invites: List<P2Invites.Pending> = emptyList(),
 ) {
     /** Turned on but not finished: an identity exists, the phrase is not confirmed yet and coach mode is off. */
     val setupPending: Boolean get() = identity != null && !identity.coachMode && !identity.phraseConfirmed && coach == null
@@ -37,6 +40,7 @@ data class P2Status(
                 offlineOnly = core.appState.get().offlineOnly,
                 hasServer = core.p2.hasServer,
                 recheckDue = core.p2.identity.recheckDue(),
+                invites = if (identity?.coachMode == true) core.p2.invites.pending() else emptyList(),
             )
         }
     }

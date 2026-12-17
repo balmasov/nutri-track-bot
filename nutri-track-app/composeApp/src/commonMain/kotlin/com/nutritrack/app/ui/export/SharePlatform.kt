@@ -34,3 +34,11 @@ expect fun rememberTextCopier(): TextCopier
  */
 @Composable
 expect fun rememberSecretCopier(): TextCopier
+
+/** Shares a short text (an invite link) through the system share sheet; the user picks where it goes. */
+fun interface TextSharer {
+    fun share(text: String)
+}
+
+@Composable
+expect fun rememberTextSharer(): TextSharer

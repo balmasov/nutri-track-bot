@@ -18,6 +18,10 @@ import com.nutritrack.app.ui.onboarding.FirstRunGate
 import com.nutritrack.app.ui.text.PseudoLength
 import com.nutritrack.app.ui.theme.AppearanceSettings
 import com.nutritrack.app.ui.theme.NutriTheme
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * The whole app. Platform entry points (Android `MainActivity`, later iOS) call only this.
@@ -41,6 +45,15 @@ fun NutriApp(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+    // While in the foreground, every 15 minutes as well (P2-DESIGN.md §5); the poll itself does nothing when P2 is off.
+    LaunchedEffect(owner, core) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(FOREGROUND_POLL)
+                core.pollRelay()
+            }
+        }
+    }
     val padTexts = core.debugTools?.padTexts?.collectAsState()?.value ?: false
     // Set before the texts below are read, so the first frame already has them padded.
     if (PseudoLength.enabled != padTexts) PseudoLength.enabled = padTexts
@@ -52,3 +65,6 @@ fun NutriApp(
         }
     }
 }
+
+/** How often the app asks the relay while it is in the foreground (P2-DESIGN.md §5). */
+private val FOREGROUND_POLL = 15.minutes

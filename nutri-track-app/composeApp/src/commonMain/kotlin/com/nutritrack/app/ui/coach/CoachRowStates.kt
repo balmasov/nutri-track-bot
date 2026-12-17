@@ -3,21 +3,45 @@ package com.nutritrack.app.ui.coach
 import androidx.compose.runtime.Composable
 import com.nutritrack.app.core.P2Status
 import com.nutritrack.app.resources.Res
+import com.nutritrack.app.resources.level_full
+import com.nutritrack.app.resources.level_plans_only
+import com.nutritrack.app.resources.level_totals
+import com.nutritrack.app.resources.more_coach_gone
 import com.nutritrack.app.resources.more_coach_off
 import com.nutritrack.app.resources.more_coach_on
 import com.nutritrack.app.resources.more_coach_setup
+import com.nutritrack.app.resources.more_coach_student
 import com.nutritrack.app.resources.privacy_coach_off
 import com.nutritrack.app.resources.privacy_coach_on
 import com.nutritrack.app.resources.privacy_coach_student
 import com.nutritrack.app.ui.text.stringResource
+import com.nutritrack.shared.p2.ContactState
+import com.nutritrack.shared.p2.envelope.AccessLevel
 
 /** The More row's state line of Coach and sharing. */
 @Composable
-fun coachRowState(p2: P2Status): String = stringResource(
-    when {
-        p2.coachActive -> Res.string.more_coach_on
-        p2.setupPending -> Res.string.more_coach_setup
-        else -> Res.string.more_coach_off
+fun coachRowState(p2: P2Status): String {
+    val coach = p2.coach
+    return when {
+        p2.coachActive -> stringResource(Res.string.more_coach_on)
+        coach != null && !coach.reachable -> stringResource(Res.string.more_coach_gone)
+        coach != null -> stringResource(
+            Res.string.more_coach_student,
+            coach.name,
+            if (coach.state == ContactState.STOPPED) stringResource(Res.string.level_plans_only) else levelShort(coach.level),
+        )
+        p2.setupPending -> stringResource(Res.string.more_coach_setup)
+        else -> stringResource(Res.string.more_coach_off)
+    }
+}
+
+/** The level in one or two words (the More row). */
+@Composable
+fun levelShort(level: AccessLevel): String = stringResource(
+    when (level) {
+        AccessLevel.PLANS_ONLY -> Res.string.level_plans_only
+        AccessLevel.TOTALS -> Res.string.level_totals
+        AccessLevel.FULL -> Res.string.level_full
     },
 )
 

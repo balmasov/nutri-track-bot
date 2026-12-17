@@ -1,9 +1,11 @@
 package com.nutritrack.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import com.nutritrack.shared.p2.invite.InviteToken
 
 /**
  * The one activity. An `AppCompatActivity` so the language chosen in the app works on Android 8-12, which have no
@@ -14,6 +16,21 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val core = (application as NutriTrackApplication).appCore
+        if (savedInstanceState == null) openInvite(intent)
         setContent { NutriApp(core) }
+    }
+
+    /** `singleTask`: a link opened while the app runs comes here. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openInvite(intent)
+    }
+
+    /** An invite link (`nutritrack://invite/<token>`, the QR code or a shared link) opens the accept screen. */
+    private fun openInvite(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        if (InviteToken.fromLink(link) == null) return
+        (application as NutriTrackApplication).appCore.openInviteLink(link)
     }
 }

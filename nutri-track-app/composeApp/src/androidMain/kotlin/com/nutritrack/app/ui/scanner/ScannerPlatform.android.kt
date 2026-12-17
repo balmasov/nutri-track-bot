@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -99,6 +100,20 @@ actual fun BarcodeCamera(
     onFrame: (ScannedSymbol?) -> Unit,
     onTorchAvailable: (Boolean) -> Unit,
     modifier: Modifier,
+) = AnalyzingCamera(torch, { RetailBarcodeDecoder().let { d -> d::read } }, onFrame, onTorchAvailable, modifier)
+
+@Composable
+actual fun QrCamera(onText: (String?) -> Unit, modifier: Modifier) =
+    AnalyzingCamera(false, { QrDecoder().let { d -> d::read } }, onText, {}, modifier)
+
+/** The back camera with a preview, each analysed frame given to the decoder that [decoder] makes. */
+@Composable
+private fun <T> AnalyzingCamera(
+    torch: Boolean,
+    decoder: () -> (ImageProxy) -> T?,
+    onFrame: (T?) -> Unit,
+    onTorchAvailable: (Boolean) -> Unit,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -116,7 +131,7 @@ actual fun BarcodeCamera(
             val cameraProvider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
             provider = cameraProvider
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val decoder = RetailBarcodeDecoder()
+            val decode = decoder()
             // 1280×720 frames, not CameraX's 640×480: a barcode a third of the frame wide still has about three
             // pixels a bar, and a slightly blurred one is read (DecoderRobustnessTest). The newest frame only.
             val imageAnalysis = ImageAnalysis.Builder()
@@ -131,7 +146,7 @@ actual fun BarcodeCamera(
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             imageAnalysis.setAnalyzer(analysis) { image ->
-                val symbol = image.use(decoder::read)
+                val symbol = image.use(decode)
                 mainExecutor.execute { frame(symbol) }
             }
             val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {

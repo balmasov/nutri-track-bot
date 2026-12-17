@@ -51,6 +51,7 @@ kotlin {
             implementation(libs.snakeyaml)
             implementation(libs.testcontainers)
             implementation(libs.testcontainers.postgresql)
+                implementation(libs.zxing.core)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)

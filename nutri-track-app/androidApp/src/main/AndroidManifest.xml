@@ -31,10 +31,19 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A coach's invite (UX 3.11): the QR code and the shared link are nutritrack://invite/<token>. The token
+                 is checked in MainActivity; nothing is sent before the accept screen asks. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nutritrack" android:host="invite" />
             </intent-filter>
         </activity>
 
