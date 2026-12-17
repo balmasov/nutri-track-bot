@@ -4,7 +4,7 @@
 
 **All seven parts are done, and so are the owner's answers of 2026-12-17:** one server PR and nine stacked app PRs,
 all open, none merged, CI green (table below). Every "Decided" is confirmed; 38 (one identity on two installations)
-and 24 (withdrawing a sent plan) were changed and are built in the new PR #9 of the table (app) plus a new commit
+and 24 (withdrawing a sent plan) were changed and are built in the new #59 (app) plus a new commit
 in #52 (server, migration `V12`); see "Owner's answers" below. The only gap is the phone: it is locked, so every phone check is a hand test (below). Nothing was installed
 or changed on it.
 
@@ -24,7 +24,7 @@ or changed on it.
   (`%TEMP%\s401-server.jar`, logs `%TEMP%\s401-server.log`) so `mvn clean` can run; Postgres 16 in Docker
   container `nutri-s401-pg` (127.0.0.1:55441, database `nutri_bot`). Four dev foods were added to that local database
   only (oats, bananas, chicken breast, rice), because it had no food data for the plan editor's search.
-- Owner's answers (PR #9 of the table): a third emulator `Pixel_API_26` (emulator-5558) played "the other phone" of
+- Owner’s answers (#59): a third emulator `Pixel_API_26` (emulator-5558) played "the other phone" of
   Maria: her in-app backup was restored there and her phrase entered. It was shut down afterwards; Maria on
   emulator-5554 is the active installation again (she claimed it back), and Anna got the plan sent again.
 - Emulator settings changed for the EN 200 % screenshots (font scale 2.0, app language EN) were set back (1.0, RU).
@@ -43,12 +43,12 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 6 | Day sync, student list and detail | [#56](https://github.com/balmasov/nutri-track-bot/pull/56) | `feat/app-p2-day-sync` | `feat/app-p2-invites` | green |
 | 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
 | 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
-| 9 | Owner's answers: moved to another phone (38), withdrawing a plan (24) | PR9LINK | `feat/app-p2-moved-and-withdraw` | `feat/app-p2-restore` | green |
+| 9 | Owner's answers: moved to another phone (38), withdrawing a plan (24) | [#59](https://github.com/balmasov/nutri-track-bot/pull/59) | `feat/app-p2-moved-and-withdraw` | `feat/app-p2-restore` | green |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
-through the app PR. PR 9 merges `feat/relay-server` again (its new commit `V12`, the installation rule), so the
-same holds for it: #52 has to be merged (with that commit) before PR 9.
+through the app PR. #59 merges `feat/relay-server` again (its new commit `V12`, the installation rule), so the
+same holds for it: #52 has to be merged (with that commit) before #59.
 
 ### What was checked, and where
 
@@ -217,7 +217,7 @@ Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the ph
 ### Open questions (most important first: see the next line)
 
 **Owner's answers (2026-12-17):** 1, 35 and every other "Decided" of 1–37 are confirmed; 24 and 38 were changed and
-are built (PR 9). Still open, all new with PR 9: **39**–**45**, most important first: **41** (messages the other
+are built (#59). Still open, all new with #59: **39**–**45**, most important first: **41** (messages the other
 installation already took), **39** (the first login format), **40** (turning off a superseded phone).
 
 They are numbered in the order they came up.
@@ -296,7 +296,7 @@ They are numbered in the order they came up.
     wins (then the one received last), because a new plan from a given day replaces the old one from that day on.
     Confirmed.
 24. **Editing and withdrawing a sent plan.** Confirmed: the edit is a new draft version; the student keeps the sent
-    version until Send; "Discard changes" goes back to the sent one. **Changed by the owner, built in PR 9:**
+    version until Send; "Discard changes" goes back to the sent one. **Changed by the owner, built in #59:**
     `plan_withdraw {planId, version}` goes from coach to student. The student removes the planned meals of that plan
     from today on that are not eaten or skipped; past and done ones stay, and the plan shows "Withdrawn by the coach
     on …" (in the diary under a kept meal and in Coach and sharing). The coach sees "Withdrawn on …" and can send it
@@ -337,7 +337,7 @@ They are numbered in the order they came up.
     last-seen date) and its mailbox empties after 30 days; nobody can sign in as it. A cleanup of devices unseen for,
     say, 180 days is P3. Confirmed.
 38. **The same identity on two installations** (restored with the phrase on a new phone while the old one still runs).
-    **Changed by the owner, built in PR 9 and #52 (`V12`):** each installation makes a random 16-byte installation id
+    **Changed by the owner, built in #59 and #52 (`V12`):** each installation makes a random 16-byte installation id
     (not in any backup) and signs it into `POST /auth/token`. The server keeps the active installation per device:
     the first one is set; another one gets `409 superseded` unless the request is a signed claim, which restore with
     the phrase sends once. A superseded phone stops polling and shows "Your coach connection moved to another phone"
@@ -442,7 +442,7 @@ They are numbered in the order they came up.
 - Design doc: restore rules and `renew` (also copied to the server PR).
 - Local CI: 464 shared JVM tests and 258 app host tests, 0 skipped.
 
-### Owner's answers: moved to another phone (38) and withdrawing a plan (24) (PR 9, #52 commit `V12`)
+### Owner's answers: moved to another phone (38) and withdrawing a plan (24) (#59, #52 commit `V12`)
 
 - Server (#52, new commit): `V12__relay_installation.sql` (`relay_device.installation_id`), `/auth/token` v2 signature
   `nt-relay-auth-v2` over device id, nonce, installation id and `claim`/`login`; one active installation per device
