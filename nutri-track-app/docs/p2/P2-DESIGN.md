@@ -73,8 +73,14 @@ IM       = crypto_generichash(32, T)
 Kpay     = crypto_kdf_derive_from_key(32, 1, "NTinvite", IM)
 Kproof   = crypto_kdf_derive_from_key(32, 2, "NTinvprf", IM)
 payload  = nonce(24) || crypto_secretbox_easy(JSON { "v":1, "coach": <device id>, "signKey": b64, "boxKey": b64,
-                                              "name": <display name>, "created": <epoch ms> }, nonce, Kpay)
+                                              "name": <display name>, "created": <epoch ms>,
+                                              "renew": <bool> }, nonce, Kpay)
 ```
+
+`renew` is true for "Invite again": the coach says the invite is a new connection that replaces a lost one. A student
+whose coach is on another device normally has to leave that coach first; with `renew`, or when that connection is
+already `broken`, the accept screen instead warns that the app cannot prove it is the same person and that accepting
+replaces the old connection (its received plans move to the new one, and the old device gets `leave_coach`).
 
 The coach uploads `{inviteId, payload}`. The server never sees `T`, so it cannot read the name or the keys.
 
@@ -247,7 +253,18 @@ Rules:
 The wrapped seed is a file next to the database, outside the backup.
 
 **Restore** (UX 6.5):
-- With the phrase: the keys are derived; the device id must equal the one in the backup. Connections resume. A
-  coach sends `resync_request` to every active student; a student sends a complete `day_sync`.
+- After a restore and at every start the app checks that this installation can produce the keys of the identity in
+  the database (the backup never has the seed; Android's own backup can bring the database without the Keystore key).
+  If it cannot, `keys_missing` is set and nothing goes to the relay.
+- With the phrase: the keys are derived; the device id must equal the one in the backup. Connections resume (the
+  server kept the device, its keys and its mailbox). A coach sends `resync_request` to every active student; a
+  student answers with a complete `day_sync` in the same poll. A restored student sends a complete `day_sync` anyway,
+  because `p2_day_sent` is not in the backup.
 - Without the phrase: the identity is cleared, every connection is marked `broken` ("Invite again" for a coach,
-  "Ask your coach to invite you again" for a student). Coach features stay off until a new phrase is confirmed.
+  "Ask your coach to invite you again" for a student). Coach features stay off until a new phrase is confirmed. A
+  phone that never confirmed a phrase (a student) has none to enter, so this happens at once.
+- "Invite again" (`replaces` on the coach's invite row): when the new device accepts, the old student row is replaced
+  and the coach's plans for it move to the new device id. The coach can use it for any student, because a student who
+  lost the keys looks connected from the coach's side.
+- A device that lost its keys stays registered on the server (id, public keys, last-seen date) until it is cleaned
+  up; nobody can sign in as it.

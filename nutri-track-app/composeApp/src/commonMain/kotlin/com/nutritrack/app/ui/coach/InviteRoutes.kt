@@ -177,7 +177,7 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
     var details by remember { mutableStateOf(false) }
     val state = when (val r = read) {
         null -> AcceptUi.Loading
-        is P2Invites.Read.Ok -> AcceptUi.Consent(r.coachName, name, level, recipes, nameMissing, busy)
+        is P2Invites.Read.Ok -> AcceptUi.Consent(r.coachName, name, level, recipes, nameMissing, busy, replacesCoach = r.replacesCoach)
         P2Invites.Read.Gone -> AcceptUi.Problem(AcceptUi.Problem.Kind.GONE)
         P2Invites.Read.Own -> AcceptUi.Problem(AcceptUi.Problem.Kind.OWN)
         P2Invites.Read.NotALink -> AcceptUi.Problem(AcceptUi.Problem.Kind.NOT_A_LINK)
@@ -274,6 +274,7 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
             recipes = coach.recipes,
             stoppedOn = if (coach.state == ContactState.STOPPED) format.dateOf(coach.stateAt) else null,
             goneOn = if (!coach.reachable) format.dateOf(coach.stateAt) else null,
+            broken = coach.state == ContactState.BROKEN,
             lastSent = coach.lastSentAt?.let { format.dateOf(it) },
             offlineOnly = status.offlineOnly,
             busy = busy,

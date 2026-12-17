@@ -61,6 +61,10 @@ data class ConfirmPhrase(val setup: Boolean)
 @Serializable
 data class CoachName(val setup: Boolean)
 
+/** The recovery phrase entered after a restore. */
+@Serializable
+data object RestorePhrase
+
 /**
  * The coach screens, inside the More graph. [onFoodDatabases] opens Food databases (the offline-only switch).
  * Turning on goes Turn on → phrase → confirm three words → name; coach mode (and with it the Students tab) is set
@@ -76,7 +80,11 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
             onSeePhrase = { navController.navigate(RecoveryPhrase(setup = false)) },
             onFoodDatabases = onFoodDatabases,
             onScan = { navController.navigate(ScanInvite) },
+            onEnterPhrase = { navController.navigate(RestorePhrase) },
         )
+    }
+    composable<RestorePhrase> {
+        RestorePhraseRoute(onBack = { navController.popBackStack() }, onDone = { navController.popBackStack() })
     }
     composable<ScanInvite> {
         ScanInviteScreen(
@@ -190,6 +198,7 @@ private fun CoachSettingsRoute(
     onSeePhrase: () -> Unit,
     onFoodDatabases: () -> Unit,
     onScan: () -> Unit,
+    onEnterPhrase: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
@@ -210,6 +219,7 @@ private fun CoachSettingsRoute(
             recheckOn = identity?.phraseRecheckOn ?: true,
             offlineOnly = status.offlineOnly,
             busy = busy,
+            keysMissing = identity?.keysMissing == true,
         ),
         onBack = onBack,
         onTurnOn = onTurnOn,
@@ -235,6 +245,15 @@ private fun CoachSettingsRoute(
         },
         onFoodDatabases = onFoodDatabases,
         studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases) },
+        onEnterPhrase = onEnterPhrase,
+        onWithoutPhrase = {
+            busy = true
+            app.scope.launch {
+                withContext(Dispatchers.Default) { app.core.p2.withoutPhrase() }
+                app.changed()
+                busy = false
+            }
+        },
     )
 }
 

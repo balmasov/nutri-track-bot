@@ -239,6 +239,11 @@ data class InvitePayload(
     val boxKey: String,
     val name: String,
     val created: Long,
+    /**
+     * "Invite again": the coach says this is a new connection that replaces a lost one (UX 6.5). A student who has
+     * a coach on another device may then accept it after a warning, instead of having to leave first.
+     */
+    val renew: Boolean = false,
 )
 
 @Serializable
