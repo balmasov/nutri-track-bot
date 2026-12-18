@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Security review of #52: one client flooding the relay from one address stops at the limits that protect the
- * database the relay shares with the bot: new devices per address per day, bytes per sender per day, bytes in all
- * mailboxes together. Small limits are configured so they can be reached; the per-minute budgets are generous here
+ * database the relay shares with the bot: new devices per address per day, bytes per sender per day, bytes a sender
+ * has waiting, bytes in all mailboxes together. Small limits are configured so they can be reached; the per-minute budgets are generous here
  * so that only the limits under test answer.
  */
 @Testcontainers
@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "bot.mode=none", "off.live.enabled=false", "scheduler.enabled=false",
         "app-api.relay.mailbox-max-messages=1000", "app-api.relay.mailbox-max-size=1MB",
         "app-api.relay.max-total-size=20KB", "app-api.relay.sender-daily-size=10KB",
+        "app-api.relay.sender-waiting-size=6KB",
         "app-api.relay.rate-limit.registrations-per-day=3",
         "app-api.relay.rate-limit.public-per-minute=600", "app-api.relay.rate-limit.public-burst=200",
         "app-api.relay.rate-limit.device-per-minute=600", "app-api.relay.rate-limit.device-burst=200"})
@@ -129,15 +130,36 @@ class RelayLimitsIT {
     }
 
     @Test
+    void oneSenderHasAtMostItsBytesWaiting() {
+        Phone sender = phone("203.0.113.80");
+        Phone recipient = phone("203.0.113.81");
+        Phone otherRecipient = phone("203.0.113.82");
+
+        // 6 KiB waiting: five envelopes of 1064 bytes fit, the sixth does not, to any recipient
+        List<String> errors = sendMany(sender, recipient.id(), 7);
+        assertThat(errors.subList(0, 5)).containsOnlyNulls();
+        assertThat(errors.subList(5, 7)).containsOnly(RelayService.SENDER_FULL);
+        assertThat(sendMany(sender, otherRecipient.id(), 1)).containsOnly(RelayService.SENDER_FULL);
+        assertThat(messages(recipient.id())).isEqualTo(5);
+        // ... another sender is not affected
+        assertThat(sendMany(phone("203.0.113.83"), recipient.id(), 1)).containsOnlyNulls();
+        // once the recipient acks, the sender may send again
+        ackAll(recipient);
+        assertThat(sendMany(sender, otherRecipient.id(), 3)).containsOnlyNulls();
+    }
+
+    @Test
     void oneSenderStoresAtMostItsBytesOfTheDay() {
         Phone sender = phone("203.0.113.60");
         Phone recipient = phone("203.0.113.61");
 
-        // 10 KiB a day: nine envelopes of 1064 bytes fit, the tenth does not
-        List<String> errors = sendMany(sender, recipient.id(), 15);
-        assertThat(errors.subList(0, 9)).containsOnlyNulls();
-        assertThat(errors.subList(9, 15)).containsOnly(RelayService.DAILY_QUOTA);
-        assertThat(messages(recipient.id())).isEqualTo(9);
+        // 10 KiB a day: nine envelopes of 1064 bytes; with at most five waiting at a time (6 KiB)
+        assertThat(sendMany(sender, recipient.id(), 5)).containsOnlyNulls();
+        ackAll(recipient);
+        List<String> errors = sendMany(sender, recipient.id(), 8);
+        assertThat(errors.subList(0, 4)).containsOnlyNulls();
+        assertThat(errors.subList(4, 8)).containsOnly(RelayService.DAILY_QUOTA);
+        assertThat(messages(recipient.id())).isEqualTo(4);
         // acking does not give the day's bytes back
         ackAll(recipient);
         assertThat(sendMany(sender, recipient.id(), 1)).containsOnly(RelayService.DAILY_QUOTA);
@@ -153,27 +175,26 @@ class RelayLimitsIT {
 
     @Test
     void allMailboxesTogetherHoldAtMostTheRelayCap() {
-        // a flood from one address: its three devices of the day, each sending all it may
+        // a flood from one address over two days: its three devices of each day, each sending all it may
         String flooder = "203.0.113.70";
-        List<Phone> phones = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
-            phones.add(phone(flooder));
-        }
         Phone victimOfTheFlood = phone("203.0.113.71");
         int stored = 0;
         List<String> refusals = new ArrayList<>();
-        for (Phone phone : phones) {
-            for (String error : sendMany(phone, victimOfTheFlood.id(), 10)) {
-                if (error == null) {
-                    stored++;
-                } else {
-                    refusals.add(error);
+        for (int day = 0; day < 2; day++) {
+            clock.set(START.plus(Duration.ofDays(day)));
+            for (int i = 0; i < 3; i++) {
+                for (String error : sendMany(phone(flooder), victimOfTheFlood.id(), 7)) {
+                    if (error == null) {
+                        stored++;
+                    } else {
+                        refusals.add(error);
+                    }
                 }
             }
         }
-        // 20 KiB in all: 19 envelopes (9 + 9 of the first two senders' days, 1 of the third), then relay_full
+        // 20 KiB in all: 19 envelopes (5 waiting for each of the first three senders, 4 of the fourth), then relay_full
         assertThat(stored).isEqualTo(19);
-        assertThat(refusals).contains(RelayService.RELAY_FULL).contains(RelayService.DAILY_QUOTA);
+        assertThat(refusals).contains(RelayService.RELAY_FULL).contains(RelayService.SENDER_FULL);
         long total = jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage", Long.class);
         assertThat(total).isEqualTo(19L * ENVELOPE).isLessThanOrEqualTo(20 * 1024);
         assertThat(total).isEqualTo(jdbc.queryForObject("SELECT sum(size) FROM nutri_bot.relay_message", Long.class));
@@ -182,6 +203,7 @@ class RelayLimitsIT {
         Phone someone = phone("203.0.113.72");
         assertThat(sendMany(someone, victimOfTheFlood.id(), 1)).containsOnly(RelayService.RELAY_FULL);
         // ... and can send again once messages are acked (the count follows the deletes)
+        victimOfTheFlood = new Phone(victimOfTheFlood.device(), login(victimOfTheFlood.device(), "203.0.113.71"));
         ackAll(victimOfTheFlood);
         assertThat(jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage", Long.class)).isZero();
         assertThat(sendMany(someone, victimOfTheFlood.id(), 1)).containsOnlyNulls();

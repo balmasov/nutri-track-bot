@@ -36,7 +36,8 @@ info:
     - A message body is at most 262 144 bytes decoded; at most 50 messages per send, 500 ids per ack.
     - Per mailbox at most 1 000 messages and 32 MiB waiting (beyond: `mailbox_full` for that recipient).
     - In all mailboxes together at most 2 GiB waiting (beyond: `relay_full`), and a device may store at most
-      64 MiB per day, UTC (beyond: `daily_quota`). Both are per message; retry later.
+      64 MiB per day, UTC (beyond: `daily_quota`) and have at most 64 MiB waiting, sent but not acked yet, in all
+      mailboxes together (beyond: `sender_full`). All three are per message; retry later.
     - Rate limits (`429 rate_limited` with `Retry-After` in seconds): per client address for the endpoints
       without a token (30 per minute, bursts of 10; a request with a bad token counts here too), per device
       for the others (240 per minute, bursts of 60). A client address registers at most 20 new devices a day
@@ -196,7 +197,8 @@ paths:
         `{to, id}` when stored, `{to, error}` when not (`unknown_recipient`: no such device, e.g. it turned
         off; `mailbox_full`: the recipient's quota is reached; `too_large`: the body is over 262 144 bytes;
         `relay_full`: the relay-wide storage cap is reached; `daily_quota`: the sender stored its bytes of
-        the day, UTC). `relay_full` and `daily_quota` are temporary: retry later.
+        the day, UTC; `sender_full`: the sender's messages not acked yet reach its cap). `relay_full`,
+        `daily_quota` and `sender_full` are temporary: retry later.
         A malformed request (bad device id or base64url, empty body, more than 50 messages) is refused as a
         whole with `400 bad_request` and nothing is stored.
       security: [{ bearer: [] }]
@@ -468,7 +470,7 @@ components:
       properties:
         to: { $ref: '#/components/schemas/DeviceId' }
         id: { type: integer, format: int64 }
-        error: { type: string, enum: [unknown_recipient, mailbox_full, too_large, relay_full, daily_quota] }
+        error: { type: string, enum: [unknown_recipient, mailbox_full, too_large, relay_full, daily_quota, sender_full] }
     MessagePage:
       type: object
       required: [messages, more]

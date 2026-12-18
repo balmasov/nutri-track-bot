@@ -146,6 +146,8 @@ app-api:
     max-total-size: ${RELAY_MAX_TOTAL_BYTES:2GB}
     # Bytes one device may store per day (UTC); beyond it a send gets daily_quota.
     sender-daily-size: ${RELAY_SENDER_DAILY_BYTES:64MB}
+    # Bytes one device may have waiting (sent, not acked yet) in all mailboxes together; beyond it sender_full.
+    sender-waiting-size: ${RELAY_SENDER_WAITING_BYTES:64MB}
     # Retention and lifetimes.
     message-retention: ${RELAY_MESSAGE_RETENTION:30d}
     invite-lifetime: ${RELAY_INVITE_LIFETIME:7d}

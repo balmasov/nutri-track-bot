@@ -580,7 +580,8 @@ with a token that only travels in the coach's QR code or link, never to the serv
 - **Limits:** a message is at most 256 KiB, a mailbox holds at most `RELAY_MAILBOX_MAX_MESSAGES` (1 000) messages and
   `RELAY_MAILBOX_MAX_SIZE` (32 MiB), a request at most `RELAY_MAX_REQUEST_SIZE` (6 MiB). All mailboxes together hold at
   most `RELAY_MAX_TOTAL_BYTES` (2 GiB, `relay_full` beyond), so a flood cannot fill the database the relay shares with
-  the bot, and a device stores at most `RELAY_SENDER_DAILY_BYTES` (64 MiB) a day (`daily_quota` beyond). Rate limits:
+  the bot; a device stores at most `RELAY_SENDER_DAILY_BYTES` (64 MiB) a day (`daily_quota` beyond) and has at most
+  `RELAY_SENDER_WAITING_BYTES` (64 MiB) waiting, not acked yet (`sender_full` beyond). Rate limits:
   calls without a token (register, challenge, token, read invite) per client address,
   `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE` (30) with bursts of `RELAY_RATE_LIMIT_PUBLIC_BURST` (10), and at most
   `RELAY_REGISTRATIONS_PER_DAY` (20) new devices per address a day; calls with a token per device,
@@ -654,7 +655,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
 | `RELAY_MAX_REQUEST_SIZE`, `RELAY_PAGE_MAX_SIZE` | `6MB`, `4MB` | Coach relay: largest request body; ciphertext per page of `GET /messages` |
 | `RELAY_MAILBOX_MAX_MESSAGES`, `RELAY_MAILBOX_MAX_SIZE` | `1000`, `32MB` | Coach relay: quota per mailbox (`mailbox_full` beyond) |
-| `RELAY_MAX_TOTAL_BYTES`, `RELAY_SENDER_DAILY_BYTES` | `2GB`, `64MB` | Coach relay: ciphertext in all mailboxes together (`relay_full` beyond); bytes one device may store per day, UTC (`daily_quota` beyond) |
+| `RELAY_MAX_TOTAL_BYTES`, `RELAY_SENDER_DAILY_BYTES`, `RELAY_SENDER_WAITING_BYTES` | `2GB`, `64MB`, `64MB` | Coach relay: ciphertext in all mailboxes together (`relay_full` beyond); bytes one device may store per day, UTC (`daily_quota` beyond); bytes one device may have waiting, not acked yet (`sender_full` beyond) |
 | `RELAY_DEVICE_RETENTION`, `RELAY_UNUSED_DEVICE_RETENTION` | `180d`, `7d` | Coach relay: devices not seen for this long, and registered devices that never logged in, are deleted |
 | `RELAY_MESSAGE_RETENTION`, `RELAY_INVITE_LIFETIME` | `30d`, `7d` | Coach relay: unacked messages deleted after; invites expire after |
 | `RELAY_TOKEN_LIFETIME`, `RELAY_CHALLENGE_LIFETIME` | `1h`, `5m` | Coach relay: bearer token and login challenge lifetimes |

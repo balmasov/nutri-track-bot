@@ -18,6 +18,8 @@ import java.time.Duration;
  *                           (RELAY_MAX_TOTAL_BYTES)
  * @param senderDailySize    bytes one device may store per day (UTC); beyond it {@code daily_quota}
  *                           (RELAY_SENDER_DAILY_BYTES)
+ * @param senderWaitingSize  bytes one device may have waiting in all mailboxes together (sent, not acked yet); beyond
+ *                           it {@code sender_full} (RELAY_SENDER_WAITING_BYTES)
  * @param messageRetention   an unacked message is deleted after this (RELAY_MESSAGE_RETENTION)
  * @param inviteLifetime     an invite expires after this (RELAY_INVITE_LIFETIME)
  * @param tokenLifetime      a bearer token is valid this long (RELAY_TOKEN_LIFETIME)
@@ -30,6 +32,7 @@ import java.time.Duration;
 @ConfigurationProperties("app-api.relay")
 public record RelayProperties(DataSize maxRequestSize, DataSize pageMaxSize, int mailboxMaxMessages,
                               DataSize mailboxMaxSize, DataSize maxTotalSize, DataSize senderDailySize,
+                              DataSize senderWaitingSize,
                               Duration messageRetention, Duration inviteLifetime,
                               Duration tokenLifetime, Duration challengeLifetime, Duration deviceRetention,
                               Duration unusedDeviceRetention, Cleanup cleanup, RateLimit rateLimit) {
@@ -41,6 +44,7 @@ public record RelayProperties(DataSize maxRequestSize, DataSize pageMaxSize, int
         mailboxMaxSize = positive(mailboxMaxSize, DataSize.ofMegabytes(32));
         maxTotalSize = positive(maxTotalSize, DataSize.ofGigabytes(2));
         senderDailySize = positive(senderDailySize, DataSize.ofMegabytes(64));
+        senderWaitingSize = positive(senderWaitingSize, DataSize.ofMegabytes(64));
         messageRetention = positive(messageRetention, Duration.ofDays(30));
         inviteLifetime = positive(inviteLifetime, Duration.ofDays(7));
         tokenLifetime = positive(tokenLifetime, Duration.ofHours(1));
@@ -53,7 +57,7 @@ public record RelayProperties(DataSize maxRequestSize, DataSize pageMaxSize, int
 
     /** The defaults, as if nothing were configured. */
     public static RelayProperties defaults() {
-        return new RelayProperties(null, null, 0, null, null, null, null, null, null, null, null, null, null, null);
+        return new RelayProperties(null, null, 0, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**

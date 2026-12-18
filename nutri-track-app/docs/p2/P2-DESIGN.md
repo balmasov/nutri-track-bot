@@ -163,13 +163,15 @@ Rules:
 - **Quota per mailbox:** 1 000 messages and 32 MiB; beyond that `mailbox_full` for that recipient only.
 - **Storage caps** (the relay shares its database with the bot): all mailboxes together hold at most 2 GiB
   (`RELAY_MAX_TOTAL_BYTES`; beyond it `relay_full`), and one device stores at most 64 MiB a day, UTC
-  (`RELAY_SENDER_DAILY_BYTES`; beyond it `daily_quota`; acking does not give the day's bytes back). Both are
-  per-item errors; the app keeps the message in its outbox and retries with backoff.
+  (`RELAY_SENDER_DAILY_BYTES`; beyond it `daily_quota`; acking does not give the day's bytes back) and has at most
+  64 MiB waiting, sent but not acked yet, in all mailboxes together (`RELAY_SENDER_WAITING_BYTES`; beyond it
+  `sender_full`). All three are per-item errors; the app keeps the message in its outbox and retries with backoff.
 - **Rate limits** (in memory, never logged): per client address for the calls without a token (register,
   challenge, token, read invite) 30/min, burst 10, and at most 20 **new** devices per address a day
   (`RELAY_REGISTRATIONS_PER_DAY`; registering a known device again costs nothing); per device for authenticated
   calls 240/min, burst 60. `429` with `Retry-After`. The limiter fails closed: when it tracks too many clients at
-  once, it forgets only idle ones, and a new client gets `429` until some budget refills.
+  once, it forgets only idle ones (looking for them at most once a second), and a new client gets `429` until some
+  budget refills.
 - **Retention** (db-scheduler recurring task `relay-cleanup`, hourly): devices not seen for 180 days
   (`RELAY_DEVICE_RETENTION`) and devices registered but never logged in after 7 days (`RELAY_UNUSED_DEVICE_RETENTION`),
   with their mailbox, tokens, challenges, invites and counts (cascade); unacked messages after 30 days, invites after
@@ -181,7 +183,7 @@ Rules:
 - **Other errors:** `400 bad_request` (malformed JSON, field, parameter; base64 with `=` padding), `400 too_large`
   (invite payload), `401 unauthorized` (missing or bad token, `WWW-Authenticate: Bearer`), `401 bad_signature`,
   `414 uri_too_long`, `429 rate_limited`. A malformed send is refused whole with `400`; per-item errors are only
-  `unknown_recipient`, `mailbox_full`, `too_large`, `relay_full` and `daily_quota`. An expired invite answers `410` until the hourly cleanup,
+  `unknown_recipient`, `mailbox_full`, `too_large`, `relay_full`, `daily_quota` and `sender_full`. An expired invite answers `410` until the hourly cleanup,
   `404` after it. A challenge is used up by any token attempt.
 - **Not checked by the server:** that a device id is the BLAKE2b hash of its sign key (the JDK has no BLAKE2b);
   clients check it (§3.4).
@@ -218,7 +220,7 @@ Rules:
 | Lost phone | Phrase (required for coaches) restores the keys; see the table in UX 6.5 | Without phrase: connections break, "Invite again" |
 | One identity restored on a second phone while the first still runs (two installations reading one mailbox, each acking what the other never sees) | Installation id signed into each login; one active installation per device; the other gets `409 superseded`, stops polling and says "Your coach connection moved to another phone". After a claim or a restore with the phrase the phone asks for everything again: a coach sends `resync_request` (the students re-send their days and confirm their plans), a student sends `plans_request` (the coach re-sends each plan's last sent version, or its withdrawal) and confirms the plans it holds | Other messages the other installation took before the claim (for example a `stop_sharing` or an `access_change`) are not delivered again; the student's own re-sent days already carry the current level |
 | Stolen unlocked phone | Out of scope (the diary is on it anyway) | – |
-| Abuse of the relay as storage, or a flood that fills the database it shares with the bot | Per mailbox quota; relay-wide cap (2 GiB, `relay_full`); per-sender daily quota (64 MiB); new devices per address per day (20); size limits, 30-day expiry; devices unseen 180 days or never used after 7 days are deleted; rate limiter fails closed | While the cap is reached, everyone's sends wait (`relay_full`, retried); someone with many addresses (IPv6 /64s) gets more devices, each still under the daily quota and the cap |
+| Abuse of the relay as storage, or a flood that fills the database it shares with the bot | Per mailbox quota (32 MiB); relay-wide cap (2 GiB, `relay_full`); per sender 64 MiB a day and 64 MiB waiting; new devices per address per day (20); size limits, 30-day expiry; devices unseen 180 days or never used after 7 days are deleted; rate limiter fails closed | The relay can be held at `relay_full`, and then everyone's sends wait (retried). Filling 2 GiB takes at least 64 devices (64 mailboxes of 32 MiB, 32 senders with 64 MiB waiting each), logged in, or they are deleted after 7 days: from one IPv4 address that is the fourth day (20 new devices a day); with many addresses (IPv6 /64s), minutes. Once full it stays full for as long as the attacker keeps re-sending what expires (each sender can store its 64 MiB again every day); when it stops, it ends at the latest 30 days later, when its unacked messages expire. The operator can end it sooner by deleting the flooding devices (their messages go with them) or by raising `RELAY_MAX_TOTAL_BYTES`. The bot and its database are never affected |
 
 ## 4. Messages (the `type` and `body` inside the envelope)
 
