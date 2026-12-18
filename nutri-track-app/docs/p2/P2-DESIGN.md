@@ -59,9 +59,11 @@ wire        = nonce || crypto_box_easy(padded, nonce, recipientBoxPk, senderBoxS
   equals that sender and `to` equals this device. Any failure drops the message (it is acked, logged locally as a
   count only).
 - `to` inside the signed part stops a recipient from replaying a message to someone else as if from the sender.
-- Dedupe: every processed `id` goes into a table; a repeat is acked and ignored. Ids are pruned after 60 days.
-- Replay: a message whose `sent` is more than 59 days old (the dedupe window minus a day) is dropped, so every
-  message that can still be accepted has its id remembered. So is one stamped before the contact's `since` (allowing
+- Dedupe: every processed `id` goes into a table; a repeat is acked and ignored. Ids are pruned 60 days after the
+  later of their processing and their `sent`.
+- Replay: a message whose `sent` is more than 59 days old (the dedupe window minus a day) is dropped, and so is one
+  stamped more than 10 minutes ahead of this phone's clock, so every message that can still be accepted has its id
+  remembered. So is one stamped before the contact's `since` (allowing
   1 hour for the two phones' clocks): on the coach's phone `since` is the `sent` of the student's `invite_accept`
   (the student's clock), on the student's phone the moment of the accept.
 - State gate, in one place before any handler: an unknown sender may send only `invite_accept`; a contact that is
@@ -211,9 +213,11 @@ Rules:
 | Server swaps keys (MITM) at invite time | Keys of the coach travel inside the token-encrypted payload; the student's keys are bound by `proof` (§2.3) | None while the invite token stays between the two people |
 | Server swaps keys later | Keys are pinned in the contacts table after the invite | – |
 | Someone intercepts the invite link or QR | They can accept in the student's place (the coach sees the name the acceptor typed and the accept screen says to check) | Same as any invite link: share it in person or over a channel you trust |
-| Replay of an old message | Dedupe table (60 days); anything older than 59 days or than the connection (`since`) is dropped; `to` is signed; state applies in `sent` order | After a restore the dedupe table is empty (not in the backup): a message of the same connection from the last 59 days can be replayed once; state messages older than the stored state and plans not newer than the stored version change nothing |
+| Replay of an old message | Dedupe table (60 days after the later of processing and `sent`); anything older than 59 days, more than 10 minutes ahead or older than the connection (`since`) is dropped; `to` is signed; state applies in `sent` order | After a restore the dedupe table is empty (not in the backup): a message of the same connection from the last 59 days can be replayed once; state messages older than the stored state and plans not newer than the stored version change nothing |
 | A contact that ended the connection keeps sending (the lost phone still has the seed, or a removed student) | One state gate before every handler: `left`, `gone`, `broken` and unknown senders may send only `invite_accept` | – |
-| A malformed or hostile message from a contact (valid signature, body that breaks a handler) | Processed id and the handler's writes in one transaction; a failing handler is rolled back, counted as dropped and acked | That message is lost (it was broken) |
+| A malformed or hostile message from a contact (valid signature, body that breaks a handler) | Processed id and the handler's writes in one transaction. An invalid body (does not decode or validate, unknown type) is rolled back, counted as dropped and acked; any other failure (a database error, a bug) is rolled back and **not** acked, the page stops there and the message comes again at the next poll; after 5 failed polls in a row it is dropped and counted | An invalid message is lost (it was broken); one that keeps failing holds up the messages behind it for up to 5 polls |
+| A student phone that asks for its plans again and again (`plans_request`; each answer re-sends every plan and counts against the coach's daily quota on the relay) | The coach answers at most once every 6 hours per student; a request within that time waits and is answered when it is over | A student who moves twice within 6 hours gets the plans of the second move up to 6 hours later |
+| The recovery phrase leaks from its screens | `FLAG_SECURE` (no screenshot, blank in recent apps); keyboards told not to learn the inputs (`IME_FLAG_NO_PERSONALIZED_LEARNING`, no autocorrect); Copy marks the clip sensitive and clears it after 60 s, or at the next start when the app was closed before (only that copy, matched by its system stamp) | An app that reads the clipboard in that time (since Android 10 only the keyboard and the app in front may) |
 | A Keystore read error on the phone (OS update, keystore service restart) | "No seed file" and "cannot decrypt" are told apart: on a decrypt error `keys_missing` is set and everything stops; the seed file stays, no new Keystore key is made while it exists, and no new identity is made while an identity row or a seed file exists; every start tries to read it again | Until it reads again (or the phrase is entered) the phone does not sync; only the user's choice ("I don't have the phrase", turning off) starts over |
 | Someone reads a backup file (Google account copy, "Export backup") while an invite is open | Invite tokens are not in the backup; restored open invites come back expired and are cancelled on the server at the next poll | – |
 | Squatting a device id (registering another phone's id with other keys) | Ids are random 128-bit; `409` on conflict; clients check id = hash(signKey) | Denial of service for that id only |
@@ -232,7 +236,7 @@ Rules:
 | `leave_coach` | student → coach | `{}`; coach deletes the student's days and plans' sent state; row shows "Left on …" |
 | `remove_student` | coach → student | `{}`; student drops the coach contact (its received plans stay in the diary history) |
 | `resync_request` | coach → student | `{}`; sent after the coach restores with the phrase or claims the identity; the student answers with a complete `day_sync` and a `plan_received` for every plan it holds from this coach |
-| `plans_request` | student → coach | `{}`; sent after the student restores with the phrase or claims the identity, with a `plan_received` for every plan it holds; the coach re-sends the last sent version of each plan for this student (`plan`), or `plan_withdraw` for a withdrawn one; drafts stay |
+| `plans_request` | student → coach | `{}`; sent after the student restores with the phrase or claims the identity, with a `plan_received` for every plan it holds; the coach re-sends the last sent version of each plan for this student (`plan`), or `plan_withdraw` for a withdrawn one; drafts stay. At most once every 6 hours per student: a request within that time waits and is answered when it is over |
 | `day_sync` | student → coach | below |
 | `plan` | coach → student | below |
 | `plan_received` | student → coach | `{planId, version}` |
@@ -283,15 +287,18 @@ again" sends it as a new version (with any draft changes).
   WorkManager periodic job (15 minutes, network required) while coach mode is on or a coach is connected.
 - A poll: cancel invites restored from a backup on the server (§6) → queue changed days → flush the outbox →
   `GET /messages` until `more` is false → process each (open, state gate, replay window, then dedupe and apply in one
-  transaction, §2.2) → ack every message of the page, applied or dropped.
+  transaction, §2.2) → ack every message of the page, applied or dropped. A message whose handler fails for a
+  reason other than an invalid body is not acked and ends that poll's processing (it and the rest of the page come
+  again at the next poll); after 5 such polls in a row it is dropped and acked. Before the flush, a coach also answers
+  the `plans_request`s that waited 6 hours (§4).
 - Outgoing messages are encrypted into the `p2_outbox` table at once and sent with backoff (30 s doubling to 1 h);
-  `unknown_recipient` ends a message and marks the contact as gone; `relay_full` and `daily_quota` are retried with the
-  same backoff.
+  `unknown_recipient` ends a message and marks the contact as gone; `relay_full`, `daily_quota` and `sender_full` are
+  retried with the same backoff.
 - The token is cached in memory; a `401` gets a new one once.
 - A login answered `409 superseded` marks this installation superseded: polling stops (also the WorkManager job)
   until the user chooses "Use it on this phone instead", which sends a claim with the next login.
 
-## 6. Storage on the phone (SQLDelight, schemas 8–10)
+## 6. Storage on the phone (SQLDelight, schemas 8–12)
 
 | Table | Role | In the backup |
 |---|---|---|
@@ -300,6 +307,8 @@ again" sends it as a new version (with any draft changes).
 | `p2_invite` | the coach's invites: token, dates, state | yes, **without the token**: an open invite comes back expired and is cancelled on the server at the next poll |
 | `p2_outbox` | encrypted envelopes waiting to be sent | no |
 | `p2_processed` | processed message ids | no |
+| `p2_failing` | relay messages whose handler failed (not for an invalid body), with the number of failed polls | no |
+| `p2_plans_answer` | coach: when each student's `plans_request` was last answered, and whether one waits | no |
 | `p2_student_day`, `p2_student_item` | days received from students (never mixed with the own diary) | **no** |
 | `p2_plan`, `p2_plan_version` | plans (coach: drafts and sent; student: received); `withdrawn_at`/`withdrawn_on` when withdrawn | yes |
 | `p2_template` | the coach's templates (snapshots) | yes |
