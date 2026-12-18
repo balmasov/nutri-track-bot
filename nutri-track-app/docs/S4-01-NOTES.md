@@ -1,6 +1,116 @@
 # S4-01 notes: coach and student (P2), end-to-end encrypted
 
-## Morning summary
+## Morning summary (2026-12-18)
+
+**Everything on the re-check list is fixed, with tests, and CI is green on #52 and #60. Hand tests 1–20 were not run,
+because the phone is locked again.** Nothing was merged, nothing was installed or changed on the phone, nothing was
+posted outside GitHub.
+
+### What is fixed
+
+- **#52, three new commits** (`c0ad175`, `a044abf`, `043fbae`):
+  - A sender may have at most 64 MiB **waiting**, sent but not acked, in all mailboxes together. Beyond that it gets
+    the per-item error `sender_full`. This sits next to the 64 MiB daily quota: `RELAY_SENDER_WAITING_BYTES`, in
+    `.env.example`, with the index in `V14`.
+  - The rate limiter looks for idle clients in a full map at most once a second. Before, it scanned the whole map
+    on every request.
+  - Tests: `RelayLimitsIT` covers the waiting cap and the daily and relay-wide caps together with it;
+    `AppApiRateLimiterTest` +1.
+  - §3.2 and §3.4 of P2-DESIGN.md now state how long `relay_full` can last. Filling 2 GiB needs at least 64 devices
+    that have logged in (64 mailboxes of 32 MiB, and 32 senders with 64 MiB waiting each). From one IPv4 address
+    that takes until the fourth day; with many IPv6 /64s, minutes. It stays full for as long as the attacker keeps
+    re-sending, and ends at the latest 30 days after it stops.
+  - **Correction** to my re-check comment on #52: it said one IPv4 address fills the cap "in under two days". It
+    forgot the 32 MiB per-mailbox cap. The fourth day is right, and it was already true before the waiting cap. What
+    the waiting cap changes is that one device can no longer pile up 30 days × 64 MiB ≈ 1.9 GiB on its own.
+- **#60, three new commits plus a merge of #52** (`361c3b1`, `1f17013`, `4cea7b8`):
+  - **Your rule 4.** A message is dropped and acked only when its body is invalid: it doesn't open, doesn't decode
+    or validate (`IllegalArgumentException`, which includes `SerializationException`), or has an unknown type. On a
+    database error or any other exception the handler is rolled back and the message is **not** acked. That page
+    stops there, so the message comes again at the next poll. If it fails 5 polls in a row it is dropped and counted
+    (`p2_failing`, schema 12). The poll reports such a message as `held`.
+  - **Replay.** A message stamped more than 10 minutes ahead of the phone's clock is dropped. Processed ids are
+    pruned 60 days after the later of their processing and their `sent`.
+  - **`plans_request`** is answered at most once every 6 hours per student (`p2_plans_answer`, schema 12). A request
+    within that time is not thrown away: it waits and is answered when the 6 hours are over. So a move back within
+    6 hours loses no plan; the plans arrive up to 6 hours later. This is a test, and it is in §3.4.
+  - **The copied phrase.** The clip's system stamp is kept in the app's preferences (no backup holds them). When the
+    app has focus again at the next start (the only time it may read the clipboard), the phrase is cleared if it is
+    still there. Only that copy is cleared, never a later one.
+  - **Tests:** `P2SecurityTest` +4 (invalid body; retried at the next poll; dropped after 5 polls; future stamp and
+    pruning), `P2MovedTest` +1 and one changed (claim back within 6 hours), `SecretClipTest` (6). Schema 12 is
+    `11.sqm`, checked by `verifySqlDelightMigration`.
+  - P2-DESIGN.md §2.2, §3.4 (three rows), §4, §5 and §6 are updated.
+
+### Checks
+
+- **GitHub CI is green.** #52 `mvn verify` passed: unit tests plus all Testcontainers ITs, including `RelayLimitsIT`
+  and `RelayApiIT`. #60's "App" job passed, including `RealRelayTest` against the relay built from the checkout.
+- **Local checks.**
+  - Server: `mvn test` passed, 401 tests.
+  - App: the CI task set passed, with 489 shared JVM tests and 272 host tests, 0 failures. Only `RealRelayTest`
+    was left out locally; it ran in CI.
+  - The Testcontainers ITs could not run locally (see "This machine" below).
+- **One emulator only.** A second emulator cannot start: the disk is full, see below. Maria (emulator-5554) runs
+  the new build against the new relay (V14, on a fresh database).
+  - Her app moved to schema 12 without errors, re-registered with the relay by itself, and polls.
+  - Copy on her phrase screen, then killing the app within 2 s: the stamp was stored (`shared_prefs/secret_clip.xml`)
+    and the phrase was still on the clipboard 77 s later, since no process was left to clear it.
+  - At the next start the app read the stamp and forgot it, but left the clip. That is because the emulator's
+    clipboard sharing with Windows had put the clip back within a second, with a new stamp. Logcat shows three
+    clipboard sets for one Copy. So the app was right to leave it: it was no longer the app's own copy.
+  - This can't happen on a phone. The rule itself is covered by `SecretClipTest`. Turning sharing off is a global
+    emulator setting (registry) and needs an emulator restart, which the full disk might not allow, so I left it
+    on. The Windows clipboard was cleared afterwards.
+- **Not done:** the two-emulator flow, because the disk is full. On the 17th it passed with the code of #60 before
+  these commits: a plan sent in between arrived after the claim. The new behaviour is covered by the shared tests
+  above.
+
+### Hand tests 1–20: not run
+
+The phone is locked again. Its lock screen is up behind the screen saver, and `locksettings verify` answers "User has
+a lock credential" (checked at 20:38 and at 21:49). I did not try to get around it. So no in-app backup was made and
+nothing was installed: its app is still 0.1 from 2026-12-15, and no setting was changed.
+
+To run them: unlock the phone and set it to stay unlocked, then say so. Each test needs the phone plus one emulator
+(the second person) and the local relay. Free disk space first (below), or the emulator cannot start.
+
+### This machine (needs you)
+
+- **Drive C: is full**: 0.25 GB free of about 952 GB.
+  - Very little of that is from this work: emulator overlays of a few GB, and the scratchpad's 0.2 GB.
+  - Because of it the WSL VM hangs, holding about 16 GB of memory. With it, Docker's engine API has hung since
+    19:44: 333 `docker stats` calls from something on this machine, probably an IDE's Docker panel, wait forever.
+    The commit charge was at 73.7 of 74.2 GB.
+  - Containers no longer answer either: Postgres on 55441 accepts a connection but never replies.
+  - I did not restart Docker or WSL, because that would stop things that are not mine.
+  - Suggested: free disk space, then `wsl --shutdown` (or restart Docker Desktop).
+  - I also wanted to delete the old quick-boot snapshots (2 GB each) of my two AVDs, `Pixel_API_26` and
+    `Pixel_API_31`, which are cold-booted anyway. Auto mode blocked it, so they are still there.
+- **What I left running:**
+  - the relay: jar `%TEMP%\s401-server.jar`, port 8080, log `%TEMP%\s401-server.log`;
+  - a private Postgres 16 that does not need Docker, port 55451, binaries from Maven Central
+    (`io.zonky.test.postgres`), data in the session scratchpad
+    (`C:\Users\ivanb\AppData\Local\Temp\claude\s\349309878609\scratchpad\pg16`); stop it with
+    `pg_ctl -D <that>\data stop`;
+  - emulator-5554.
+  - The old container `nutri-s401-pg` is unreachable while Docker hangs. The four dev foods are not in the new
+    database.
+
+### Merge steps for you
+
+Use **"Create a merge commit"** everywhere, not squash: the app branches contain #52's commits and each other's, and
+squashing would make the later PRs conflict.
+
+1. **#52 → `master`.** CI on #52 is green. Merging `master` is yours.
+2. **`master` → `mobile-app`:** `git fetch && git checkout mobile-app && git merge origin/master && git push` (or a PR
+   `master` → `mobile-app`). #53, #59 and #60 merge `feat/relay-server`, and this brings the same commits first.
+3. **#51 → `mobile-app`.**
+4. **For #53, #54, #55, #56, #57, #58, #59, #60 in this order:**
+   - change the PR's base to `mobile-app`. GitHub does this by itself if you delete the merged PR's branch.
+   - wait for CI, then merge.
+
+## Earlier summary (2026-12-17)
 
 **All seven parts are done, and so are the owner's answers of 2026-12-17:** one server PR and nine stacked app PRs,
 all open, none merged, CI green (table below). Every "Decided" is confirmed; 38 (one identity on two installations)
@@ -44,7 +154,7 @@ Server first, then the app stack from top to bottom. Each app PR's base is the o
 | 7 | Plans: editor, templates, planned meals | [#57](https://github.com/balmasov/nutri-track-bot/pull/57) | `feat/app-p2-plans` | `feat/app-p2-day-sync` | green |
 | 8 | Restore with and without the phrase | [#58](https://github.com/balmasov/nutri-track-bot/pull/58) | `feat/app-p2-restore` | `feat/app-p2-plans` | green |
 | 9 | Owner's answers: moved to another phone (38), withdrawing a plan (24) | [#59](https://github.com/balmasov/nutri-track-bot/pull/59) | `feat/app-p2-moved-and-withdraw` | `feat/app-p2-restore` | green |
-| 10 | Security review fixes (app; the server's are new commits on #52) | [#60](https://github.com/balmasov/nutri-track-bot/pull/60) | `feat/app-p2-security-fixes` | `feat/app-p2-moved-and-withdraw` | see PR |
+| 10 | Security review fixes (app; the server's are new commits on #52) | [#60](https://github.com/balmasov/nutri-track-bot/pull/60) | `feat/app-p2-security-fixes` | `feat/app-p2-moved-and-withdraw` | green |
 
 #53 merges `feat/relay-server` into the app stack (the real-server test builds the relay from the checkout), so
 **merge #52 into `master` and `master` into `mobile-app` before #53**, or the server code arrives in `mobile-app`
@@ -514,3 +624,19 @@ Findings of the review comments on #52 and #53, fixed as the owner asked. Questi
     with `IME_FLAG_NO_PERSONALIZED_LEARNING`.
   - The emulator mirrors its clipboard to the Windows clipboard; one copy re-arrived from the host with a new stamp
     and was rightly left alone. That cannot happen on a phone.
+
+### Re-check of the review: what was left (#52 `c0ad175`, `a044abf`, `043fbae`; #60 `361c3b1`, `1f17013`, `4cea7b8`)
+
+See the morning summary of 2026-12-18 for what changed and the checks. Notes from the work:
+- The failing-message rule needs a per-message count that survives the app being killed between polls, so it is a
+  table (`p2_failing`, keyed by the relay's message id, pruned with the processed ids), not a counter in memory.
+  `IllegalArgumentException` is the "invalid body" signal: kotlinx `SerializationException` is one, and so is
+  `require(...)` in a handler's validation. A database error is an `SQLException` or `IllegalStateException`, so it
+  is retried.
+- A `plans_request` that arrives within 6 hours of the last answer is kept (`pending`) and answered before a later
+  flush, not dropped. Otherwise a student who moves back within 6 hours would lose the plans of the second move.
+- The relay-cap IT first flooded "over two days" from one address. The registration budget runs on real time, not
+  the test clock, so the second day's registrations got `429`. Fixed by flooding from two addresses (`043fbae`).
+- Docker's engine API hung at 19:44, so no Testcontainers test could run here: the server ITs and `RealRelayTest`
+  were run by GitHub CI. The local relay now runs on a private Postgres 16 started from Maven Central binaries.
+
