@@ -43,6 +43,7 @@ public class RelayService {
     /** Per-item send errors beyond the mailbox's own ({@code unknown_recipient}, {@code mailbox_full}, {@code too_large}). */
     static final String RELAY_FULL = "relay_full";
     static final String DAILY_QUOTA = "daily_quota";
+    static final String SENDER_FULL = "sender_full";
 
     /** b64(SHA-256(T)): 32 bytes, 43 characters. */
     private static final Pattern INVITE_ID = Pattern.compile("^[A-Za-z0-9_-]{43}$");
@@ -237,8 +238,9 @@ public class RelayService {
 
     /**
      * One message, in its own transaction: the recipient's mailbox quota (under a lock of the recipient's row), the
-     * relay-wide cap (under a lock of the usage row, so it is exact), then the sender's quota of the day, which is
-     * charged only when the message is stored.
+     * relay-wide cap (under a lock of the usage row, so it is exact), the bytes the sender has waiting (exact too:
+     * every store holds that lock), then the sender's quota of the day, which is charged only when the message is
+     * stored.
      */
     private RelayDto.SendResult store(String sender, String to, byte[] body, Instant now) {
         if (!repository.lockMailbox(to)) {
@@ -250,6 +252,9 @@ public class RelayService {
         }
         if (repository.lockTotalUsage() + body.length > properties.maxTotalSize().toBytes()) {
             return RelayDto.SendResult.refused(to, RELAY_FULL);
+        }
+        if (repository.senderWaiting(sender) + body.length > properties.senderWaitingSize().toBytes()) {
+            return RelayDto.SendResult.refused(to, SENDER_FULL);
         }
         if (!repository.chargeSender(sender, today(now), body.length, properties.senderDailySize().toBytes())) {
             return RelayDto.SendResult.refused(to, DAILY_QUOTA);

@@ -153,6 +153,12 @@ public class RelayRepository {
         return jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage WHERE id = 1 FOR UPDATE", Long.class);
     }
 
+    /** The bytes {@code sender} has waiting in all mailboxes (exact while {@link #lockTotalUsage} is held). */
+    public long senderWaiting(String sender) {
+        return jdbc.queryForObject("SELECT coalesce(sum(size), 0) FROM nutri_bot.relay_message WHERE sender = ?",
+                Long.class, sender);
+    }
+
     /** The bytes waiting in all mailboxes (kept by triggers on {@code relay_message}). */
     public long totalUsage() {
         return jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage WHERE id = 1", Long.class);
