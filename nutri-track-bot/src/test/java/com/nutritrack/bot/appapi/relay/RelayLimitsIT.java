@@ -175,13 +175,12 @@ class RelayLimitsIT {
 
     @Test
     void allMailboxesTogetherHoldAtMostTheRelayCap() {
-        // a flood from one address over two days: its three devices of each day, each sending all it may
-        String flooder = "203.0.113.70";
+        // a flood from two addresses (the registration budget is real time, not the test clock): the three devices of
+        // the day of each, each sending all it may
         Phone victimOfTheFlood = phone("203.0.113.71");
         int stored = 0;
         List<String> refusals = new ArrayList<>();
-        for (int day = 0; day < 2; day++) {
-            clock.set(START.plus(Duration.ofDays(day)));
+        for (String flooder : List.of("203.0.113.70", "203.0.113.73")) {
             for (int i = 0; i < 3; i++) {
                 for (String error : sendMany(phone(flooder), victimOfTheFlood.id(), 7)) {
                     if (error == null) {
@@ -203,7 +202,6 @@ class RelayLimitsIT {
         Phone someone = phone("203.0.113.72");
         assertThat(sendMany(someone, victimOfTheFlood.id(), 1)).containsOnly(RelayService.RELAY_FULL);
         // ... and can send again once messages are acked (the count follows the deletes)
-        victimOfTheFlood = new Phone(victimOfTheFlood.device(), login(victimOfTheFlood.device(), "203.0.113.71"));
         ackAll(victimOfTheFlood);
         assertThat(jdbc.queryForObject("SELECT total_bytes FROM nutri_bot.relay_usage", Long.class)).isZero();
         assertThat(sendMany(someone, victimOfTheFlood.id(), 1)).containsOnlyNulls();
