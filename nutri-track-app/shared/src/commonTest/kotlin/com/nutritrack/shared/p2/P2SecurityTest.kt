@@ -115,28 +115,94 @@ class P2SecurityTest {
     // 6: processed in the handler's transaction; a failing handler drops only its message ----------------------------
 
     @Test
-    fun aMessageWhoseHandlerFailsIsDroppedAndRolledBackAndTheRestGoOn() = runTest {
+    fun aMessageWithAnInvalidBodyIsDroppedAndAckedAndTheRestGoOn() = runTest {
         val (coach, student, _) = connected()
         val applied = mutableListOf<String>()
         coach.p2.sync.register(MessageType.PLAN_RECEIVED) { m ->
-            val planId = m.body(PlanReceivedBody.serializer()).planId
-            coach.database.p2Queries.insertTemplate("t-$planId", planId, "{}", 0, 0)
-            if (planId == "bad") error("a handler bug")
-            applied.add(planId)
+            val body = m.body(PlanReceivedBody.serializer())
+            coach.database.p2Queries.insertTemplate("t-${body.planId}", body.planId, "{}", 0, 0)
+            require(body.planId != "bad") { "does not validate" }
+            applied.add(body.planId)
         }
         val bad = student.confirm("bad")!!
+        // A body that does not decode at all, from the same (signed) sender.
+        student.p2.sync.enqueue(student.p2.sync.contacts().single(), MessageType.PLAN_RECEIVED,
+            kotlinx.serialization.json.JsonObject(mapOf("planId" to kotlinx.serialization.json.JsonPrimitive(7))))
         student.confirm("good")
         student.p2.sync.poll()
 
         val report = coach.p2.sync.poll()
         assertNull(report.failure, "the poll goes on")
         assertEquals(1, report.received)
-        assertEquals(1, report.dropped)
+        assertEquals(2, report.dropped)
+        assertEquals(0, report.held)
         assertEquals(listOf("good"), applied)
-        assertTrue(relay.mailbox.isEmpty(), "both are acked")
-        assertNull(coach.database.p2Queries.template("t-bad").executeAsOneOrNull(), "the failed handler's writes are rolled back")
+        assertTrue(relay.mailbox.isEmpty(), "all are acked")
+        assertNull(coach.database.p2Queries.template("t-bad").executeAsOneOrNull(), "the handler's writes are rolled back")
         assertNotNull(coach.database.p2Queries.template("t-good").executeAsOneOrNull())
         assertFalse(coach.database.p2Queries.isProcessed(bad).executeAsOne(), "marked processed only together with the handler")
+    }
+
+    @Test
+    fun aMessageWhoseHandlerFailsOtherwiseIsNotAckedAndComesAgain() = runTest {
+        val (coach, student, _) = connected()
+        val applied = mutableListOf<String>()
+        var databaseDown = true
+        coach.p2.sync.register(MessageType.PLAN_RECEIVED) { m ->
+            val planId = m.body(PlanReceivedBody.serializer()).planId
+            coach.database.p2Queries.insertTemplate("t-$planId", planId, "{}", 0, 0)
+            if (databaseDown) error("disk I/O error") // as a database error would
+            applied.add(planId)
+        }
+        val first = student.confirm("first")!!
+        student.confirm("second")
+        student.p2.sync.poll()
+
+        val report = coach.p2.sync.poll()
+        assertNull(report.failure)
+        assertEquals(0, report.received)
+        assertEquals(0, report.dropped)
+        assertEquals(1, report.held, "the page stops at the failed message")
+        assertEquals(2, relay.mailbox.size, "neither is acked")
+        val failedId = relay.mailbox.first().id
+        assertEquals(1, coach.database.p2Queries.failures(failedId).executeAsOne())
+        assertNull(coach.database.p2Queries.template("t-first").executeAsOneOrNull(), "rolled back")
+        assertFalse(coach.database.p2Queries.isProcessed(first).executeAsOne())
+        assertTrue(applied.isEmpty())
+
+        databaseDown = false
+        val next = coach.p2.sync.poll()
+        assertEquals(2, next.received)
+        assertEquals(0, next.held)
+        assertEquals(listOf("first", "second"), applied, "in order, at the next poll")
+        assertTrue(relay.mailbox.isEmpty())
+        assertNull(coach.database.p2Queries.failures(failedId).executeAsOneOrNull(), "its failure count is gone")
+    }
+
+    @Test
+    fun aMessageThatFailsFivePollsInARowIsDroppedAndCounted() = runTest {
+        val (coach, student, _) = connected()
+        val applied = mutableListOf<String>()
+        coach.p2.sync.register(MessageType.PLAN_RECEIVED) { m ->
+            val planId = m.body(PlanReceivedBody.serializer()).planId
+            if (planId == "poison") error("a handler bug")
+            applied.add(planId)
+        }
+        student.confirm("poison")
+        student.confirm("good")
+        student.p2.sync.poll()
+
+        repeat(P2Sync.MAX_FAILURES.toInt() - 1) {
+            val report = coach.p2.sync.poll()
+            assertEquals(1, report.held, "poll ${it + 1}")
+            assertEquals(2, relay.mailbox.size)
+        }
+        val fifth = coach.p2.sync.poll()
+        assertEquals(0, fifth.held)
+        assertEquals(1, fifth.dropped, "dropped after the fifth failed poll")
+        assertEquals(1, fifth.received, "and the rest of the page goes on")
+        assertEquals(listOf("good"), applied)
+        assertTrue(relay.mailbox.isEmpty())
     }
 
     // 7: one state gate --------------------------------------------------------------------------------------------
@@ -205,6 +271,36 @@ class P2SecurityTest {
         assertEquals(1, report.dropped)
         assertEquals(1, handled)
         assertEquals(P2Sync.PROCESSED_KEPT - 1.days, P2Sync.REPLAY_WINDOW)
+    }
+
+    @Test
+    fun aMessageFromTheFutureIsDroppedAndAnIdIsKeptAsLongAsItsMessageCouldBeAccepted() = runTest {
+        val (coach, student, _) = connected()
+        var handled = 0
+        coach.p2.sync.register(MessageType.PLAN_RECEIVED) { handled++ }
+        val start = clock.instant
+        // The student's clock runs ahead: 11 minutes is too far, 9 minutes is let through.
+        clock.instant = start + 11.minutes
+        student.confirm("too-early")
+        student.p2.sync.poll()
+        clock.instant = start + 9.minutes
+        val soon = student.confirm("soon")!!
+        student.p2.sync.poll()
+        clock.instant = start
+        val report = coach.p2.sync.poll()
+        assertEquals(1, report.received)
+        assertEquals(1, report.dropped)
+        assertEquals(1, handled)
+
+        // Its id is kept until PROCESSED_KEPT after its `sent`, not after it was processed: while a replay of it
+        // could still pass the replay window.
+        clock.instant = start + P2Sync.PROCESSED_KEPT + 5.minutes
+        coach.p2.sync.poll()
+        assertTrue(coach.database.p2Queries.isProcessed(soon).executeAsOne())
+        clock.instant = start + P2Sync.PROCESSED_KEPT + 10.minutes
+        coach.p2.sync.poll()
+        assertFalse(coach.database.p2Queries.isProcessed(soon).executeAsOne())
+        assertEquals(10.minutes, P2Sync.FUTURE_SLACK)
     }
 
     // 9: the invite's coach id belongs to its key ------------------------------------------------------------------

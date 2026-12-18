@@ -66,10 +66,27 @@ CREATE TABLE p2_outbox (
     last_error      TEXT
 );
 
--- Message ids already processed (dedupe), pruned after 60 days.
+-- Message ids already processed (dedupe), pruned after 60 days. processed_at: the later of the processing time and
+-- the message's `sent` (at most 10 minutes ahead), so an id is kept as long as its message could still be accepted.
 CREATE TABLE p2_processed (
     message_id   TEXT    PRIMARY KEY,
     processed_at INTEGER NOT NULL
+);
+
+-- Relay messages whose handler failed for a reason other than an invalid body (a database error, a bug): not acked,
+-- retried at the next poll; after 5 failed polls dropped and acked (§5). relay_id: the server's message id.
+CREATE TABLE p2_failing (
+    relay_id INTEGER PRIMARY KEY,
+    failures INTEGER NOT NULL,
+    last_at  INTEGER NOT NULL
+);
+
+-- Coach: when this phone last answered a student's plans_request; a request within 6 hours of it waits (pending)
+-- and is answered when the 6 hours are over (§4).
+CREATE TABLE p2_plans_answer (
+    device_id   TEXT    PRIMARY KEY REFERENCES p2_contact (device_id) ON DELETE CASCADE,
+    answered_at INTEGER NOT NULL,
+    pending     INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
 );
 
 -- Days received from students. Never mixed with the own diary; not in the backup.
@@ -315,6 +332,36 @@ DELETE FROM p2_processed WHERE processed_at < ?;
 
 clearProcessed:
 DELETE FROM p2_processed;
+
+-- failing messages -----------------------------------------------------------------------------------------
+
+addFailure {
+INSERT OR IGNORE INTO p2_failing (relay_id, failures, last_at) VALUES (:relayId, 0, :now);
+UPDATE p2_failing SET failures = failures + 1, last_at = :now WHERE relay_id = :relayId;
+}
+
+failures:
+SELECT failures FROM p2_failing WHERE relay_id = ?;
+
+forgetFailing:
+DELETE FROM p2_failing WHERE relay_id = ?;
+
+pruneFailing:
+DELETE FROM p2_failing WHERE last_at < ?;
+
+-- plans_request (coach) ------------------------------------------------------------------------------------
+
+plansAnswer:
+SELECT * FROM p2_plans_answer WHERE device_id = ?;
+
+plansAnswered:
+INSERT OR REPLACE INTO p2_plans_answer (device_id, answered_at, pending) VALUES (?, ?, 0);
+
+plansRequestWaits:
+UPDATE p2_plans_answer SET pending = 1 WHERE device_id = ?;
+
+plansRequestsDue:
+SELECT * FROM p2_plans_answer WHERE pending = 1 AND answered_at <= ?;
 
 -- students' days (coach) -----------------------------------------------------------------------------------
 

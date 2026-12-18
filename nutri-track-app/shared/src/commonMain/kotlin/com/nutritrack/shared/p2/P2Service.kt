@@ -46,6 +46,7 @@ class P2Service(
         }
         sync.beforeFlush = {
             invites.cancelRestored()
+            plans.answerWaitingRequests()
             days.queueChanged()
         }
     }

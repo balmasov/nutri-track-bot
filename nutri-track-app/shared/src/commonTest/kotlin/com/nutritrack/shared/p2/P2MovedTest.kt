@@ -22,6 +22,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
@@ -214,6 +215,11 @@ class P2MovedTest {
         assertNull(s1.p2.useOnThisPhone().failure)
         maria.p2.sync.poll()
         s1.p2.sync.poll()
+        // Maria answered Anna's plans_request less than 6 hours ago: this one waits, then is answered.
+        assertEquals(setOf(december), s1.received())
+        clock.advance(P2Plans.PLANS_ANSWER_EVERY)
+        maria.p2.sync.poll()
+        s1.p2.sync.poll()
         assertEquals(setOf(december, january), s1.received())
         assertEquals("409 superseded", s2.p2.sync.poll().failure)
     }
@@ -238,6 +244,33 @@ class P2MovedTest {
         maria.p2.sync.poll()
         s2.p2.sync.poll()
         assertNotNull(s2.p2.plans.studentPlanList().single().withdrawnOn)
+    }
+
+    @Test
+    fun aStudentsPlansRequestIsAnsweredAtMostOnceInSixHours() = runTest {
+        val (maria, student, anna) = connected()
+        maria.sendPlan(anna, "December")
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+        fun waitingForAnna() = relay.mailbox.count { it.to == anna }
+
+        // A student phone (buggy or not) asks again and again: every answer would re-send all of its plans.
+        repeat(3) { student.p2.plans.askCoachesAgain() }
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "answered once: the one plan")
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+
+        clock.advance(P2Plans.PLANS_ANSWER_EVERY - 1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(0, waitingForAnna(), "the request that waits is not due yet")
+        clock.advance(1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "answered when the six hours are over")
+        clock.advance(1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "and only once")
     }
 
     @Test

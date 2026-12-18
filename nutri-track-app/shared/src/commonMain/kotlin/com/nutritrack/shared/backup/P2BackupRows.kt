@@ -182,6 +182,8 @@ internal object P2Backup {
         q.wipeP2_template()
         q.wipeP2_outbox()
         q.wipeP2_processed()
+        q.wipeP2_failing()
+        q.wipeP2_plans_answer()
         q.wipeP2_invite()
         q.wipeP2_contact()
         q.wipeP2_identity()
