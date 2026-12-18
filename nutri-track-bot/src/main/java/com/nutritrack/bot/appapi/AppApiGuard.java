@@ -14,8 +14,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Runs before every {@code /api/app/**} request: the access log line, request size limits, the optional
- * app key and the per-client rate limit.
+ * Runs before every {@code /api/app/**} request except the coach relay ({@code /api/app/v1/relay/**}, which has
+ * its own {@code RelayGuard}): the access log line, request size limits, the optional app key and the per-client
+ * rate limit.
  * <p>
  * <b>Privacy.</b> The app sends no user, device or account id and none is looked for. The access log line
  * holds only the method, the path <i>template</i> (e.g. {@code /api/app/v1/barcodes/{gtin}}), the status

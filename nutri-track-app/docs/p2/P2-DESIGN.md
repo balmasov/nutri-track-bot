@@ -1,0 +1,309 @@
+# P2 design: coach and student, end-to-end encrypted
+
+Status: implemented in S4-01 (server relay + app parts 2–7). The UX is in `docs/ux/UX-FOUNDATION.md` (3.1, 3.8–3.12,
+6.3–6.5, 8.4); this file is the cryptographic and protocol design behind it. Changes to anything on the wire are
+additive (new message types, new optional fields) or bump `v`.
+
+## 1. Goals and non-goals
+
+- A coach and a student exchange plans and (if the student allows it) diary data **phone to phone**. Our server only
+  stores and forwards opaque, padded ciphertext. There is still no account: a phone is a random key pair.
+- Nothing contacts the server until the user turns coach features on, or opens/accepts an invite.
+- Offline-only mode blocks the relay like every other request (`AppHttp`).
+- No push service and no third-party SDK: the phones poll.
+- Not in scope: sync between one person's devices, groups, chat, the coach's recipes inside plans.
+
+## 2. Crypto (libsodium only)
+
+App: `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings` in `shared` (Android, JVM; iOS has the same API).
+Server: the JDK's built-in EdDSA (`Signature.getInstance("Ed25519")`) to verify signatures, `SecureRandom`, SHA-256.
+No other primitive and nothing home-made.
+
+Encodings used below:
+- `b64(x)`: base64url **without padding** (RFC 4648 §5). All binary values in JSON use it.
+- `b32(x)`: base32 (RFC 4648 §6) upper case, no padding.
+- Strings are UTF-8.
+
+### 2.1 Identity per installation
+
+| Item | Definition |
+|---|---|
+| Seed | 16 random bytes (`randombytes_buf`). |
+| Recovery phrase | The seed as **12 BIP-39 English words** (128 bits + 4-bit SHA-256 checksum). The standard word list is a resource; a test checks its SHA-256 (`2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`). The BIP-39 passphrase/PBKDF2 step is **not** used: the 16 bytes themselves are the seed. |
+| KDF master key | `M = crypto_generichash(32, seed, key = none)` (BLAKE2b-256). `crypto_kdf` needs a 32-byte key; the seed is 16. |
+| Signing key pair | `crypto_sign_seed_keypair(crypto_kdf_derive_from_key(32, 1, "NTsign01", M))` (Ed25519) |
+| Box key pair | `crypto_box_seed_keypair(crypto_kdf_derive_from_key(32, 2, "NTbox001", M))` (X25519) |
+| Device id | `b32(first 16 bytes of crypto_generichash(32, signPk))`: 26 characters, `^[A-Z2-7]{26}$`. |
+| Installation id | 16 random bytes made by this installation of the app the first time it logs in (`p2_installation`, never in a backup, never derived from the phrase). It tells two installations of one identity apart (§3.2, §6). |
+
+The seed is kept only in storage wrapped by the Android Keystore (an AES-GCM key that never leaves the Keystore,
+the same `KeystoreCipher` the backup uses), **outside** the database, so it is never in a backup file. Keys come back
+only from the phrase. The database holds the public half (device id and both public keys).
+
+### 2.2 Envelopes
+
+```
+plaintext P = JSON { "v": 1, "type": "...", "from": <sender device id>, "to": <recipient device id>,
+                     "id": <random UUID v4>, "sent": <epoch ms>, "body": { ... } }
+frame       = crypto_sign_detached(P, senderSignSk)  (64 bytes)  ||  P
+padded      = sodium_pad(frame, 1024)                 ISO/IEC 7816-4: 0x80 then zeros, to a multiple of 1 KiB
+nonce       = randombytes_buf(24)
+wire        = nonce || crypto_box_easy(padded, nonce, recipientBoxPk, senderBoxSk)
+```
+
+- The size the server sees is `1024·k + 40` bytes. **Max wire size 256 KiB** (262 144 bytes); a `day_sync` that
+  would be larger is split into parts (§4.4). Nothing else comes close to the limit; a plan that does not fit is
+  refused on the coach's phone with a message.
+- Receiving: look up the sender in the contacts by the `from` the **server** reports, open the box with the
+  contact's box key, unpad, verify the signature with the contact's signing key, and check that the inner `from`
+  equals that sender and `to` equals this device. Any failure drops the message (it is acked, logged locally as a
+  count only).
+- `to` inside the signed part stops a recipient from replaying a message to someone else as if from the sender.
+- Dedupe: every processed `id` goes into a table; a repeat is acked and ignored. Ids are pruned after 60 days.
+- Order: per contact, state messages apply in `sent` order (a message older than the stored state for the same
+  thing is ignored); plans by `(planId, version)`.
+
+### 2.3 Invites
+
+```
+T        = randombytes_buf(16)                 the invite token (only on the coach's phone, in the QR and the link)
+link     = nutritrack://invite/<b32(T)>        26 characters; https form: https://<server>/invite#<b32(T)>
+                                               (a fragment, never sent to any server)
+inviteId = b64(SHA-256(T))                     what the server knows
+IM       = crypto_generichash(32, T)
+Kpay     = crypto_kdf_derive_from_key(32, 1, "NTinvite", IM)
+Kproof   = crypto_kdf_derive_from_key(32, 2, "NTinvprf", IM)
+payload  = nonce(24) || crypto_secretbox_easy(JSON { "v":1, "coach": <device id>, "signKey": b64, "boxKey": b64,
+                                              "name": <display name>, "created": <epoch ms>,
+                                              "renew": <bool> }, nonce, Kpay)
+```
+
+`renew` is true for "Invite again": the coach says the invite is a new connection that replaces a lost one. A student
+whose coach is on another device normally has to leave that coach first; with `renew`, or when that connection is
+already `broken`, the accept screen instead warns that the app cannot prove it is the same person and that accepting
+replaces the old connection (its received plans move to the new one, and the old device gets `leave_coach`).
+
+The coach uploads `{inviteId, payload}`. The server never sees `T`, so it cannot read the name or the keys.
+
+**Binding the student's keys to the invite (addition to the brief, see the notes).** The coach learns the student's
+public keys from the `invite_accept` message itself; but `crypto_box_easy` needs the sender's public key to open it,
+and the coach does not know it yet. So:
+- `invite_accept` is opened with the box key the **server** reports for the sender (`GET /devices/{id}`), then the
+  coach checks: device id = `b32(BLAKE2b(signPk))[0..16]`, the signature, and
+  `proof = crypto_generichash(32, studentDeviceId || signPk || boxPk, key = Kproof)` from the body.
+- Only someone who holds `T` can compute `proof`, so a server that swaps in its own keys is detected and the
+  accept is dropped. After this, the coach uses the keys from its contacts table only.
+
+Lifetime: used once (`POST /invites/{id}/use` by the accepting student), expires after 7 days, cancellable by the
+coach. "Invite again" makes a new token.
+
+## 3. Server: mailbox relay
+
+`/api/app/v1/relay/**` in the existing Spring app (package `appapi.relay`), contract in
+`docs/api/app-relay-api.yaml`. The food API's guard (no bodies, no identity) does not apply under `/relay`; the
+relay has its own guard with the same logging rule.
+
+### 3.1 Tables (Flyway `V11__relay.sql`, schema `nutri_bot`; `V10` is taken on `master`)
+
+| Table | Columns |
+|---|---|
+| `relay_device` | `device_id` text PK, `sign_key` bytea(32), `box_key` bytea(32), `created_at`, `last_seen_on` **date**, `installation_id` bytea(16), the active installation (`V12__relay_installation.sql`; NULL before the first login with one) |
+| `relay_challenge` | `nonce` bytea PK, `device_id` FK, `expires_at` (5 min, single use) |
+| `relay_token` | `token_hash` bytea PK (SHA-256 of the token), `device_id` FK, `expires_at` (1 h) |
+| `relay_message` | `id` bigserial PK, `recipient` FK, `sender` text, `body` bytea, `size` int, `created_at` |
+| `relay_invite` | `invite_id` text PK, `coach_device_id` FK, `payload` bytea (NULL once used), `created_at`, `expires_at`, `used_at` |
+| `relay_usage` | one row: `total_bytes` waiting in all mailboxes, kept by statement triggers on `relay_message` (`V13__relay_limits.sql`) |
+| `relay_sender_day` | `device_id` FK, `day` date (UTC), `bytes` stored that day: the per-sender daily quota; earlier days are deleted |
+
+All FKs `ON DELETE CASCADE` from `relay_device`. `sender` is not an FK: a message stays deliverable after its sender
+turned off.
+
+### 3.2 Endpoints
+
+All JSON. Errors: `{"error": "<code>"}`. Authenticated calls send `Authorization: Bearer <token>`.
+
+| Method and path | Auth | Request → response |
+|---|---|---|
+| `POST /devices` | proof | `{deviceId, signKey, boxKey, sig}` → `201` new, `200` same keys again (idempotent), `409 device_conflict` other keys. `sig` = Ed25519 over `"nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey`. |
+| `POST /auth/challenge` | – | `{deviceId}` → `{nonce, expiresAt}`; `404 unknown_device` |
+| `POST /auth/token` | proof | `{deviceId, nonce, installationId, claim, sig}`, `sig` over `"nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("claim" or "login")` → `{token, expiresAt}`; `401 bad_signature` / `401 bad_challenge`; `409 superseded` (another installation is active) |
+| `GET /devices/{deviceId}` | bearer | `{deviceId, signKey, boxKey}`; `404 unknown_device` |
+| `DELETE /devices/me` | bearer | `204`; deletes the device, its mailbox, tokens, challenges and invites |
+| `POST /messages` | bearer | `{messages: [{to, body}]}` (≤ 50, each `body` ≤ 256 KiB decoded) → `{results: [{to, id}` or `{to, error: unknown_recipient / mailbox_full / too_large}]}` |
+| `GET /messages?after=<id>&limit=<n>` | bearer | own mailbox, ascending id, `limit` ≤ 100 (default 50) → `{messages: [{id, from, body, receivedAt}], more}` |
+| `POST /messages/ack` | bearer | `{ids: [...]}` (≤ 500) → `{deleted}`; only the caller's own messages |
+| `POST /invites` | bearer | `{inviteId, payload}` (payload ≤ 4 KiB) → `201 {expiresAt}`; `409 invite_exists` |
+| `GET /invites/{inviteId}` | – | `{payload, expiresAt}`; `404 unknown_invite` (never existed or cancelled), `410 invite_gone` (used or expired) |
+| `POST /invites/{inviteId}/use` | bearer | `204` the first time (payload deleted, `used_at` set); `410 invite_gone` after |
+| `DELETE /invites/{inviteId}` | bearer | `204` (the coach who created it only; else `404`) |
+
+Rules:
+- **Tokens** are 32 random bytes, valid 1 hour; only `SHA-256(token)` is stored. Challenges: 32 random bytes,
+  5 minutes, deleted when used.
+- **One active installation per device:** the first login with an installation id makes it the active one. A
+  login from another installation is `409 superseded`, unless it is a **claim** (`claim: true`, signed): then that
+  installation becomes the active one and every token of the device is deleted, so the other installation's next
+  call is `401` and its next login `409`. The app sends a claim once, after "restore with the phrase" and after
+  "Use it on this phone instead". A login without an installation id (the first format, `nt-relay-auth-v1`) is
+  refused with `400`: no released app used it.
+- **Quota per mailbox:** 1 000 messages and 32 MiB; beyond that `mailbox_full` for that recipient only.
+- **Storage caps** (the relay shares its database with the bot): all mailboxes together hold at most 2 GiB
+  (`RELAY_MAX_TOTAL_BYTES`; beyond it `relay_full`), and one device stores at most 64 MiB a day, UTC
+  (`RELAY_SENDER_DAILY_BYTES`; beyond it `daily_quota`; acking does not give the day's bytes back) and has at most
+  64 MiB waiting, sent but not acked yet, in all mailboxes together (`RELAY_SENDER_WAITING_BYTES`; beyond it
+  `sender_full`). All three are per-item errors; the app keeps the message in its outbox and retries with backoff.
+- **Rate limits** (in memory, never logged): per client address for the calls without a token (register,
+  challenge, token, read invite) 30/min, burst 10, and at most 20 **new** devices per address a day
+  (`RELAY_REGISTRATIONS_PER_DAY`; registering a known device again costs nothing); per device for authenticated
+  calls 240/min, burst 60. `429` with `Retry-After`. The limiter fails closed: when it tracks too many clients at
+  once, it forgets only idle ones (looking for them at most once a second), and a new client gets `429` until some
+  budget refills.
+- **Retention** (db-scheduler recurring task `relay-cleanup`, hourly): devices not seen for 180 days
+  (`RELAY_DEVICE_RETENTION`) and devices registered but never logged in after 7 days (`RELAY_UNUSED_DEVICE_RETENTION`),
+  with their mailbox, tokens, challenges, invites and counts (cascade); unacked messages after 30 days, invites after
+  their expiry (7 days), expired tokens and challenges, earlier days' send counts. `last_seen_on` is a date only.
+- **Request size:** a request body is at most 6 MiB (`413 request_too_large`) and must carry `Content-Length`
+  (`411 length_required`), so the size is checked before the body is read. 50 messages of the largest size do not
+  fit: the client sends at most 4 MB of raw envelopes per request. A page of `GET /messages` also ends after about
+  4 MiB of ciphertext (always at least one message) with `more: true`.
+- **Other errors:** `400 bad_request` (malformed JSON, field, parameter; base64 with `=` padding), `400 too_large`
+  (invite payload), `401 unauthorized` (missing or bad token, `WWW-Authenticate: Bearer`), `401 bad_signature`,
+  `414 uri_too_long`, `429 rate_limited`. A malformed send is refused whole with `400`; per-item errors are only
+  `unknown_recipient`, `mailbox_full`, `too_large`, `relay_full`, `daily_quota` and `sender_full`. An expired invite answers `410` until the hourly cleanup,
+  `404` after it. A challenge is used up by any token attempt.
+- **Not checked by the server:** that a device id is the BLAKE2b hash of its sign key (the JDK has no BLAKE2b);
+  clients check it (§3.4).
+- **Logging:** method, path template, status and latency. Never a body, a header, a device id, a token or an
+  address. A test checks the log output of a full relay flow for bodies, ids and tokens.
+
+### 3.3 What the server sees and stores
+
+| Sees | Stores | Never sees |
+|---|---|---|
+| a random device id and two public keys | them, until "Turn off", or until the device was not seen for 180 days (7 days if it never logged in) | names, foods, amounts, numbers from a diary, plans, goals |
+| a random installation id per installation of the app, signed into each login | the active one per device, as long as the device | which phone or person it is; it is not derived from anything |
+| who sends to whom, when, and the padded size (1 KiB steps) | per message until acked (≤ 30 days) | the invite token, so not the coach's name in an invite |
+| the IP address while connected | nothing (not logged, rate-limit bucket in memory only) | the recovery phrase or any private key |
+| how many invites a device made and when they are used | until used or 7 days | |
+| the day a device was last active | the date | |
+| how many bytes a device stored today (UTC) | the count of the current day only (deleted the next day) | |
+| how many bytes wait in all mailboxes | one number | |
+
+### 3.4 Threat model
+
+| Threat | Mitigation | Residual |
+|---|---|---|
+| Server operator or a database leak reads data | E2E encryption; only ciphertext, public keys, dates | Metadata: the social graph (which ids talk), timing, sizes in 1 KiB steps |
+| Server swaps keys (MITM) at invite time | Keys of the coach travel inside the token-encrypted payload; the student's keys are bound by `proof` (§2.3) | None while the invite token stays between the two people |
+| Server swaps keys later | Keys are pinned in the contacts table after the invite | – |
+| Someone intercepts the invite link or QR | They can accept in the student's place (the coach sees the name the acceptor typed and the accept screen says to check) | Same as any invite link: share it in person or over a channel you trust |
+| Replay of an old message | Dedupe table; `to` is signed; state applies in `sent` order | A replay older than 60 days with a newer state is ignored by order |
+| Squatting a device id (registering another phone's id with other keys) | Ids are random 128-bit; `409` on conflict; clients check id = hash(signKey) | Denial of service for that id only |
+| Lost phone | Phrase (required for coaches) restores the keys; see the table in UX 6.5 | Without phrase: connections break, "Invite again" |
+| One identity restored on a second phone while the first still runs (two installations reading one mailbox, each acking what the other never sees) | Installation id signed into each login; one active installation per device; the other gets `409 superseded`, stops polling and says "Your coach connection moved to another phone" | Messages the other installation took before the claim are not delivered again; a coach re-asks its students for their days (`resync_request`) |
+| Stolen unlocked phone | Out of scope (the diary is on it anyway) | – |
+| Abuse of the relay as storage, or a flood that fills the database it shares with the bot | Per mailbox quota (32 MiB); relay-wide cap (2 GiB, `relay_full`); per sender 64 MiB a day and 64 MiB waiting; new devices per address per day (20); size limits, 30-day expiry; devices unseen 180 days or never used after 7 days are deleted; rate limiter fails closed | The relay can be held at `relay_full`, and then everyone's sends wait (retried). Filling 2 GiB takes at least 64 devices (64 mailboxes of 32 MiB, 32 senders with 64 MiB waiting each), logged in, or they are deleted after 7 days: from one IPv4 address that is the fourth day (20 new devices a day); with many addresses (IPv6 /64s), minutes. Once full it stays full for as long as the attacker keeps re-sending what expires (each sender can store its 64 MiB again every day); when it stops, it ends at the latest 30 days later, when its unacked messages expire. The operator can end it sooner by deleting the flooding devices (their messages go with them) or by raising `RELAY_MAX_TOTAL_BYTES`. The bot and its database are never affected |
+
+## 4. Messages (the `type` and `body` inside the envelope)
+
+| Type | From → to | Body |
+|---|---|---|
+| `invite_accept` | student → coach | `{inviteId, proof, name, signKey, boxKey, level, recipes}`; `level` = `plans_only` / `totals` / `full`; `recipes` bool (stored, not used by the MVP) |
+| `access_change` | student → coach | `{level, recipes}`; a narrower level deletes the data above it on the coach's phone at once |
+| `stop_sharing` | student → coach | `{}`; coach deletes the student's days; the student stays connected for plans (`plans_only`), shown as "Stopped sharing on …" |
+| `leave_coach` | student → coach | `{}`; coach deletes the student's days and plans' sent state; row shows "Left on …" |
+| `remove_student` | coach → student | `{}`; student drops the coach contact (its received plans stay in the diary history) |
+| `resync_request` | coach → student | `{}`; sent after the coach restores with the phrase; the student answers with a complete `day_sync` |
+| `day_sync` | student → coach | below |
+| `plan` | coach → student | below |
+| `plan_received` | student → coach | `{planId, version}` |
+| `plan_withdraw` | coach → student | `{planId, version}`: the coach takes the plan back (below) |
+
+### 4.1 `day_sync`
+
+```json
+{ "level": "totals", "complete": false, "syncId": "uuid", "part": 1, "parts": 1,
+  "days": [ { "date": "2026-12-16", "kcal": 1450.0, "protein": 92.0, "fat": 48.0, "carbs": 160.0,
+              "incomplete": false, "entries": 6,
+              "items": [ { "meal": "breakfast", "name": "Oatmeal, dry", "grams": 60.0, "kcal": 228.0,
+                           "protein": 8.0, "fat": 4.1, "carbs": 40.0, "loggedAt": 1765900000000 } ] } ] }
+```
+
+- `items` only with `full`; values are the diary's snapshots, `null` stays `null`.
+- Sent for the days that changed, at most 30 days back, batched by the outbox.
+- `complete: true` = a full re-send of the last 30 days (after an access change, a restore, a `resync_request` or
+  the invite): the coach replaces that student's days with what the parts of this `syncId` carry.
+- With `plans_only` nothing is sent.
+
+### 4.2 `plan`
+
+```json
+{ "planId": "uuid", "version": 3, "name": "December", "startDate": "2026-12-21",
+  "days": [ { "day": 1, "targets": { "kcal": 1800, "protein": 130, "fat": 60, "carbs": 185 },
+              "meals": [ { "meal": "breakfast", "kind": "dishes",
+                           "dishes": [ { "name": "Oatmeal, dry", "grams": 60,
+                                         "per100g": { "kcal": 380, "protein": 13.2, "fat": 6.9, "carbs": 67.7 } } ] },
+                         { "meal": "lunch", "kind": "targets",
+                           "targets": { "kcal": 600, "protein": 45, "fat": null, "carbs": null } } ] } ] }
+```
+
+- Day `n` is `startDate + n - 1`. A plan has 1–14 days. `targets` on a day = the student's read-only goals on that
+  date (UX 8.4); dishes are food snapshots (name and nutrients per 100 g), never references into a database.
+- A higher `version` of the same `planId` replaces the older one on the student's phone.
+
+**`plan_withdraw`** `{planId, version}`: the coach withdraws a sent plan. On the student's phone, if `version` is at
+least the received one, the plan's planned meals from the student's today on that were neither eaten nor skipped
+disappear, and so do its targets for those dates; earlier days and the meals already eaten or skipped stay. The plan
+shows "Withdrawn by the coach on <date>" and no longer covers those dates (an earlier plan that does shows again).
+A later `plan` with a higher version undoes it. On the coach's phone the plan is "Withdrawn on <date>"; "Send
+again" sends it as a new version (with any draft changes).
+
+## 5. Sync
+
+- The app polls (`RelayPoller`): when it opens; every 15 minutes in the foreground on coach screens; and through a
+  WorkManager periodic job (15 minutes, network required) while coach mode is on or a coach is connected.
+- A poll: flush the outbox → `GET /messages` until `more` is false → process each (dedupe, apply) → ack.
+- Outgoing messages are encrypted into the `p2_outbox` table at once and sent with backoff (30 s doubling to 1 h);
+  `unknown_recipient` ends a message and marks the contact as gone.
+- The token is cached in memory; a `401` gets a new one once.
+- A login answered `409 superseded` marks this installation superseded: polling stops (also the WorkManager job)
+  until the user chooses "Use it on this phone instead", which sends a claim with the next login.
+
+## 6. Storage on the phone (SQLDelight, schemas 8–10)
+
+| Table | Role | In the backup |
+|---|---|---|
+| `p2_identity` | own device id, public keys, coach mode, phrase confirmed/re-check state, server on/off | yes (public only) |
+| `p2_contact` | students and the coach: keys, name, level, recipes, state, dates | yes |
+| `p2_invite` | the coach's invites: token, dates, state | yes |
+| `p2_outbox` | encrypted envelopes waiting to be sent | no |
+| `p2_processed` | processed message ids | no |
+| `p2_student_day`, `p2_student_item` | days received from students (never mixed with the own diary) | **no** |
+| `p2_plan`, `p2_plan_version` | plans (coach: drafts and sent; student: received); `withdrawn_at`/`withdrawn_on` when withdrawn | yes |
+| `p2_template` | the coach's templates (snapshots) | yes |
+| `p2_planned_meal` | the student's state per planned meal: eaten (with entry ids) / skipped | yes |
+| `p2_installation` | this installation's id, superseded flag, a claim to send with the next login | **no** (a restore on a new installation makes a new id) |
+
+The wrapped seed is a file next to the database, outside the backup.
+
+**Restore** (UX 6.5):
+- After a restore and at every start the app checks that this installation can produce the keys of the identity in
+  the database (the backup never has the seed; Android's own backup can bring the database without the Keystore key).
+  If it cannot, `keys_missing` is set and nothing goes to the relay.
+- With the phrase: the keys are derived; the device id must equal the one in the backup. Connections resume (the
+  server kept the device, its keys and its mailbox). A coach sends `resync_request` to every active student; a
+  student answers with a complete `day_sync` in the same poll. A restored student sends a complete `day_sync` anyway,
+  because `p2_day_sent` is not in the backup.
+- The restore with the phrase also **claims** the device (§3.2): if the old phone still runs the same identity, it
+  gets `409 superseded` at its next login and shows "Your coach connection moved to another phone" with "Use it on
+  this phone instead" (a claim back, after a warning). The claiming phone of a coach sends `resync_request` to its
+  students, as after a restore, because the other phone may have taken messages meanwhile.
+- Without the phrase: the identity is cleared, every connection is marked `broken` ("Invite again" for a coach,
+  "Ask your coach to invite you again" for a student). Coach features stay off until a new phrase is confirmed. A
+  phone that never confirmed a phrase (a student) has none to enter, so this happens at once.
+- "Invite again" (`replaces` on the coach's invite row): when the new device accepts, the old student row is replaced
+  and the coach's plans for it move to the new device id. The coach can use it for any student, because a student who
+  lost the keys looks connected from the coach's side.
+- A device that lost its keys stays registered on the server (id, public keys, last-seen date) until the cleanup
+  deletes it, 180 days after it was last seen; nobody can sign in as it. After that a send to it is
+  `unknown_recipient`, so its contacts mark it gone; a phone that comes back later registers again.

@@ -16,6 +16,8 @@ public class AppApiWebConfig implements WebMvcConfigurer {
     public static final String ROOT = "/api/app";
     /** Version 1 of the contract: additive changes only. */
     public static final String API = ROOT + "/v1";
+    /** The mailbox relay ({@code appapi.relay}): not guarded here. */
+    public static final String RELAY = API + "/relay";
 
     private final AppApiProperties properties;
     private final AppApiRateLimiter limiter;
@@ -36,6 +38,8 @@ public class AppApiWebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new AppApiGuard(properties.key(), limiter)).addPathPatterns(ROOT + "/**");
+        // The relay takes request bodies and has its own guard (RelayGuard, same logging rule).
+        registry.addInterceptor(new AppApiGuard(properties.key(), limiter)).addPathPatterns(ROOT + "/**")
+                .excludePathPatterns(RELAY + "/**");
     }
 }
