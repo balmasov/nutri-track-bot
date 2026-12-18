@@ -2,6 +2,7 @@ package com.nutritrack.bot.appapi;
 
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 /**
@@ -18,6 +19,7 @@ public final class AppApiRateLimiter {
     private static final long NANOS_PER_MINUTE = 60_000_000_000L;
     /** Retry-After for a new client while the map is full of active clients. */
     static final long FULL_RETRY_SECONDS = 60;
+    static final long EVICT_INTERVAL_NANOS = 1_000_000_000L;
     /** Slack for floating-point sums: 0.4 + 0.6 of a token is a token. */
     private static final double ROUNDING = 1e-6;
 
@@ -26,6 +28,9 @@ public final class AppApiRateLimiter {
     private final int maxClients;
     private final LongSupplier nanoTime;
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
+    /** When the map was last swept: at most once per {@link #EVICT_INTERVAL_NANOS}, so a flood of new clients
+     *  against a full map costs one sweep a second, not one per request. */
+    private final AtomicLong lastEvict;
 
     private static final class Bucket {
         double tokens;
@@ -58,6 +63,7 @@ public final class AppApiRateLimiter {
         this.burst = burst;
         this.maxClients = maxClients;
         this.nanoTime = nanoTime;
+        this.lastEvict = new AtomicLong(nanoTime.getAsLong() - EVICT_INTERVAL_NANOS);
     }
 
     /**
@@ -68,7 +74,10 @@ public final class AppApiRateLimiter {
     public long tryAcquire(String client) {
         long now = nanoTime.getAsLong();
         if (buckets.size() >= maxClients && !buckets.containsKey(client)) {
-            evict(now);
+            long last = lastEvict.get();
+            if (now - last >= EVICT_INTERVAL_NANOS && lastEvict.compareAndSet(last, now)) {
+                evict(now);
+            }
             if (buckets.size() >= maxClients) {
                 return FULL_RETRY_SECONDS; // every tracked client is active: refuse a new one, never forget a debt
             }

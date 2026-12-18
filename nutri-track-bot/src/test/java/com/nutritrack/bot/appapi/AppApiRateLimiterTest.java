@@ -82,6 +82,25 @@ class AppApiRateLimiterTest {
     }
 
     @Test
+    void sweepsAFullMapAtMostOnceASecond() {
+        AppApiRateLimiter limiter = limiter(600, 1, 2); // a token every 0.1 s
+        assertThat(limiter.tryAcquire("a")).isZero();
+        assertThat(limiter.tryAcquire("b")).isZero();
+        now.addAndGet(SECOND / 20);
+        assertThat(limiter.tryAcquire("c")).as("swept: nobody idle yet").isEqualTo(AppApiRateLimiter.FULL_RETRY_SECONDS);
+
+        // a and b are idle again, but the last sweep was less than a second ago: no sweep, still refused
+        now.addAndGet(SECOND / 2);
+        assertThat(limiter.tryAcquire("d")).isEqualTo(AppApiRateLimiter.FULL_RETRY_SECONDS);
+        assertThat(limiter.trackedClients()).isEqualTo(2);
+
+        // a second after the last sweep the next one runs and makes room
+        now.addAndGet(SECOND / 2);
+        assertThat(limiter.tryAcquire("e")).isZero();
+        assertThat(limiter.trackedClients()).isEqualTo(1);
+    }
+
+    @Test
     void failsClosedWhenEveryTrackedClientIsActive() {
         AppApiRateLimiter limiter = limiter(60, 1, 3);
         for (String client : new String[] {"a", "b", "c"}) {
