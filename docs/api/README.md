@@ -130,10 +130,10 @@ epoch milliseconds; errors `{ "error": "<code>" }`.
 |---|---|---|
 | `POST /devices` | signature | `{deviceId, signKey, boxKey, sig}` → `201` new / `200` same keys / `409 device_conflict` / `401 bad_signature` |
 | `POST /auth/challenge` | – | `{deviceId}` → `{nonce, expiresAt}` (5 min, single use); `404 unknown_device` |
-| `POST /auth/token` | signature | `{deviceId, nonce, installationId, claim, sig}` → `{token, expiresAt}` (1 h); `401 bad_challenge` / `401 bad_signature`; `409 superseded` when another installation of the identity is the active one (a signed `claim` moves it, and the other installation's tokens go) |
+| `POST /auth/token` | signature | `{deviceId, nonce, installationId, claim, sig}` → `{token, expiresAt}` (1 h); `401 bad_challenge` / `401 bad_signature`; `409 superseded` when another installation of the identity is the active one (a signed `claim` moves it, and the other installation's tokens go); `400 bad_request` without `installationId` (the first login format is refused) |
 | `GET /devices/{deviceId}` | bearer | `{deviceId, signKey, boxKey}`; `404 unknown_device` |
 | `DELETE /devices/me` | bearer | `204`: the device, its mailbox, tokens, challenges and invites are deleted |
-| `POST /messages` | bearer | `{messages: [{to, body}]}` (1–50) → `{results: [{to, id} \| {to, error}]}`, `error` = `unknown_recipient` / `mailbox_full` / `too_large` |
+| `POST /messages` | bearer | `{messages: [{to, body}]}` (1–50) → `{results: [{to, id} \| {to, error}]}`, `error` = `unknown_recipient` / `mailbox_full` / `too_large` / `relay_full` / `daily_quota` / `sender_full` |
 | `GET /messages?after=&limit=` | bearer | own mailbox, ascending ids, `limit` 1–100 (default 50) → `{messages: [{id, from, body, receivedAt}], more}` |
 | `POST /messages/ack` | bearer | `{ids}` (≤ 500) → `{deleted}`; only the caller's own messages |
 | `POST /invites` | bearer | `{inviteId, payload}` (≤ 4096 bytes) → `201 {expiresAt}` (7 days); `409 invite_exists`; `400 too_large` |
@@ -143,7 +143,7 @@ epoch milliseconds; errors `{ "error": "<code>" }`.
 
 Signed texts (UTF-8, the base64url values exactly as sent): registration
 `"nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey`; login
-`"nt-relay-auth-v1\n" + deviceId + "\n" + nonce`. Keys are raw 32-byte Ed25519 / X25519 public keys, signatures
+`"nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("claim" | "login")`. Keys are raw 32-byte Ed25519 / X25519 public keys, signatures
 64 bytes; the server verifies with the JDK's EdDSA. The server does not check that a device id is the hash of its
 signing key (no BLAKE2b in the JDK); the clients do.
 
@@ -158,14 +158,22 @@ Limits and errors common to all endpoints: request body ≤ 6 MiB (`413 request_
 |---|---|---|
 | Message body (decoded) | ≤ 262 144 bytes | fixed (contract) |
 | Mailbox quota | 1 000 messages and 32 MiB | `RELAY_MAILBOX_MAX_MESSAGES`, `RELAY_MAILBOX_MAX_SIZE` |
+| All mailboxes together (`relay_full`) | 2 GiB | `RELAY_MAX_TOTAL_BYTES` |
+| Bytes one device stores per day, UTC (`daily_quota`) | 64 MiB | `RELAY_SENDER_DAILY_BYTES` |
+| Bytes one device has waiting, sent but not acked, in all mailboxes (`sender_full`) | 64 MiB | `RELAY_SENDER_WAITING_BYTES` |
+| Devices kept without being seen / registered but never logged in | 180 days / 7 days | `RELAY_DEVICE_RETENTION`, `RELAY_UNUSED_DEVICE_RETENTION` |
 | Unacked messages kept | 30 days | `RELAY_MESSAGE_RETENTION` |
 | Invite / token / challenge lifetime | 7 days / 1 hour / 5 minutes | `RELAY_INVITE_LIFETIME`, `RELAY_TOKEN_LIFETIME`, `RELAY_CHALLENGE_LIFETIME` |
 | Calls without a token, per client address | 30 per minute, bursts of 10 | `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE`, `RELAY_RATE_LIMIT_PUBLIC_BURST` |
+| New devices per client address (IPv6: per /64) | 20 a day | `RELAY_REGISTRATIONS_PER_DAY` |
 | Calls with a token, per device | 240 per minute, bursts of 60 | `RELAY_RATE_LIMIT_DEVICE_PER_MINUTE`, `RELAY_RATE_LIMIT_DEVICE_BURST` |
 
 A request with a missing or bad token costs its client address one call of the "without a token" budget.
-Retention runs as the db-scheduler task `relay-cleanup` (hourly, `RELAY_CLEANUP_INTERVAL`): messages older than the
-retention, invites after their expiry (used or not), expired tokens and challenges.
+`relay_full`, `daily_quota` and `sender_full` are per message and temporary: the app keeps the message in its outbox and retries
+with backoff. A rate limiter that tracks too many clients at once refuses a new one with `429` (it fails closed).
+Retention runs as the db-scheduler task `relay-cleanup` (hourly, `RELAY_CLEANUP_INTERVAL`): devices not seen for the
+device retention or never logged in (with their mailbox, tokens, challenges and invites), messages older than the
+retention, invites after their expiry (used or not), expired tokens and challenges, earlier days' send counts.
 
 ## Relay privacy
 

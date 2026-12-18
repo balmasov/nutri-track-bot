@@ -107,11 +107,15 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
             onTurnOn = {
                 app.scope.launch {
                     // A student who already has an identity keeps it (its phrase covers both roles).
+                    // An identity whose keys cannot be used here is never replaced: back to Coach and sharing.
                     val confirmed = withContext(Dispatchers.Default) {
-                        app.core.p2.identity.ensure(null)
-                        app.core.p2.identity.state()?.phraseConfirmed == true
+                        app.core.p2.identity.ensure(null)?.let { app.core.p2.identity.state()?.phraseConfirmed == true }
                     }
                     app.changed()
+                    if (confirmed == null) {
+                        navController.popBackStack()
+                        return@launch
+                    }
                     val next: Any = if (confirmed) CoachName(setup = true) else RecoveryPhrase(setup = true)
                     navController.navigate(next) { popUpTo<TurnOnCoach> { inclusive = true } }
                 }

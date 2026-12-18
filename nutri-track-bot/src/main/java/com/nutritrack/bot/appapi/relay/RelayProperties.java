@@ -14,35 +14,50 @@ import java.time.Duration;
  * @param pageMaxSize        a page of {@code GET /messages} stops after this much ciphertext (at least one message)
  * @param mailboxMaxMessages messages waiting in one mailbox (RELAY_MAILBOX_MAX_MESSAGES)
  * @param mailboxMaxSize     bytes waiting in one mailbox (RELAY_MAILBOX_MAX_SIZE)
+ * @param maxTotalSize       bytes waiting in all mailboxes together; beyond it a send gets {@code relay_full}
+ *                           (RELAY_MAX_TOTAL_BYTES)
+ * @param senderDailySize    bytes one device may store per day (UTC); beyond it {@code daily_quota}
+ *                           (RELAY_SENDER_DAILY_BYTES)
+ * @param senderWaitingSize  bytes one device may have waiting in all mailboxes together (sent, not acked yet); beyond
+ *                           it {@code sender_full} (RELAY_SENDER_WAITING_BYTES)
  * @param messageRetention   an unacked message is deleted after this (RELAY_MESSAGE_RETENTION)
  * @param inviteLifetime     an invite expires after this (RELAY_INVITE_LIFETIME)
  * @param tokenLifetime      a bearer token is valid this long (RELAY_TOKEN_LIFETIME)
  * @param challengeLifetime  a login challenge is valid this long (RELAY_CHALLENGE_LIFETIME)
+ * @param deviceRetention    a device not seen for longer is deleted with everything of it (RELAY_DEVICE_RETENTION)
+ * @param unusedDeviceRetention a device that never logged in is deleted after this (RELAY_UNUSED_DEVICE_RETENTION)
  * @param cleanup            the recurring {@code relay-cleanup} task
  * @param rateLimit          request budgets
  */
 @ConfigurationProperties("app-api.relay")
 public record RelayProperties(DataSize maxRequestSize, DataSize pageMaxSize, int mailboxMaxMessages,
-                              DataSize mailboxMaxSize, Duration messageRetention, Duration inviteLifetime,
-                              Duration tokenLifetime, Duration challengeLifetime, Cleanup cleanup,
-                              RateLimit rateLimit) {
+                              DataSize mailboxMaxSize, DataSize maxTotalSize, DataSize senderDailySize,
+                              DataSize senderWaitingSize,
+                              Duration messageRetention, Duration inviteLifetime,
+                              Duration tokenLifetime, Duration challengeLifetime, Duration deviceRetention,
+                              Duration unusedDeviceRetention, Cleanup cleanup, RateLimit rateLimit) {
 
     public RelayProperties {
         maxRequestSize = positive(maxRequestSize, DataSize.ofMegabytes(6));
         pageMaxSize = positive(pageMaxSize, DataSize.ofMegabytes(4));
         mailboxMaxMessages = mailboxMaxMessages <= 0 ? 1000 : mailboxMaxMessages;
         mailboxMaxSize = positive(mailboxMaxSize, DataSize.ofMegabytes(32));
+        maxTotalSize = positive(maxTotalSize, DataSize.ofGigabytes(2));
+        senderDailySize = positive(senderDailySize, DataSize.ofMegabytes(64));
+        senderWaitingSize = positive(senderWaitingSize, DataSize.ofMegabytes(64));
         messageRetention = positive(messageRetention, Duration.ofDays(30));
         inviteLifetime = positive(inviteLifetime, Duration.ofDays(7));
         tokenLifetime = positive(tokenLifetime, Duration.ofHours(1));
         challengeLifetime = positive(challengeLifetime, Duration.ofMinutes(5));
+        deviceRetention = positive(deviceRetention, Duration.ofDays(180));
+        unusedDeviceRetention = positive(unusedDeviceRetention, Duration.ofDays(7));
         cleanup = cleanup == null ? new Cleanup(true, null) : cleanup;
-        rateLimit = rateLimit == null ? new RateLimit(0, 0, 0, 0, 0) : rateLimit;
+        rateLimit = rateLimit == null ? new RateLimit(0, 0, 0, 0, 0, 0) : rateLimit;
     }
 
     /** The defaults, as if nothing were configured. */
     public static RelayProperties defaults() {
-        return new RelayProperties(null, null, 0, null, null, null, null, null, null, null);
+        return new RelayProperties(null, null, 0, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -62,15 +77,18 @@ public record RelayProperties(DataSize maxRequestSize, DataSize pageMaxSize, int
      * @param publicBurst     ... and how many may come at once
      * @param devicePerMinute authenticated calls per device
      * @param deviceBurst     ... and how many may come at once
-     * @param maxClients      buckets remembered at the same time (per kind)
+     * @param registrationsPerDay new devices per client address per day, on top of the public per-minute budget
+     *                        (RELAY_REGISTRATIONS_PER_DAY)
+     * @param maxClients      buckets remembered at the same time (per kind); when all are busy a new client gets 429
      */
     public record RateLimit(int publicPerMinute, int publicBurst, int devicePerMinute, int deviceBurst,
-                            int maxClients) {
+                            int registrationsPerDay, int maxClients) {
         public RateLimit {
             publicPerMinute = publicPerMinute <= 0 ? 30 : publicPerMinute;
             publicBurst = publicBurst <= 0 ? 10 : publicBurst;
             devicePerMinute = devicePerMinute <= 0 ? 240 : devicePerMinute;
             deviceBurst = deviceBurst <= 0 ? 60 : deviceBurst;
+            registrationsPerDay = registrationsPerDay <= 0 ? 20 : registrationsPerDay;
             maxClients = maxClients <= 0 ? 50_000 : maxClients;
         }
     }

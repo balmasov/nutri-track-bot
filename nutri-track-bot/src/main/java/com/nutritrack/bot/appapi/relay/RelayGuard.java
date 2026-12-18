@@ -33,6 +33,11 @@ public class RelayGuard implements HandlerInterceptor {
 
     /** Request attribute: the device id of an authenticated request. */
     public static final String DEVICE = "com.nutritrack.bot.appapi.relay.RelayGuard.device";
+    /**
+     * Request attribute of a {@link RelayPublic} request: the caller's rate-limit key (address, IPv6 by /64), for
+     * the per-day registration budget. Only ever a map key in memory; never logged or stored.
+     */
+    public static final String CLIENT = "com.nutritrack.bot.appapi.relay.RelayGuard.client";
 
     static final int MAX_QUERY_STRING = 256;
 
@@ -83,7 +88,9 @@ public class RelayGuard implements HandlerInterceptor {
             return refuse(request, response, HttpStatus.UNAUTHORIZED, "app_key");
         }
         if (method.hasMethodAnnotation(RelayPublic.class)) {
-            return limit(request, response, publicLimiter, clientKey(request));
+            String client = clientKey(request);
+            request.setAttribute(CLIENT, client);
+            return limit(request, response, publicLimiter, client);
         }
         Optional<String> device = bearer(request.getHeader(HttpHeaders.AUTHORIZATION)).flatMap(authenticator::deviceFor);
         if (device.isEmpty()) {

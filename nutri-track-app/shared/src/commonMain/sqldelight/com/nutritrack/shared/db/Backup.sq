@@ -260,6 +260,12 @@ DELETE FROM p2_outbox;
 wipeP2_processed:
 DELETE FROM p2_processed;
 
+wipeP2_failing:
+DELETE FROM p2_failing;
+
+wipeP2_plans_answer:
+DELETE FROM p2_plans_answer;
+
 wipeP2_invite:
 DELETE FROM p2_invite;
 

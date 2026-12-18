@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +33,10 @@ public class RelayExceptionHandler {
 
     @ExceptionHandler(AppApiException.class)
     ResponseEntity<AppDto.Error> api(AppApiException e) {
+        if (e instanceof RelayRateLimited limited) {
+            return ResponseEntity.status(e.status())
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(limited.retryAfterSeconds())).body(e.body());
+        }
         return ResponseEntity.status(e.status()).body(e.body());
     }
 

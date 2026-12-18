@@ -5,6 +5,9 @@ import com.nutritrack.shared.data.createDatabase
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.p2.envelope.AccessLevel
+import com.nutritrack.shared.p2.envelope.PlanDish
+import com.nutritrack.shared.p2.envelope.Macros
+import com.nutritrack.shared.p2.PlanEdits.addDish
 import com.nutritrack.shared.p2.identity.MemorySeedVault
 import com.nutritrack.shared.support.FakeRelay
 import com.nutritrack.shared.support.MutableClock
@@ -19,6 +22,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
@@ -160,5 +164,132 @@ class P2MovedTest {
         assertEquals("409 superseded", student.p2.sync.poll().failure)
         assertNotNull(student.p2.movedAt())
         assertNull(coach.p2.sync.poll().failure)
+    }
+
+    // open question 41: nothing the other installation took is lost --------------------------------------------------
+
+    private val oats = PlanDish("Oatmeal, dry", 60.0, Macros(380.0, 13.2, 6.9, 67.7))
+
+    private suspend fun NutriCore.sendPlan(student: String, name: String): String {
+        val plan = p2.plans.newPlan(student, name, today, days = 3)
+        p2.plans.edit(plan.planId) { it.addDish(1, Meal.BREAKFAST, oats) }
+        assertEquals(P2Plans.SendResult.SENT, p2.plans.send(plan.planId))
+        assertNull(p2.sync.poll().failure)
+        return plan.planId
+    }
+
+    private fun NutriCore.received(): Set<String> = p2.plans.studentPlanList().map { it.body.planId }.toSet()
+
+    private fun NutriCore.confirmed(planId: String): Boolean =
+        (p2.plans.coachPlan(planId)!!.status as P2Plans.Status.Sent).received
+
+    @Test
+    fun aPlanTheOtherInstallationTookArrivesAfterTheClaim() = runTest {
+        val (maria, s1, anna) = connected()
+        // Anna has a phrase (she confirmed it to turn coach features on later).
+        s1.p2.identity.markPhraseConfirmed()
+        val phrase = s1.p2.identity.keys()!!.phrase.joinToString(" ")
+        val backup = s1.backup.exportJson()
+
+        // A plan comes while Anna still uses phone 1: phone 1 takes it from the mailbox and acks it.
+        val december = maria.sendPlan(anna, "December")
+        s1.p2.sync.poll()
+        assertEquals(setOf(december), s1.received())
+
+        // Anna moves to phone 2 (her backup from before the plan, and her phrase): the claim asks Maria again.
+        val s2 = phone().also { it.backup.restore(it.backup.read(backup)) }
+        assertTrue(s2.p2.checkKeys())
+        assertEquals(P2Identity.PhraseResult.RESTORED, s2.p2.restoreWithPhrase(phrase))
+        assertTrue(s2.received().isEmpty(), "not in the backup, and phone 1 acked it")
+        maria.p2.sync.poll()
+        s2.p2.sync.poll()
+        assertEquals(setOf(december), s2.received(), "the plan arrives after the claim")
+        maria.p2.sync.poll()
+        assertTrue(maria.confirmed(december))
+
+        // A plan sent while phone 2 is active is taken by phone 2; Anna claims back on phone 1 and gets it there too.
+        val january = maria.sendPlan(anna, "January")
+        s2.p2.sync.poll()
+        assertEquals(setOf(december, january), s2.received())
+        assertEquals("409 superseded", s1.p2.sync.poll().failure)
+        assertNull(s1.p2.useOnThisPhone().failure)
+        maria.p2.sync.poll()
+        s1.p2.sync.poll()
+        // Maria answered Anna's plans_request less than 6 hours ago: this one waits, then is answered.
+        assertEquals(setOf(december), s1.received())
+        clock.advance(P2Plans.PLANS_ANSWER_EVERY)
+        maria.p2.sync.poll()
+        s1.p2.sync.poll()
+        assertEquals(setOf(december, january), s1.received())
+        assertEquals("409 superseded", s2.p2.sync.poll().failure)
+    }
+
+    @Test
+    fun aWithdrawalTheOtherInstallationTookIsSentAgain() = runTest {
+        val (maria, s1, anna) = connected()
+        s1.p2.identity.markPhraseConfirmed()
+        val phrase = s1.p2.identity.keys()!!.phrase.joinToString(" ")
+        val plan = maria.sendPlan(anna, "December")
+        s1.p2.sync.poll()
+        val backup = s1.backup.exportJson()
+        assertEquals(P2Plans.WithdrawResult.WITHDRAWN, maria.p2.plans.withdraw(plan))
+        maria.p2.sync.poll()
+        s1.p2.sync.poll()
+        assertNotNull(s1.p2.plans.studentPlanList().single().withdrawnOn)
+
+        val s2 = phone().also { it.backup.restore(it.backup.read(backup)) }
+        s2.p2.checkKeys()
+        s2.p2.restoreWithPhrase(phrase)
+        assertNull(s2.p2.plans.studentPlanList().single().withdrawnOn, "the backup is from before the withdrawal")
+        maria.p2.sync.poll()
+        s2.p2.sync.poll()
+        assertNotNull(s2.p2.plans.studentPlanList().single().withdrawnOn)
+    }
+
+    @Test
+    fun aStudentsPlansRequestIsAnsweredAtMostOnceInSixHours() = runTest {
+        val (maria, student, anna) = connected()
+        maria.sendPlan(anna, "December")
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+        fun waitingForAnna() = relay.mailbox.count { it.to == anna }
+
+        // A student phone (buggy or not) asks again and again: every answer would re-send all of its plans.
+        repeat(3) { student.p2.plans.askCoachesAgain() }
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "answered once: the one plan")
+        student.p2.sync.poll()
+        maria.p2.sync.poll()
+
+        clock.advance(P2Plans.PLANS_ANSWER_EVERY - 1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(0, waitingForAnna(), "the request that waits is not due yet")
+        clock.advance(1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "answered when the six hours are over")
+        clock.advance(1.minutes)
+        maria.p2.sync.poll()
+        assertEquals(1, waitingForAnna(), "and only once")
+    }
+
+    @Test
+    fun aCoachThatMovedLearnsAgainWhichPlansArrived() = runTest {
+        val (a, student, anna) = connected()
+        val phrase = a.p2.identity.keys()!!.phrase.joinToString(" ")
+        val plan = a.sendPlan(anna, "December")
+        student.p2.sync.poll()
+        // Maria's backup from before the confirmation came; phone A then takes the confirmation.
+        val backup = a.backup.exportJson()
+        a.p2.sync.poll()
+        assertTrue(a.confirmed(plan))
+
+        val b = phone().also { it.backup.restore(it.backup.read(backup)) }
+        assertTrue(b.p2.checkKeys())
+        assertEquals(P2Identity.PhraseResult.RESTORED, b.p2.restoreWithPhrase(phrase))
+        assertFalse(b.confirmed(plan))
+        student.p2.sync.poll()
+        b.p2.sync.poll()
+        assertTrue(b.confirmed(plan), "the student confirmed its plans again with the resync")
     }
 }

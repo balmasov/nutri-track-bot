@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import com.nutritrack.app.ui.export.SecretClipboard
 import com.nutritrack.shared.p2.invite.InviteToken
 
 /**
@@ -18,6 +19,12 @@ class MainActivity : AppCompatActivity() {
         val core = (application as NutriTrackApplication).appCore
         if (savedInstanceState == null) openInvite(intent)
         setContent { NutriApp(core) }
+    }
+
+    /** With focus the app may read the clipboard: a copied phrase still there from before is cleared now. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) SecretClipboard.clearLeftover(this)
     }
 
     /** `singleTask`: a link opened while the app runs comes here. */

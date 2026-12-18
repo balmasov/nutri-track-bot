@@ -29,8 +29,9 @@ public class RelayController {
 
     @RelayPublic
     @PostMapping("/devices")
-    ResponseEntity<RelayDto.Device> register(@RequestBody RelayDto.RegisterRequest request) {
-        RelayService.Registration result = relay.register(request);
+    ResponseEntity<RelayDto.Device> register(@RequestAttribute(RelayGuard.CLIENT) String client,
+                                             @RequestBody RelayDto.RegisterRequest request) {
+        RelayService.Registration result = relay.register(request, client);
         return ResponseEntity.status(result == RelayService.Registration.CREATED ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(new RelayDto.Device(request.deviceId(), request.signKey(), request.boxKey()));
     }

@@ -23,6 +23,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 enum class ContactRole(val wire: String) { STUDENT("student"), COACH("coach") }
@@ -83,13 +84,22 @@ class Incoming(
     val contact: Contact?,
     /** The sender's keys (for an unknown sender: as the server reported them, to be checked by the handler). */
     val senderKeys: PublicKeys,
+    /** This phone's keys, for replies queued by the handler ([P2Sync.reply]). */
+    internal val keys: P2Keys,
 ) {
+    /** The body; an invalid one throws [IllegalArgumentException] (a [kotlinx.serialization.SerializationException]). */
     fun <T> body(serializer: KSerializer<T>): T = Envelopes.JSON.decodeFromJsonElement(serializer, plain.body)
 }
 
-/** Applies one message type. Runs inside the poll; it must not call the relay itself (queue replies in the outbox). */
+/**
+ * Applies one message type. Runs inside the poll, in one database transaction with marking the message processed:
+ * either both stay or neither. It must not call the relay (queue replies with [P2Sync.reply]). An exception rolls
+ * back what the handler wrote. [IllegalArgumentException] (an invalid body: it does not decode or does not
+ * validate) drops the message; any other exception (a database error, a bug) leaves it on the relay for the next
+ * poll, and only after [P2Sync.MAX_FAILURES] failed polls is it dropped (§5).
+ */
 fun interface P2Handler {
-    suspend fun handle(message: Incoming)
+    fun handle(message: Incoming)
 }
 
 /**
@@ -169,6 +179,9 @@ data class PollReport(
     val sent: Int = 0,
     val received: Int = 0,
     val dropped: Int = 0,
+    /** A message whose handler failed (not for an invalid body): not acked; this poll stopped there, the next one
+     *  tries it again. */
+    val held: Int = 0,
     /** Null: the relay was reached. Otherwise why not (offline-only, unreachable, refused). */
     val failure: String? = null,
 )
@@ -231,6 +244,23 @@ class P2Sync(
      */
     suspend fun enqueue(to: Contact, type: String, body: JsonObject): String? {
         val keys = identity.keys() ?: return null
+        return enqueue(keys, to, type, body)
+    }
+
+    suspend fun <T> enqueue(to: Contact, type: String, serializer: KSerializer<T>, body: T): String? =
+        enqueue(to, type, Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject)
+
+    /** A reply from a handler: queued in the handler's transaction (nothing suspends there). */
+    internal fun <T> reply(message: Incoming, to: Contact, type: String, serializer: KSerializer<T>, body: T): String =
+        enqueue(message.keys, to, type, Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject)
+
+    internal fun reply(message: Incoming, to: Contact, type: String, body: JsonObject): String =
+        enqueue(message.keys, to, type, body)
+
+    /** This phone's keys (null: no identity, or its keys are missing). */
+    internal suspend fun keys(): P2Keys? = identity.keys()
+
+    internal fun enqueue(keys: P2Keys, to: Contact, type: String, body: JsonObject): String {
         val id = randomUuid()
         val now = clock.now().toEpochMilliseconds()
         val plain = Plain(type = type, from = keys.deviceId, to = to.deviceId, id = id, sent = now, body = body)
@@ -238,9 +268,6 @@ class P2Sync(
         q.enqueue(id, to.deviceId, type, wire, now, now)
         return id
     }
-
-    suspend fun <T> enqueue(to: Contact, type: String, serializer: KSerializer<T>, body: T): String? =
-        enqueue(to, type, Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject)
 
     /** Calls the relay with this device's token (registering first if needed). */
     suspend fun <T> authed(block: suspend (RelayApi, String) -> T): T {
@@ -264,6 +291,7 @@ class P2Sync(
         var sent = 0
         var received = 0
         var dropped = 0
+        var held = 0
         try {
             beforeFlush?.invoke()
             sent = flush(keys)
@@ -273,28 +301,41 @@ class P2Sync(
                 val done = ArrayList<Long>()
                 for (m in page.messages) {
                     when (process(keys, m.from, m.body)) {
-                        true -> received++
-                        false -> dropped++
+                        Outcome.APPLIED -> received++
+                        Outcome.DROPPED -> dropped++
+                        Outcome.FAILED -> {
+                            val now = clock.now().toEpochMilliseconds()
+                            q.addFailure(m.id, now)
+                            if (q.failures(m.id).executeAsOne() < MAX_FAILURES) {
+                                // Not acked: this message and the rest of the page come again at the next poll.
+                                held++
+                                break
+                            }
+                            dropped++
+                        }
                     }
+                    q.forgetFailing(m.id)
                     done.add(m.id)
                     after = m.id
                 }
-                session.authed(keys) { api.ack(it, done) }
-                if (!page.more || page.messages.isEmpty()) break
+                if (done.isNotEmpty()) session.authed(keys) { api.ack(it, done) }
+                if (held > 0 || !page.more || page.messages.isEmpty()) break
             }
             // Replies queued by the handlers go out in the same poll.
             sent += flush(keys)
-            q.pruneProcessed((clock.now() - PROCESSED_KEPT).toEpochMilliseconds())
+            val kept = (clock.now() - PROCESSED_KEPT).toEpochMilliseconds()
+            q.pruneProcessed(kept)
+            q.pruneFailing(kept)
             if (sent + received > 0) onChange?.invoke()
-            PollReport(sent = sent, received = received, dropped = dropped)
+            PollReport(sent = sent, received = received, dropped = dropped, held = held)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {
             if (sent + received > 0) onChange?.invoke()
-            PollReport(sent = sent, received = received, dropped = dropped, failure = e.reason.name)
+            PollReport(sent = sent, received = received, dropped = dropped, held = held, failure = e.reason.name)
         } catch (e: RelayRefused) {
             if (sent + received > 0 || e.code == RelayApi.SUPERSEDED) onChange?.invoke()
-            PollReport(sent = sent, received = received, dropped = dropped, failure = "${e.status} ${e.code}")
+            PollReport(sent = sent, received = received, dropped = dropped, held = held, failure = "${e.status} ${e.code}")
         }
     }
 
@@ -334,26 +375,66 @@ class P2Sync(
         }
     }
 
-    /** @return true: applied; false: dropped (cannot open, unknown sender, duplicate, no handler) */
-    private suspend fun process(keys: P2Keys, from: String, body: String): Boolean {
-        val wire = runCatching { B64.decode(body) }.getOrNull() ?: return false
+    /** What became of one message of a page. */
+    private enum class Outcome {
+        /** Applied (its handler's writes committed). Acked. */
+        APPLIED,
+
+        /** Cannot open, unknown sender, not admitted, duplicate, unknown type or an invalid body. Acked. */
+        DROPPED,
+
+        /** The handler failed otherwise (database, bug): rolled back, not acked, tried again at the next poll. */
+        FAILED,
+    }
+
+    private suspend fun process(keys: P2Keys, from: String, body: String): Outcome {
+        val wire = runCatching { B64.decode(body) }.getOrNull() ?: return Outcome.DROPPED
         val contact = q.contact(from).executeAsOneOrNull()?.toContact()
-        val senderKeys = contact?.keys ?: unknownSenderKeys(keys, from) ?: return false
+        val senderKeys = contact?.keys ?: unknownSenderKeys(keys, from) ?: return Outcome.DROPPED
         val plain = try {
             Envelopes.open(wire, from, senderKeys, keys)
         } catch (e: EnvelopeException) {
-            return false
+            return Outcome.DROPPED
         }
-        if (contact == null && plain.type != MessageType.INVITE_ACCEPT) return false
-        if (q.isProcessed(plain.id).executeAsOne()) return false
-        val handler = handlers[plain.type]
-        db.transaction {
-            q.markProcessed(plain.id, clock.now().toEpochMilliseconds())
-            if (contact != null) q.contactReceived(clock.now().toEpochMilliseconds(), from)
+        if (!admitted(contact, plain)) return Outcome.DROPPED
+        val handler = handlers[plain.type] ?: return Outcome.DROPPED
+        val now = clock.now().toEpochMilliseconds()
+        return try {
+            // Processed, received and the handler's writes commit together: a crash in between leaves none of them,
+            // so the message (not acked yet) is applied at the next poll; an exception rolls all of them back.
+            db.transactionWithResult {
+                if (q.isProcessed(plain.id).executeAsOne()) return@transactionWithResult Outcome.DROPPED
+                // Kept until PROCESSED_KEPT after the later of now and `sent`: as long as the message could be accepted.
+                q.markProcessed(plain.id, maxOf(now, plain.sent))
+                if (contact != null) q.contactReceived(now, from)
+                handler.handle(Incoming(plain, contact, senderKeys, keys))
+                Outcome.APPLIED
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            // The body does not decode or does not validate: it never will, so it is dropped.
+            Outcome.DROPPED
+        } catch (e: Exception) {
+            // A database error or a bug: maybe not next time.
+            Outcome.FAILED
         }
-        if (handler == null) return false
-        handler.handle(Incoming(plain, contact, senderKeys))
-        return true
+    }
+
+    /**
+     * The one gate for every opened message (P2-DESIGN.md §5): what each contact state may still send, and nothing
+     * older than the connection or than the window of remembered message ids (a replay).
+     */
+    private fun admitted(contact: Contact?, plain: Plain): Boolean {
+        val now = clock.now().toEpochMilliseconds()
+        if (plain.sent < now - REPLAY_WINDOW.inWholeMilliseconds) return false
+        // From the future: its id would be forgotten before it stops being accepted (a later replay).
+        if (plain.sent > now + FUTURE_SLACK.inWholeMilliseconds) return false
+        // A sender this phone does not know: only a student accepting an invite of this phone.
+        if (contact == null) return plain.type == MessageType.INVITE_ACCEPT
+        if (plain.sent < contact.since - CLOCK_SLACK.inWholeMilliseconds) return false
+        // Left, gone or broken: the connection ended; only a new accept (the replacement flow) starts another.
+        return contact.reachable || plain.type in AFTER_END
     }
 
     /**
@@ -374,6 +455,25 @@ class P2Sync(
 
     companion object {
         val PROCESSED_KEPT = 60.days
+
+        /** Messages older than this are dropped: their ids may no longer be remembered (§5). */
+        val REPLAY_WINDOW = PROCESSED_KEPT - 1.days
+
+        /**
+         * How much earlier than a contact's `since` a message may be stamped. The coach's `since` for a student is
+         * the accept's own `sent` (the student's clock); the student's for the coach is its own clock at the accept,
+         * so this covers the two phones' clocks differing.
+         */
+        val CLOCK_SLACK = 1.hours
+
+        /** How far ahead of this phone's clock a message may be stamped; later ones are dropped. */
+        val FUTURE_SLACK = 10.minutes
+
+        /** Polls in a row a message's handler may fail (not for an invalid body) before it is dropped. */
+        const val MAX_FAILURES = 5L
+
+        /** The types a contact that is no longer reachable (left, gone, broken) may still send. */
+        private val AFTER_END = setOf(MessageType.INVITE_ACCEPT)
 
         /** An accept may arrive a little after the invite expired on this phone's clock. */
         val INVITE_GRACE = 1.days
