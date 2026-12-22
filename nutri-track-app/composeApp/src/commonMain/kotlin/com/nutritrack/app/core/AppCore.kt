@@ -77,9 +77,9 @@ class AppCore(
         _changes.update { it + 1 }
         refreshAppearance()
         firstRun.restored()
-        // The backup brings the identity but never its keys.
+        // The backup brings the identity but never its keys, and it is older than what coach and students sent since.
         scope.launch {
-            runCatching { withContext(Dispatchers.Default) { core.p2.checkKeys() } }
+            runCatching { withContext(Dispatchers.Default) { core.p2.restored() } }
             refreshP2()
         }
         // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,

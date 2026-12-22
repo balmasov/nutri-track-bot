@@ -335,6 +335,9 @@ The wrapped seed is a file next to the database, outside the backup.
   students, as after a restore, because the other phone may have taken messages meanwhile; the claiming (or
   restored) phone of a student sends `plans_request` to its coach and confirms the plans it holds, so no plan or
   withdrawal is lost after a move.
+- On the phone that made the backup the keys are still there and nothing has to be entered. The connections run on,
+  but the students' days are gone and so are plans and answers newer than the backup: the app sends the same
+  `resync_request`, `plans_request` and complete `day_sync` with the next poll, without a claim.
 - Without the phrase: the identity is cleared, every connection is marked `broken` ("Invite again" for a coach,
   "Ask your coach to invite you again" for a student). Coach features stay off until a new phrase is confirmed. A
   phone that never confirmed a phrase (a student) has none to enter, so this happens at once.

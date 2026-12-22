@@ -242,6 +242,18 @@ class P2Service(
     }
 
     /**
+     * After a backup replaced the data on this phone. Without the keys, [checkKeys] says so and the recovery phrase
+     * or "I don't have the phrase" goes on from there. With them (a backup restored on the phone that made it) every
+     * connection simply runs on, but the backup is older than what was here: the students' days are not in it, nor any
+     * plan or answer that came since, and the relay does not bring those twice. So they are asked for again. The next
+     * poll sends it, not this: the backup may have brought the offline-only mode with it.
+     */
+    suspend fun restored() {
+        checkKeys()
+        if (identity.state()?.keysMissing == false) askForEverythingAgain()
+    }
+
+    /**
      * The recovery phrase entered after a restore: valid only if it gives the identity of the backup. Then every
      * connection resumes as it was: the server still keeps this phone's ID and mailbox, so what the students sent in
      * the meantime arrives with the next poll. The students' days are not in the backup, so every connected student
@@ -261,7 +273,7 @@ class P2Service(
     }
 
     /**
-     * After a claim or a restore with the phrase, what the other installation took from the mailbox is not here
+     * After a claim or a restore, what the other installation (or this one, before the restore) took from the mailbox is not here
      * (P2-DESIGN.md §6, open question 41). The students re-send all their days and confirm their plans
      * (`resync_request`); this phone, as a student, re-sends all of its own days, asks its coach for the plans again
      * (`plans_request`) and confirms the plans it holds.
