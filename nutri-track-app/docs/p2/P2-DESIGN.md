@@ -11,7 +11,7 @@ additive (new message types, new optional fields) or bump `v`.
 - Nothing contacts the server until the user turns coach features on, or opens/accepts an invite.
 - Offline-only mode blocks the relay like every other request (`AppHttp`).
 - No push service and no third-party SDK: the phones poll.
-- Not in scope: sync between one person's devices, groups, chat, the coach's recipes inside plans.
+- Not in scope: groups, chat, the coach's recipes inside plans. Sync between one person's devices came with S5-01: §7.
 
 ## 2. Crypto (libsodium only)
 
@@ -344,3 +344,113 @@ The wrapped seed is a file next to the database, outside the backup.
 - A device that lost its keys stays registered on the server (id, public keys, last-seen date) until the cleanup
   deletes it, 180 days after it was last seen; nobody can sign in as it. After that a send to it is
   `unknown_recipient`, so its contacts mark it gone; a phone that comes back later registers again.
+
+## 7. Device sync: one person's phones
+
+One diary on several phones of one person, over the same relay, envelopes and outbox (§2.2, §3, §5). **The server
+needs no change** and cannot tell a linked phone from a coach. UX: 6.3 (turning on), 6.5 (linking, devices list).
+
+### 7.1 Model
+
+- Every phone keeps its own identity (§2.1). No seed or key is shared or copied, so removing a phone means that the
+  others stop sending to it; nothing has to be re-keyed.
+- Each phone holds a row per other phone (`p2_device`): id, both public keys, name, dates. At most 5 phones together.
+- Off until the user links a phone. Linking makes an identity if there is none, without a recovery phrase (UX 6.5: the
+  second phone is itself a copy). A phone is either a contact (§2.3) or a linked phone, never both.
+- **Synced:** diary entries, saved meals, finished recipes with their versions, cookware, the user's own products with
+  barcodes, dry/cooked factors, serving weights, the user's own goals. **Not synced:** the coach connection, students,
+  plans, goals set by a coach, reminders, settings, a dish still being cooked.
+
+### 7.2 Linking
+
+```
+T       = randombytes_buf(16)              made by the new phone, in memory only: dropped after 5 minutes and when the
+                                           screen is left
+QR      = "nutritrack://link/" || b32(signPk || boxPk || T)      80 bytes, 128 characters
+Klink   = crypto_kdf_derive_from_key(32, 1, "NTdevlnk", crypto_generichash(32, T))
+proof   = b64(crypto_generichash(32, "offer" || offererId || offererSignPk || offererBoxPk || newId, key = Klink))
+```
+
+1. **New phone:** "Show a code on this phone" → what the server will see (6.3) → it registers and shows the QR code.
+2. **Existing phone:** "Link a phone" → the same disclosure if it was never shown → **screen lock** (the system's own
+   screen; a phone without a screen lock is told to set one first) → scanner with "Only scan a code shown on your own
+   device" → name of the new phone → history: "Everything" or "Only from today".
+3. It stores the new phone under the keys **from the QR code** (the server is not asked for them) and sends
+   `link_offer`, then its rows (7.4).
+4. **New phone:** a `link_offer` from an unknown sender is opened only while the code is shown, with the box key the
+   server reports. It is believed only if id = hash(signing key), the keys in the body are the ones the server
+   reported, and `proof` (compared in constant time) covers them and this phone's id. Then the code is spent, the
+   offering phone and the ones it lists are stored, and `link_done` answers.
+5. The existing phone tells its other phones `device_added`; every phone shows "<name> was linked on <date>" in its
+   list.
+
+`T` goes only from screen to camera. The scanning phone knows the new phone's real keys from the QR code; the new
+phone knows that the offer comes from whoever read its screen. The link form is **not** registered with the system
+and the invite scanner refuses it, so opening a link or a web page never links anything.
+
+| Threat | Answer |
+|---|---|
+| A QR code of an attacker's phone (MITRE T1676) | Linking needs the app's own scanner behind the screen lock and a sentence on the scanner; the code cannot be opened as a link; every linked phone shows the new one in its list; Remove |
+| Someone with the unlocked phone in hand | The screen lock before the scanner |
+| The server swaps keys | QR keys on one side, `proof` on the other |
+| An old photo of the code | `T` lives 5 minutes and is spent by the first valid offer |
+| A stolen, linked phone | Remove on any other phone. What it already has stays on it: said in the dialog |
+
+### 7.3 Messages
+
+| Type | Body |
+|---|---|
+| `link_offer` | `{proof, signKey, boxKey, name, yourName, historyFrom, devices: [{id, signKey, boxKey, name, added}]}`; `historyFrom` = `null` for everything, else the first diary date |
+| `link_done` | `{}` |
+| `device_added` | `{device: {id, signKey, boxKey, name, added}, historyFrom}`; believed from a linked phone only, id = hash(signing key) |
+| `device_removed` | `{id}`; `id` = the receiver: it drops all linked phones, keeps its data and says "This phone was removed from your devices" |
+| `own_rows` | `{syncId, part, parts, foods: [...], rows: [...]}` (7.4) |
+| `rows_request` | `{}`: "send me everything again" (after a restore, or when this phone has not polled for 25 days: the relay keeps messages for 30) |
+
+Handled by the same gate as every message (§5): replay window, dedupe, `sent` not before the phone was linked. A phone
+that was removed is an unknown sender. The five types are refused from coaches and students, and coach messages are
+refused from linked phones.
+
+### 7.4 Rows
+
+`sync_row (kind, uid, local_id, digest, stamp, by_device, deleted)` gives every synced row a name that is the same on
+all phones, because the tables themselves have only local ids. It is in the backup, so a restore keeps the names.
+
+- **uid** of a row this phone sees for the first time = `b64(crypto_generichash(16, kind || its unchanging fields))`
+  (creation time and what it was made of; the n-th equal row gets the suffix n). Two phones restored from one backup
+  therefore give the same row the same uid, and nothing doubles when they are linked.
+- **Finding changes:** before every poll the synced rows are read and their digests compared with `sync_row`, as
+  `day_sync` does for days (§4.1). No trigger and no change in the repositories: whatever writes a row is noticed. A
+  new or changed row gets `stamp` = now, a row that is gone is kept as `deleted`.
+- **Merging:** the higher `(stamp, by_device)` wins, per row; a deletion is a stamped row like any other. The order in
+  which messages arrive does not matter. A stamp further ahead than 10 minutes is cut to now, so a wrong clock cannot
+  win for ever. Changes made here since the last look are recorded before a message is applied.
+- **References** between rows go by uid. Server foods go by id, source and reference, with the food itself in `foods`,
+  so an entry can be shown and logged again offline; Open Food Facts products go by code. When a reference cannot be
+  resolved the entry stays, with its own numbers (the diary's snapshot, as everywhere).
+- A finished recipe version cannot change (its trigger), so versions are only added. When both phones finished
+  "version 2", each keeps its content and the later arrival gets the next free number.
+- **Who sends what:** a phone sends the rows it changed itself, to every linked phone. A newly linked phone gets
+  everything from the phone that linked it, and from the others what they changed themselves. Nothing is forwarded,
+  so nothing goes round in circles.
+- `historyFrom` limits diary entries only. Recipes, products and cookware always go, or the entries would lose them.
+- Parts of at most 160 KiB, each applied in one transaction with its "processed" mark (§5).
+
+### 7.5 Removing and turning off
+
+- **Remove** (devices list): asks first, sends `device_removed` to all phones including that one, deletes its row and
+  what waits for it in the outbox. The dialog says that the removed phone keeps what it has.
+- **Stop syncing this phone:** tells the others `device_removed` with its own id and forgets them. Without coach
+  features and a coach, the whole identity goes, on the server as well (`P2Service.turnOff`).
+- A phone whose identity is gone on the relay (`unknown_recipient`) is shown as "No longer reachable" until removed.
+- After a restore without the keys the linked phones are forgotten and the screen says to link again; the uids in the
+  backup make sure that this doubles nothing.
+
+### 7.6 Decisions
+
+- *Own identity per phone, no shared account key.* A shared key would make "Remove" worthless without re-keying
+  everything, and the relay allows one active installation per identity (§3.2).
+- *Rows with last-writer-wins, no CRDT.* One person rarely edits the same entry on two phones at the same minute; the
+  later edit is what they expect.
+- *Entries deleted on one phone come back on neither:* deletions are kept as rows and win over an older copy, also
+  after an old backup was restored.
