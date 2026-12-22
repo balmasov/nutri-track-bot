@@ -32,9 +32,12 @@ class AppStatusTest {
     private val clock = MutableClock()
     private val database = createDatabase(inMemoryDriver())
 
+    /** The parent of every status check, which runs beside the search that started it. */
+    private val checks = SupervisorJob()
+
     private fun TestScope.core(versionCode: Int? = 5, appKey: String? = null) = NutriCore(
         database, server.access(appKey = appKey, versionCode = versionCode), clock,
-        backgroundScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)),
+        backgroundScope = CoroutineScope(checks + UnconfinedTestDispatcher(testScheduler)),
     )
 
     private fun answer(min: Int, latest: Int, notice: String? = null) {
@@ -42,22 +45,25 @@ class AppStatusTest {
     }
 
     private suspend fun NutriCore.serverState() = foodSearch.search("rice", "en", 10).last().server
+
+    /** A search, and then the end of the status check it may have started: the search itself does not wait for it. */
+    private suspend fun NutriCore.checked() = serverState().also { checks.children.forEach { it.join() } }
     private val statusCalls get() = server.paths.count { it == AppHttp.STATUS_PATH }
 
     @Test
     fun itIsAskedWithTheFirstFoodCallAndThenEverySixHours() = runTest {
         val core = core()
         assertEquals(0, statusCalls) // starting the app sends nothing
-        core.serverState()
-        core.serverState()
+        core.checked()
+        core.checked()
         assertEquals(1, statusCalls)
         clock.advance(5.hours + 59.minutes)
-        core.serverState()
+        core.checked()
         assertEquals(1, statusCalls)
         clock.advance(1.minutes)
-        core.serverState()
+        core.checked()
         assertEquals(2, statusCalls)
-        core(5).serverState() // the app was started again
+        core(5).checked() // the app was started again
         assertEquals(3, statusCalls)
     }
 
@@ -65,13 +71,13 @@ class AppStatusTest {
     fun aFailedCheckCountsAndLeavesTheFoodCallAlone() = runTest {
         server.status = null // 404: a server that does not have the call yet
         val core = core()
-        assertEquals(FoodSearchState.Server.ANSWERED, core.serverState())
-        assertEquals(FoodSearchState.Server.ANSWERED, core.serverState())
+        assertEquals(FoodSearchState.Server.ANSWERED, core.checked())
+        assertEquals(FoodSearchState.Server.ANSWERED, core.checked())
         assertEquals(1, statusCalls)
         for (nonsense in listOf("<html>", "{}", """{"minSupportedVersionCode":9,"latestVersionCode":8,"noticeKey":null}""", """{"minSupportedVersionCode":0,"latestVersionCode":8}""")) {
             server.status = nonsense
             clock.advance(6.hours)
-            assertEquals(FoodSearchState.Server.ANSWERED, core.serverState(), nonsense)
+            assertEquals(FoodSearchState.Server.ANSWERED, core.checked(), nonsense)
             assertEquals(AppStatus(), core.appStatus.state.value, nonsense)
         }
         assertEquals(5, statusCalls)
@@ -88,7 +94,7 @@ class AppStatusTest {
 
     @Test
     fun theRequestSaysNothingAboutTheAppOrTheUser() = runTest {
-        core(appKey = "build-key").serverState()
+        core(appKey = "build-key").checked()
         val status = server.seen.single { it.path == AppHttp.STATUS_PATH }
         assertEquals("", status.query)
         assertEquals("NutriTrack", status.headers[HttpHeaders.UserAgent])
@@ -102,8 +108,9 @@ class AppStatusTest {
     fun offlineOnlyModeAsksNothing() = runTest {
         val core = core()
         core.setFoodMode(FoodMode.OFFLINE_ONLY)
-        assertEquals(FoodSearchState.Server.NOT_ASKED, core.serverState())
+        assertEquals(FoodSearchState.Server.NOT_ASKED, core.checked())
         core.packs.checkForUpdates()
+        checks.children.forEach { it.join() }
         assertEquals(emptyList(), server.paths)
     }
 
@@ -111,18 +118,18 @@ class AppStatusTest {
     fun belowTheMinimumNothingButTheStatusRequestIsSent() = runTest {
         answer(min = 6, latest = 7)
         val core = core()
-        core.serverState()
+        core.checked()
         assertEquals(AppStatus(updateRequired = true), core.appStatus.state.value)
 
         server.seen.clear()
-        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, core.serverState())
+        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, core.checked())
         assertFalse(core.packs.checkForUpdates())
         assertFalse(core.packs.state.value.checkFailed) // not a connection problem: the card says what it is
         assertEquals(emptyList(), server.paths)
 
         // The block is kept over a restart, and the first search asks once more.
         val restarted = core()
-        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, restarted.serverState())
+        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, restarted.checked())
         assertEquals(listOf(AppHttp.STATUS_PATH), server.paths)
         // Refused requests never left the phone: they are not in the activity log.
         assertEquals(listOf(RequestLog.Kind.STATUS), restarted.requestLog.requests.value.map { it.kind })
@@ -145,38 +152,38 @@ class AppStatusTest {
     fun aLowerMinimumEndsTheBlockWithTheSearchThatIsDueForACheck() = runTest {
         answer(min = 6, latest = 7)
         val core = core()
-        core.serverState()
+        core.checked()
         answer(min = 5, latest = 7)
-        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, core.serverState())
+        assertEquals(FoodSearchState.Server.UPDATE_REQUIRED, core.checked())
         clock.advance(6.hours)
-        assertEquals(FoodSearchState.Server.ANSWERED, core.serverState())
+        assertEquals(FoodSearchState.Server.ANSWERED, core.checked())
         assertEquals(AppStatus(updateAvailable = true), core.appStatus.state.value)
     }
 
     @Test
     fun anUpdateOfTheAppEndsTheBlockByItself() = runTest {
         answer(min = 6, latest = 6)
-        core(versionCode = 5).serverState()
+        core(versionCode = 5).checked()
         server.down = true
         val updated = core(versionCode = 6)
         assertEquals(AppStatus(), updated.appStatus.refresh())
-        assertEquals(FoodSearchState.Server.UNREACHABLE, updated.serverState()) // asked, not refused
+        assertEquals(FoodSearchState.Server.UNREACHABLE, updated.checked()) // asked, not refused
     }
 
     @Test
     fun theLineAboutANewVersionIsClosedPerVersion() = runTest {
         answer(min = 1, latest = 6)
         val core = core()
-        core.serverState()
+        core.checked()
         assertTrue(core.appStatus.state.value.updateAvailable)
         core.appStatus.dismissUpdate()
         assertFalse(core.appStatus.state.value.updateAvailable)
         clock.advance(6.hours)
-        core.serverState() // the same answer again
+        core.checked() // the same answer again
         assertFalse(core.appStatus.state.value.updateAvailable)
         answer(min = 1, latest = 7)
         clock.advance(6.hours)
-        core.serverState()
+        core.checked()
         assertTrue(core.appStatus.state.value.updateAvailable)
     }
 
@@ -184,12 +191,12 @@ class AppStatusTest {
     fun aNoticeIsShownForADayAndOnlyWithAValidKey() = runTest {
         answer(min = 1, latest = 5, notice = "maintenance")
         val core = core()
-        core.serverState()
+        core.checked()
         assertEquals("maintenance", core.appStatus.state.value.noticeKey)
         clock.advance(24.hours)
         assertNull(core.appStatus.refresh().noticeKey)
         answer(min = 1, latest = 5, notice = "Not A Key!")
-        core.serverState()
+        core.checked()
         assertEquals(AppStatus(), core.appStatus.state.value)
     }
 }

@@ -9,7 +9,7 @@ Three modules:
 |---|---|
 | `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
 | `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme (light, dark, system; optional wallpaper colours), navigation shell with four placeholder destinations (five with coach mode), formatting, EN/RU strings, shared components (top bar, FAB, date navigation, week strip, goal bars, rows, amount field, Undo snackbar). |
-| `androidApp` | A thin Android application: `MainActivity`, the manifest and the build's server address (`APP_API_BASE_URL`). |
+| `androidApp` | A thin Android application: `MainActivity`, the manifest, the build's server address (`APP_API_BASE_URL`) and the release build (R8, signing). |
 
 Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).
 
@@ -25,6 +25,7 @@ cd nutri-track-app
 ./gradlew :androidApp:assembleDebug                    # the Android app; needs the Android SDK
 ./gradlew :androidApp:assembleDebugAndroidTest         # the instrumented tests compile (they run on a device)
 ./gradlew :androidApp:installDebug                     # onto a running emulator or device
+./gradlew :androidApp:assembleRelease :androidApp:bundleRelease -PAPP_API_BASE_URL=https://…   # see "Release build"
 ./gradlew :shared:iosSimulatorArm64Test                # macOS with Xcode only
 ```
 
@@ -33,7 +34,8 @@ accepted. It compiles against API 37.2 (required by the current AndroidX librari
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
 CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first six commands on every pull
-request, whatever its base (stacked PRs too), that touches the app, the API contract or the pack schema. Its last step
+request, whatever its base (stacked PRs too), that touches the app, the API contract or the pack schema. It also
+builds an unsigned release (APK and app bundle, for a made-up address) and looks into the APK (see "Release build"). One step
 prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
 
 `composeApp/src/androidHostTest/.../data/AndroidDriverFactoryTest` tests the Android `DriverFactory` of `shared`
@@ -50,14 +52,60 @@ code:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not an `https` address. | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
+| `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not the `https` address of a public host name (no IP address, `localhost`, `.test`, `.local`, no path). | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
 | `APP_API_KEY` | empty | Only when the server has `APP_API_KEY` set: sent as `X-App-Key`. It ships inside the app, so it is not a secret. |
 
-Plain HTTP is allowed in debug builds only (`androidApp/src/debug/AndroidManifest.xml`); a release build needs an
-`https` address. To try the app against a local server: start the server from the repository root (`docker compose
+Plain HTTP is allowed in debug builds only: `res/xml/network_security_config.xml` of `androidApp/src/debug` allows it and
+trusts certificate authorities the user installed (for a local HTTPS server); the one of `src/main` allows HTTPS with the
+system's authorities and nothing else. To try the app against a local server: start the server from the repository root (`docker compose
 up`, see the root README), fill it and build the packs with `docker compose run --rm importer --refresh-data`, then
 `./gradlew :androidApp:installDebug` on the emulator. For a phone on the same network pass your machine's address
 as `APP_API_BASE_URL`.
+
+### Release build
+
+```sh
+./gradlew :androidApp:bundleRelease   -PAPP_API_BASE_URL=https://<server>   # the app bundle for Google Play
+./gradlew :androidApp:assembleRelease -PAPP_API_BASE_URL=https://<server>   # an APK, to install by hand
+python3 tools/check_release.py androidApp/build/outputs/apk/release/androidApp-release.apk --url https://<server>
+```
+
+**Version.** `version.properties` is the only place of `versionCode` and `versionName`. Google Play takes every
+`versionCode` once, so raise it with each upload; the server compares it with its minimum ("App versions the server
+supports").
+
+**R8.** Code and resources are shrunk (`androidApp/proguard-rules.pro`): 10.4 MB instead of 32 MB for the APK. Names are
+kept (`-dontobfuscate`): the source is public, and the crash report a user shares can be read without a mapping file. Only
+the libsodium bindings and JNA need keep rules, since native code looks them up by name; the other libraries bring theirs.
+
+**What must not be in it.** `tools/check_release.py` reads the finished APK: application id and version, not debuggable, no
+plain HTTP, only the system's certificate authorities, no permission and no exported component that is not on its list, no
+"Pad texts", preview tools or test code, no debug address, the native libraries of 64-bit phones aligned to 16 KB pages.
+CI runs it on the unsigned release, and with `--must-fail` on the debug APK, to prove that it finds these things.
+A new permission or exported component, also one of a library, goes on the list in that file with its reason.
+
+**Signing.** The upload key is not in the repository. The build takes it from four settings, as Gradle properties (in
+`~/.gradle/gradle.properties`) or environment variables; without all four a release is built unsigned, as in CI.
+
+| Setting | Meaning |
+|---|---|
+| `NUTRITRACK_UPLOAD_STORE_FILE` | Path of the PKCS12 key store, outside the repository |
+| `NUTRITRACK_UPLOAD_STORE_PASSWORD`, `NUTRITRACK_UPLOAD_KEY_PASSWORD` | Its password (the same for both in a PKCS12 store) |
+| `NUTRITRACK_UPLOAD_KEY_ALIAS` | `nutritrack-upload` |
+
+Back up the key store **and** its password in a place that is not this computer, for example a password manager. With Play
+App Signing Google keeps the key that signs the app for the users, and this one only proves who uploads: a lost upload key
+can be reset in the Play Console, but that costs time in which no update can be published. An APK that was installed by hand
+is signed with the upload key itself, so without the key it cannot be updated, only removed and installed again.
+
+**Google Play's target API** (checked 2026-12-22,
+[target API level requirements](https://developer.android.com/google/play/requirements/target-sdk)): since August 31, 2026
+new apps and updates must target Android 16 (API 36). `targetSdk` is 36.
+
+**Rehearsal.** `:androidApp:assembleRehearsal -PAPP_API_BASE_URL=https://<any host>` is the release build for a test
+server: the same code after R8, but it takes any `https` address and trusts certificate authorities the user installed.
+It is signed with the debug key, is called "NutriTrack R" and has its own application id, so it installs beside the app
+and cannot go to the store. `-PREHEARSAL_SAME_ID` keeps the application id, to test an update over a debug build.
 
 ### Long texts (debug builds)
 
@@ -67,8 +115,8 @@ with filler words to the length a translation can reach (`ui/text/PseudoLength`:
 a text on the screen without brackets does not come from the resources. Android's `en-XA` pseudolocale does not
 reach Compose Multiplatform resources. UI code therefore imports `stringResource`, `getString` and
 `pluralStringResource` from `com.nutritrack.app.ui.text`, never from the resource library (`LayoutConventionsTest`
-checks it). The setting lives in `DebugTools`, which `androidApp/src/debug` creates; the release source set passes
-null, so a release build has neither the row nor any way to switch it on.
+checks it). The setting lives in `PadTexts`, which only `androidApp/src/debug` uses; the release source set passes
+null, and R8 then removes the row, its texts and the padding from the build.
 
 ### Tests against the server's files
 
@@ -78,7 +126,7 @@ side of the repository: the examples and field names of `docs/api/app-food-api.y
 in every build. They are **skipped** only in a checkout without these files (a branch from before the server's
 app API was merged); `-Pnutritrack.server.checkout=<path>` points them at another checkout. CI does not accept a
 skipped test. `NoOtherHostsTest` fails on any URL, HTTP client or phone-home library in the app's code that is
-not on its short list.
+not on its short list, and on anything written to the system log.
 
 ## What is in `shared/`
 

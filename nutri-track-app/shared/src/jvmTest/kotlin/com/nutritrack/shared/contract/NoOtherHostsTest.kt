@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
  * sources and fails when
  * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
  * - a second HTTP client is built, or another way to open a connection is used,
- * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build.
+ * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build,
+ * - something is written to the system log.
  *
  * New link for the user to open in their browser? Add it to [ALLOWED] with its reason. New request? It goes to our
  * server through `AppHttp`; there is nothing to add here.
@@ -99,6 +100,14 @@ class NoOtherHostsTest {
      * coach is connected (`P2SyncTest.withCoachModeOffAndNoCoachTheRelayIsNeverCalled`); offline-only mode is
      * enforced by `AppHttp` like for every request (`P2SyncTest.offlineOnlyModeBlocksTheRelayToo`).
      */
+    @Test
+    fun nothingIsWrittenToTheLog() {
+        // The system log can be read by whoever has the phone on a cable, and it ends up in bug reports.
+        val log = Regex("""\b(println|printStackTrace|android\.util\.Log|Log\.[vdiwe]|System\.(out|err)|NSLog)\b""")
+        assertEquals(1, log.findAll("import android.util.Log").count())
+        assertEquals(emptyList(), find(log, files.filter { it.extension == "kt" }).map { it.toString() })
+    }
+
     @Test
     fun theRelayIsReachedOnlyThroughP2() {
         val kotlin = files.filter { it.extension == "kt" }
