@@ -372,7 +372,7 @@ proof   = b64(crypto_generichash(32, "offer" || offererId || offererSignPk || of
 ```
 
 1. **New phone:** "Show a code on this phone" → what the server will see (6.3) → it registers and shows the QR code.
-2. **Existing phone:** "Link a phone" → the same disclosure if it was never shown → **screen lock** (the system's own
+2. **Existing phone:** "Link a phone" → the same disclosure while no phone is linked yet → **screen lock** (the system's own
    screen; a phone without a screen lock is told to set one first) → scanner with "Only scan a code shown on your own
    device" → name of the new phone → history: "Everything" or "Only from today".
 3. It stores the new phone under the keys **from the QR code** (the server is not asked for them) and sends
@@ -383,6 +383,10 @@ proof   = b64(crypto_generichash(32, "offer" || offererId || offererSignPk || of
    offering phone and the ones it lists are stored, and `link_done` answers.
 5. The existing phone tells its other phones `device_added`; every phone shows "<name> was linked on <date>" in its
    list.
+
+The lock is asked on every visit. That it was passed is kept in memory only, so after a rotation, after the app was left
+and after the process ended it is asked again before the scanner is there. The identity of a new phone that leaves the
+code screen without being linked is deleted at once, on the server too; after a killed app, at the next start.
 
 `T` goes only from screen to camera. The scanning phone knows the new phone's real keys from the QR code; the new
 phone knows that the offer comes from whoever read its screen. The link form is **not** registered with the system
@@ -419,7 +423,8 @@ all phones, because the tables themselves have only local ids. It is in the back
 - **uid** of a row this phone sees for the first time = `b64(crypto_generichash(16, kind || its unchanging fields))`
   (creation time and what it was made of; the n-th equal row gets the suffix n). Two phones restored from one backup
   therefore give the same row the same uid, and nothing doubles when they are linked. Rows made after the phone was
-  linked also have its id in the hash, so two phones never give two rows one uid.
+  linked also have its id in the hash, so two phones never give two rows one uid. The names stay when the sync is stopped
+  or a phone is removed, so linking the same phones again doubles nothing.
 - **Finding changes:** before every poll the synced rows are read and their digests compared with `sync_row`, as
   `day_sync` does for days (§4.1). No trigger and no change in the repositories: whatever writes a row is noticed. A
   new or changed row gets a new `stamp`, a row that is gone is kept as `deleted`.
@@ -434,7 +439,9 @@ all phones, because the tables themselves have only local ids. It is in the back
   "version 2", each keeps its content and the later arrival gets the next free number.
 - **Who sends what:** a phone sends the rows it changed itself, to every linked phone. A newly linked phone gets
   everything from the phone that linked it, and from the others what they changed themselves. Nothing is forwarded,
-  so nothing goes round in circles.
+  so nothing goes round in circles. A new phone that still holds rows of phones it was linked with before sends all it has.
+- Goals and serving weights take the time the user last set them as their stamp when a phone sees them for the first time,
+  so after a time apart the later setting wins and not the phone that was linked last.
 - `historyFrom` limits diary entries only. Recipes, products and cookware always go, or the entries would lose them.
 - Parts of at most 160 KiB, each applied in one transaction with its "processed" mark (§5).
 
@@ -443,7 +450,12 @@ all phones, because the tables themselves have only local ids. It is in the back
 - **Remove** (devices list): asks first, sends `device_removed` to all phones including that one, deletes its row and
   what waits for it in the outbox. The dialog says that the removed phone keeps what it has.
 - **Stop syncing this phone:** tells the others `device_removed` with its own id and forgets them. Without coach
-  features and a coach, the whole identity goes, on the server as well (`P2Service.turnOff`).
+  features and a coach, the whole identity goes, on the server as well (`P2Service.stopDeviceSync`).
+- **Independent of coach features:** `p2_identity.sync_only` marks an identity that only the sync uses. The coach screens
+  treat it as none (nothing asks to "finish the setup"); turning coach features on, or accepting an invite, clears the
+  mark. Turning coach features off or leaving the coach while phones are linked tells and forgets the contacts and sets the
+  mark: the ID stays, because the other phones know this one by it. When the last phone is removed, an identity that only
+  the sync used goes as well.
 - A phone whose identity is gone on the relay (`unknown_recipient`) is shown as "No longer reachable" until removed.
 - After a restore without the keys the linked phones are forgotten and the screen says to link again; the uids in the
   backup make sure that this doubles nothing.

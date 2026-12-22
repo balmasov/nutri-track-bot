@@ -804,6 +804,9 @@ server).
   one refused in offline-only mode never left the phone and is not listed. Tests: `RequestLogTest`,
   `PrivacyStateTest`.
 
+- **Coach and sharing** and **Sync between my devices** show their real state and open their screens. While phones are
+  linked, the first section also names the encrypted messages between them.
+
 The UX foundation had moved the activity log to P3 (Revision 2); it is built here because stage 3 asked for it.
 The policy and the source code are linked from here and from About ([Licences and the privacy policy](#licences-and-the-privacy-policy)).
 
@@ -1084,6 +1087,31 @@ End-to-end encrypted plans and diary sharing between a coach's and a student's p
 
 Tests: `P2PlansTest`, `FirstRunTest`, `PlanScreensTest`. Screenshots 01–04 in
 [`docs/screenshots/stage5`](docs/screenshots/stage5).
+
+## Devices and sync (S5-01)
+
+One diary on up to five phones of one person, end-to-end encrypted over the same relay as coach messages: design in
+[`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md) §7, screens in [`docs/ux/UX-FOUNDATION.md`](docs/ux/UX-FOUNDATION.md) (6.3,
+6.5), code in `shared/p2/P2Devices`, `OwnRows` and `composeApp/ui/devices`. Off until the user turns it on; the row in
+More shows only in a build with a server, or while something is linked.
+
+- **New phone:** More → Devices and sync → Show a code on this phone → what the server will see → Turn on → QR code. It
+  is good for 5 minutes and one phone, screenshots are blocked, and the phone asks every 3 seconds whether it was scanned.
+  `core/LinkCodeController` keeps the code over a rotation; leaving the screen ends it and deletes the identity made for it.
+- **Phone with the diary:** Link a phone → what the server will see (while no phone is linked) → Turn on → Android's own
+  screen lock → scanner → names of the phones, "Everything" or "Only from today" → result. `ui/devices/LinkPhoneRoute` is one
+  destination with its steps in memory, so nothing leads past the lock: it is asked again after a rotation, a restart and
+  after the app was left. A phone without a screen lock is told to set one.
+- **"Linked" is only said after the other phone has answered.** Without an answer in half a minute the screen says so.
+- **The list** shows when each phone was linked, its last update and whether it can still be reached; Rename (only here),
+  Remove (what the phone has stays on it) and "Stop syncing this phone". A removed phone says so until it is read.
+- **Coach features and the sync don't depend on each other** (`p2_identity.sync_only`, schema 14): either can be turned
+  off, the other goes on with the same ID.
+- Platform parts are in `ui/devices/DevicesPlatform` (screen lock, the phone's name, leaving a screen for good). On iOS there
+  is no lock yet, so the scanner stays shut there.
+
+Tests: `P2DevicesTest`, `P2DeviceLifecycleTest`, `LinkCodeControllerTest`, `P2StatusTest`, `LinkPhoneFlowTest` (with Android's
+lock screen as Robolectric plays it), `LinkCodeScreenTest`, `DevicesScreenTest`; `AccessibilityTest` has every state.
 
 ## App versions the server supports (S5-01)
 
