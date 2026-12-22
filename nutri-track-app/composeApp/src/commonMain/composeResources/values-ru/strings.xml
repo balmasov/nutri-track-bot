@@ -776,6 +776,7 @@
     <string name="privacy_coach">Функции тренера</string>
     <string name="privacy_coach_off">Выключены</string>
     <string name="privacy_coach_on">Включены: зашифрованные сообщения с учениками проходят через наш сервер</string>
+    <string name="privacy_coach_paused">Приостановлено: включён режим «Только офлайн»</string>
     <string name="privacy_coach_student">Включено: зашифрованные сообщения с тренером проходят через наш сервер</string>
     <string name="privacy_sync">Синхронизация между устройствами</string>
     <string name="more_privacy_coach">Поиск еды и зашифрованные сообщения: только сервер NutriTrack</string>

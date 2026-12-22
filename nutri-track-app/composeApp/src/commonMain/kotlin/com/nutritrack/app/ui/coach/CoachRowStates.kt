@@ -16,10 +16,12 @@ import com.nutritrack.app.resources.more_coach_setup
 import com.nutritrack.app.resources.more_coach_student
 import com.nutritrack.app.resources.privacy_coach_off
 import com.nutritrack.app.resources.privacy_coach_on
+import com.nutritrack.app.resources.privacy_coach_paused
 import com.nutritrack.app.resources.privacy_coach_student
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.ContactState
 import com.nutritrack.shared.p2.envelope.AccessLevel
+import org.jetbrains.compose.resources.StringResource
 
 /** The More row's state line of Coach and sharing. */
 @Composable
@@ -51,12 +53,14 @@ fun levelShort(level: AccessLevel): String = stringResource(
     },
 )
 
-/** Privacy's line for coach features: off, or what passes through the server (UX 3.12). */
+/** Privacy's line for coach features: off, paused, or what passes through the server (UX 3.12). */
 @Composable
-fun privacyCoachState(p2: P2Status): String = stringResource(
-    when {
-        p2.coachActive -> Res.string.privacy_coach_on
-        p2.coach != null -> Res.string.privacy_coach_student
-        else -> Res.string.privacy_coach_off
-    },
-)
+fun privacyCoachState(p2: P2Status): String = stringResource(privacyCoachLine(p2.coachActive, p2.coach != null, p2.offlineOnly))
+
+/** In offline-only mode nothing passes, whatever is turned on: the page says "nothing leaves this phone" above it. */
+internal fun privacyCoachLine(coaches: Boolean, hasCoach: Boolean, offlineOnly: Boolean): StringResource = when {
+    !coaches && !hasCoach -> Res.string.privacy_coach_off
+    offlineOnly -> Res.string.privacy_coach_paused
+    coaches -> Res.string.privacy_coach_on
+    else -> Res.string.privacy_coach_student
+}
