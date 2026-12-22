@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import com.nutritrack.app.resources.accept_other_coach
 import com.nutritrack.app.resources.accept_own
 import com.nutritrack.app.resources.accept_preview
 import com.nutritrack.app.resources.accept_recipes
+import com.nutritrack.app.resources.accept_replaces
 import com.nutritrack.app.resources.accept_start
 import com.nutritrack.app.resources.accept_title
 import com.nutritrack.app.resources.accept_totals
@@ -81,6 +83,8 @@ sealed interface AcceptUi {
         val recipes: Boolean,
         val nameMissing: Boolean = false,
         val busy: Boolean = false,
+        /** Accepting replaces the connection with this coach (a new connection for a lost phone, UX 6.5). */
+        val replacesCoach: String? = null,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
         enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UNREACHABLE }
@@ -160,6 +164,16 @@ private fun ConsentContent(
 ) {
     val coach = state.coachName
     Text(stringResource(Res.string.accept_heading, coach), style = MaterialTheme.typography.headlineSmall)
+    state.replacesCoach?.let { old ->
+        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 12.dp)) {
+            Text(
+                stringResource(Res.string.accept_replaces, coach, old),
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+    }
     Spacer(Modifier.height(16.dp))
     OutlinedTextField(
         value = state.name,

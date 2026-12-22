@@ -44,6 +44,13 @@ import com.nutritrack.app.resources.coach_turn_off_confirm
 import com.nutritrack.app.resources.coach_turn_off_text
 import com.nutritrack.app.resources.coach_turn_off_title
 import com.nutritrack.app.resources.coach_turn_on
+import com.nutritrack.app.resources.restore_keys_enter
+import com.nutritrack.app.resources.restore_keys_none
+import com.nutritrack.app.resources.restore_keys_text
+import com.nutritrack.app.resources.restore_keys_title
+import com.nutritrack.app.resources.restore_none_confirm
+import com.nutritrack.app.resources.restore_none_text
+import com.nutritrack.app.resources.restore_none_title
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.text.stringResource
@@ -63,6 +70,8 @@ data class CoachSettingsState(
     val recheckOn: Boolean,
     val offlineOnly: Boolean,
     val busy: Boolean = false,
+    /** Restored from a backup without the keys: enter the phrase or go on without it (UX 6.5). */
+    val keysMissing: Boolean = false,
 )
 
 /**
@@ -83,8 +92,11 @@ fun CoachSettingsScreen(
     onFoodDatabases: () -> Unit,
     modifier: Modifier = Modifier,
     studentPart: @Composable () -> Unit = {},
+    onEnterPhrase: () -> Unit = {},
+    onWithoutPhrase: () -> Unit = {},
 ) {
     var confirmOff by rememberSaveable { mutableStateOf(false) }
+    var confirmWithout by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         topBar = { NutriTopAppBar(stringResource(Res.string.coach_title), onBack = onBack) },
@@ -93,6 +105,18 @@ fun CoachSettingsScreen(
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             if (state.offlineOnly && (state.coachActive || state.setupPending)) {
                 OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
+            }
+            if (state.keysMissing) {
+                CoachHeading(stringResource(Res.string.restore_keys_title), Modifier.padding(horizontal = 16.dp))
+                Body(stringResource(Res.string.restore_keys_text), Modifier.padding(horizontal = 16.dp))
+                Button(onClick = onEnterPhrase, enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(Res.string.restore_keys_enter))
+                }
+                OutlinedButton(onClick = { confirmWithout = true }, enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(stringResource(Res.string.restore_keys_none))
+                }
+                Spacer(Modifier.height(24.dp))
+                return@Column
             }
             studentPart()
             CoachHeading(stringResource(Res.string.coach_features), Modifier.padding(horizontal = 16.dp))
@@ -141,6 +165,20 @@ fun CoachSettingsScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (confirmWithout) {
+        AlertDialog(
+            onDismissRequest = { confirmWithout = false },
+            title = { Text(stringResource(Res.string.restore_none_title)) },
+            text = { Text(stringResource(Res.string.restore_none_text), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmWithout = false
+                    onWithoutPhrase()
+                }) { Text(stringResource(Res.string.restore_none_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmWithout = false }) { Text(stringResource(Res.string.coach_cancel)) } },
+        )
     }
     if (confirmOff) {
         AlertDialog(

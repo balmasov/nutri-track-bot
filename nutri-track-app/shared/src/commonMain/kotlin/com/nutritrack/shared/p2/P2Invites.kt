@@ -12,6 +12,7 @@ import com.nutritrack.shared.p2.identity.PublicKeys
 import com.nutritrack.shared.p2.invite.InviteToken
 import com.nutritrack.shared.p2.relay.RelayRefused
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
@@ -61,6 +62,7 @@ class P2Invites internal constructor(
             boxKey = B64.encode(keys.boxPublic),
             name = state.displayName.orEmpty(),
             created = now,
+            renew = replaces != null,
         )
         try {
             sync.authed { api, t -> api.createInvite(t, token.inviteId, token.sealPayload(payload)) }
@@ -122,7 +124,12 @@ class P2Invites internal constructor(
 
     /** What an invite link says, after reading it from the server. */
     sealed interface Read {
-        data class Ok(val token: InviteToken, val payload: InvitePayload) : Read {
+        /**
+         * [replacesCoach]: the name of this phone's coach on another device that accepting replaces (that connection
+         * is broken, or the invite says it is a new connection for a lost phone); the app cannot prove it is the
+         * same person, so the screen says to check with the coach first (UX 6.5).
+         */
+        data class Ok(val token: InviteToken, val payload: InvitePayload, val replacesCoach: String? = null) : Read {
             val coachName: String get() = payload.name
         }
         /** Not a NutriTrack invite link. */
@@ -169,8 +176,9 @@ class P2Invites internal constructor(
             ?.let { return Read.YourStudent(it.name) }
         val coach = q.contactsByRole(ContactRole.COACH.wire).executeAsList()
             .firstOrNull { it.state != ContactState.GONE.wire && it.device_id != payload.coach }
-        if (coach != null) return Read.OtherCoach(coach.name)
-        return Read.Ok(token, payload)
+            ?: return Read.Ok(token, payload)
+        if (coach.state == ContactState.BROKEN.wire || payload.renew) return Read.Ok(token, payload, replacesCoach = coach.name)
+        return Read.OtherCoach(coach.name)
     }
 
     sealed interface Accepted {
@@ -192,6 +200,8 @@ class P2Invites internal constructor(
         if (identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
         val now = clock.now().toEpochMilliseconds()
         val previous = q.contact(invite.payload.coach).executeAsOneOrNull()
+        val replaced = if (invite.replacesCoach == null) null else q.contactsByRole(ContactRole.COACH.wire).executeAsList()
+            .firstOrNull { it.state != ContactState.GONE.wire && it.device_id != invite.payload.coach }
         try {
             sync.authed { api, t -> api.useInvite(t, invite.token.inviteId) }
         } catch (e: CancellationException) {
@@ -206,7 +216,14 @@ class P2Invites internal constructor(
             }
             return if (gone) Accepted.Gone else Accepted.Failed(e.relayProblem())
         }
+        // The old coach is told, in case its phone still works (the student was warned that it might).
+        replaced?.toContact()?.takeIf { it.reachable }?.let { sync.enqueue(it, MessageType.LEAVE_COACH, JsonObject(emptyMap())) }
         db.transaction {
+            if (replaced != null) {
+                // Received plans stay; they now belong to the new connection.
+                q.movePlans(invite.payload.coach, replaced.device_id, ContactRole.STUDENT.wire)
+                q.deleteContact(replaced.device_id)
+            }
             q.upsertContact(
                 invite.payload.coach, ContactRole.COACH.wire, invite.payload.name.trim().take(MAX_NAME), coachKeys.signKey,
                 coachKeys.boxKey, level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, now,
@@ -254,6 +271,8 @@ class P2Invites internal constructor(
         db.transaction {
             val replaced = row.replaces
             if (replaced != null && replaced != keys.deviceId) {
+                // "Invite again": the student's plans go over to the new connection.
+                q.movePlans(keys.deviceId, replaced, ContactRole.COACH.wire)
                 q.deleteStudentItems(replaced)
                 q.deleteStudentDays(replaced)
                 q.deleteContact(replaced)

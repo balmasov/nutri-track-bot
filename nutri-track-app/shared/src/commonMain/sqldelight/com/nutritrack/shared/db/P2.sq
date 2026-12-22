@@ -447,3 +447,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 
 deletePlannedMeal:
 DELETE FROM p2_planned_meal WHERE plan_id = ? AND local_date = ? AND meal = ?;
+
+-- restore and new connections (S4-01 part 7) ------------------------------------------------------------------------
+
+breakAllContacts:
+UPDATE p2_contact SET state = 'broken', state_at = ? WHERE state <> 'gone';
+
+movePlans:
+UPDATE p2_plan SET contact_id = :newId WHERE contact_id = :oldId AND role = :role;

@@ -108,6 +108,17 @@ class P2Days internal constructor(
 
     internal fun register() {
         sync.register(MessageType.DAY_SYNC) { onDaySync(it) }
+        sync.register(MessageType.RESYNC_REQUEST) { onResyncRequest(it) }
+    }
+
+    /**
+     * Student: the coach restored its phone with the phrase and lost the days it had (they are not in its backup):
+     * forget what was sent, so the days go again as a complete sync, in this same poll.
+     */
+    private suspend fun onResyncRequest(m: Incoming) {
+        val coach = m.contact?.takeIf { it.role == ContactRole.COACH && it.state == ContactState.ACTIVE } ?: return
+        q.clearDaysSent(coach.deviceId)
+        queueChanged()
     }
 
     private fun onDaySync(m: Incoming) {

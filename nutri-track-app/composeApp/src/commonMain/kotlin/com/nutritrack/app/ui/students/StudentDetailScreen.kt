@@ -54,6 +54,7 @@ import com.nutritrack.app.resources.plan_show
 import com.nutritrack.app.resources.plan_template_deleted
 import com.nutritrack.app.resources.plan_template_saved
 import com.nutritrack.app.resources.student_invite_again
+import com.nutritrack.app.resources.student_invite_again_hint
 import com.nutritrack.app.resources.student_remove
 import com.nutritrack.app.resources.student_remove_text
 import com.nutritrack.app.resources.student_remove_title
@@ -383,10 +384,10 @@ private fun AccessPart(state: StudentDetailState, onRemove: () -> Unit, onInvite
         supportingContent = { Text(state.since) },
     )
     Body(stringResource(Res.string.detail_choice))
-    if (state.status == StudentStatus.Broken) {
-        OutlinedButton(onClick = onInviteAgain, modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text(stringResource(Res.string.student_invite_again))
-        }
+    // Also for a connection that looks fine here: the student may have a new phone (UX 6.5, "With backup, no phrase").
+    if (state.status != StudentStatus.Broken) Body(stringResource(Res.string.student_invite_again_hint, state.name))
+    OutlinedButton(onClick = onInviteAgain, modifier = Modifier.padding(horizontal = 16.dp)) {
+        Text(stringResource(Res.string.student_invite_again))
     }
     OutlinedButton(onClick = onRemove, modifier = Modifier.padding(16.dp)) { Text(stringResource(Res.string.student_remove)) }
 }
