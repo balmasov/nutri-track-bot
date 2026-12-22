@@ -57,6 +57,14 @@ class NoOtherHostsTest {
     }
 
     @Test
+    fun theReservedNamesLetNoRealHostThrough() {
+        for (real in listOf("https://api.example.org", "https://myexample.com", "https://example.com.evil.com", "https://test.com",
+            "https://a.test.com/x.test", "https://11.0.0.1", "https://8.8.8.8", "https://localhost@evil.com", "https://world.openfoodfacts.org")) {
+            assertTrue(!RESERVED.matches(real), real)
+        }
+    }
+
+    @Test
     fun noUrlIsHardCodedExceptTheListedOnes() {
         val urls = find(URL)
         val strangers = urls.filter { found -> ALLOWED.none { it.file.containsMatchIn(found.file) && it.url.matches(found.text) } }
@@ -146,10 +154,19 @@ class NoOtherHostsTest {
 
         val URL = Regex("""https?://[^\s"'<>)\\`]+""")
 
+        /** example.com, *.localhost, *.test and *.local (reserved names) and private addresses; no real host. */
+        val RESERVED = Regex(
+            """https?://(\w+@)?((\w+\.)*(example\.com|localhost|test|local)|10(\.\d+){3}|192\.168(\.\d+){2}|\[::1])(:\d+)?(/\S*)?""",
+        )
+
         val ALLOWED = listOf(
             Allowed(
                 Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""http://10\.0\.2\.2:8080"""),
                 "debug default of APP_API_BASE_URL: the developer's machine as the emulator sees it, i.e. our server",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), RESERVED,
+                "examples of checkReleaseAddressRule: names and addresses that are nobody's on the internet",
             ),
             Allowed(Regex("""\.xml$"""), Regex("""http://schemas\.android\.com/\S+"""), "XML namespace, a name that is never requested"),
             Allowed(
