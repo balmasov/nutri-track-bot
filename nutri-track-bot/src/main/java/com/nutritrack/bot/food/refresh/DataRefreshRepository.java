@@ -108,6 +108,11 @@ public class DataRefreshRepository {
         return counts;
     }
 
+    /** Size of the whole database on disk, for the status line. */
+    public long databaseBytes() {
+        return jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class);
+    }
+
     public long offProductCount() {
         Long count = jdbc.queryForObject("SELECT count(*) FROM nutri_bot.off_product", Long.class);
         return count == null ? 0 : count;

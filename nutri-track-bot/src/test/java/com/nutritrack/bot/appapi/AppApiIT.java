@@ -66,7 +66,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "bot.mode=none", "off.live.enabled=false",
-        "app-api.rate-limit.per-minute=6", "app-api.rate-limit.burst=25"})
+        "app-api.rate-limit.per-minute=6", "app-api.rate-limit.burst=25",
+        "app-api.status.min-supported-version-code=2", "app-api.status.latest-version-code=5"})
 @Import(TestTelegramConfig.class)
 class AppApiIT {
 
@@ -389,6 +390,18 @@ class AppApiIT {
         assertThat(response.getHeaders()).doesNotContainKey(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
     }
 
+    // ---- status -------------------------------------------------------------------------------------
+
+    @Test
+    void statusTellsTheSupportedVersionsAndHandsOutNothingElse() throws Exception {
+        ResponseEntity<String> response = get("/status");
+
+        assertThat(JSON.readTree(response.getBody())).isEqualTo(JSON.readTree(
+                "{\"minSupportedVersionCode\": 2, \"latestVersionCode\": 5, \"noticeKey\": null}"));
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=300, public");
+        assertThat(response.getHeaders()).doesNotContainKeys(HttpHeaders.SET_COOKIE, HttpHeaders.WWW_AUTHENTICATE);
+    }
+
     // ---- packs --------------------------------------------------------------------------------------
 
     @Test
@@ -478,10 +491,12 @@ class AppApiIT {
         assertThat(properties(schemas, "Error")).containsAll(
                 fieldNames(JSON.readTree(get("/barcodes/012345678905").getBody())));
 
+        assertThat(properties(schemas, "Status")).containsExactlyElementsOf(fieldNames(json(get("/status"))));
+
         String version = manifest.get("packs").get(0).get("version").asText();
         Map<String, Object> paths = (Map<String, Object>) openApi.get("paths");
         assertThat(paths).containsOnlyKeys(API + "/foods/search", API + "/foods/{id}", API + "/barcodes/{gtin}",
-                API + "/packs/manifest", API + "/packs/{name}/{version}.sqlite.gz");
+                API + "/packs/manifest", API + "/packs/{name}/{version}.sqlite.gz", API + "/status");
         for (String path : paths.keySet()) {
             String concrete = path.substring(API.length())
                     .replace("{id}", String.valueOf(dryBuckwheat)).replace("{gtin}", "041143051603")
