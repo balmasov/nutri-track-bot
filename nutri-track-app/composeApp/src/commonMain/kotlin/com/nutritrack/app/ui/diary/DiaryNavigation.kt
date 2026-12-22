@@ -27,6 +27,7 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.navigation.DiaryGraph
+import com.nutritrack.app.ui.navigation.leave
 import com.nutritrack.app.ui.onboarding.FirstRun
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.LiteOfferCard
@@ -70,7 +71,7 @@ fun NavGraphBuilder.diaryGraph(
     onEnterCookedWeight: (() -> Unit)? = null,
 ) {
     navigation<DiaryGraph>(startDestination = DiaryHome) {
-        composable<DiaryHome> {
+        composable<DiaryHome> { entry ->
             val app = LocalAppCore.current
             var selection by rememberSaveable { mutableIntStateOf(DiaryDay.FOLLOW_TODAY) }
             val today by rememberToday()
@@ -173,7 +174,7 @@ fun NavGraphBuilder.diaryGraph(
                 date = epochDayToDate(route.epochDay),
                 initialMeal = Meal.valueOf(route.meal),
                 openQuickAdd = route.quickAdd,
-                onDone = { navController.popBackStack() },
+                onDone = { navController.leave(entry) },
                 onScan = { meal -> navController.navigate(Scanner(route.epochDay, meal.name)) },
                 onOpenYield = { foodId -> navController.navigate(MyYieldOf(foodId)) },
             )
@@ -181,7 +182,7 @@ fun NavGraphBuilder.diaryGraph(
         composable<MyYieldOf> { entry ->
             MyYieldScreen(
                 foodId = entry.toRoute<MyYieldOf>().foodId,
-                onBack = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
+                onBack = { navController.leave(entry) },
             )
         }
         composable<Scanner> { entry ->
@@ -189,7 +190,7 @@ fun NavGraphBuilder.diaryGraph(
             ScannerScreen(
                 date = epochDayToDate(route.epochDay),
                 initialMeal = Meal.valueOf(route.meal),
-                onClose = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
+                onClose = { navController.leave(entry) },
             )
         }
     }

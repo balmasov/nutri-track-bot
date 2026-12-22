@@ -49,6 +49,7 @@ import com.nutritrack.app.ui.fooddb.foodDatabasesRowState
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.goals.GoalsScreen
 import com.nutritrack.app.ui.navigation.MoreGraph
+import com.nutritrack.app.ui.navigation.leave
 import com.nutritrack.app.ui.privacy.PrivacyScreen
 import com.nutritrack.app.ui.privacy.PrivacyState
 import com.nutritrack.app.ui.privacy.privacyRowState
@@ -134,36 +135,36 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
             )
         }
         coachScreens(navController, onFoodDatabases = { navController.navigate(FoodDatabases) })
-        composable<Reminders> { RemindersRoute(onBack = { navController.popBackStack() }) }
-        composable<Privacy> {
+        composable<Reminders> { entry -> RemindersRoute(onBack = { navController.leave(entry) }) }
+        composable<Privacy> { entry ->
             PrivacyRoute(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onCoach = { navController.navigate(CoachSettings) },
                 onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onBackup = { navController.navigate(Backup) },
             )
         }
-        composable<Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
-        composable<Goals> { GoalsScreen(onBack = { navController.popBackStack() }) }
-        composable<Backup> {
-            BackupRoute(onBack = { navController.popBackStack() }, onExport = { navController.navigate(ExportCsv) })
+        composable<Settings> { entry -> SettingsRoute(onBack = { navController.leave(entry) }) }
+        composable<Goals> { entry -> GoalsScreen(onBack = { navController.leave(entry) }) }
+        composable<Backup> { entry ->
+            BackupRoute(onBack = { navController.leave(entry) }, onExport = { navController.navigate(ExportCsv) })
         }
-        composable<ExportCsv> { ExportRoute(onBack = { navController.popBackStack() }) }
-        composable<About> {
+        composable<ExportCsv> { entry -> ExportRoute(onBack = { navController.leave(entry) }) }
+        composable<About> { entry ->
             AboutRoute(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onLicences = { navController.navigate(Licences) },
                 onCrashReport = { navController.navigate(CrashReportDestination) },
             )
         }
-        composable<Licences> {
-            LicencesRoute(onBack = { navController.popBackStack() }, onOpen = { navController.navigate(LicenceOf(it)) })
+        composable<Licences> { entry ->
+            LicencesRoute(onBack = { navController.leave(entry) }, onOpen = { navController.navigate(LicenceOf(it)) })
         }
-        composable<LicenceOf> { entry -> LicenceTextRoute(entry.toRoute<LicenceOf>().library, onBack = { navController.popBackStack() }) }
-        composable<CrashReportDestination> {
-            CrashReportRoute(LocalAppCore.current, onBack = { navController.popBackStack() })
+        composable<LicenceOf> { entry -> LicenceTextRoute(entry.toRoute<LicenceOf>().library, onBack = { navController.leave(entry) }) }
+        composable<CrashReportDestination> { entry ->
+            CrashReportRoute(LocalAppCore.current, onBack = { navController.leave(entry) })
         }
-        composable<FoodDatabases> { FoodDatabasesRoute(onBack = { navController.popBackStack() }) }
+        composable<FoodDatabases> { entry -> FoodDatabasesRoute(onBack = { navController.leave(entry) }) }
     }
 }
 
