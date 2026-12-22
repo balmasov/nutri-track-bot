@@ -226,7 +226,8 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
         val due = names.rows.entries
             .filter { (_, row) -> everything || (row.by_device == self && row.seq > afterSeq) }
             .filter { (key, _) -> historyFrom == null || (here[key]?.date ?: historyFrom) >= historyFrom }
-            .sortedWith(compareBy({ it.key.kind }, { it.value.stamp }, { it.key.uid }))
+            // In the order they have here: foods logged together keep their order on the other phone.
+            .sortedWith(compareBy({ it.key.kind }, { it.value.local_id }, { it.key.uid }))
             .mapNotNull { (key, row) ->
                 val data = here[key]?.data
                 if (row.deleted == 0L && data == null) null

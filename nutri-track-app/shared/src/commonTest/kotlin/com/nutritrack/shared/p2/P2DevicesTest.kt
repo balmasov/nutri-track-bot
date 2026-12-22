@@ -126,6 +126,33 @@ class P2DevicesTest {
     }
 
     @Test
+    fun theDiaryHasTheSameOrderOnBothPhones() = runTest {
+        val (old, new, third) = List(3) { phone() }
+        val rice = old.diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH).entries.single()
+        clock.advance(1.minutes)
+        // Logged together, like a copied meal: one instant for all of them.
+        val together = listOf(500.0, 100.0, 400.0, 200.0, 300.0)
+        together.forEach { old.eat(it) }
+        clock.advance(1.minutes)
+        new.eat(700.0)
+        clock.advance(1.minutes)
+        old.diary.logFood(Fixtures.BUCKWHEAT_DRY, 60.0, Meal.LUNCH)
+        link(old, new)
+        // Changed last, but still eaten first.
+        old.diary.changeGrams(rice.id, 200.0)
+        syncAll(old, new)
+        link(old, third, "Old phone")
+        syncAll(old, new, third)
+
+        val order = old.diary.day(today).map { it.kcal }
+        assertEquals(together + 700.0, order.subList(1, 7))
+        for (other in listOf(new, third)) {
+            assertEquals(order, other.diary.day(today).map { it.kcal })
+            assertEquals(old.diary.recent().map { it.description }, other.diary.recent().map { it.description })
+        }
+    }
+
+    @Test
     fun onlyChangesTravelAndNothingEchoes() = runTest {
         val (old, new) = phone() to phone()
         old.eat(450.0)
