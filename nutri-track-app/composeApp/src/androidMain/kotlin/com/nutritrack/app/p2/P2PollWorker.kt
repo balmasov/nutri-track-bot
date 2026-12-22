@@ -44,7 +44,7 @@ class P2PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val app = applicationContext as? AppCoreOwner ?: return Result.success()
         val core = app.appCore.core
         if (!core.p2.sync.wantsPolling()) return Result.success()
-        val report = core.p2.sync.poll()
+        val report = core.p2.poll()
         if (report.received > 0 || report.sent > 0) app.appCore.changed()
         return Result.success()
     }

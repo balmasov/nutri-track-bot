@@ -205,6 +205,12 @@ class P2Service(
      */
     suspend fun cleanUp() = devices.lifecycle.withLock { if (!devices.codeShown()) dropUnused() }
 
+    /**
+     * The app's regular poll. It may bring the news that the last other phone stopped its sync: then an identity that
+     * only the sync used goes at once, not at the next start.
+     */
+    suspend fun poll(): PollReport = sync.poll().also { cleanUp() }
+
     private suspend fun dropUnused() {
         // While the note that this phone was removed is on the screen, it stays (it goes with the identity).
         if (usedForSyncOnly() && !devices.linked() && devices.removedAt() == null) everythingOff()

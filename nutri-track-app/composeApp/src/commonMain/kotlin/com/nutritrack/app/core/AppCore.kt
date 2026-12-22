@@ -139,7 +139,7 @@ class AppCore(
      */
     fun pollRelay() {
         scope.launch {
-            val report = withContext(Dispatchers.Default) { core.p2.sync.poll() }
+            val report = withContext(Dispatchers.Default) { core.p2.poll() }
             if (!report.skipped && (report.received > 0 || report.sent > 0)) changed() else refreshP2()
         }
     }

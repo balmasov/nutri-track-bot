@@ -330,6 +330,24 @@ class P2DeviceLifecycleTest {
     }
 
     @Test
+    fun whenTheLastOtherPhoneStopsTheIdentityGoesToo() = runTest {
+        val (a, b) = phone() to phone()
+        a.eat(450.0)
+        link(a, b)
+        syncAll(a, b)
+        b.p2.stopDeviceSync()
+        a.p2.poll()
+        assertFalse(a.p2.devices.linked())
+        assertNull(a.p2.identity.state())
+        assertTrue(relay.devices.isEmpty(), "the server knows neither phone")
+        assertEquals(listOf(450.0), a.kcal())
+        // The next time both start from nothing, and nothing doubles.
+        link(a, b)
+        syncAll(a, b)
+        assertEquals(listOf(450.0), b.kcal())
+    }
+
+    @Test
     fun aPhoneRemovedWithoutAConnectionIsToldLater() = runTest {
         val (a, b) = phone() to phone()
         link(a, b)

@@ -457,8 +457,8 @@ all phones, because the tables themselves have only local ids. It is in the back
 - **Independent of coach features:** `p2_identity.sync_only` marks an identity that only the sync uses. The coach screens
   treat it as none (nothing asks to "finish the setup"); turning coach features on, or accepting an invite, clears the
   mark. Turning coach features off or leaving the coach while phones are linked tells and forgets the contacts and sets the
-  mark: the ID stays, because the other phones know this one by it. When the last phone is removed, an identity that only
-  the sync used goes as well.
+  mark: the ID stays, because the other phones know this one by it. When the last phone is removed, or stops
+  its own sync (`P2Service.poll` looks after each regular poll), an identity that only the sync used goes as well.
 - A phone whose identity is gone on the relay (`unknown_recipient`) is shown as "No longer reachable" until removed.
 - After a restore without the keys the linked phones are forgotten and the screen says to link again; the uids in the
   backup make sure that this doubles nothing.
