@@ -112,12 +112,15 @@ internal fun LinkPhoneFlow(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var step by remember { mutableStateOf<LinkPhoneUi?>(null) }
     var code by remember { mutableStateOf<LinkCode?>(null) }
+    // Passed since the app was last left. Every way to the scanner asks for it, also the one after a failed link.
+    var unlocked by remember { mutableStateOf(false) }
     // The camera sends the same code with every frame: each is looked at once.
     var reading by remember { mutableStateOf<String?>(null) }
     // Saved: the system's lock screen may rebuild this one, which must not ask a second time over the first.
     var asked by rememberSaveable { mutableStateOf(false) }
-    val lock = rememberScreenLock(stringResource(Res.string.linkphone_title), stringResource(Res.string.linkphone_lock_prompt)) { unlocked ->
-        if (unlocked) {
+    val lock = rememberScreenLock(stringResource(Res.string.linkphone_title), stringResource(Res.string.linkphone_lock_prompt)) { passed ->
+        unlocked = passed
+        if (passed) {
             reading = null
             step = LinkPhoneUi.Scan()
         } else {
@@ -132,9 +135,10 @@ internal fun LinkPhoneFlow(
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            // The app was left before anything was linked: whoever comes back is asked again.
-            val open = step is LinkPhoneUi.Scan || step is LinkPhoneUi.Names || step is LinkPhoneUi.Gone || step is LinkPhoneUi.Failed
-            if (event == Lifecycle.Event.ON_STOP && open) {
+            if (event != Lifecycle.Event.ON_STOP) return@LifecycleEventObserver
+            // The app was left: whoever comes back is asked again. A link that was confirmed before goes on.
+            unlocked = false
+            if (step is LinkPhoneUi.Scan || step is LinkPhoneUi.Names || step is LinkPhoneUi.Gone || step is LinkPhoneUi.Failed) {
                 step = null
                 code = null
             }
@@ -143,6 +147,12 @@ internal fun LinkPhoneFlow(
         onDispose { lifecycle.removeObserver(observer) }
     }
     OnLeave(linker::left)
+
+    fun scan() {
+        code = null
+        reading = null
+        step = if (unlocked) LinkPhoneUi.Scan() else null
+    }
 
     fun read(text: String?) {
         if (text == null || text == reading || step !is LinkPhoneUi.Scan) return
@@ -186,11 +196,7 @@ internal fun LinkPhoneFlow(
         onUnlock = lock::ask,
         onSecuritySettings = lock::openSettings,
         onLink = ::link,
-        onScanAgain = {
-            code = null
-            reading = null
-            step = LinkPhoneUi.Scan()
-        },
+        onScanAgain = ::scan,
         onFoodDatabases = onFoodDatabases,
         onDone = onBack,
         permission = rememberCameraPermission(),

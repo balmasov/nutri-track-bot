@@ -59,6 +59,7 @@ class LinkPhoneFlowTest {
     private var linked: P2Devices.Linked = P2Devices.Linked.Done
     private var answers = true
     private var gate: CompletableDeferred<Unit>? = null
+    private var linking: CompletableDeferred<Unit>? = null
     private var asked: NewPhone? = null
     private var scans = 0
     private var backs = 0
@@ -67,7 +68,11 @@ class LinkPhoneFlowTest {
     private val linker = object : PhoneLinker {
         override val scope = CoroutineScope(Dispatchers.Main)
         override suspend fun scanned(text: String) = found.also { scans++ }
-        override suspend fun link(code: LinkCode, phone: NewPhone) = linked.also { asked = phone }
+        override suspend fun link(code: LinkCode, phone: NewPhone): P2Devices.Linked {
+            asked = phone
+            linking?.await()
+            return linked
+        }
         override suspend fun answered(code: LinkCode): Boolean {
             gate?.await()
             return answers
@@ -212,6 +217,28 @@ class LinkPhoneFlowTest {
         lockScreen(unlocked = true)
         scan()
         compose.onNodeWithText("New phone").assertExists()
+    }
+
+    /** The link fails while nobody looks: "Scan again" is no way past the lock. */
+    @Test
+    fun afterAFailureInTheBackgroundScanningAgainAsksForTheLock() {
+        linked = P2Devices.Linked.Gone
+        linking = CompletableDeferred()
+        show()
+        lockScreen(unlocked = true)
+        scan()
+        compose.onNodeWithText("New phone").performTextInput("Tablet")
+        click("Link")
+        text("Linking…")
+        leaveTheApp()
+        linking!!.complete(Unit)
+        compose.waitForIdle()
+        text("The other phone has closed its code")
+        click("Scan again")
+        camera(false)
+        click("Confirm with the screen lock")
+        lockScreen(unlocked = true)
+        camera(true)
     }
 
     private fun leaveTheApp() {
