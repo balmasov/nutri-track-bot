@@ -1,6 +1,186 @@
 # S4-01 notes: coach and student (P2), end-to-end encrypted
 
-## Morning summary (2026-12-18)
+## Morning summary (2026-12-22)
+
+**The machine is clean, hand tests 1–20 passed except the real-camera part of test 9, which needs your hand. One bug
+was found and fixed with a test, and CI is green on all ten PRs.** Test 20 ran on emulators only. Nothing was merged,
+nothing was pushed to `master` or `mobile-app`, nothing was posted outside GitHub. Free space on C: went from 120 GB to
+570 GB, most of it through your other session (below).
+
+**Please look at these first:**
+
+1. **I opened one of your SMS threads by accident.** A tap at the left edge of the phone's screen landed on the
+   floating chat bubble of Messages. Nothing was typed or sent, I went back at once and deleted that screenshot, but
+   the thread may now be marked as read. After that my script refused to tap near the bubble or in any other app.
+2. **Two things need your hand** (test 9): scan the invite QR code with a real phone camera, and with the phone's own
+   camera app.
+3. **One test food stays in the phone's food cache:** "Oats, dry" (id 880000001, from my local test server). The app
+   has no way to remove a cached food, and I did not edit the phone's database by hand. The database also keeps one
+   undone test meal and one withdrawn test plan, which the app does not show. Your 25 diary entries are unchanged.
+4. **Two of the 12 words** of the phone's test phrase were printed once in my session's own output. They are not in the
+   notes, the repo or a screenshot. That identity was deleted when coach features were turned off, so the phrase is
+   worthless now.
+5. **The phone keeps the #60 debug build** with database schema 12, as planned. It talks to `http://localhost:8080`,
+   so online search does nothing without the local server.
+
+### Clean-up
+
+Free space on C:
+
+| When | Free |
+|---|---|
+| Dec 18 (last run) | 0.25 GB |
+| Dec 22, before this run | 120 GB |
+| After the clean-up (07:58, both sessions) | 485.8 GB |
+| After my part of the clean-up | 507 GB |
+| End of the run | 569.6 GB |
+
+This is far above 40 GB, so nothing more has to go. What else could go is listed below the table.
+
+**Done by this run:**
+
+| Path | Before | After | What |
+|---|---|---|---|
+| `~\.android\avd\Pixel_API_26.avd` | 12.80 GB | 0 | AVD deleted |
+| `~\.android\avd\Pixel_API_31.avd` | 13.48 GB | 0 | AVD deleted |
+| `~\.android\avd\Pixel_7_API_35.avd` | 6.54 GB | 0.02 GB | Snapshot removed, data wiped again at the end; kept for the coach |
+| `~\.android\avd\Student_API_35.avd` | – | 0.02 GB | New, for the student, from the same API 35 image; wiped at the end, and it still boots |
+| `Sdk\system-images\android-26` | 3.14 GB | 0 | Deleted |
+| `Sdk\system-images\android-31` | 4.22 GB | 0 | Deleted |
+| `Sdk\system-images\android-35` | 3.50 GB | 3.50 GB | Kept (the one x86_64 image) |
+| 10 merged worktrees `nutri-track-bot-*` (s2-01 to s2-04, s3-01, s3-01-server, s3-02, stage1, ui-foundation, ux) | 1.75 GB | 0 | `git worktree remove`; every commit is merged |
+| `~\.gradle` 8.14.3: cache and distribution | 0.43 GB | 0 | Deleted, with the daemon logs of eight old versions |
+| Build outputs in the three nutri-track-bot checkouts | 0.65 GB | 0.19 GB | Deleted, again at the end |
+| Docker: this run's container, image and volume, then `docker system prune -af --volumes` | 8.98 GB | 0.07 GB | Removed, the Testcontainers images too; then `docker-desktop-data` was reset and Docker started again. It is empty |
+
+**Done by your other session, "Docker full cleanup", at the same time** (its own numbers; you had asked it for these,
+I did not do them):
+
+| What | Freed |
+|---|---|
+| Docker: 19 containers, 84 images, 274 volumes, build cache, then `docker-desktop-data` unregistered | 167 GB |
+| Clipchamp data reset | 128.6 GB |
+| 4 VirtualBox VMs | about 99 GB |
+| WSL Ubuntu unregistered (SSH keys and matrix inventory saved in `~\ubuntu-backup`) | 45.5 GB |
+| `%TEMP%` files older than 2 days | about 12 GB |
+| Ollama | about 9.4 GB |
+| Vagrant `.vagrant.d` | 6.6 GB |
+
+Free space rose by about 40 GB more while I was testing. I did not do that. That session had said it would turn
+hibernation off and remove old worktrees of your work projects, and hibernation is off now.
+
+**What else could go** (listed only, not touched): JetBrains caches and settings 17.1 GB (`AppData\Local` and
+`Roaming`), `.gradle` 8.6 GB (two versions are in use), npm cache 3.3 GB, `.jdks` 2.6 GB, Playwright browsers
+1.6 GB, pip 1.1 GB, NuGet 1.1 GB, `.m2` 1.1 GB, uv 1.0 GB, and the worktrees of your work projects.
+
+**Kept for you in `myAPP\kept\`:** the phone's in-app backup and a raw copy of its app data (`phone-backup-2026-12-22`),
+and `UX-FOUNDATION-from-nutri-track-bot-ux.md`, an untracked file from a removed worktree that differs from the tracked
+one. The same in-app backup is also in the phone's Downloads (`nutritrack-backup-2026-12-22.json`).
+
+Commit `03b7eb0` ("Add the Android app …") in the main checkout, branch `claude/project-thread-8lvlwd`, exists only on
+this machine. I left it alone.
+
+### Hand tests
+
+Phone = Pixel 10 (your diary, upgraded in place from app 0.1), the other person = an API 35 emulator. Roles were
+switched once. Screenshots: `docs/screenshots/stage4/p9-*.png`. On phone shots the status bar is cropped, and the grey
+box covers the chat bubble.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Backup, then `install -r` | Pass. Schema 8 → 12, integrity ok, all tables kept their rows |
+| 2 | Turn on, 12 words, name | Pass |
+| 3 | Screenshot of the phrase, recent apps | Pass: black, and blank in recent apps |
+| 4 | Copy the phrase | Pass: preview shows dots; still there after 14 s, gone after 68 s |
+| 5 | Save as file | Pass: 12 words in the file; the file was deleted |
+| 6 | Only offline | Pass: banner, turning off refused with the reason |
+| 7 | 200 % font, English, settings | Pass |
+| 8 | Invite with QR code and link | Pass |
+| 9 | Scan the QR code | Pass with an emulator's virtual camera. **Not run: a real camera, and the phone's own camera app** |
+| 10 | Daily totals and the preview | Pass: the coach sees totals only |
+| 11 | Change, stop, share again, leave | Pass: the coach's list follows each |
+| 12 | Remove a student, cancel an invite, share sheet | Pass; the share sheet was closed, nothing sent |
+| 13 | "No entries for 2+ days" | Pass. The rule counts from the last entry, so I logged one meal three days back instead of changing a clock |
+| 14 | A meal arrives within seconds | Pass |
+| 15 | New plan, targets, copy day, send | Pass: "waiting", then "received" |
+| 16 | Ate as planned, edit, skip, undo, goals | Pass |
+| 17 | Edit a sent plan, template, delete a draft | Pass |
+| 18 | 200 % font, English, plan screens | Pass |
+| 19 | "Invite again" hint | Pass (read, not tapped) |
+| 20 | Move to a new phone | Pass, **on emulators only**, so your diary was not copied to another device |
+| 21 | Withdraw and send again | Pass |
+| – | Roles switched: phone as student | Pass, with one bug (below) |
+
+**The emulator flow with the final #60 code** also passed: a moved identity with a plan sent in between (the plan
+arrived after the claim), withdraw and send again, and the copied phrase cleared at the next start after the app was
+killed 0.7 s after Copy.
+
+### Fixed
+
+- **An old coach's plan was shown as the new coach's** (#60,
+  [`8d9665a`](https://github.com/balmasov/nutri-track-bot/commit/8d9665a)). After you leave one coach and accept
+  another, "Plan from your coach" still showed the first coach's plan. The card now shows only the current coach's
+  plan. A plan you already received stays in your diary, as designed.
+  - Test: `P2PlansTest.aPlanOfTheCoachTheStudentLeftStaysInTheDiaryButIsNotTheNewCoachsPlan`. It failed before the fix.
+  - Rechecked on the phone with the fixed build: the old plan is gone from the card, and on the emulator the current
+    coach's plan shows. Screenshots `p9-fix-old-coach-plan-*.png`.
+- Nothing failed on the server, so #52 has no new commit.
+
+**Not fixed, your call** (both work as built, but read oddly):
+
+- The diary asks "Want a daily calorie goal?" even on days when a coach's plan already sets the target.
+- Deleting a plan template happens at once, without a question or an Undo. Deleting a draft asks first.
+
+### CI
+
+| PR | State | Head |
+|---|---|---|
+| #52 | green (`mvn verify` with all ITs, Mini App) | `043fbae` |
+| #51, #53, #54, #55, #56, #57, #58, #59 | green, unchanged by this run | `47ece2f`, `a552904`, `ed38e67`, `faa120a`, `098d512`, `a6c8b69`, `f618349`, `d31c350` |
+| #60 | green on the fix `8d9665a`, on the second attempt | `8d9665a`, then this notes commit |
+
+The first attempt on `8d9665a` failed before it compiled anything: the runner could not download the SQLDelight plugin.
+The same job passed when it was run again. All ten PRs are open and mergeable.
+
+Locally the app's CI set passed too: 492 shared tests, this time with `RealRelayTest` (Docker works again), and 272
+host tests, 0 failures, 0 skipped.
+
+### Settings, changed and restored
+
+| Where | Setting | During the run | Now |
+|---|---|---|---|
+| Phone | Font size | 200 % for tests 7 and 18 | 100 %, restored |
+| Phone | Food databases | Only offline for test 6 | Online search, restored |
+| Phone | Coach features | On, name "Coach" | Off, as before. The test student, plan and template were deleted first |
+| Phone | `adb reverse` on port 8080 | On | Removed, restored |
+| Phone | Test meal | One, logged with "Ate as planned" | Undone; your 25 entries are the same as before |
+| Windows | Emulator clipboard sharing | Off | On (`true`), restored |
+
+How the clipboard sharing was turned off: registry value `clipboardSharing` in
+`HKCU\Software\Android Open Source Project\Emulator\set`, set to `false` before the emulators started.
+
+### Decided in this run
+
+46. **The "new phone" of the moved-identity check.** Decided: a second Android user on Anna's emulator, because a third
+    emulator would have left under 3 GB of memory. It is a separate installation with its own data. Confirm or change.
+47. **The local Postgres.** Decided: plain `docker run` instead of the repo's compose file, because that file fails on
+    this machine's Compose 2.23.3. Confirm or change.
+48. **Gradle 9.4.1 stays.** Decided: keep it next to 9.9.3, because about 90 of your work checkouts use it. Confirm or
+    change.
+49. **Test foods.** Decided: four foods with ids 880000001–880000004 in the local test database only, because it has no
+    food data. One of them reached the phone's cache (see above). Confirm or change.
+50. **Plans of a former coach.** Decided: they stay in the diary and leave only the "Plan from your coach" card, because
+    a received plan is part of the student's record. Confirm or change.
+
+### Merge steps for you
+
+Use **"Create a merge commit"** everywhere, not squash.
+
+1. **You merge #52 → `master`** (bypass). A push to `master` deploys nothing yet, because the deploy secrets are not set.
+2. **Tell me, and I do the rest in order, with merge commits:** `master` → `mobile-app`, then #51, #53, #54, #55, #56,
+   #57, #58, #59, #60. Each one gets its base changed to `mobile-app`, and I wait for its CI before merging.
+
+## Earlier summary (2026-12-18)
 
 **Everything on the re-check list is fixed, with tests, and CI is green on #52 and #60. Hand tests 1–20 were not run,
 because the phone is locked again.** Nothing was merged, nothing was installed or changed on the phone, nothing was
@@ -279,6 +459,8 @@ Part 7, restore on a new installation, **emulators only** (the phone's app was n
 Screenshots: `docs/screenshots/stage4/p7-*.png` (none shows phrase words; the phrase screen blocks screenshots).
 
 ### Hand tests for you
+
+Run on 2026-12-22; results are in the morning summary at the top. Still open: the real camera in test 9.
 
 1. **Phone, before anything else:** open the app, More → Backup and export → make a backup to a file. Then install the
    debug build from the last PR with `adb install -r` (never uninstall; never clear data).
@@ -627,7 +809,7 @@ Findings of the review comments on #52 and #53, fixed as the owner asked. Questi
 
 ### Re-check of the review: what was left (#52 `c0ad175`, `a044abf`, `043fbae`; #60 `361c3b1`, `1f17013`, `4cea7b8`)
 
-See the morning summary of 2026-12-18 for what changed and the checks. Notes from the work:
+See the earlier summary of 2026-12-18 for what changed and the checks. Notes from the work:
 - The failing-message rule needs a per-message count that survives the app being killed between polls, so it is a
   table (`p2_failing`, keyed by the relay's message id, pruned with the processed ids), not a counter in memory.
   `IllegalArgumentException` is the "invalid body" signal: kotlinx `SerializationException` is one, and so is
