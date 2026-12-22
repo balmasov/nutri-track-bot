@@ -4,3 +4,8 @@ build/
 local.properties
 *.iml
 .idea/
+
+# Signing keys never belong here (README "Release build")
+*.jks
+*.keystore
+*.p12

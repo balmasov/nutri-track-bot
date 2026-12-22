@@ -45,6 +45,8 @@ class AppCore(
     val debugTools: DebugTools? = null,
     /** The periodic relay poll of coach features (Android: WorkManager). */
     val p2Polling: P2Polling = P2Polling.None,
+    /** `versionName` of the build, for More and About (version.properties). */
+    val appVersion: String = "",
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

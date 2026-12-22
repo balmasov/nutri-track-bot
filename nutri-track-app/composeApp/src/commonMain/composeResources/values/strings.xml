@@ -206,8 +206,6 @@
     <string name="about_source">Source code</string>
     <string name="about_free">Everything in the app is free. There is no account and no subscription.</string>
     <string name="about_not_medical">NutriTrack is not a medical device. It does not diagnose, treat or give medical advice. For advice about your diet, talk to a doctor or a registered dietitian.</string>
-    <string name="about_pad_texts">Pad texts (debug build)</string>
-    <string name="about_pad_texts_note">Every text in brackets and as long as a translation can get, to check layouts for long languages. Texts without brackets do not come from the string resources.</string>
 
     <!-- Goals (UX 3.6) -->
     <string name="goals_title">Daily goals</string>
