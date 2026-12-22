@@ -11,11 +11,14 @@ import com.nutritrack.shared.p2.identity.P2Keys
 import com.nutritrack.shared.p2.identity.PublicKeys
 import com.nutritrack.shared.p2.relay.RelayRefused
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -87,12 +90,27 @@ class P2Devices internal constructor(
     /** When another phone removed this one from the list, until [dismissRemoved]. */
     fun removedAt(): Long? = d.syncState().executeAsOneOrNull()?.removed_at
 
-    fun dismissRemoved() = d.setRemovedAt(null)
+    /** [P2Service.dismissRemoved] also cleans up the identity. */
+    internal fun dismissRemoved() = d.setRemovedAt(null)
+
+    /** This phone was restored from a backup without its keys: its phones have to be linked again (§7.5). */
+    fun linkLost(): Boolean = !linked() && removedAt() == null && ownName() != null
+
+    fun dismissLinkLost() {
+        if (linkLost()) d.wipeSyncState()
+    }
+
+    /**
+     * Held while an identity is made for device sync or deleted ([P2Service]), so that leaving the code screen while
+     * the code is still being made, or a clean-up at start, never deletes an identity that is about to be used.
+     */
+    internal val lifecycle = Mutex()
 
     // the new phone ----------------------------------------------------------------------------------------------
 
     private class Shown(val code: LinkCode, val until: Long)
 
+    @Volatile
     private var shown: Shown? = null
 
     sealed interface Code {
@@ -106,8 +124,8 @@ class P2Devices internal constructor(
      * "Show a code on this phone": makes this phone's identity if it has none and registers it with the relay, so that
      * the other phone's offer can reach it. The code is good for [CODE_LIFETIME] and for one phone.
      */
-    suspend fun showCode(): Code {
-        val keys = identity.ensure(null) ?: return Code.Failed(RelayProblem.REFUSED)
+    suspend fun showCode(): Code = lifecycle.withLock {
+        val keys = identity.ensure(null, forSync = true) ?: return Code.Failed(RelayProblem.REFUSED)
         try {
             sync.authed { _, _ -> }
         } catch (e: CancellationException) {
@@ -119,7 +137,7 @@ class P2Devices internal constructor(
         val until = clock.now().toEpochMilliseconds() + CODE_LIFETIME.inWholeMilliseconds
         val code = LinkCode.create(keys.public)
         shown = Shown(code, until)
-        return Code.Ready(code.text, until)
+        Code.Ready(code.text, until)
     }
 
     /** The screen was left: the code is worth nothing from now on. */
@@ -175,9 +193,10 @@ class P2Devices internal constructor(
      * [historyFrom]: null for the whole diary, else the first day that is synced. When the offer does not reach the
      * relay, nothing stays behind.
      */
-    suspend fun link(code: LinkCode, name: String, ownName: String, historyFrom: LocalDate?): Linked {
+    suspend fun link(code: LinkCode, name: String, ownName: String, historyFrom: LocalDate?): Linked = lifecycle.withLock {
         val hadIdentity = identity.state() != null
-        val keys = identity.ensure(null) ?: return Linked.Failed(RelayProblem.REFUSED)
+        val before = d.syncState().executeAsOneOrNull()
+        val keys = identity.ensure(null, forSync = true) ?: return Linked.Failed(RelayProblem.REFUSED)
         val id = code.keys.deviceId
         val now = clock.now().toEpochMilliseconds()
         val others = devices().filter { it.deviceId != id }
@@ -196,18 +215,42 @@ class P2Devices internal constructor(
         val waiting = q.outboxOf(id).executeAsList().any { it == MessageType.LINK_OFFER }
         val gone = device(id)?.reachable != true
         if (waiting || gone) {
-            forgetDevice(id)
-            if (!hadIdentity && !linked()) identity.forget().also { sync.forgetSession() }
+            db.transaction {
+                q.deleteOutboxFor(id)
+                d.deleteDevice(id)
+                d.setOwnName(before?.own_name)
+                d.setRemovedAt(before?.removed_at)
+            }
+            if (!hadIdentity && !linked()) dropNewIdentity()
             return if (gone) Linked.Gone else Linked.Failed(report.problem())
         }
         val added = DeviceAddedBody(device(id)!!.toBody(), historyFrom?.toString())
         others.filter { it.reachable }.forEach { send(keys, it, MessageType.DEVICE_ADDED, DeviceAddedBody.serializer(), added) }
         if (others.isNotEmpty()) sync.poll()
-        return Linked.Done
+        Linked.Done
     }
 
-    /** Removes another phone: it and the others are told, and nothing goes to it any more. What it has stays on it. */
-    suspend fun remove(deviceId: String) {
+    /** Nobody knows the identity made for a link that failed. Its id is deleted on the server too, if it got there. */
+    private suspend fun dropNewIdentity() = sync.betweenPolls {
+        if (identity.state()?.registered == true) {
+            try {
+                sync.authed { api, token -> api.deleteMe(token) }
+            } catch (e: RemoteException) {
+                // Not reachable: an id that never comes back is deleted there after a while.
+            } catch (e: RelayRefused) {
+                // The same.
+            }
+        }
+        identity.forget()
+        sync.installation.reset()
+        sync.forgetSession()
+    }
+
+    /**
+     * Removes another phone: it and the others are told, and nothing goes to it any more. What it has stays on it.
+     * The screens call [P2Service.removeDevice], which also cleans up after the last one.
+     */
+    internal suspend fun remove(deviceId: String) {
         val keys = identity.keys()
         if (keys != null) {
             val body = DeviceRemovedBody(deviceId)
@@ -215,7 +258,7 @@ class P2Devices internal constructor(
             q.deleteOutboxFor(deviceId)
             devices().filter { it.reachable }.forEach { send(keys, it, MessageType.DEVICE_REMOVED, DeviceRemovedBody.serializer(), body) }
         }
-        d.deleteDevice(deviceId)
+        forgetDevice(deviceId, keepWaiting = true)
         sync.poll()
     }
 
@@ -223,13 +266,15 @@ class P2Devices internal constructor(
         device(deviceId)?.let { d.renameDevice(name.clean(), deviceId) }
     }
 
-    /** "Stop syncing this phone": the others drop it; the diary stays here. The caller cleans up the identity. */
-    internal suspend fun leave() {
-        val keys = identity.keys()
-        if (keys != null) {
-            val body = DeviceRemovedBody(keys.deviceId)
-            devices().filter { it.reachable }.forEach { send(keys, it, MessageType.DEVICE_REMOVED, DeviceRemovedBody.serializer(), body) }
-        }
+    /**
+     * "Stop syncing this phone": the others drop it; the diary stays here. The caller cleans up the identity.
+     *
+     * @return the ids of the messages that say so, still in the outbox
+     */
+    internal suspend fun leave(): List<String> {
+        val keys = identity.keys() ?: return emptyList()
+        val body = DeviceRemovedBody(keys.deviceId)
+        return devices().filter { it.reachable }.map { send(keys, it, MessageType.DEVICE_REMOVED, DeviceRemovedBody.serializer(), body) }
     }
 
     /** This phone may have missed messages (a restore, a claim): every linked phone is asked for all of its rows. */
@@ -240,12 +285,14 @@ class P2Devices internal constructor(
         devices().forEach { d.sendEverything(it.deviceId) }
     }
 
-    /** Forgets the linked phones and what was synced with them; the diary stays. */
+    /**
+     * Forgets the linked phones; the diary stays. The names of the rows (`sync_row`) stay too: the other phones know
+     * the rows by them, so nothing doubles when the phones are linked again.
+     */
     internal fun forgetAll() {
         shown = null
         db.transaction {
             d.deleteAllDevices()
-            d.wipeSyncRows()
             d.wipeSyncState()
         }
     }
@@ -284,12 +331,11 @@ class P2Devices internal constructor(
         if (linked()) d.setPolledAt(clock.now().toEpochMilliseconds())
     }
 
-    private fun <T> send(keys: P2Keys, to: LinkedDevice, type: String, serializer: KSerializer<T>, body: T) =
+    private fun <T> send(keys: P2Keys, to: LinkedDevice, type: String, serializer: KSerializer<T>, body: T): String =
         send(keys, to.deviceId, to.keys, type, serializer, body)
 
-    private fun <T> send(keys: P2Keys, id: String, to: PublicKeys, type: String, serializer: KSerializer<T>, body: T) {
+    private fun <T> send(keys: P2Keys, id: String, to: PublicKeys, type: String, serializer: KSerializer<T>, body: T): String =
         sync.enqueue(keys, id, to, type, Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject)
-    }
 
     private fun send(keys: P2Keys, to: LinkedDevice, type: String, body: JsonObject) {
         sync.enqueue(keys, to.deviceId, to.keys, type, body)
@@ -330,8 +376,10 @@ class P2Devices internal constructor(
         d.setOwnName(body.yourName.clean())
         d.setRemovedAt(null)
         d.setPolledAt(now)
-        put(m.plain.from, body.name.clean(), sender, minOf(now, m.plain.sent), from, everything = false)
-        for (other in body.devices.take(MAX_OTHERS - 1)) add(other, from, m.keys.deviceId)
+        // Rows of a phone that is gone, or of this one before it was removed, are here and with nobody else: they go too.
+        val everything = d.rowsOfOthers(m.keys.deviceId).executeAsOne()
+        put(m.plain.from, body.name.clean(), sender, minOf(now, m.plain.sent), from, everything)
+        for (other in body.devices.take(MAX_OTHERS - 1)) add(other, from, m.keys.deviceId, everything)
         sync.enqueue(m.keys, m.plain.from, sender, MessageType.LINK_DONE, JsonObject(emptyMap()))
         queueChanged(m.keys)
     }
@@ -340,15 +388,15 @@ class P2Devices internal constructor(
         if (m.device == null) return
         val body = m.body(DeviceAddedBody.serializer())
         if (devices().size >= MAX_OTHERS) return
-        add(body.device, body.historyFrom?.let { LocalDate.parse(it).toString() }, m.keys.deviceId)
+        add(body.device, body.historyFrom?.let { LocalDate.parse(it).toString() }, m.keys.deviceId, everything = false)
         queueChanged(m.keys)
     }
 
     /** A phone that a linked phone vouches for; its id must be the one of its keys, and it is nobody known here. */
-    private fun add(other: DeviceBody, historyFrom: String?, self: String) {
+    private fun add(other: DeviceBody, historyFrom: String?, self: String, everything: Boolean) {
         val keys = PublicKeys(B64.decode(other.signKey), B64.decode(other.boxKey))
         if (keys.deviceId != other.id || other.id == self || device(other.id) != null || sync.contact(other.id) != null) return
-        put(other.id, other.name.clean(), keys, minOf(other.added, clock.now().toEpochMilliseconds()), historyFrom, everything = false)
+        put(other.id, other.name.clean(), keys, minOf(other.added, clock.now().toEpochMilliseconds()), historyFrom, everything)
     }
 
     private fun onRemoved(m: Incoming) {
@@ -362,9 +410,11 @@ class P2Devices internal constructor(
         d.setRemovedAt(clock.now().toEpochMilliseconds())
     }
 
-    private fun forgetDevice(id: String) = db.transaction {
-        q.deleteOutboxFor(id)
+    /** [keepWaiting]: what waits for it in the outbox still goes (the message that it was removed). */
+    private fun forgetDevice(id: String, keepWaiting: Boolean = false) = db.transaction {
+        if (!keepWaiting) q.deleteOutboxFor(id)
         d.deleteDevice(id)
+        if (!linked()) d.wipeSyncState()
     }
 
     private fun put(id: String, name: String, keys: PublicKeys, since: Long, historyFrom: String?, everything: Boolean) = d.putDevice(

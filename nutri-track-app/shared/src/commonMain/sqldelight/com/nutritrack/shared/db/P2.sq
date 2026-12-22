@@ -1,8 +1,10 @@
 -- Coach and student (P2, docs/p2/P2-DESIGN.md §6). Added in schema 9 (migrations/8.sqm). The seed is not here: it is
 -- in the platform's protected storage (SeedVault), so no backup holds it.
 
--- This installation's identity: the public half only. One row while coach features or a coach connection exist.
+-- This installation's identity: the public half only. One row while coach features, a coach connection or device sync
+-- (§7) exist.
 -- keys_missing = 1: restored from a backup without the recovery phrase; the identity cannot be used.
+-- sync_only = 1: only device sync uses it (schema 14); nothing of coach features was ever started, or it was turned off.
 CREATE TABLE p2_identity (
     id                  INTEGER PRIMARY KEY CHECK (id = 1),
     device_id           TEXT    NOT NULL,
@@ -15,7 +17,8 @@ CREATE TABLE p2_identity (
     phrase_confirmed_at INTEGER,
     phrase_recheck_at   INTEGER,
     phrase_recheck_on   INTEGER NOT NULL DEFAULT 1 CHECK (phrase_recheck_on IN (0, 1)),
-    keys_missing        INTEGER NOT NULL DEFAULT 0 CHECK (keys_missing IN (0, 1))
+    keys_missing        INTEGER NOT NULL DEFAULT 0 CHECK (keys_missing IN (0, 1)),
+    sync_only           INTEGER NOT NULL DEFAULT 0
 );
 
 -- Students (on a coach's phone) and the coach (on a student's phone), with their pinned public keys.
@@ -224,6 +227,16 @@ UPDATE p2_identity SET phrase_recheck_on = ? WHERE id = 1;
 setKeysMissing:
 UPDATE p2_identity SET keys_missing = ? WHERE id = 1;
 
+-- Coach features or a coach connection start with an identity that was made for device sync: it is theirs from now on.
+useForCoaching:
+UPDATE p2_identity SET sync_only = 0, created_at = :now WHERE id = 1 AND sync_only = 1;
+
+-- Only device sync is left: nothing of the coach features stays in the row.
+keepForSync:
+UPDATE p2_identity SET sync_only = 1, coach_mode = 0, display_name = NULL, phrase_confirmed_at = NULL, phrase_recheck_at = NULL,
+    phrase_recheck_on = 1
+WHERE id = 1;
+
 deleteIdentity:
 DELETE FROM p2_identity;
 
@@ -318,6 +331,16 @@ SELECT type FROM p2_outbox WHERE recipient = ? ORDER BY created_at;
 
 deleteOutboxFor:
 DELETE FROM p2_outbox WHERE recipient = ?;
+
+waitingMessages:
+SELECT message_id FROM p2_outbox;
+
+deleteMessage:
+DELETE FROM p2_outbox WHERE message_id = ?;
+
+-- What waits after a failed attempt is tried at the next poll, not later.
+outboxDueNow:
+UPDATE p2_outbox SET next_attempt_at = 0;
 
 clearOutbox:
 DELETE FROM p2_outbox;

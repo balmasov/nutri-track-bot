@@ -290,6 +290,9 @@ class P2Sync(
 
     fun forgetSession() = session?.forget()
 
+    /** Runs [block] between two polls: a poll that is under way cannot register an identity again that [block] deletes. */
+    internal suspend fun <T> betweenPolls(block: suspend () -> T): T = pollLock.withLock { block() }
+
     /**
      * Sends what is due in the outbox, then reads and processes the mailbox until it is empty. Never throws for a
      * network problem: the report says what happened.

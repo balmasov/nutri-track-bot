@@ -1,4 +1,6 @@
--- Schema 13 → 14 (S5-01): device sync, the same DDL as Devices.sq.
+-- Schema 13 → 14 (S5-01): device sync, the same DDL as Devices.sq and P2.sq.
+ALTER TABLE p2_identity ADD COLUMN sync_only INTEGER NOT NULL DEFAULT 0;
+
 CREATE TABLE p2_device (
     device_id        TEXT    PRIMARY KEY,
     name             TEXT    NOT NULL,

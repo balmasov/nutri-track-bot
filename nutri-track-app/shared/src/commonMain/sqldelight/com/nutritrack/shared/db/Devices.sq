@@ -84,6 +84,10 @@ SELECT * FROM sync_row;
 putSyncRow:
 INSERT OR REPLACE INTO sync_row VALUES ?;
 
+-- True when rows came from another phone (or from this one under an earlier identity).
+rowsOfOthers:
+SELECT EXISTS (SELECT 1 FROM sync_row WHERE by_device != :self);
+
 wipeSyncRows:
 DELETE FROM sync_row;
 

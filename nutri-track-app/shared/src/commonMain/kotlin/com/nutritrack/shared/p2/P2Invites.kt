@@ -232,8 +232,10 @@ class P2Invites internal constructor(
         val coachKeys = PublicKeys(B64.decode(invite.payload.signKey), B64.decode(invite.payload.boxKey))
         val hadIdentity = identity.keys() != null
         // An identity whose keys cannot be used here is never replaced by a new one (P2-DESIGN.md §6).
-        val keys = identity.ensure(name.trim()) ?: return Accepted.Failed(RelayProblem.REFUSED)
-        if (identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
+        // One that only device sync uses stays that until the server took the invite.
+        val syncOnly = identity.state()?.syncOnly == true
+        val keys = identity.ensure(name.trim(), forSync = syncOnly) ?: return Accepted.Failed(RelayProblem.REFUSED)
+        if (!syncOnly && identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
         val now = clock.now().toEpochMilliseconds()
         val previous = q.contact(invite.payload.coach).executeAsOneOrNull()
         val replaced = if (invite.replacesCoach == null) null else q.contactsByRole(ContactRole.COACH.wire).executeAsList()
@@ -251,6 +253,10 @@ class P2Invites internal constructor(
                 sync.forgetSession()
             }
             return if (gone) Accepted.Gone else Accepted.Failed(e.relayProblem())
+        }
+        if (syncOnly) {
+            identity.useForCoaching()
+            identity.setDisplayName(name.trim())
         }
         // The old coach is told, in case its phone still works (the student was warned that it might).
         replaced?.toContact()?.takeIf { it.reachable }?.let { sync.enqueue(it, MessageType.LEAVE_COACH, JsonObject(emptyMap())) }

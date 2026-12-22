@@ -33,6 +33,8 @@ internal data class P2IdentityRow(
     val phrase_recheck_at: Long? = null,
     val phrase_recheck_on: Long = 1,
     val keys_missing: Long = 0,
+    /** Schema 14; absent in older files, where every identity was a coach's or a student's. */
+    val sync_only: Long = 0,
 )
 
 @Serializable
@@ -151,7 +153,8 @@ internal object P2Backup {
         return P2BackupData(
             identity = q.allP2Identity().executeAsList().map {
                 P2IdentityRow(it.device_id, B64.encode(it.sign_key), B64.encode(it.box_key), it.created_at, it.registered_at,
-                    it.coach_mode, it.display_name, it.phrase_confirmed_at, it.phrase_recheck_at, it.phrase_recheck_on, it.keys_missing)
+                    it.coach_mode, it.display_name, it.phrase_confirmed_at, it.phrase_recheck_at, it.phrase_recheck_on, it.keys_missing,
+                    it.sync_only)
             },
             contacts = q.allP2Contacts().executeAsList().map {
                 P2ContactRow(it.device_id, it.role, it.name, B64.encode(it.sign_key), B64.encode(it.box_key), it.level, it.recipes,
@@ -185,7 +188,7 @@ internal object P2Backup {
         d.identity.take(1).forEach {
             q.restoreP2Identity(P2_identity(1, it.device_id, B64.decode(it.sign_key), B64.decode(it.box_key), it.created_at,
                 it.registered_at, it.coach_mode, it.display_name, it.phrase_confirmed_at, it.phrase_recheck_at, it.phrase_recheck_on,
-                it.keys_missing))
+                it.keys_missing, it.sync_only))
         }
         d.contacts.forEach {
             q.restoreP2Contact(P2_contact(it.device_id, it.role, it.name, B64.decode(it.sign_key), B64.decode(it.box_key), it.level,

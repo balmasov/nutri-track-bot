@@ -195,7 +195,10 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             val digest = digest(row.data)
             val old = names.rows[key]
             if (old != null && old.deleted == 0L && old.digest == digest) continue
-            val stamp = if (first) row.natural else maxOf(now, (old?.stamp ?: 0) + 1)
+            // The goal and the weights know when they were last set: after a time apart the later one wins, not the one
+            // of the phone that is looked at first.
+            val changed = if (row.kind in ONE_EACH) minOf(row.natural, now) else now
+            val stamp = if (first) row.natural else maxOf(changed, (old?.stamp ?: 0) + 1)
             names.put(key, Sync_row(row.kind.wire, row.uid, row.localId, digest, stamp, self, 0, names.nextSeq()))
         }
         for (key in known) {
