@@ -61,6 +61,16 @@ public final class AppDto {
     }
 
     /**
+     * Which app versions the server supports. {@code noticeKey} is sent as {@code null} when there is no notice.
+     *
+     * @param minSupportedVersionCode below it the app asks for an update and stops its food and relay calls
+     * @param latestVersionCode       the newest version in the store
+     * @param noticeKey               key of a text the app knows, or null
+     */
+    public record Status(int minSupportedVersionCode, int latestVersionCode, String noticeKey) {
+    }
+
+    /**
      * @param error  machine-readable code
      * @param reason more detail for {@code not_found} barcodes, see the OpenAPI file
      * @param gtin   the normalized barcode a lookup was about
