@@ -10,6 +10,9 @@ on:
       # The app is tested against the server's contract and pack schema (shared/src/jvmTest/.../contract).
       - 'docs/api/**'
       - 'nutri-track-bot/src/main/resources/packs/**'
+      # RealRelayTest (shared/src/jvmTest/.../p2) builds the relay server from this checkout and talks to it.
+      - 'nutri-track-bot/src/main/java/com/nutritrack/bot/appapi/**'
+      - 'nutri-track-bot/src/main/resources/db/migration/**'
       - '.github/workflows/app-ci.yml'
   workflow_dispatch:
 

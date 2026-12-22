@@ -32,7 +32,7 @@ class OldBackupRestoreTest {
     /** Rewrites a backup of today into what the stage 1 app wrote: format 1, the old column, no mode. */
     private fun asFormat1(json: String, offLookupEnabled: Long?): String {
         val root = Json.parseToJsonElement(json).jsonObject
-        assertEquals(2, root.getValue("format_version").jsonPrimitive.content.toInt())
+        assertEquals(BackupFormat.VERSION, root.getValue("format_version").jsonPrimitive.content.toInt())
         val data = root.getValue("data").jsonObject
         val states = data.getValue("app_states").jsonArray.map { state ->
             val fields = state.jsonObject.toMutableMap()
@@ -104,7 +104,7 @@ class OldBackupRestoreTest {
 
     @Test
     fun aBackupFromANewerAppIsStillRefused() {
-        val newer = usedPhone().backup.exportJson().replace("\"format_version\":2", "\"format_version\":3")
+        val newer = usedPhone().backup.exportJson().replace("\"format_version\":${BackupFormat.VERSION}", "\"format_version\":${BackupFormat.VERSION + 1}")
         val error = assertFailsWith<BackupException> { Phone().backup.read(newer) }
         assertEquals(BackupException.Reason.TOO_NEW, error.reason)
     }

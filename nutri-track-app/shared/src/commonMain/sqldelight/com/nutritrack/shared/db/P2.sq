@@ -1,0 +1,328 @@
+-- Coach and student (P2, docs/p2/P2-DESIGN.md §6). Added in schema 9 (migrations/8.sqm). The seed is not here: it is
+-- in the platform's protected storage (SeedVault), so no backup holds it.
+
+-- This installation's identity: the public half only. One row while coach features or a coach connection exist.
+-- keys_missing = 1: restored from a backup without the recovery phrase; the identity cannot be used.
+CREATE TABLE p2_identity (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    device_id           TEXT    NOT NULL,
+    sign_key            BLOB    NOT NULL,
+    box_key             BLOB    NOT NULL,
+    created_at          INTEGER NOT NULL,
+    registered_at       INTEGER,
+    coach_mode          INTEGER NOT NULL DEFAULT 0 CHECK (coach_mode IN (0, 1)),
+    display_name        TEXT,
+    phrase_confirmed_at INTEGER,
+    phrase_recheck_at   INTEGER,
+    phrase_recheck_on   INTEGER NOT NULL DEFAULT 1 CHECK (phrase_recheck_on IN (0, 1)),
+    keys_missing        INTEGER NOT NULL DEFAULT 0 CHECK (keys_missing IN (0, 1))
+);
+
+-- Students (on a coach's phone) and the coach (on a student's phone), with their pinned public keys.
+-- state: active · stopped (the student stopped sharing; plans still go) · left (the student left) · broken (keys
+-- lost on one side: Invite again) · gone (the other phone turned coach features off).
+-- state_sent: the `sent` time of the last state message applied (order of §2.2).
+CREATE TABLE p2_contact (
+    device_id        TEXT    PRIMARY KEY,
+    role             TEXT    NOT NULL CHECK (role IN ('student', 'coach')),
+    name             TEXT    NOT NULL,
+    sign_key         BLOB    NOT NULL,
+    box_key          BLOB    NOT NULL,
+    level            TEXT    NOT NULL DEFAULT 'plans_only' CHECK (level IN ('plans_only', 'totals', 'full')),
+    recipes          INTEGER NOT NULL DEFAULT 0 CHECK (recipes IN (0, 1)),
+    state            TEXT    NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'stopped', 'left', 'broken', 'gone')),
+    since            INTEGER NOT NULL,
+    state_at         INTEGER NOT NULL,
+    state_sent       INTEGER NOT NULL DEFAULT 0,
+    last_received_at INTEGER,
+    last_sent_at     INTEGER,
+    invite_id        TEXT
+);
+
+-- The coach's invites. token: base32 of the invite token, shown again as QR and link while pending.
+-- replaces: the contact an "Invite again" is for.
+CREATE TABLE p2_invite (
+    invite_id   TEXT    PRIMARY KEY,
+    token       TEXT    NOT NULL,
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL,
+    state       TEXT    NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'accepted', 'cancelled')),
+    state_at    INTEGER,
+    student_id  TEXT,
+    replaces    TEXT,
+    uploaded    INTEGER NOT NULL DEFAULT 0 CHECK (uploaded IN (0, 1))
+);
+
+-- Encrypted envelopes waiting to be sent (§5).
+CREATE TABLE p2_outbox (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id      TEXT    NOT NULL UNIQUE,
+    recipient       TEXT    NOT NULL,
+    type            TEXT    NOT NULL,
+    wire            BLOB    NOT NULL,
+    created_at      INTEGER NOT NULL,
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at INTEGER NOT NULL,
+    last_error      TEXT
+);
+
+-- Message ids already processed (dedupe), pruned after 60 days.
+CREATE TABLE p2_processed (
+    message_id   TEXT    PRIMARY KEY,
+    processed_at INTEGER NOT NULL
+);
+
+-- Days received from students. Never mixed with the own diary; not in the backup.
+CREATE TABLE p2_student_day (
+    device_id   TEXT    NOT NULL REFERENCES p2_contact (device_id) ON DELETE CASCADE,
+    local_date  TEXT    NOT NULL,
+    kcal        REAL,
+    protein     REAL,
+    fat         REAL,
+    carbs       REAL,
+    incomplete  INTEGER NOT NULL DEFAULT 0 CHECK (incomplete IN (0, 1)),
+    entries     INTEGER NOT NULL DEFAULT 0,
+    has_items   INTEGER NOT NULL DEFAULT 0 CHECK (has_items IN (0, 1)),
+    sent_at     INTEGER NOT NULL,
+    received_at INTEGER NOT NULL,
+    PRIMARY KEY (device_id, local_date)
+);
+
+CREATE TABLE p2_student_item (
+    device_id  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    seq        INTEGER NOT NULL,
+    meal       TEXT    NOT NULL,
+    name       TEXT    NOT NULL,
+    grams      REAL,
+    kcal       REAL,
+    protein    REAL,
+    fat        REAL,
+    carbs      REAL,
+    logged_at  INTEGER,
+    PRIMARY KEY (device_id, local_date, seq),
+    FOREIGN KEY (device_id, local_date) REFERENCES p2_student_day (device_id, local_date) ON DELETE CASCADE
+);
+
+-- Plans. role = coach: made on this phone for contact_id (a student); role = student: received from contact_id.
+-- A coach's plan: draft_version is being edited (NULL: nothing unsent), sent_version went out at sent_at,
+-- received_version came back in plan_received. A student's plan: received_version is the one in the diary.
+CREATE TABLE p2_plan (
+    plan_id          TEXT    PRIMARY KEY,
+    contact_id       TEXT    NOT NULL,
+    role             TEXT    NOT NULL CHECK (role IN ('coach', 'student')),
+    name             TEXT    NOT NULL,
+    draft_version    INTEGER,
+    sent_version     INTEGER,
+    sent_at          INTEGER,
+    received_version INTEGER,
+    received_at      INTEGER,
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL
+);
+
+-- content: the plan as the `plan` message body (JSON, §4.2), so what is sent is what is stored.
+CREATE TABLE p2_plan_version (
+    plan_id    TEXT    NOT NULL REFERENCES p2_plan (plan_id) ON DELETE CASCADE,
+    version    INTEGER NOT NULL,
+    start_date TEXT    NOT NULL,
+    content    TEXT    NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (plan_id, version)
+);
+
+-- The coach's templates: snapshots (UX 3.10); content is a plan body without planId/version.
+CREATE TABLE p2_template (
+    template_id TEXT    PRIMARY KEY,
+    name        TEXT    NOT NULL,
+    content     TEXT    NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+
+-- The student's planned meals that were acted on: eaten ("Ate as planned", entry_ids = the diary entries it made,
+-- comma-separated) or skipped. A planned meal without a row is still planned.
+CREATE TABLE p2_planned_meal (
+    plan_id    TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    meal       TEXT    NOT NULL CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    version    INTEGER NOT NULL,
+    status     TEXT    NOT NULL CHECK (status IN ('eaten', 'skipped')),
+    entry_ids  TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (plan_id, local_date, meal)
+);
+
+-- identity -------------------------------------------------------------------------------------------------
+
+identity:
+SELECT * FROM p2_identity WHERE id = 1;
+
+insertIdentity:
+INSERT OR REPLACE INTO p2_identity (id, device_id, sign_key, box_key, created_at, coach_mode, display_name)
+VALUES (1, ?, ?, ?, ?, ?, ?);
+
+setRegisteredAt:
+UPDATE p2_identity SET registered_at = ? WHERE id = 1;
+
+setCoachMode:
+UPDATE p2_identity SET coach_mode = ? WHERE id = 1;
+
+setDisplayName:
+UPDATE p2_identity SET display_name = ? WHERE id = 1;
+
+setPhraseConfirmed:
+UPDATE p2_identity SET phrase_confirmed_at = ?, phrase_recheck_at = ? WHERE id = 1;
+
+setPhraseRecheckAt:
+UPDATE p2_identity SET phrase_recheck_at = ? WHERE id = 1;
+
+setPhraseRecheckOn:
+UPDATE p2_identity SET phrase_recheck_on = ? WHERE id = 1;
+
+setKeysMissing:
+UPDATE p2_identity SET keys_missing = ? WHERE id = 1;
+
+deleteIdentity:
+DELETE FROM p2_identity;
+
+-- contacts -------------------------------------------------------------------------------------------------
+
+contacts:
+SELECT * FROM p2_contact ORDER BY name COLLATE NOCASE, device_id;
+
+contactsByRole:
+SELECT * FROM p2_contact WHERE role = ? ORDER BY name COLLATE NOCASE, device_id;
+
+contact:
+SELECT * FROM p2_contact WHERE device_id = ?;
+
+upsertContact:
+INSERT OR REPLACE INTO p2_contact (device_id, role, name, sign_key, box_key, level, recipes, state, since, state_at,
+    state_sent, last_received_at, last_sent_at, invite_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+setContactLevel:
+UPDATE p2_contact SET level = ?, recipes = ?, state = ?, state_at = ?, state_sent = ? WHERE device_id = ?;
+
+setContactState:
+UPDATE p2_contact SET state = ?, state_at = ?, state_sent = max(state_sent, ?) WHERE device_id = ?;
+
+setContactName:
+UPDATE p2_contact SET name = ? WHERE device_id = ?;
+
+contactReceived:
+UPDATE p2_contact SET last_received_at = ? WHERE device_id = ?;
+
+contactSent:
+UPDATE p2_contact SET last_sent_at = ? WHERE device_id = ?;
+
+markAllContactsBroken:
+UPDATE p2_contact SET state = 'broken', state_at = ? WHERE state != 'gone';
+
+deleteContact:
+DELETE FROM p2_contact WHERE device_id = ?;
+
+deleteAllContacts:
+DELETE FROM p2_contact;
+
+-- invites --------------------------------------------------------------------------------------------------
+
+invites:
+SELECT * FROM p2_invite ORDER BY created_at DESC;
+
+pendingInvites:
+SELECT * FROM p2_invite WHERE state = 'pending' AND expires_at > ? ORDER BY created_at DESC;
+
+invite:
+SELECT * FROM p2_invite WHERE invite_id = ?;
+
+insertInvite:
+INSERT INTO p2_invite (invite_id, token, created_at, expires_at, replaces) VALUES (?, ?, ?, ?, ?);
+
+setInviteUploaded:
+UPDATE p2_invite SET uploaded = 1 WHERE invite_id = ?;
+
+setInviteState:
+UPDATE p2_invite SET state = ?, state_at = ?, student_id = ? WHERE invite_id = ?;
+
+deleteInvite:
+DELETE FROM p2_invite WHERE invite_id = ?;
+
+deleteAllInvites:
+DELETE FROM p2_invite;
+
+-- outbox ---------------------------------------------------------------------------------------------------
+
+enqueue:
+INSERT INTO p2_outbox (message_id, recipient, type, wire, created_at, next_attempt_at) VALUES (?, ?, ?, ?, ?, ?);
+
+dueOutbox:
+SELECT * FROM p2_outbox WHERE next_attempt_at <= ? ORDER BY id LIMIT ?;
+
+outboxCount:
+SELECT count(*) FROM p2_outbox;
+
+outboxFor:
+SELECT * FROM p2_outbox WHERE recipient = ? ORDER BY id;
+
+retryLater:
+UPDATE p2_outbox SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?;
+
+deleteOutbox:
+DELETE FROM p2_outbox WHERE id = ?;
+
+deleteOutboxFor:
+DELETE FROM p2_outbox WHERE recipient = ?;
+
+clearOutbox:
+DELETE FROM p2_outbox;
+
+-- dedupe ---------------------------------------------------------------------------------------------------
+
+isProcessed:
+SELECT count(*) > 0 FROM p2_processed WHERE message_id = ?;
+
+markProcessed:
+INSERT OR IGNORE INTO p2_processed (message_id, processed_at) VALUES (?, ?);
+
+pruneProcessed:
+DELETE FROM p2_processed WHERE processed_at < ?;
+
+clearProcessed:
+DELETE FROM p2_processed;
+
+-- students' days (coach) -----------------------------------------------------------------------------------
+
+studentDays:
+SELECT * FROM p2_student_day WHERE device_id = ? ORDER BY local_date DESC;
+
+studentDay:
+SELECT * FROM p2_student_day WHERE device_id = ? AND local_date = ?;
+
+upsertStudentDay:
+INSERT OR REPLACE INTO p2_student_day (device_id, local_date, kcal, protein, fat, carbs, incomplete, entries, has_items, sent_at,
+    received_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+studentItems:
+SELECT * FROM p2_student_item WHERE device_id = ? AND local_date = ? ORDER BY seq;
+
+insertStudentItem:
+INSERT INTO p2_student_item (device_id, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteStudentItemsOfDay:
+DELETE FROM p2_student_item WHERE device_id = ? AND local_date = ?;
+
+deleteStudentItems:
+DELETE FROM p2_student_item WHERE device_id = ?;
+
+deleteStudentDays:
+DELETE FROM p2_student_day WHERE device_id = ?;
+
+clearStudentItemFlags:
+UPDATE p2_student_day SET has_items = 0 WHERE device_id = ?;
+
+lastStudentDayWithEntries:
+SELECT max(local_date) FROM p2_student_day WHERE device_id = ? AND entries > 0;

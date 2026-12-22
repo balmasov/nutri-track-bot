@@ -32,6 +32,7 @@ kotlin {
             api(libs.ktor.client.core)
             api(libs.sqldelight.runtime)
             implementation(libs.io.core)
+            implementation(libs.libsodium.bindings)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -48,6 +49,8 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.snakeyaml)
+            implementation(libs.testcontainers)
+            implementation(libs.testcontainers.postgresql)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
