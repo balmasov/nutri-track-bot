@@ -15,9 +15,12 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -125,6 +128,29 @@ class FdcSourceResolverTest {
                 .hasMessageContaining(NAME);
         assertThat(cache.resolve(NAME)).doesNotExist();
         assertThat(cache.resolve(NAME + ".part")).doesNotExist();
+    }
+
+    /** Without a limit the weekly refresh would wait for this connection for ever. */
+    @Test
+    void aTransferThatFallsSilentIsGivenUp() throws InterruptedException {
+        CountDownLatch over = new CountDownLatch(1);
+        responder = exchange -> {
+            exchange.sendResponseHeaders(200, 100_000);
+            exchange.getResponseBody().write(new byte[1000]);
+            exchange.getResponseBody().flush();
+            try {
+                over.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        try {
+            assertThatThrownBy(() -> new FdcSourceResolver(cache, Duration.ofMillis(500)).fetch(url(), true))
+                    .isInstanceOf(IOException.class).hasMessageContaining("broke off: nothing arrived for");
+            assertThat(cache.toFile().list()).isEmpty();
+        } finally {
+            over.countDown();
+        }
     }
 
     @Test
