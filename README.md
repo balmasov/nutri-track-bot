@@ -16,7 +16,8 @@ Now you might be wondering: "Why the hell would Bob count all this?" The short e
 
 ## How to Launch This Project
 
-You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose and a bot token.
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose 2.21 or newer and a bot token. (To run
+only the server of the mobile app, without the Telegram bot: `BOT_MODE=none`, no token needed.)
 
 1. **Register your bot** with [@BotFather](https://core.telegram.org/bots#6-botfather) and copy the token.
 2. **Configure:**
@@ -407,13 +408,13 @@ APP_URL=http://localhost:8080 BOT_TOKEN=<same token> npm run smoke
 ```
 
 **HTTPS (required by Telegram).** Mini Apps must be served over HTTPS from a public domain. Docker Compose has an
-optional **Caddy** reverse proxy (profile `miniapp`, [`deploy/Caddyfile`](deploy/Caddyfile)) that gets and renews a
+optional **Caddy** reverse proxy (profile `https`, formerly `miniapp`: the old name still works, [`deploy/Caddyfile`](deploy/Caddyfile)) that gets and renews a
 Let's Encrypt certificate and exposes **only** `/app/*` and `/api/miniapp/*` (actuator and everything else stay on the
 localhost-only port):
 
 1. Point a DNS record (e.g. `bot.example.com`) at the server; open ports 80 and 443.
-2. In `.env`: `MINIAPP_DOMAIN=bot.example.com`, `MINIAPP_URL=https://bot.example.com/app/` and
-   `COMPOSE_PROFILES=miniapp` (so `docker compose up -d`, also in the deploy job, starts Caddy; the deploy job copies
+2. In `.env`: `PUBLIC_DOMAIN=bot.example.com`, `MINIAPP_URL=https://bot.example.com/app/` and
+   `COMPOSE_PROFILES=https` (so `docker compose up -d`, also in the deploy job, starts Caddy; the deploy job copies
    `deploy/Caddyfile` next to `docker-compose.yml`).
 3. `docker compose up -d`, then check `https://bot.example.com/app/` (it says "open it from the bot" in a normal
    browser) and `https://bot.example.com/api/miniapp/me` (401 without initData).
@@ -463,6 +464,7 @@ accounts and no user data** behind this API. Contract: [docs/api/app-food-api.ya
 | `GET /api/app/v1/barcodes/{gtin}` | FDC Branded → Open Food Facts dump → live Open Food Facts lookup; says which source answered; Open Food Facts results carry the ODbL attribution; `404` with a JSON reason |
 | `GET /api/app/v1/packs/manifest` | The published packs (version, size, sha256, row counts, source releases, licence) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | A pack file (`Range`, `ETag`, cacheable forever) |
+| `GET /api/app/v1/status` | The oldest supported and the newest app version (`versionCode`) and an optional notice key, from `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` and `APP_NOTICE_KEY`. No app key, no identity |
 
 ```sh
 curl "http://localhost:8080/api/app/v1/foods/search?q=гречка&lang=ru"
@@ -482,7 +484,7 @@ the Cyrillic letters into `?` before `curl` sees them; there use `q=%D0%B3%D1%80
   `APP_API_KEY` (empty by default) makes the server require that string in the `X-App-Key` header: it ships
   inside the app, so it only filters casual scraping. **It is not a secret and not authentication.**
 - **Public URL.** The app is built with the server's public HTTPS address as its `APP_API_BASE_URL`, e.g.
-  `https://bot.example.com`. That is the `MINIAPP_DOMAIN` of the Caddy proxy (compose profile `miniapp`, see
+  `https://bot.example.com`. That is the `PUBLIC_DOMAIN` of the Caddy proxy (compose profile `https`, see
   [Mini App](#mini-app-optional-companion)), which publishes `/api/app/*` next to the Mini App. Behind the
   proxy the app takes the client address from `X-Forwarded-For`; it believes that header only when the
   connection comes from a local or private address (the proxy), never from a public one.
@@ -505,7 +507,8 @@ application.
    `ETag` and size are unchanged is skipped; if the page cannot be read, `FDC_IMPORT_SOURCES` is used. An
    older release than the loaded one is never imported.
 2. Changed FDC releases are downloaded, checked and imported with the importer described above; then the
-   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`). The check reads the zip: it must open, hold
+   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`); it is imported while it is downloaded, and a
+   connection that breaks off or goes silent is picked up where it stopped (`ResumableDownload`). The check reads the zip: it must open, hold
    the dataset's files (`food.csv`, `food_nutrient.csv` and the dataset's own file) with rows, and read to the end
    without a damaged entry; a cut-off or damaged download is refused and deleted, then fetched again (4 attempts
    before the run fails). What the HEAD request said only decides whether to download: fdc.nal.usda.gov sits
@@ -515,8 +518,9 @@ application.
    therefore records the downloaded file (the GET's `ETag` and `Last-Modified`, the size on disk). When a
    download has the name and size of the loaded release, it is the same file and nothing is imported (the
    record keeps the newer copy's `ETag` and date); an older copy under the same name never replaces the loaded one, and a HEAD
-   answer with an older `Last-Modified` than the loaded copy's (a server with a stale copy) is not downloaded.
-   A HEAD from a server whose copy is newer but different is downloaded and compared that way.
+   answer with an older `Last-Modified` than the loaded copy's (a server with a stale copy) or with the loaded
+   file's size is not downloaded (Branded, 450 MB, exists with two dates). A HEAD from a server whose copy is newer
+   and of another size is downloaded and compared that way.
 3. The packs are rebuilt, and published only if their content changed.
 4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
    updated / deactivated) and ends with one summary log line.
@@ -544,6 +548,11 @@ inside the bot.
 
 #### Privacy
 
+The app's privacy policy is a page of this server, `GET /privacy` (English or Russian: `?lang=en|ru`, else by
+`Accept-Language`), made from `nutri-track-bot/src/main/resources/privacy/policy_en.md` and `policy_ru.md`. **When you
+change what the app sends or how long the server keeps something, change both texts too.** The same files are in
+`nutri-track-app/docs/release/` for the store listing. What the code does:
+
 - The app sends no user id, device id or account to the food API; no food endpoint asks for, reads or stores
   any identity. There are no cookies or sessions. (The [coach relay](#coach-relay) under `/api/app/v1/relay` is
   separate: it knows random device ids, nothing else about a person.)
@@ -554,8 +563,9 @@ inside the bot.
 - The client address is used only as the key of an in-memory rate-limit bucket (IPv6: the /64 prefix). It is
   not logged and not written to the database. The Caddy proxy is configured without an access log.
 - An unknown barcode may be looked up at Open Food Facts by the server (rate-limited, cached): Open Food
-  Facts sees the server and the barcode, never the app's user. The server's log line of such a lookup names
-  the barcode, without any client address.
+  Facts sees the server and the barcode, never the app's user. The log says that such a lookup happened, not for
+  which barcode (`BarcodeLookupLogTest`).
+- `barcode_request` counts how often each barcode was asked for and when last, without who asked.
 
 ### Coach relay
 
@@ -624,7 +634,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BOT_TOKEN` | — (required) | Token from @BotFather |
+| `BOT_TOKEN` | — (required, except with `BOT_MODE=none`) | Token from @BotFather |
 | `BOT_USERNAME` | looked up via `getMe` | Bot username |
 | `BOT_MODE` | `polling` | `polling`, `webhook` (reserved, not implemented yet) or `none` |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | compose postgres | JDBC connection (`DB_NAME` also names the compose database) |
@@ -646,11 +656,17 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `INLINE_CACHE_SECONDS` | `30` | `cache_time` of inline-mode answers |
 | `EXPORT_MAX_FILE_SIZE`, `EXPORT_FETCH_SIZE` | `45MB`, `500` | Largest exported file (bigger exports are split; max 50MB); rows per DB round trip |
 | `MINIAPP_URL` | empty | Public HTTPS URL of the Mini App (`https://<domain>/app/`); set → "Open app" menu button and /settings button |
-| `MINIAPP_DOMAIN` | `localhost` | Domain of the optional Caddy proxy (compose profile `miniapp`) |
+| `PUBLIC_DOMAIN` | `localhost` | Domain of the Caddy proxy (compose profile `https`); `MINIAPP_DOMAIN` is the old name and still works |
+| `BACKUP_TIME`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` | `02:15` (UTC), `7`, `4` | The `backup` service: when the daily dump is made, how many copies stay |
+| `CADDY_TLS` | empty | Empty: a Let's Encrypt certificate. `tls internal`: Caddy's own CA, for a rehearsal without a real domain |
+| `POSTGRES_MEMORY`, `APP_MEMORY`, `IMPORTER_MEMORY`, `CADDY_MEMORY` | `1g`, `3g`, `3g`, `256m` | Memory limit of each container; the JVM uses 70 % of it for its heap. `APP_MEMORY=1g` is enough when the weekly refresh runs in the importer (`DATA_REFRESH_ENABLED=false`) |
 | `MINIAPP_AUTH_MAX_AGE` | `24h` | Oldest accepted `auth_date` of Telegram initData |
 | `MINIAPP_MAX_UPLOAD_SIZE`, `MINIAPP_DECODE_CONCURRENCY` | `10MB`, `2` | Scanner photo fallback: max upload; photos decoded at once |
 | `APP_API_RATE_LIMIT_PER_MINUTE`, `APP_API_RATE_LIMIT_BURST` | `300`, `60` | App API: requests per client address (refill per minute, burst); `429` + `Retry-After` beyond |
 | `APP_API_KEY` | empty (no check) | App API: static `X-App-Key` the app must send; filters casual scraping, **not** authentication |
+| `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` | `1`, the minimum | App API status: apps older than the minimum ask for an update and stop their food and relay calls; apps older than the latest show one line. The latest must not be below the minimum (the server refuses to start) |
+| `APP_NOTICE_KEY` | empty | App API status: key of a notice text the app knows (`maintenance`) |
+| `PRIVACY_CONTACT_EMAIL`, `PRIVACY_POLICY_DATE` | empty | The privacy policy page `/privacy`: contact address, and the day the reviewed policy takes effect (`YYYY-MM-DD`). The page is marked as a draft while one is empty |
 | `APP_PACKS_DIR` | temp dir (`/data/packs` in compose) | Where the app's offline packs and their manifest live |
 | `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
 | `RELAY_MAX_REQUEST_SIZE`, `RELAY_PAGE_MAX_SIZE` | `6MB`, `4MB` | Coach relay: largest request body; ciphertext per page of `GET /messages` |
@@ -670,12 +686,38 @@ All settings come from environment variables (`.env` with Docker Compose); see
 
 ### Deployment
 
+**From an empty VPS to a running service: [docs/deploy/RUNBOOK.md](docs/deploy/RUNBOOK.md)**, with
+[`deploy/production.env.example`](deploy/production.env.example) as the `.env`. Production runs without the Telegram
+bot (`BOT_MODE=none`); the bot can be turned on later.
+
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` and the Mini App build
-check on every pull request. On a push to `master` it builds the image, pushes it to GHCR and deploys it to the VPS over SSH
-(`docker compose pull && docker compose up -d`). The server needs Docker, a directory with `.env`
-(`BOT_TOKEN`, a strong `DB_PASSWORD`, `APP_IMAGE=ghcr.io/<owner>/nutri-track-bot:latest`) and these
-repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`.
+check on every pull request. On a push to `master` it builds the image and pushes it to GHCR; when the repository
+**variable** `DEPLOY_ENABLED` is `true` it also deploys it to the VPS over SSH (`docker compose pull && docker compose
+up -d`). The server needs Docker, a directory with `.env` and these repository **secrets**: `VPS_HOST`, `VPS_USER`,
+`VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`. Every service has a memory limit, a healthcheck (the
+one-off importer has none) and log rotation (5 files of 10 MB).
 The one-time move from AWS Lambda is described in [docs/cutover.md](docs/cutover.md).
+
+#### Backups
+
+The service `backup` ([`deploy/backup.sh`](deploy/backup.sh)) dumps the database every day into the `backups` volume,
+keeps 7 daily and 4 weekly copies and logs one line per run (`docker compose logs backup`). It is a container of its
+own, so a stopped or broken app does not stop the backups. [`deploy/restore.sh`](deploy/restore.sh) puts a dump back.
+
+- **What it protects:** the coach relay (device ids, public keys, waiting ciphertext, open invites), the bot's users
+  with their diaries and recipes if the bot is ever turned on, the state of the weekly refresh, and the food table with
+  its ids (the apps and the offline packs refer to them; a new import would number the foods differently).
+- **What is left out:** the rows of `off_product` (Open Food Facts) and the importer's staging tables, and the offline
+  packs. One `--refresh-data` after a restore loads and builds them again.
+- The copies are on the server's own disk. Fetch them to another computer too: [RUNBOOK, "Backup and
+  restore"](docs/deploy/RUNBOOK.md).
+
+#### Checks
+
+[`deploy/check.sh`](deploy/check.sh) prints the health of every service, the certificate's remaining days, the disk use
+of every volume, the last refresh, the published packs, the last backup and the relay's devices and bytes. When
+something needs attention it says so in the first lines and exits with 1; with `--quiet` it prints only then, which is
+what a cron job wants. It needs nothing outside the server ([RUNBOOK, "Checks"](docs/deploy/RUNBOOK.md)).
 
 #### Weekly data refresh on the server
 
@@ -709,6 +751,11 @@ and `packs` volumes with the bot, so the packs it publishes are served at once.
    logs the same summary line as the scheduled job. `-T` is needed because cron has no terminal.
 3. Check the result at any time: `curl http://localhost:8080/actuator/datarefresh` on the server (last run,
    its datasets, the published packs), or the table `nutri_bot.data_refresh_run`.
+
+Every run ends with one status line in the log, however it was started:
+`data-refresh status=success run=12 trigger=manual duration_s=4210 imported=fdc_branded,off downloaded_bytes=…
+packs=branded:2026-12-27.1:…,off_us:… database_bytes=…` (`status` is `success`, `unchanged` or `failed`; a failed run has
+`error="…"` at the end).
 
 To leave Open Food Facts out of the refresh altogether (FDC and the packs only): `DATA_REFRESH_OFF_ENABLED=false`.
 Only one refresh runs at a time, whichever way it was started.

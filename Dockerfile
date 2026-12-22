@@ -17,8 +17,9 @@ FROM eclipse-temurin:21-jre
 # The weekly report chart is drawn with Java AWT in headless mode, which needs fontconfig and a font with
 # Latin and Cyrillic glyphs (DejaVu). The Temurin image ships both today; installing them explicitly keeps
 # the chart working if the base image ever drops them.
+# curl: the container healthcheck (docker-compose.yml); also installed explicitly for the same reason.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends curl fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && fc-list | grep -qi dejavu
 
@@ -31,5 +32,7 @@ COPY --from=build /build/target/nutri-track-bot.jar /app/app.jar
 
 USER app
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
+# 70 % of the container's memory limit is heap; the rest is for metaspace, threads and buffers (about 250 MB measured,
+# so a limit of 1 GB is the smallest that works).
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

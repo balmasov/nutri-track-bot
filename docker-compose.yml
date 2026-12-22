@@ -3,10 +3,27 @@
 # Food database (one-off, re-runnable): `docker compose run --rm importer` (see README "Food database").
 # Weekly data refresh + offline packs for the mobile app: README "App API"
 #   (on demand: `docker compose run --rm importer --refresh-data`).
+# A production server, step by step (without the Telegram bot: BOT_MODE=none): docs/deploy/RUNBOOK.md.
+#
+# Needs Docker Compose 2.21 or newer (`docker compose version`; tested with 2.21, 2.23 and 5.8) and a .env file next to this one, even an empty one:
+# the long form of env_file (path + required) would make it optional, but only Compose 2.24+ reads that form.
+
+# The same log settings for every service: at most 5 files of 10 MB each, then the oldest is dropped.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
+    # Hard limits, so that one service can never take the memory of the whole server (measured: RUNBOOK "Sizing").
+    mem_limit: ${POSTGRES_MEMORY:-1g}
+    # Docker's default of 64 MB is too small for parallel queries on the food tables.
+    shm_size: 256m
     environment:
       POSTGRES_DB: ${DB_NAME:-nutri_bot}
       POSTGRES_USER: ${DB_USER:-nutri}
@@ -26,12 +43,14 @@ services:
     image: ${APP_IMAGE:-nutri-track-bot:local}
     build: .
     restart: unless-stopped
+    logging: *logging
+    # The JVM takes 70 % of this for its heap (Dockerfile). 3g is for the weekly refresh inside the app (a new Branded
+    # release needs about 2 GB); with DATA_REFRESH_ENABLED=false and the refresh in the importer, 1g is enough.
+    mem_limit: ${APP_MEMORY:-3g}
     depends_on:
       postgres:
         condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-nutri_bot}
       DB_USER: ${DB_USER:-nutri}
@@ -47,8 +66,47 @@ services:
     volumes:
       - import-cache:/data/import
       - packs:/data/packs
+    healthcheck:
+      # Includes the database. The first start creates the schema, which can take a while on a small server.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     # Let in-flight updates finish on `docker compose down` (the app waits up to SHUTDOWN_TIMEOUT).
     stop_grace_period: 45s
+
+  # A dump of the database every day at BACKUP_TIME (UTC), 7 daily and 4 weekly copies in the backups volume, one log
+  # line per run. By hand: `docker compose exec backup sh /deploy/backup.sh now`. Restore: deploy/restore.sh.
+  # The copies are on the same disk: also fetch them to another computer (RUNBOOK "Backup and restore").
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${DB_NAME:-nutri_bot}
+      PGUSER: ${DB_USER:-nutri}
+      PGPASSWORD: ${DB_PASSWORD:-nutri}
+      BACKUP_TIME: ${BACKUP_TIME:-02:15}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+    entrypoint: ["sh", "/deploy/backup.sh"]
+    command: ["loop"]
+    healthcheck:
+      # Healthy = the newest dump is less than 26 hours old.
+      test: ["CMD", "sh", "/deploy/backup.sh", "status"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 15m
+    volumes:
+      - ./deploy:/deploy:ro
+      - backups:/backups
 
   # One-off food database import (USDA FoodData Central; Open Food Facts with `--import-off`), or the whole
   # data refresh on demand (`--refresh-data`: new FDC releases, Open Food Facts dump, offline packs).
@@ -58,12 +116,16 @@ services:
     build: .
     profiles: ["import"]
     restart: "no"
+    logging: *logging
+    # A new Branded release needs about 2 GB of heap for a few minutes.
+    mem_limit: ${IMPORTER_MEMORY:-3g}
+    # A job that ends by itself: its exit code says how it went, there is nothing to ask while it runs.
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-nutri_bot}
       DB_USER: ${DB_USER:-nutri}
@@ -80,23 +142,36 @@ services:
       # Offline packs for the mobile app, built by `--refresh-data` (shared with app and caddy).
       - packs:/data/packs
 
-  # HTTPS for the Telegram Mini App and the mobile app's food API (optional; see README "Mini App" and "App API").
+  # HTTPS for the mobile app's API and the Telegram Mini App (see README "App API" and "Mini App").
   # Not started by a plain `docker compose up`:
-  # `docker compose --profile miniapp up -d`, or set COMPOSE_PROFILES=miniapp in .env (also used by the deploy job).
+  # `docker compose --profile https up -d`, or set COMPOSE_PROFILES=https in .env (also used by the deploy job).
+  # "miniapp" is the old name of this profile and still works, like MINIAPP_DOMAIN for PUBLIC_DOMAIN.
   caddy:
     image: caddy:2-alpine
-    profiles: ["miniapp"]
+    profiles: ["https", "miniapp"]
     restart: unless-stopped
+    logging: *logging
+    mem_limit: ${CADDY_MEMORY:-256m}
     depends_on:
       - app
     environment:
-      MINIAPP_DOMAIN: ${MINIAPP_DOMAIN:-localhost}
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-${MINIAPP_DOMAIN:-localhost}}
+      # Empty: a Let's Encrypt certificate. "tls internal": Caddy's own CA, for a rehearsal without a real domain.
+      CADDY_TLS: ${CADDY_TLS:-}
+    healthcheck:
+      # Caddy's admin API, reachable only inside the container: answers when the Caddyfile is loaded.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The directory, not the file: a file replaced by the deploy job would stay the old one inside the container.
+      - ./deploy:/etc/caddy:ro
       # Pack files are served straight from the volume (read-only), not through the app.
       - packs:/srv/packs:ro
       - caddy-data:/data
@@ -106,5 +181,6 @@ volumes:
   postgres-data:
   import-cache:
   packs:
+  backups:
   caddy-data:
   caddy-config:
