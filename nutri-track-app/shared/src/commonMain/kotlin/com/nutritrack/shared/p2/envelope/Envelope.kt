@@ -34,6 +34,7 @@ object MessageType {
     const val DAY_SYNC = "day_sync"
     const val PLAN = "plan"
     const val PLAN_RECEIVED = "plan_received"
+    const val PLAN_WITHDRAW = "plan_withdraw"
 }
 
 /** Why an envelope was refused; the message is acked and dropped either way. */
@@ -149,6 +150,10 @@ data class AccessChangeBody(val level: String, val recipes: Boolean = false)
 
 @Serializable
 data class PlanReceivedBody(val planId: String, val version: Int)
+
+/** `plan_withdraw` (§4.2): the coach takes back the plan, this version and older. */
+@Serializable
+data class PlanWithdrawBody(val planId: String, val version: Int)
 
 @Serializable
 data class Macros(

@@ -27,7 +27,7 @@ class P2BackupTest {
         core.database.transaction {
             core.database.p2Queries.insertInvite("inv1", "TOKEN", now, now + 1, null)
         }
-        core.database.backupQueries.restoreP2Plan(com.nutritrack.shared.db.P2_plan("plan1", student.deviceId, "coach", "December", 1, null, null, null, null, now, now))
+        core.database.backupQueries.restoreP2Plan(com.nutritrack.shared.db.P2_plan("plan1", student.deviceId, "coach", "December", 1, null, null, null, null, now, now, now, "2026-12-22"))
         core.database.backupQueries.restoreP2PlanVersion(com.nutritrack.shared.db.P2_plan_version("plan1", 1, "2026-12-21", "{}", now))
         core.database.backupQueries.restoreP2Template(com.nutritrack.shared.db.P2_template("t1", "Base", "{}", now, now))
         q.upsertStudentDay(student.deviceId, "2026-12-01", 1450.0, null, null, null, 0, 3, 0, 1, 1)
@@ -37,6 +37,7 @@ class P2BackupTest {
         assertTrue(json.contains("\"p2\""))
         assertTrue(json.contains("Anna") && json.contains("December") && json.contains("Base") && json.contains("inv1"))
         assertTrue(!json.contains("1450"), "a student's synced day is not in the backup")
+        assertTrue(json.contains("\"withdrawn_on\":\"2026-12-22\""), "a withdrawn plan stays withdrawn")
         assertTrue(!json.contains(hex(keys.seed)) && !json.contains(B64.encode(keys.seed)), "the seed is not in the backup")
         keys.phrase.forEach { word -> assertTrue(!json.contains("\"$word\""), "no word of the phrase is in the backup") }
 

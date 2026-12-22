@@ -45,6 +45,9 @@ class FakeRelay {
     private val challenges = mutableMapOf<String, String>()
     val tokens = mutableMapOf<String, String>()
 
+    /** The active installation per device id (base64url). */
+    val installations = mutableMapOf<String, String>()
+
     class Stored(val id: Long, val to: String, val from: String, val body: String)
 
     val mailbox = mutableListOf<Stored>()
@@ -91,9 +94,18 @@ class FakeRelay {
                 val id = body!!.str("deviceId")
                 val nonce = body.str("nonce")
                 if (challenges.remove(nonce) != id) return error(HttpStatusCode.Unauthorized, "bad_challenge")
-                val message = "nt-relay-auth-v1\n$id\n$nonce".encodeToByteArray()
+                // As the server (§3.2): the installation id and the claim are signed; one active installation per device.
+                val installation = body.str("installationId")
+                val claim = body["claim"]?.jsonPrimitive?.content == "true"
+                val message = "nt-relay-auth-v2\n$id\n$nonce\n$installation\n${if (claim) "claim" else "login"}".encodeToByteArray()
                 if (!KeyDerivation.verify(B64.decode(body.str("sig")), message, devices.getValue(id).signKey)) {
                     return error(HttpStatusCode.Unauthorized, "bad_signature")
+                }
+                val active = installations[id]
+                if (active != installation) {
+                    if (active != null && !claim) return error(HttpStatusCode.Conflict, "superseded")
+                    tokens.values.removeAll { it == id }
+                    installations[id] = installation
                 }
                 val token = B64.encode(Sodium.random(32))
                 tokens[token] = id
@@ -111,6 +123,7 @@ class FakeRelay {
                 devices.remove(me)
                 mailbox.removeAll { it.to == me }
                 tokens.values.removeAll { it == me }
+                installations.remove(me)
                 invites.values.removeAll { it.coach == me }
                 respond("", HttpStatusCode.NoContent)
             }

@@ -28,6 +28,7 @@ import com.nutritrack.app.resources.invite_failed
 import com.nutritrack.app.resources.invite_share_text
 import com.nutritrack.app.resources.invite_title
 import com.nutritrack.app.resources.plan_dates
+import com.nutritrack.app.resources.plan_withdrawn_by_coach
 import com.nutritrack.app.resources.sharing_plan
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.export.rememberTextCopier
@@ -247,10 +248,11 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val changes by app.changes.collectAsState()
     // The plan that runs today, or the next one.
-    val plan by produceState<com.nutritrack.shared.p2.envelope.PlanBody?>(null, changes) {
+    // The plan that runs today, or the next one; one withdrawn today or earlier only says so.
+    val plan by produceState<com.nutritrack.shared.p2.P2Plans.ReceivedPlan?>(null, changes) {
         value = withContext(Dispatchers.Default) {
             val today = app.core.diary.today()
-            app.core.p2.plans.studentPlanList().filter { it.lastDate() >= today }.minByOrNull { it.startDate }
+            app.core.p2.plans.studentPlanList().filter { it.body.lastDate() >= today }.minByOrNull { it.body.startDate }
         }
     }
     val coach = status.coach
@@ -278,8 +280,14 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
             lastSent = coach.lastSentAt?.let { format.dateOf(it) },
             offlineOnly = status.offlineOnly,
             busy = busy,
-            plan = plan?.let {
-                it.name + " · " + stringResource(Res.string.plan_dates, format.dates.shortDate(it.start()), format.dates.shortDate(it.lastDate()))
+            plan = plan?.let { received ->
+                val it = received.body
+                val withdrawn = received.withdrawnOn?.let { on -> stringResource(Res.string.plan_withdrawn_by_coach, format.dates.shortDate(on)) }
+                listOfNotNull(
+                    it.name,
+                    stringResource(Res.string.plan_dates, format.dates.shortDate(it.start()), format.dates.shortDate(it.lastDate())),
+                    withdrawn,
+                ).joinToString(" · ")
             },
         ),
         onChange = { level ->

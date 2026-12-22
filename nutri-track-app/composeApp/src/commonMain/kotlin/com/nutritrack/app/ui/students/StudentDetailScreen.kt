@@ -76,6 +76,7 @@ import com.nutritrack.app.ui.plans.PlanPart
 import com.nutritrack.app.ui.plans.PlanSummary
 import com.nutritrack.app.ui.plans.macrosText
 import com.nutritrack.app.ui.plans.sendPlan
+import com.nutritrack.app.ui.plans.withdrawPlan
 import com.nutritrack.app.ui.text.getString
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.diary.model.Meal
@@ -141,6 +142,7 @@ class PlanActions(
     val onEdit: () -> Unit = {},
     val onSend: () -> Unit = {},
     val onSaveTemplate: () -> Unit = {},
+    val onWithdraw: () -> Unit = {},
 )
 
 @Composable
@@ -198,7 +200,8 @@ fun StudentDetailRoute(
             },
             offlineOnly = status.offlineOnly,
             plan = plan?.let { PlanSummary(it.planId, it.body.name, it.body.start(), it.body.lastDate(), it.status) },
-            planDay = plan?.body?.dayOn(date),
+            // A withdrawn plan is not the student's plan from the day it was withdrawn on.
+            planDay = plan?.takeUnless { p -> (p.status as? P2Plans.Status.Withdrawn)?.let { date >= it.on } == true }?.body?.dayOn(date),
             canSend = contact.reachable,
         ),
         planActions = PlanActions(
@@ -206,7 +209,9 @@ fun StudentDetailRoute(
             onEdit = { plan?.let { onOpenPlan(it.planId) } },
             onSend = { plan?.let { p -> app.scope.launch { app.sendPlan(p.planId, host) } } },
             onSaveTemplate = { saveTemplate = true },
+            onWithdraw = { plan?.let { p -> app.scope.launch { app.withdrawPlan(p.planId, host) } } },
         ),
+        banner = { com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp)) },
         onBack = onBack,
         onDateChange = { dateText = it.toString() },
         onRemove = {
@@ -275,6 +280,7 @@ fun StudentDetailScreen(
     onFoodDatabases: () -> Unit,
     modifier: Modifier = Modifier,
     planActions: PlanActions = PlanActions(),
+    banner: @Composable () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +297,7 @@ fun StudentDetailScreen(
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(Res.string.detail_tab_access)) })
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                banner()
                 if (state.offlineOnly) OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
                 when (tab) {
                     0 -> DayPart(state, onDateChange, onOpenCalendar = { calendar = true })
@@ -302,6 +309,7 @@ fun StudentDetailScreen(
                         onEdit = planActions.onEdit,
                         onSend = planActions.onSend,
                         onSaveTemplate = planActions.onSaveTemplate,
+                        onWithdraw = planActions.onWithdraw,
                     )
                     else -> AccessPart(state, onRemove = { confirmRemove = true }, onInviteAgain = onInviteAgain)
                 }
