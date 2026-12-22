@@ -132,7 +132,8 @@ private fun <T> AnalyzingCamera(
             val cameraProvider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
             provider = cameraProvider
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val decode = decoder()
+            // Made on the analysis thread, with the first frame: it loads a native library.
+            val decode by lazy(LazyThreadSafetyMode.NONE) { decoder() }
             // 1280×720 frames, not CameraX's 640×480: a barcode a third of the frame wide still has about three
             // pixels a bar, and a slightly blurred one is read (DecoderRobustnessTest). The newest frame only.
             val imageAnalysis = ImageAnalysis.Builder()
@@ -147,7 +148,7 @@ private fun <T> AnalyzingCamera(
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             imageAnalysis.setAnalyzer(analysis) { image ->
-                val symbol = image.use(decode)
+                val symbol = image.use { decode(it) }
                 mainExecutor.execute { frame(symbol) }
             }
             val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
