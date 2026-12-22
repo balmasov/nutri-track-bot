@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import kotlin.concurrent.thread
 
 /**
  * The recovery phrase on the clipboard (P2-DESIGN.md §2.3): copied marked sensitive, cleared [SECRET_CLIP_SECONDS]
@@ -16,6 +17,7 @@ import android.os.PersistableBundle
  */
 object SecretClipboard {
     private const val PREFS = "secret_clip"
+    private const val LABEL = "label"
 
     fun copy(context: Context, label: String, text: String) {
         val app = context.applicationContext
@@ -36,7 +38,12 @@ object SecretClipboard {
     fun clearLeftover(context: Context) {
         val app = context.applicationContext
         val clipboard = app.getSystemService(ClipboardManager::class.java) ?: return
-        secret(app, clipboard).clearLeftover()
+        // The first look at the preferences reads a file, and nearly always there is no copy to clear.
+        thread(name = "secret-clip") {
+            if (app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(LABEL)) {
+                Handler(Looper.getMainLooper()).post { secret(app, clipboard).clearLeftover() }
+            }
+        }
     }
 
     private fun secret(app: Context, clipboard: ClipboardManager): SecretClip {
@@ -55,13 +62,13 @@ object SecretClipboard {
             },
             object : SecretClip.Store {
                 override fun save(copy: SecretClip.Copy) {
-                    prefs.edit().putLong("stamp", copy.stamp ?: NO_STAMP).putString("label", copy.label).apply()
+                    prefs.edit().putLong("stamp", copy.stamp ?: NO_STAMP).putString(LABEL, copy.label).apply()
                 }
 
                 override fun load(): SecretClip.Copy? {
-                    if (!prefs.contains("label")) return null
+                    if (!prefs.contains(LABEL)) return null
                     val stamp = prefs.getLong("stamp", NO_STAMP)
-                    return SecretClip.Copy(stamp.takeIf { it != NO_STAMP }, prefs.getString("label", null))
+                    return SecretClip.Copy(stamp.takeIf { it != NO_STAMP }, prefs.getString(LABEL, null))
                 }
 
                 override fun forget() {
