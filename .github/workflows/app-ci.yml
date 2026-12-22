@@ -1,7 +1,7 @@
 name: App CI
 
 # The mobile app (nutri-track-app/): unit tests of the domain and of the UI logic, the common (iOS-facing) code
-# compiles, the database migrations are valid, and a debug APK builds. The server has its own workflow (ci.yml).
+# compiles, the database migrations are valid, a debug APK builds, and a release build (R8) holds no debug parts. The server has its own workflow (ci.yml).
 on:
   # Every pull request, whatever its base: stacked app PRs (into another feature branch) get CI too.
   pull_request:
@@ -52,6 +52,19 @@ jobs:
           :androidApp:assembleDebug
           :androidApp:assembleDebugAndroidTest
           --console=plain --stacktrace
+      # Unsigned: the upload key is not in CI. The address is made up; nothing is sent to it.
+      - name: Release APK and app bundle (unsigned)
+        run: >
+          ./gradlew
+          :androidApp:checkReleaseAddressRule
+          :androidApp:assembleRelease
+          :androidApp:bundleRelease
+          -PAPP_API_BASE_URL=https://ci.example.com
+          --console=plain --stacktrace
+      - name: Nothing of a debug build in the release, and the check finds it in the debug APK
+        run: |
+          python3 tools/check_release.py androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk --url https://ci.example.com
+          python3 tools/check_release.py androidApp/build/outputs/apk/debug/androidApp-debug.apk --must-fail
       # The tests that compare the app with the server's contract and pack schema skip themselves when those
       # files are not in the checkout. Here they always are, so a skipped test means that something is not tested.
       - name: Test summary (no test may be skipped)
