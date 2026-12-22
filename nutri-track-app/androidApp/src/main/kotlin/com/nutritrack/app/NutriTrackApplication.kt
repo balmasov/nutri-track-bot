@@ -53,6 +53,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             // Only a debug build has them (src/debug); the release source set returns null.
             buildDebugTools(this),
             WorkManagerP2Polling(this),
+            BuildConfig.VERSION_NAME,
         )
     }
 

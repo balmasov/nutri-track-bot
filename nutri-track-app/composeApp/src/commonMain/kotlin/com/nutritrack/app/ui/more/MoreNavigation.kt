@@ -184,7 +184,7 @@ private fun MoreHomeRoute(
             backupState = backupRowState(backupState),
             backupFailed = backupState.failed,
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
-            appVersion = APP_VERSION,
+            appVersion = app.appVersion,
             settings = stringResource(Res.string.more_settings_state, language, units),
             privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coachActive || status.coach != null),
             reminders = remindersRowState(reminderSettings),
@@ -385,13 +385,11 @@ private fun AboutRoute(onBack: () -> Unit, onCrashReport: () -> Unit) {
         val local = at.toLocalDateTime(TimeZone.currentSystemDefault())
         stringResource(Res.string.about_crash_state, format.dates.shortDate(local.date) + ", " + format.dates.time(local.time))
     }
-    val debug = app.debugTools
-    val padTexts = debug?.padTexts?.collectAsState()?.value
     AboutScreen(
+        version = app.appVersion,
         onBack = onBack,
         crashReportState = crashState,
         onCrashReport = onCrashReport,
-        padTexts = padTexts,
-        onPadTexts = { debug?.setPadTexts(it) },
+        debugRows = app.debugTools?.let { tools -> { tools.AboutRows() } },
     )
 }
