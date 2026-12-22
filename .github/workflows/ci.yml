@@ -89,20 +89,23 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: publish
+    # Skipped until there is a server: set the repository variable DEPLOY_ENABLED to "true" together with the secrets
+    # (docs/deploy/RUNBOOK.md, "Automatic deploys").
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     # Required secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_DEPLOY_PATH (directory with .env on the server),
     # GHCR_READ_TOKEN (a PAT with read:packages, only needed while the package is private).
     steps:
       - uses: actions/checkout@v4
-      - name: Copy docker-compose.yml and the Caddyfile to the server
+      - name: Copy docker-compose.yml and deploy/ to the server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          # deploy/Caddyfile: HTTPS proxy of the optional Mini App (compose profile "miniapp")
-          source: docker-compose.yml,deploy/Caddyfile
+          # deploy/: the Caddyfile (HTTPS proxy, compose profile "https") and the operator's scripts
+          source: docker-compose.yml,deploy
           target: ${{ secrets.VPS_DEPLOY_PATH }}
       - name: Pull and restart
         uses: appleboy/ssh-action@v1.2.0
@@ -121,11 +124,18 @@ jobs:
             if [ -n "${GHCR_READ_TOKEN:-}" ]; then
               echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             fi
-            # Pin the exact image of this commit; .env keeps BOT_TOKEN and DB settings.
-            export APP_IMAGE
+            # Pin the exact image of this commit in .env, so that cron jobs and commands typed on the server use it too.
+            sed -i -e '/^APP_IMAGE=/d' -e '$a\' .env   # the second part ends the last line, if it has no end
+            echo "APP_IMAGE=$APP_IMAGE" >> .env
+            echo "$(date -u +%FT%TZ) $APP_IMAGE" >> deploys.log   # for a rollback: RUNBOOK "Rollback"
             docker compose pull
             docker compose up -d --no-build --remove-orphans
-            docker image prune -f
+            # "up" does not notice a changed Caddyfile; "reload" takes it over without dropping a connection.
+            if docker compose ps --services --status running | grep -qx caddy; then
+              docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+            fi
+            # Images nobody uses and older than two weeks; GHCR still has them.
+            docker image prune -af --filter "until=336h"
             for i in $(seq 1 30); do
               if curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null; then
                 echo "Healthy: $APP_IMAGE"; exit 0

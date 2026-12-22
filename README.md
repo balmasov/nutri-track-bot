@@ -16,7 +16,8 @@ Now you might be wondering: "Why the hell would Bob count all this?" The short e
 
 ## How to Launch This Project
 
-You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose and a bot token.
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose 2.21 or newer and a bot token. (To run
+only the server of the mobile app, without the Telegram bot: `BOT_MODE=none`, no token needed.)
 
 1. **Register your bot** with [@BotFather](https://core.telegram.org/bots#6-botfather) and copy the token.
 2. **Configure:**
@@ -407,13 +408,13 @@ APP_URL=http://localhost:8080 BOT_TOKEN=<same token> npm run smoke
 ```
 
 **HTTPS (required by Telegram).** Mini Apps must be served over HTTPS from a public domain. Docker Compose has an
-optional **Caddy** reverse proxy (profile `miniapp`, [`deploy/Caddyfile`](deploy/Caddyfile)) that gets and renews a
+optional **Caddy** reverse proxy (profile `https`, formerly `miniapp`: the old name still works, [`deploy/Caddyfile`](deploy/Caddyfile)) that gets and renews a
 Let's Encrypt certificate and exposes **only** `/app/*` and `/api/miniapp/*` (actuator and everything else stay on the
 localhost-only port):
 
 1. Point a DNS record (e.g. `bot.example.com`) at the server; open ports 80 and 443.
-2. In `.env`: `MINIAPP_DOMAIN=bot.example.com`, `MINIAPP_URL=https://bot.example.com/app/` and
-   `COMPOSE_PROFILES=miniapp` (so `docker compose up -d`, also in the deploy job, starts Caddy; the deploy job copies
+2. In `.env`: `PUBLIC_DOMAIN=bot.example.com`, `MINIAPP_URL=https://bot.example.com/app/` and
+   `COMPOSE_PROFILES=https` (so `docker compose up -d`, also in the deploy job, starts Caddy; the deploy job copies
    `deploy/Caddyfile` next to `docker-compose.yml`).
 3. `docker compose up -d`, then check `https://bot.example.com/app/` (it says "open it from the bot" in a normal
    browser) and `https://bot.example.com/api/miniapp/me` (401 without initData).
@@ -483,7 +484,7 @@ the Cyrillic letters into `?` before `curl` sees them; there use `q=%D0%B3%D1%80
   `APP_API_KEY` (empty by default) makes the server require that string in the `X-App-Key` header: it ships
   inside the app, so it only filters casual scraping. **It is not a secret and not authentication.**
 - **Public URL.** The app is built with the server's public HTTPS address as its `APP_API_BASE_URL`, e.g.
-  `https://bot.example.com`. That is the `MINIAPP_DOMAIN` of the Caddy proxy (compose profile `miniapp`, see
+  `https://bot.example.com`. That is the `PUBLIC_DOMAIN` of the Caddy proxy (compose profile `https`, see
   [Mini App](#mini-app-optional-companion)), which publishes `/api/app/*` next to the Mini App. Behind the
   proxy the app takes the client address from `X-Forwarded-For`; it believes that header only when the
   connection comes from a local or private address (the proxy), never from a public one.
@@ -625,7 +626,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BOT_TOKEN` | — (required) | Token from @BotFather |
+| `BOT_TOKEN` | — (required, except with `BOT_MODE=none`) | Token from @BotFather |
 | `BOT_USERNAME` | looked up via `getMe` | Bot username |
 | `BOT_MODE` | `polling` | `polling`, `webhook` (reserved, not implemented yet) or `none` |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | compose postgres | JDBC connection (`DB_NAME` also names the compose database) |
@@ -647,7 +648,9 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `INLINE_CACHE_SECONDS` | `30` | `cache_time` of inline-mode answers |
 | `EXPORT_MAX_FILE_SIZE`, `EXPORT_FETCH_SIZE` | `45MB`, `500` | Largest exported file (bigger exports are split; max 50MB); rows per DB round trip |
 | `MINIAPP_URL` | empty | Public HTTPS URL of the Mini App (`https://<domain>/app/`); set → "Open app" menu button and /settings button |
-| `MINIAPP_DOMAIN` | `localhost` | Domain of the optional Caddy proxy (compose profile `miniapp`) |
+| `PUBLIC_DOMAIN` | `localhost` | Domain of the Caddy proxy (compose profile `https`); `MINIAPP_DOMAIN` is the old name and still works |
+| `CADDY_TLS` | empty | Empty: a Let's Encrypt certificate. `tls internal`: Caddy's own CA, for a rehearsal without a real domain |
+| `POSTGRES_MEMORY`, `APP_MEMORY`, `IMPORTER_MEMORY`, `CADDY_MEMORY` | `1g`, `3g`, `3g`, `256m` | Memory limit of each container; the JVM uses 70 % of it for its heap. `APP_MEMORY=1g` is enough when the weekly refresh runs in the importer (`DATA_REFRESH_ENABLED=false`) |
 | `MINIAPP_AUTH_MAX_AGE` | `24h` | Oldest accepted `auth_date` of Telegram initData |
 | `MINIAPP_MAX_UPLOAD_SIZE`, `MINIAPP_DECODE_CONCURRENCY` | `10MB`, `2` | Scanner photo fallback: max upload; photos decoded at once |
 | `APP_API_RATE_LIMIT_PER_MINUTE`, `APP_API_RATE_LIMIT_BURST` | `300`, `60` | App API: requests per client address (refill per minute, burst); `429` + `Retry-After` beyond |
@@ -673,11 +676,16 @@ All settings come from environment variables (`.env` with Docker Compose); see
 
 ### Deployment
 
+**From an empty VPS to a running service: [docs/deploy/RUNBOOK.md](docs/deploy/RUNBOOK.md)**, with
+[`deploy/production.env.example`](deploy/production.env.example) as the `.env`. Production runs without the Telegram
+bot (`BOT_MODE=none`); the bot can be turned on later.
+
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` and the Mini App build
-check on every pull request. On a push to `master` it builds the image, pushes it to GHCR and deploys it to the VPS over SSH
-(`docker compose pull && docker compose up -d`). The server needs Docker, a directory with `.env`
-(`BOT_TOKEN`, a strong `DB_PASSWORD`, `APP_IMAGE=ghcr.io/<owner>/nutri-track-bot:latest`) and these
-repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`.
+check on every pull request. On a push to `master` it builds the image and pushes it to GHCR; when the repository
+**variable** `DEPLOY_ENABLED` is `true` it also deploys it to the VPS over SSH (`docker compose pull && docker compose
+up -d`). The server needs Docker, a directory with `.env` and these repository **secrets**: `VPS_HOST`, `VPS_USER`,
+`VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`. Every service has a memory limit, a healthcheck (the
+one-off importer has none) and log rotation (5 files of 10 MB).
 The one-time move from AWS Lambda is described in [docs/cutover.md](docs/cutover.md).
 
 #### Weekly data refresh on the server

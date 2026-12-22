@@ -5,7 +5,7 @@ The public food API the NutriTrack mobile app talks to (app stage 2, S2-01). The
 against that file, and `AppApiIT` fails when the server's responses and the file disagree.
 
 - Base URL: the server's public HTTPS address, which the app is built with as `APP_API_BASE_URL`
-  (e.g. `https://bot.example.com`: the `MINIAPP_DOMAIN` behind the Caddy proxy). All paths start with
+  (e.g. `https://bot.example.com`: the `PUBLIC_DOMAIN` behind the Caddy proxy). All paths start with
   `/api/app/v1`. The manifest gives pack files as paths relative to the base URL.
 - Version 1 only changes additively (new optional fields, endpoints, enum values). A breaking change means
   `/api/app/v2`. Clients ignore fields they do not know.

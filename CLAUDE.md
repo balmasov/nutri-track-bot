@@ -13,6 +13,7 @@ cd nutri-track-bot && mvn verify   # unit tests (surefire) + Testcontainers ITs 
 cd nutri-track-bot && mvn test     # unit tests only, no Docker needed
 cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
+                                   # (Compose 2.21+; production: BOT_MODE=none, profile https, docs/deploy/RUNBOOK.md)
 docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
 docker compose run --rm importer --refresh-data   # data refresh on demand: new FDC releases, OFF dump, app packs
 ```

@@ -1,0 +1,4 @@
+# Scripts that run on the Linux server or in a container: a CRLF from a Windows checkout would break them.
+*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.example text eol=lf
