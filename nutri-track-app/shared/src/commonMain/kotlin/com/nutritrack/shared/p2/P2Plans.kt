@@ -287,8 +287,12 @@ class P2Plans internal constructor(
     /** A plan this phone received, and when the coach withdrew it (null: not withdrawn). */
     data class ReceivedPlan(val body: PlanBody, val withdrawnOn: LocalDate?)
 
-    /** The plans this phone received, newest start first (for "Coach and sharing"). */
-    fun studentPlanList(): List<ReceivedPlan> = studentPlans()
+    /**
+     * The plans this phone received, newest start first. [coachId]: only the plans of that coach (the card of "Coach
+     * and sharing"); the plans of a coach the student left stay in the diary, but they are not the new coach's.
+     */
+    fun studentPlanList(coachId: String? = null): List<ReceivedPlan> = studentPlans()
+        .filter { (row, _) -> coachId == null || row.contact_id == coachId }
         .map { (row, body) -> ReceivedPlan(body, row.withdrawn_on?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
         .sortedByDescending { it.body.startDate }
 

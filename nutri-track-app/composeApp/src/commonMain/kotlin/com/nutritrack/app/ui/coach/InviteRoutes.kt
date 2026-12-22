@@ -247,15 +247,15 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
     val status by app.p2.collectAsState()
     var busy by remember { mutableStateOf(false) }
     val changes by app.changes.collectAsState()
-    // The plan that runs today, or the next one.
-    // The plan that runs today, or the next one; one withdrawn today or earlier only says so.
-    val plan by produceState<com.nutritrack.shared.p2.P2Plans.ReceivedPlan?>(null, changes) {
-        value = withContext(Dispatchers.Default) {
+    val coach = status.coach
+    // This coach's plan that runs today, or the next one; one withdrawn today or earlier only says so.
+    val plan by produceState<com.nutritrack.shared.p2.P2Plans.ReceivedPlan?>(null, changes, coach?.deviceId) {
+        val coachId = coach?.deviceId
+        value = if (coachId == null) null else withContext(Dispatchers.Default) {
             val today = app.core.diary.today()
-            app.core.p2.plans.studentPlanList().filter { it.body.lastDate() >= today }.minByOrNull { it.body.startDate }
+            app.core.p2.plans.studentPlanList(coachId).filter { it.body.lastDate() >= today }.minByOrNull { it.body.startDate }
         }
     }
-    val coach = status.coach
     if (coach == null) {
         if (status.hasServer) HaveCoachPart(onScan)
         return

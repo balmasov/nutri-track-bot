@@ -214,6 +214,31 @@ class P2PlansTest {
     }
 
     @Test
+    fun aPlanOfTheCoachTheStudentLeftStaysInTheDiaryButIsNotTheNewCoachsPlan() = runTest {
+        val (maria, student, anna) = connected()
+        val plan = maria.p2.plans.newPlan(anna, "From Maria", today, days = 2)
+        maria.p2.plans.edit(plan.planId) { it.addDish(1, Meal.BREAKFAST, oats) }
+        assertEquals(P2Plans.SendResult.SENT, maria.p2.plans.send(plan.planId))
+        exchange(maria, student)
+        val mariaId = student.p2.sync.contacts().single { it.name == "Maria" }.deviceId
+        assertEquals(listOf("From Maria"), student.p2.plans.studentPlanList(mariaId).map { it.body.name })
+
+        student.p2.leaveCoach()
+        val olga = phone()
+        olga.p2.identity.create("Olga", coachMode = false)
+        olga.p2.identity.markPhraseConfirmed()
+        olga.p2.identity.setCoachMode(true)
+        val invite = assertIs<P2Invites.Created.Done>(olga.p2.invites.create()).invite
+        val read = assertIs<P2Invites.Read.Ok>(student.p2.invites.read(invite.token.link))
+        assertEquals(P2Invites.Accepted.Done, student.p2.invites.accept(read, "Anna", AccessLevel.PLANS_ONLY, recipes = false))
+        val olgaId = student.p2.sync.contacts().single { it.name == "Olga" }.deviceId
+
+        assertEquals("From Maria", student.p2.plans.studentDay(today)?.planName, "a received plan stays in the diary")
+        assertTrue(student.p2.plans.studentPlanList(olgaId).isEmpty(), "Olga has not sent a plan yet")
+        assertEquals(1, student.p2.plans.studentPlanList().size)
+    }
+
+    @Test
     fun aPlanFromAnotherDeviceOrWithBadValuesIsCleanedOrIgnored() = runTest {
         val (coach, student, anna) = connected()
         val coachContact = student.p2.sync.contacts().single()
