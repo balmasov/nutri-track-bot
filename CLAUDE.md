@@ -15,6 +15,7 @@ cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
                                    # (Compose 2.21+; production: BOT_MODE=none, profile https, docs/deploy/RUNBOOK.md)
 docker compose exec backup sh /deploy/backup.sh now   # a database dump (service `backup`; deploy/restore.sh puts it back)
+deploy/check.sh                    # on the server: health, disk, last refresh and backup, relay size (exit 1 = look at it)
 docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
 docker compose run --rm importer --refresh-data   # data refresh on demand: new FDC releases, OFF dump, app packs
 ```
@@ -131,7 +132,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `FDC_IMPORT_SOURCES`) → change detection (`SourceProbe`/`SourceState`) → `FdcImporter` → `OffDumpImporter` → packs;
   each run is a row in `data_refresh_run` (+ `data_refresh_dataset`), shown on `/actuator/datarefresh`. Runs weekly
   as the db-scheduler recurring task `data-refresh` (`DataRefreshJob`, `DATA_REFRESH_CRON`, UTC) and on demand with
-  `--refresh-data`. A failed run publishes nothing. Tests switch the schedule off (`src/test/resources/config/application.yml`);
+  `--refresh-data`. A failed run publishes nothing. Its last log line (`data-refresh status=…`, `statusLine`) is read by
+  the operator: keep the format (`RefreshStatusLineTest`). Tests switch the schedule off (`src/test/resources/config/application.yml`);
   `DataRefreshIT` plays the FDC site with a local HTTP server.
 
 ## Rules of thumb

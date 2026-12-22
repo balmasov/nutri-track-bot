@@ -191,7 +191,47 @@ public class DataRefreshService {
                 datasets.isEmpty() ? "no dataset looked at"
                         : datasets.stream().map(DatasetResult::summary).collect(Collectors.joining("; ")),
                 packSummary, error == null ? "" : "; error: " + error);
+        String line = statusLine(runId, trigger, status, (System.nanoTime() - started) / 1_000_000_000, datasets,
+                published, databaseBytes(), error);
+        if (error == null) {
+            logger.info(line);
+        } else {
+            logger.error(line);
+        }
         return new Report(runId, status, List.copyOf(datasets), published, error);
+    }
+
+    /**
+     * The one line an operator (or {@code deploy/check.sh}) looks for after a run: how it ended, how long it took and
+     * the sizes. {@code key=value} pairs in a fixed order; {@code downloaded_bytes} counts the files imported now.
+     */
+    static String statusLine(long runId, Trigger trigger, String status, long seconds, List<DatasetResult> datasets,
+                             List<PackService.Published> packs, Long databaseBytes, String error) {
+        List<DatasetResult> imported = datasets.stream()
+                .filter(result -> result.outcome() == DatasetResult.Outcome.IMPORTED).toList();
+        // Several datasets can come from one file.
+        long downloaded = imported.stream().map(DatasetResult::source)
+                .filter(source -> source.size() != null)
+                .collect(Collectors.toMap(SourceState::location, SourceState::size, Long::max)).values().stream()
+                .mapToLong(Long::longValue).sum();
+        return "data-refresh status=" + status + " run=" + runId + " trigger=" + trigger.dbValue()
+                + " duration_s=" + seconds
+                + " imported=" + (imported.isEmpty() ? "-"
+                        : imported.stream().map(DatasetResult::dataset).collect(Collectors.joining(",")))
+                + " downloaded_bytes=" + downloaded
+                + " packs=" + (packs.isEmpty() ? "-" : packs.stream()
+                        .map(pack -> pack.name() + ":" + pack.version() + ":" + pack.size()).collect(Collectors.joining(",")))
+                + " database_bytes=" + (databaseBytes == null ? "?" : databaseBytes)
+                + (error == null ? "" : " error=\"" + error.replace('"', '\'').replaceAll("\\s+", " ") + "\"");
+    }
+
+    /** Only for the log line: a failed run may have lost the database, and that must not hide its error. */
+    private Long databaseBytes() {
+        try {
+            return repository.databaseBytes();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     // ---- FDC ----------------------------------------------------------------------------------------

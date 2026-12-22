@@ -703,6 +703,13 @@ own, so a stopped or broken app does not stop the backups. [`deploy/restore.sh`]
 - The copies are on the server's own disk. Fetch them to another computer too: [RUNBOOK, "Backup and
   restore"](docs/deploy/RUNBOOK.md).
 
+#### Checks
+
+[`deploy/check.sh`](deploy/check.sh) prints the health of every service, the certificate's remaining days, the disk use
+of every volume, the last refresh, the published packs, the last backup and the relay's devices and bytes. When
+something needs attention it says so in the first lines and exits with 1; with `--quiet` it prints only then, which is
+what a cron job wants. It needs nothing outside the server ([RUNBOOK, "Checks"](docs/deploy/RUNBOOK.md)).
+
 #### Weekly data refresh on the server
 
 **After a deploy the weekly data refresh is on by default** (`DATA_REFRESH_ENABLED=true`): every Sunday at
@@ -735,6 +742,11 @@ and `packs` volumes with the bot, so the packs it publishes are served at once.
    logs the same summary line as the scheduled job. `-T` is needed because cron has no terminal.
 3. Check the result at any time: `curl http://localhost:8080/actuator/datarefresh` on the server (last run,
    its datasets, the published packs), or the table `nutri_bot.data_refresh_run`.
+
+Every run ends with one status line in the log, however it was started:
+`data-refresh status=success run=12 trigger=manual duration_s=4210 imported=fdc_branded,off downloaded_bytes=…
+packs=branded:2026-12-27.1:…,off_us:… database_bytes=…` (`status` is `success`, `unchanged` or `failed`; a failed run has
+`error="…"` at the end).
 
 To leave Open Food Facts out of the refresh altogether (FDC and the packs only): `DATA_REFRESH_OFF_ENABLED=false`.
 Only one refresh runs at a time, whichever way it was started.
