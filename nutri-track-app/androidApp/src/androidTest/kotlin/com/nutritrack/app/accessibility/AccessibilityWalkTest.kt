@@ -22,15 +22,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nutritrack.app.NutriApp
 import com.nutritrack.app.core.AppCore
-import com.nutritrack.shared.NutriCore
-import com.nutritrack.shared.backup.AutomaticBackup
-import com.nutritrack.shared.backup.BackupStorage
-import com.nutritrack.shared.data.DriverFactory
-import com.nutritrack.shared.data.createDatabase
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
-import kotlin.time.Clock
 
 /**
  * The same checks as [AccessibilityTest] on the running app with two weeks of made-up data (`assets/demo-en.json`, written
@@ -48,12 +42,12 @@ class AccessibilityWalkTest {
 
     @After
     fun deleteTheDatabase() {
-        instrumentation.targetContext.deleteDatabase(DATABASE)
+        DemoApp.delete()
     }
 
     @Test
     fun everyScreenOfTheAppPasses() {
-        app = demoApp()
+        app = DemoApp.open()
         val findings = AccessibilityFindings(compose)
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(look.dark)) {
@@ -112,33 +106,7 @@ class AccessibilityWalkTest {
         compose.waitForIdle()
     }
 
-    /** The demo week, on the last day it was written for. */
-    private fun demoApp(): AppCore {
-        val json = instrumentation.context.assets.open("demo-en.json").bufferedReader().use { it.readText() }
-        instrumentation.targetContext.deleteDatabase(DATABASE)
-        val driver = DriverFactory(instrumentation.targetContext).createDriver(DATABASE)
-        var now = Clock.System.now()
-        val clock = object : Clock {
-            override fun now() = now
-        }
-        val core = NutriCore(createDatabase(driver), clock = clock)
-        val file = core.backup.read(json)
-        now = file.preview.createdAt
-        core.backup.restore(file)
-        core.appState.markOnboarded()
-        core.appState.markGoalPrompted()
-        return AppCore(core, AutomaticBackup(core.backup, NoFiles, null))
-    }
-
-    private object NoFiles : BackupStorage {
-        override fun list(): List<String> = emptyList()
-        override fun read(name: String): ByteArray = error("no files")
-        override fun write(name: String, bytes: ByteArray) = Unit
-        override fun delete(name: String) = Unit
-    }
-
     private companion object {
-        const val DATABASE = "accessibility-walk.db"
         const val DISH = "Buckwheat with chicken"
         const val TIMEOUT_MS = 10_000L
         // "Coach and sharing" needs a server; its screens are in [AccessibilityTest].
