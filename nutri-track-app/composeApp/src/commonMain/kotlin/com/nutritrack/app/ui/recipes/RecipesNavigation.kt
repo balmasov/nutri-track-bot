@@ -24,6 +24,8 @@ import com.nutritrack.app.ui.addfood.IngredientPickerScreen
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.navigation.RecipesGraph
+import com.nutritrack.app.ui.navigation.leave
+import com.nutritrack.app.ui.navigation.replaceWith
 import com.nutritrack.app.ui.scanner.ScannerScreen
 import com.nutritrack.app.ui.text.getString
 import com.nutritrack.shared.NutriCore
@@ -110,20 +112,6 @@ private fun BuilderStep.route(): Any = when (this) {
     BuilderStep.RAW_WEIGHT -> RecipeRawWeight
     BuilderStep.POT -> RecipePot()
     BuilderStep.COOKED_WEIGHT -> RecipeCookedWeight
-}
-
-/**
- * Leaves [entry]'s screen once. A second call does nothing: a double tap, or a reload that finds nothing after the
- * screen has been left already, must not take the screen under it along.
- */
-private fun NavHostController.leave(entry: NavBackStackEntry) {
-    if (currentBackStackEntry?.id == entry.id) popBackStack()
-}
-
-/** Goes on to [route] in place of [entry]'s screen, so that Back does not return into a step that is done. */
-private fun NavHostController.replaceWith(entry: NavBackStackEntry, route: Any) {
-    if (currentBackStackEntry?.id != entry.id) return
-    navigate(route) { popUpTo(entry.destination.id) { inclusive = true } }
 }
 
 /** The screen's subject is gone (the version was saved or discarded, the recipe archived): leave it. */

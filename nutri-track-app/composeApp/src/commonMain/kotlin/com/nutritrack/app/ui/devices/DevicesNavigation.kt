@@ -27,6 +27,7 @@ import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.more.UpdateRequiredBanner
+import com.nutritrack.app.ui.navigation.leave
 import com.nutritrack.app.ui.text.getString
 import com.nutritrack.shared.p2.P2Devices
 import com.nutritrack.shared.p2.P2Service
@@ -64,9 +65,9 @@ private val CODE_POLL = 3.seconds
  * offline-only switch).
  */
 fun NavGraphBuilder.deviceScreens(navController: NavHostController, onFoodDatabases: () -> Unit) {
-    composable<Devices> {
+    composable<Devices> { entry ->
         DevicesRoute(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leave(entry) },
             onShowCode = { navController.navigate(TurnOnSync(thisIsNew = true)) },
             onLink = { linked -> navController.navigate(if (linked) LinkPhone else TurnOnSync(thisIsNew = false)) },
             onFoodDatabases = onFoodDatabases,
@@ -77,14 +78,14 @@ fun NavGraphBuilder.deviceScreens(navController: NavHostController, onFoodDataba
         val thisIsNew = entry.toRoute<TurnOnSync>().thisIsNew
         TurnOnSyncScreen(
             onTurnOn = { navController.navigate(if (thisIsNew) ShowLinkCode else LinkPhone) { popUpTo<Devices>() } },
-            onNotNow = { navController.popBackStack() },
+            onNotNow = { navController.leave(entry) },
         )
     }
-    composable<ShowLinkCode> {
-        LinkCodeRoute(onBack = { navController.popBackStack() }, onFoodDatabases = onFoodDatabases)
+    composable<ShowLinkCode> { entry ->
+        LinkCodeRoute(onBack = { navController.leave(entry) }, onFoodDatabases = onFoodDatabases)
     }
-    composable<LinkPhone> {
-        LinkPhoneRoute(onBack = { navController.popBackStack() }, onFoodDatabases = onFoodDatabases)
+    composable<LinkPhone> { entry ->
+        LinkPhoneRoute(onBack = { navController.leave(entry) }, onFoodDatabases = onFoodDatabases)
     }
 }
 
