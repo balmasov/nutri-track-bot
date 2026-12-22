@@ -77,14 +77,13 @@ fun LicenceTextScreen(library: LibraryLicence, onBack: () -> Unit, modifier: Mod
             library.licences.forEach { licence ->
                 item { Heading(licence.name) }
                 // By paragraph: a screen reader reads and moves through a long licence in steps.
-                items((licence.text ?: "").split(PARAGRAPHS).filter { it.isNotBlank() }) { Paragraph(it.trim('\n')) }
+                items(licence.paragraphs()) { Paragraph(it) }
                 if (licence.text == null) item { Paragraph(stringResource(Res.string.licences_no_text)) }
             }
         }
     }
 }
 
-private val PARAGRAPHS = Regex("""\n\s*\n""")
 
 @Composable
 private fun LibraryRow(library: LibraryLicence, onOpen: (LibraryLicence) -> Unit) {

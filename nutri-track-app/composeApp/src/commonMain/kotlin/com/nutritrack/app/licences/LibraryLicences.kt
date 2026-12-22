@@ -8,7 +8,15 @@ import kotlinx.serialization.json.Json
 data class LibraryLicence(val name: String, val version: String, val licences: List<LicenceText>)
 
 /** @param text the full licence, or null when the library's publisher only names it */
-data class LicenceText(val name: String, val text: String?)
+data class LicenceText(val name: String, val text: String?) {
+    /** The text's paragraphs without its line breaks and indents: those are made for 80 columns, not for a phone. */
+    fun paragraphs(): List<String> = text.orEmpty().split(EMPTY_LINES).map { it.trim().replace(LINE_BREAK, " ") }.filter { it.isNotEmpty() }
+
+    private companion object {
+        val EMPTY_LINES = Regex("""\n\s*\n""")
+        val LINE_BREAK = Regex("""\s*\n\s*""")
+    }
+}
 
 /**
  * Reads the list of libraries that the licence plugin (AboutLibraries) writes into every Android build from the

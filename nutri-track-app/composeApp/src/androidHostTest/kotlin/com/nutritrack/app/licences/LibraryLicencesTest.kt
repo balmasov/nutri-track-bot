@@ -34,6 +34,14 @@ class LibraryLicencesTest {
     }
 
     @Test
+    fun theParagraphsWrapLikeAnyText() {
+        val text = "\n   Apache License\n   Version 2.0\n\n   1. Definitions.\n \n      \"License\" shall mean\n      the terms.\n"
+
+        assertEquals(listOf("Apache License Version 2.0", "1. Definitions.", "\"License\" shall mean the terms."), LicenceText("A", text).paragraphs())
+        assertEquals(emptyList(), LicenceText("A", null).paragraphs())
+    }
+
+    @Test
     fun aLicenceWithoutATextKeepsItsName() {
         val libraries = LibraryLicences.parse(file)
 
