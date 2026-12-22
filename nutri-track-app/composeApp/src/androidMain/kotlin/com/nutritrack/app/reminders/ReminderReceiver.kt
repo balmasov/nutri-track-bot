@@ -6,8 +6,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.nutritrack.app.compose.R
 import com.nutritrack.app.packs.AppCoreOwner
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.reminder_channel
@@ -15,6 +17,7 @@ import com.nutritrack.app.resources.reminder_question_breakfast
 import com.nutritrack.app.resources.reminder_question_dinner
 import com.nutritrack.app.resources.reminder_question_lunch
 import com.nutritrack.app.resources.reminder_question_snack
+import com.nutritrack.app.ui.theme.LightColors
 import com.nutritrack.shared.diary.model.Meal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,8 +69,8 @@ class ReminderReceiver : BroadcastReceiver() {
             },
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            // No app icon exists yet; the system's reminder icon stands in (see docs/OVERNIGHT-NOTES.md).
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(LightColors.primary.toArgb())
             .setContentTitle(question)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
