@@ -1,0 +1,605 @@
+openapi: 3.0.3
+info:
+  title: NutriTrack coach relay API
+  version: 1.0.0
+  description: |
+    End-to-end-encrypted mailbox relay for the NutriTrack app's coach and student features (app stage 4,
+    S4-01; design: `nutri-track-app/docs/p2/P2-DESIGN.md` §2–3). Phones exchange opaque, padded ciphertext
+    phone to phone; the server stores it until the recipient acknowledges it and can read none of it.
+    There are no accounts: a phone is a random device id with an Ed25519 signing key and an X25519 box key.
+
+    Conventions
+    - JSON, UTF-8. Binary values are base64url **without padding** (RFC 4648 §5); a value with `=` padding
+      or the standard alphabet is a `400 bad_request`. Times are epoch milliseconds.
+    - A device id is 26 characters of base32 (RFC 4648 §6, upper case, no padding): `^[A-Z2-7]{26}$`.
+      Clients check that it is `b32(first 16 bytes of BLAKE2b-256(signKey))`; the server does not.
+    - Public keys are 32 raw bytes, signatures 64 bytes (Ed25519). The signed texts are UTF-8 strings with the
+      base64url values exactly as sent:
+      registration `"nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey`,
+      login `"nt-relay-auth-v1\n" + deviceId + "\n" + nonce`.
+    - Errors are `{"error": "<code>"}`. Version 1 only gets additive changes (new optional fields, new
+      endpoints, new error codes). Clients must ignore fields they do not know.
+
+    Authentication
+    - `POST /auth/challenge` gives a nonce (32 bytes, valid 5 minutes, single use); `POST /auth/token`
+      exchanges the signed nonce for a bearer token (32 bytes, valid 1 hour; the server stores only its
+      SHA-256). Every endpoint marked with the `bearer` security scheme needs `Authorization: Bearer <token>`;
+      a missing, unknown or expired token is `401 unauthorized`: get a new token once and retry.
+    - One identity, one active installation: every login signs the installation's random 16-byte id. The
+      first login sets the device's active installation; another installation gets `409 superseded`
+      unless its login is a signed claim, which moves the device to it and ends the other's sessions.
+
+    Limits
+    - Request body at most 6 MiB (`413 request_too_large`; a body must have a `Content-Length`, else
+      `411 length_required`): a client splits a large send into several requests. Query string at most 256
+      characters (`414 uri_too_long`).
+    - A message body is at most 262 144 bytes decoded; at most 50 messages per send, 500 ids per ack.
+    - Per mailbox at most 1 000 messages and 32 MiB waiting (beyond: `mailbox_full` for that recipient).
+    - In all mailboxes together at most 2 GiB waiting (beyond: `relay_full`), and a device may store at most
+      64 MiB per day, UTC (beyond: `daily_quota`) and have at most 64 MiB waiting, sent but not acked yet, in all
+      mailboxes together (beyond: `sender_full`). All three are per message; retry later.
+    - Rate limits (`429 rate_limited` with `Retry-After` in seconds): per client address for the endpoints
+      without a token (30 per minute, bursts of 10; a request with a bad token counts here too), per device
+      for the others (240 per minute, bursts of 60). A client address registers at most 20 new devices a day
+      (registering a known device again costs nothing). When the server tracks too many clients at once, a
+      new client gets `429` until some budget refills.
+    - Unacked messages are deleted after 30 days; invites expire after 7 days. A device not seen for 180 days,
+      or registered and never logged in within 7 days, is deleted with its mailbox, tokens and invites.
+    - Optional header `X-App-Key`, as in the food API: only when the server operator set one (`401 app_key`).
+
+    Privacy: the server logs only method, path template, status and latency of a request: never a body, a
+    header, a device id, a token, an invite id or the client address.
+servers:
+  - url: https://{host}
+    description: The server's public address (APP_API_BASE_URL), e.g. the Mini App domain
+    variables:
+      host:
+        default: bot.example.com
+tags:
+  - name: devices
+    description: Registration, public keys, turning off.
+  - name: auth
+    description: Login by signing a challenge.
+  - name: messages
+    description: The caller's mailbox and sending to others.
+  - name: invites
+    description: Coach invites (the payload is encrypted with a key the server never sees).
+paths:
+  /api/app/v1/relay/devices:
+    post:
+      tags: [devices]
+      operationId: registerDevice
+      summary: Register this installation (idempotent)
+      description: |
+        `201` when the device is new, `200` when it is already registered with the same keys (nothing
+        changes), `409 device_conflict` when the id is registered with other keys.
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '200':
+          description: Already registered with these keys.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '201':
+          description: Registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/BadSignature' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '411': { $ref: '#/components/responses/LengthRequired' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/auth/challenge:
+    post:
+      tags: [auth]
+      operationId: authChallenge
+      summary: Get a login challenge
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChallengeRequest' }
+      responses:
+        '200':
+          description: A nonce to sign, valid until `expiresAt`, usable once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/AppKey' }
+        '404': { $ref: '#/components/responses/UnknownDevice' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/auth/token:
+    post:
+      tags: [auth]
+      operationId: authToken
+      summary: Exchange a signed challenge for a bearer token
+      description: |
+        The challenge is used up by this call, whatever its outcome. `401 bad_challenge`: unknown, already
+        used, expired, or issued to another device; `401 bad_signature`: the signature does not verify with
+        the device's signing key.
+
+        Installations: the first login with an `installationId` makes it the device's active installation.
+        A login from another installation is `409 superseded` (the identity was restored on another phone),
+        unless `claim` is true: then the caller's installation becomes the active one and every token of the
+        device is deleted, so the other installation's next call is `401` and its next login `409`. A login
+        without `installationId` (the first format, `nt-relay-auth-v1`) is refused with `400 bad_request`.
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRequest' }
+      responses:
+        '200':
+          description: A bearer token, valid until `expiresAt`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Token' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/BadLogin' }
+        '409': { $ref: '#/components/responses/Superseded' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/devices/{deviceId}:
+    get:
+      tags: [devices]
+      operationId: getDevice
+      summary: Public keys of a device
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+        - name: deviceId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/DeviceId' }
+      responses:
+        '200':
+          description: The device's public keys.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/UnknownDevice' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/devices/me:
+    delete:
+      tags: [devices]
+      operationId: turnOff
+      summary: Turn off (delete this device)
+      description: |
+        Deletes the caller's device, its mailbox, tokens, challenges and invites. Messages it sent that are
+        still waiting in other mailboxes stay deliverable. The same id can be registered again afterwards.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/messages:
+    post:
+      tags: [messages]
+      operationId: sendMessages
+      summary: Send messages (1–50) to other devices' mailboxes
+      description: |
+        Each message is stored or refused on its own; `results` has one entry per message, in request order:
+        `{to, id}` when stored, `{to, error}` when not (`unknown_recipient`: no such device, e.g. it turned
+        off; `mailbox_full`: the recipient's quota is reached; `too_large`: the body is over 262 144 bytes;
+        `relay_full`: the relay-wide storage cap is reached; `daily_quota`: the sender stored its bytes of
+        the day, UTC; `sender_full`: the sender's messages not acked yet reach its cap). `relay_full`,
+        `daily_quota` and `sender_full` are temporary: retry later.
+        A malformed request (bad device id or base64url, empty body, more than 50 messages) is refused as a
+        whole with `400 bad_request` and nothing is stored.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendRequest' }
+      responses:
+        '200':
+          description: One result per message.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SendResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '411': { $ref: '#/components/responses/LengthRequired' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [messages]
+      operationId: listMessages
+      summary: Read the own mailbox
+      description: |
+        Messages with an id above `after`, ascending. A page also ends early once it holds about 4 MiB of
+        ciphertext (always at least one message). `more` = there are further messages: ask again with
+        `after` = the last id. Reading does not delete; acknowledge with `POST /messages/ack`.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+        - name: after
+          in: query
+          required: false
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: A page of the mailbox.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessagePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/messages/ack:
+    post:
+      tags: [messages]
+      operationId: ackMessages
+      summary: Delete processed messages from the own mailbox
+      description: Ids that are not in the caller's mailbox (anymore) are ignored.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AckRequest' }
+      responses:
+        '200':
+          description: How many messages were deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AckResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/invites:
+    post:
+      tags: [invites]
+      operationId: createInvite
+      summary: Upload an invite (coach)
+      description: |
+        `inviteId` = b64(SHA-256(T)) of the invite token T, which never reaches the server; `payload` is
+        encrypted with a key derived from T (at most 4096 bytes decoded, else `400 too_large`). The invite
+        expires after 7 days. `409 invite_exists`: the id is taken.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInviteRequest' }
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InviteCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/invites/{inviteId}:
+    get:
+      tags: [invites]
+      operationId: getInvite
+      summary: Read an invite (student, before accepting)
+      description: |
+        `404 unknown_invite`: never existed or cancelled; `410 invite_gone`: used or expired. (An expired
+        invite is deleted by the hourly cleanup and is `404` from then on.)
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+        - $ref: '#/components/parameters/InviteId'
+      responses:
+        '200':
+          description: The encrypted payload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+        '401': { $ref: '#/components/responses/AppKey' }
+        '404': { $ref: '#/components/responses/UnknownInvite' }
+        '410': { $ref: '#/components/responses/InviteGone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [invites]
+      operationId: cancelInvite
+      summary: Cancel an invite (only the coach who created it)
+      description: Another device gets `404 unknown_invite`, as for an invite that does not exist.
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+        - $ref: '#/components/parameters/InviteId'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/UnknownInvite' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/app/v1/relay/invites/{inviteId}/use:
+    post:
+      tags: [invites]
+      operationId: useInvite
+      summary: Use an invite (the accepting student)
+      description: '`204` the first time (the payload is deleted); `410 invite_gone` after that or once expired.'
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppKey'
+        - $ref: '#/components/parameters/InviteId'
+      responses:
+        '204': { description: Used. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/UnknownInvite' }
+        '410': { $ref: '#/components/responses/InviteGone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: The token from `POST /auth/token` (base64url, 43 characters).
+  parameters:
+    AppKey:
+      name: X-App-Key
+      in: header
+      required: false
+      description: Only when the server operator configured one (APP_API_KEY). Not a secret, not authentication.
+      schema: { type: string }
+    InviteId:
+      name: inviteId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/InviteId' }
+  schemas:
+    DeviceId:
+      type: string
+      pattern: '^[A-Z2-7]{26}$'
+      example: MFRGGZDFMZTWQ2LKNNWG23TPOA
+    Key:
+      type: string
+      description: 32 bytes, base64url without padding (43 characters).
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    Signature:
+      type: string
+      description: 64-byte Ed25519 signature, base64url without padding (86 characters).
+      pattern: '^[A-Za-z0-9_-]{86}$'
+    InviteId:
+      type: string
+      description: b64(SHA-256(invite token)), 43 characters.
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    RegisterRequest:
+      type: object
+      required: [deviceId, signKey, boxKey, sig]
+      properties:
+        deviceId: { $ref: '#/components/schemas/DeviceId' }
+        signKey: { $ref: '#/components/schemas/Key' }
+        boxKey: { $ref: '#/components/schemas/Key' }
+        sig:
+          allOf: [{ $ref: '#/components/schemas/Signature' }]
+          description: 'Over "nt-relay-register-v1\n" + deviceId + "\n" + signKey + "\n" + boxKey.'
+    Device:
+      type: object
+      required: [deviceId, signKey, boxKey]
+      properties:
+        deviceId: { $ref: '#/components/schemas/DeviceId' }
+        signKey: { $ref: '#/components/schemas/Key' }
+        boxKey: { $ref: '#/components/schemas/Key' }
+    ChallengeRequest:
+      type: object
+      required: [deviceId]
+      properties:
+        deviceId: { $ref: '#/components/schemas/DeviceId' }
+    Challenge:
+      type: object
+      required: [nonce, expiresAt]
+      properties:
+        nonce: { $ref: '#/components/schemas/Key' }
+        expiresAt: { type: integer, format: int64, description: Epoch milliseconds. }
+    TokenRequest:
+      type: object
+      required: [deviceId, nonce, installationId, sig]
+      properties:
+        deviceId: { $ref: '#/components/schemas/DeviceId' }
+        nonce: { $ref: '#/components/schemas/Key' }
+        installationId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: |
+            16 random bytes made by this installation of the app (never in a backup), base64url without
+            padding. Required: a login without it (the first format) is `400 bad_request`.
+        claim:
+          type: boolean
+          default: false
+          description: Make this installation the active one (needs `installationId`).
+        sig:
+          allOf: [{ $ref: '#/components/schemas/Signature' }]
+          description: |
+            Over "nt-relay-auth-v2\n" + deviceId + "\n" + nonce + "\n" + installationId + "\n" + ("claim" when
+            claim is true, else "login"). Values exactly as sent.
+    Token:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string, description: 32 bytes, base64url without padding. }
+        expiresAt: { type: integer, format: int64, description: Epoch milliseconds. }
+    SendRequest:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/OutgoingMessage' }
+    OutgoingMessage:
+      type: object
+      required: [to, body]
+      properties:
+        to: { $ref: '#/components/schemas/DeviceId' }
+        body:
+          type: string
+          description: The envelope (nonce || box), base64url; at most 262 144 bytes decoded.
+    SendResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/SendResult' }
+    SendResult:
+      type: object
+      description: Either `id` (stored) or `error` (not stored).
+      required: [to]
+      properties:
+        to: { $ref: '#/components/schemas/DeviceId' }
+        id: { type: integer, format: int64 }
+        error: { type: string, enum: [unknown_recipient, mailbox_full, too_large, relay_full, daily_quota, sender_full] }
+    MessagePage:
+      type: object
+      required: [messages, more]
+      properties:
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/Message' }
+        more: { type: boolean }
+    Message:
+      type: object
+      required: [id, from, body, receivedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        from:
+          allOf: [{ $ref: '#/components/schemas/DeviceId' }]
+          description: The sender as the server knows it (the receiver checks it against the signed envelope).
+        body: { type: string, description: The envelope as sent, base64url. }
+        receivedAt: { type: integer, format: int64, description: When the server stored it, epoch milliseconds. }
+    AckRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          maxItems: 500
+          items: { type: integer, format: int64 }
+    AckResponse:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: integer }
+    CreateInviteRequest:
+      type: object
+      required: [inviteId, payload]
+      properties:
+        inviteId: { $ref: '#/components/schemas/InviteId' }
+        payload: { type: string, description: 'nonce(24) || secretbox, base64url; at most 4096 bytes decoded.' }
+    InviteCreated:
+      type: object
+      required: [expiresAt]
+      properties:
+        expiresAt: { type: integer, format: int64, description: Epoch milliseconds. }
+    Invite:
+      type: object
+      required: [payload, expiresAt]
+      properties:
+        payload: { type: string }
+        expiresAt: { type: integer, format: int64, description: Epoch milliseconds. }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: |
+            `bad_request`, `too_large` (400); `unauthorized`, `bad_signature`, `bad_challenge`, `app_key` (401);
+            `not_found`, `unknown_device`, `unknown_invite` (404); `device_conflict`, `invite_exists` (409);
+            `invite_gone` (410); `length_required` (411); `request_too_large` (413); `uri_too_long` (414);
+            `rate_limited` (429); `server` (500).
+  responses:
+    BadRequest:
+      description: '`bad_request` (malformed JSON, field or parameter) or `too_large` (invite payload over 4 KiB).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadSignature:
+      description: '`bad_signature`, or `app_key` when the server requires an app key.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadLogin:
+      description: '`bad_challenge`, `bad_signature`, or `app_key`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Superseded:
+      description: '`superseded`: another installation of this identity is the active one.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AppKey:
+      description: '`app_key`: the server requires an app key.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: '`unauthorized`: missing, unknown or expired bearer token (or `app_key`).'
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, example: Bearer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnknownDevice:
+      description: '`unknown_device`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnknownInvite:
+      description: '`unknown_invite`: never existed, cancelled, or (for cancel) created by another device.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InviteGone:
+      description: '`invite_gone`: used or expired.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: '`device_conflict` / `invite_exists`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    LengthRequired:
+      description: '`length_required`: a body without Content-Length.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RequestTooLarge:
+      description: '`request_too_large`: the body is over the server''s limit (6 MiB by default).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: '`rate_limited`.'
+      headers:
+        Retry-After:
+          description: Seconds until the next request is allowed.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

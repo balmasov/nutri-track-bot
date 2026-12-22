@@ -544,8 +544,9 @@ inside the bot.
 
 #### Privacy
 
-- The app sends no user id, device id or account; no endpoint under `/api/app/**` asks for, reads or stores
-  any identity. There are no cookies or sessions.
+- The app sends no user id, device id or account to the food API; no food endpoint asks for, reads or stores
+  any identity. There are no cookies or sessions. (The [coach relay](#coach-relay) under `/api/app/v1/relay` is
+  separate: it knows random device ids, nothing else about a person.)
 - Search text and barcodes are never logged together with a client address. The access log of `/api/app/**`
   keeps only the method, the **path template** (e.g. `/api/app/v1/barcodes/{gtin}`, without the value and
   without the query string), the status and the latency:
@@ -555,6 +556,52 @@ inside the bot.
 - An unknown barcode may be looked up at Open Food Facts by the server (rate-limited, cached): Open Food
   Facts sees the server and the barcode, never the app's user. The server's log line of such a lookup names
   the barcode, without any client address.
+
+### Coach relay
+
+The app's coach and student features (a coach sends meal plans, a student shares diary days if they want) go
+**phone to phone, end-to-end encrypted**. This server is only a mailbox relay under `/api/app/v1/relay`: it stores
+opaque, padded ciphertext until the recipient fetches and acknowledges it, and can read none of it. There are
+still no accounts: a phone registers a random device id with two public keys (Ed25519 for signatures, X25519 for
+encryption) and logs in by signing a challenge, which gives a bearer token valid for an hour. Invites are encrypted
+with a token that only travels in the coach's QR code or link, never to the server. Contract:
+[docs/api/app-relay-api.yaml](docs/api/app-relay-api.yaml); endpoints and rules:
+[docs/api/README.md](docs/api/README.md#coach-relay-api); design and threat model:
+[nutri-track-app/docs/p2/P2-DESIGN.md](nutri-track-app/docs/p2/P2-DESIGN.md).
+
+- **What the server keeps:** device ids and public keys until the phone turns coach features off
+  (`DELETE /devices/me` deletes the device with its mailbox, tokens and invites), or until the device has not been
+  seen for `RELAY_DEVICE_RETENTION` (180 days; a device registered but never logged in: `RELAY_UNUSED_DEVICE_RETENTION`,
+  7 days), how many bytes each device stored **today** (for its daily quota; earlier days are deleted), each message until it is
+  acknowledged (at most `RELAY_MESSAGE_RETENTION`, 30 days), invites until used or expired (7 days), the SHA-256 of
+  tokens, the **day** (a date, not a time) a device was last active, and the random id of the device's active
+  installation of the app: a login signs it, so the same identity restored on a second phone is noticed
+  (`409 superseded` for the other one, until a signed claim moves the device back).
+- **Limits:** a message is at most 256 KiB, a mailbox holds at most `RELAY_MAILBOX_MAX_MESSAGES` (1 000) messages and
+  `RELAY_MAILBOX_MAX_SIZE` (32 MiB), a request at most `RELAY_MAX_REQUEST_SIZE` (6 MiB). All mailboxes together hold at
+  most `RELAY_MAX_TOTAL_BYTES` (2 GiB, `relay_full` beyond), so a flood cannot fill the database the relay shares with
+  the bot; a device stores at most `RELAY_SENDER_DAILY_BYTES` (64 MiB) a day (`daily_quota` beyond) and has at most
+  `RELAY_SENDER_WAITING_BYTES` (64 MiB) waiting, not acked yet (`sender_full` beyond). Rate limits:
+  calls without a token (register, challenge, token, read invite) per client address,
+  `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE` (30) with bursts of `RELAY_RATE_LIMIT_PUBLIC_BURST` (10), and at most
+  `RELAY_REGISTRATIONS_PER_DAY` (20) new devices per address a day; calls with a token per device,
+  `RELAY_RATE_LIMIT_DEVICE_PER_MINUTE` (240) with bursts of `RELAY_RATE_LIMIT_DEVICE_BURST` (60). When too many clients
+  are tracked at once, a new one gets `429` (the limiter never forgets a client that still owes). `APP_API_KEY` applies
+  as for the food API.
+- **Retention** runs as the db-scheduler recurring task `relay-cleanup` (one run per cluster, every
+  `RELAY_CLEANUP_INTERVAL`, 1 hour): devices unseen or never used (above), old messages, expired invites, tokens and
+  challenges, earlier days' send counts. `RELAY_CLEANUP_ENABLED=false`
+  turns it into a no-op.
+- **Privacy:** the access log of `/api/app/v1/relay/**` has the method, the path template, the status and the
+  latency only: `… com.nutritrack.bot.appapi.relay.access … - POST /api/app/v1/relay/messages 200 12 ms`. Never a
+  body, a header, a device id, a token, an invite id or the client address (which is only the key of an in-memory
+  rate-limit bucket). The Caddy proxy forwards `/api/app/*`, the relay included, without an access log.
+
+```sh
+curl -X POST http://localhost:8080/api/app/v1/relay/auth/challenge \
+     -H 'Content-Type: application/json' -d '{"deviceId":"MFRGGZDFMZTWQ2LKNNWG23TPOA"}'
+# {"error":"unknown_device"} until that device registered
+```
 
 ### Development without Docker for the app
 
@@ -606,6 +653,16 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `APP_API_KEY` | empty (no check) | App API: static `X-App-Key` the app must send; filters casual scraping, **not** authentication |
 | `APP_PACKS_DIR` | temp dir (`/data/packs` in compose) | Where the app's offline packs and their manifest live |
 | `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
+| `RELAY_MAX_REQUEST_SIZE`, `RELAY_PAGE_MAX_SIZE` | `6MB`, `4MB` | Coach relay: largest request body; ciphertext per page of `GET /messages` |
+| `RELAY_MAILBOX_MAX_MESSAGES`, `RELAY_MAILBOX_MAX_SIZE` | `1000`, `32MB` | Coach relay: quota per mailbox (`mailbox_full` beyond) |
+| `RELAY_MAX_TOTAL_BYTES`, `RELAY_SENDER_DAILY_BYTES`, `RELAY_SENDER_WAITING_BYTES` | `2GB`, `64MB`, `64MB` | Coach relay: ciphertext in all mailboxes together (`relay_full` beyond); bytes one device may store per day, UTC (`daily_quota` beyond); bytes one device may have waiting, not acked yet (`sender_full` beyond) |
+| `RELAY_DEVICE_RETENTION`, `RELAY_UNUSED_DEVICE_RETENTION` | `180d`, `7d` | Coach relay: devices not seen for this long, and registered devices that never logged in, are deleted |
+| `RELAY_MESSAGE_RETENTION`, `RELAY_INVITE_LIFETIME` | `30d`, `7d` | Coach relay: unacked messages deleted after; invites expire after |
+| `RELAY_TOKEN_LIFETIME`, `RELAY_CHALLENGE_LIFETIME` | `1h`, `5m` | Coach relay: bearer token and login challenge lifetimes |
+| `RELAY_CLEANUP_ENABLED`, `RELAY_CLEANUP_INTERVAL` | `true`, `1h` | Coach relay: recurring task `relay-cleanup` that applies the retention |
+| `RELAY_RATE_LIMIT_PUBLIC_PER_MINUTE`, `RELAY_RATE_LIMIT_PUBLIC_BURST` | `30`, `10` | Coach relay: calls without a token per client address |
+| `RELAY_RATE_LIMIT_DEVICE_PER_MINUTE`, `RELAY_RATE_LIMIT_DEVICE_BURST` | `240`, `60` | Coach relay: calls with a token per device |
+| `RELAY_REGISTRATIONS_PER_DAY` | `20` | Coach relay: new devices per client address (IPv6: per /64) per day |
 | `DATA_REFRESH_ENABLED`, `DATA_REFRESH_CRON` | `true`, `0 0 3 * * SUN` | Weekly data refresh inside the app (cron with seconds, UTC) |
 | `FDC_DISCOVERY_URL` | FDC download page | Where new FDC releases are found (empty: only `FDC_IMPORT_SOURCES`) |
 | `DATA_REFRESH_OFF_ENABLED` | `true` | The refresh also imports the Open Food Facts dump |
