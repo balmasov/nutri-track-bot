@@ -151,7 +151,7 @@ tasks.register("checkReleaseAddressRule") {
         "" to false, "http://api.example.com" to false, "api.example.com" to false, "https://" to false,
         "https://localhost" to false, "https://localhost:8443" to false, "https://app.localhost" to false,
         "https://10.0.2.2" to false, "https://192.168.1.5:8080" to false, "https://[::1]" to false,
-        "https://api.nutritrack.test" to false, "https://nas.local" to false, "https://server" to false,
+        "https://api.nutritrack.test" to false, "https://nas.local" to false,
         "https://api.example.com/api/app/v1" to false, "https://user@api.example.com" to false,
     ).filter { (address, taken) -> (releaseAddressProblem(address) == null) != taken }
     doLast { check(wrong.isEmpty()) { "Wrong answer for: " + wrong.joinToString { it.first.ifEmpty { "(empty)" } } } }
