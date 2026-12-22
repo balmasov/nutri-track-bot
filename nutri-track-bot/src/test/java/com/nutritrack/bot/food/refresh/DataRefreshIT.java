@@ -3,6 +3,7 @@ package com.nutritrack.bot.food.refresh;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nutritrack.bot.appapi.AppTables;
+import com.nutritrack.bot.appapi.AppApiProperties;
 import com.nutritrack.bot.appapi.packs.BuiltPack;
 import com.nutritrack.bot.appapi.packs.PackBuilder;
 import com.nutritrack.bot.appapi.packs.PackManifest;
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.sqlite.SQLiteDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -143,6 +145,10 @@ class DataRefreshIT {
     private PackService packs;
     @Autowired
     private Clock clock;
+    @Autowired
+    private TransactionTemplate transactions;
+    @Autowired
+    private AppApiProperties appApi;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -651,6 +657,34 @@ class DataRefreshIT {
         assertThat(result.source().fileName()).isEqualTo(FOUNDATION_RETRIED);
         assertThat(result.source().size()).isEqualTo(complete.length);
         assertThat(site.downloads()).isEqualTo(downloadsBefore + 3);
+    }
+
+    // ---- 11 -----------------------------------------------------------------------------------------
+
+    /**
+     * After deploy/restore.sh on a new server: the dump has no Open Food Facts rows, their record is deleted, and the
+     * packs volume is empty. A pack without rows is never published; the next refresh brings everything back.
+     */
+    @Test
+    @Order(11)
+    void afterARestoreARefreshLoadsOpenFoodFactsAndBuildsEveryPackAgain() throws Exception {
+        jdbc.update("DELETE FROM nutri_bot.off_product");
+        jdbc.update("DELETE FROM nutri_bot.data_refresh_dataset WHERE dataset = 'off'");
+        String offBefore = version(store.manifest(), PackName.OFF_US);
+        assertThat(packs.rebuild(Set.of(), Map.of())).as("the published pack stays").isEmpty();
+        assertThat(version(store.manifest(), PackName.OFF_US)).isEqualTo(offBefore);
+
+        PackStore empty = new PackStore(work.resolve("packs-of-a-new-server"), 2);
+        PackService onNewServer = new PackService(jdbc, new PackBuilder(jdbc, transactions, empty, appApi), new PackVerifier(),
+                empty, clock);
+        assertThat(onNewServer.rebuild(Set.of(), Map.of())).extracting(PackService.Published::name)
+                .containsExactly("generic", "branded");
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.MANUAL).orElseThrow();
+        assertThat(report.error()).isNull();
+        assertThat(dataset(report, "off").outcome()).isEqualTo(DatasetResult.Outcome.IMPORTED);
+        assertThat(onNewServer.rebuild(Set.of(), Map.of())).extracting(PackService.Published::name)
+                .containsExactly("off_us");
     }
 
     // ---- helpers ------------------------------------------------------------------------------------
