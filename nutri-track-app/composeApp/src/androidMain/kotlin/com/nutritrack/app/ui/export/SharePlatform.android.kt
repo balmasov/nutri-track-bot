@@ -103,3 +103,14 @@ actual fun rememberSecretCopier(): TextCopier {
         }
     }
 }
+
+@Composable
+actual fun rememberTextSharer(): TextSharer {
+    val context = LocalContext.current
+    return remember(context) {
+        TextSharer { text ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}

@@ -17,3 +17,7 @@ actual fun rememberTextCopier(): TextCopier = TextCopier { _, _ -> }
 /** iOS comes later: `UIPasteboard` is not wired yet. */
 @Composable
 actual fun rememberSecretCopier(): TextCopier = TextCopier { _, _ -> }
+
+/** iOS comes later: the activity sheet is not wired yet. */
+@Composable
+actual fun rememberTextSharer(): TextSharer = TextSharer { }

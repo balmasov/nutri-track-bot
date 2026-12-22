@@ -23,3 +23,6 @@ actual fun BarcodeCamera(
     onTorchAvailable: (Boolean) -> Unit,
     modifier: Modifier,
 ) = Unit
+
+@Composable
+actual fun QrCamera(onText: (String?) -> Unit, modifier: Modifier) = Unit
