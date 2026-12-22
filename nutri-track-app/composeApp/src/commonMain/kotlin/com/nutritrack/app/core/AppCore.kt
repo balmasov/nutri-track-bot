@@ -1,5 +1,6 @@
 package com.nutritrack.app.core
 
+import com.nutritrack.app.licences.LibraryLicences
 import com.nutritrack.app.ui.theme.AppearanceSettings
 import com.nutritrack.app.ui.theme.ThemeMode
 import com.nutritrack.shared.app.ThemeSetting
@@ -47,6 +48,8 @@ class AppCore(
     val p2Polling: P2Polling = P2Polling.None,
     /** `versionName` of the build, for More and About (version.properties). */
     val appVersion: String = "",
+    /** The licence plugin's list of the libraries in this build, for About ([LibraryLicences]); null: none was made. */
+    val libraryLicences: () -> String? = { null },
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

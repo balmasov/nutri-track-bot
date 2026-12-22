@@ -34,11 +34,11 @@ import kotlin.time.Clock
  * the release build needs no test hook. Every number comes from the server's foods and the app's own calculations;
  * only the amounts and the names of the dishes are made up.
  *
- * Arguments: server address, language (en, ru), output file.
+ * Arguments: language (en, ru), output file, server address.
  */
 fun main(args: Array<String>) {
-    val (server, lang, output) = args
-    DemoBackup(server, lang).write(File(output))
+    val (lang, output) = args
+    DemoBackup(args.getOrElse(2) { "http://localhost:8080" }, lang).write(File(output))
 }
 
 private class DemoBackup(server: String, private val lang: String) {

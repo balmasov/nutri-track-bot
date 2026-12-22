@@ -54,6 +54,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             buildDebugTools(this),
             WorkManagerP2Polling(this),
             BuildConfig.VERSION_NAME,
+            { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
         )
     }
 

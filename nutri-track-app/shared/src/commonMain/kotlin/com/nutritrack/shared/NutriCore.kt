@@ -144,6 +144,9 @@ class NutriCore(
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null
 
+    /** Our server's page with the privacy policy, for the browser; the app itself does not load it. */
+    val privacyPolicyUrl: String? = server?.let { it.config.root + "/privacy" }
+
     /** Rows from the server stored on the phone (cache-on-use). */
     val serverFoods = ServerFoodStore(database, energyDenseKcal)
     val localFoods = LocalFoodSource(search, foods, offProducts)

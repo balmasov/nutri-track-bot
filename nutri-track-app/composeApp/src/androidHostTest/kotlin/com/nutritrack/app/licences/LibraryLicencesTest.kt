@@ -2,7 +2,6 @@ package com.nutritrack.app.licences
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class LibraryLicencesTest {
     private val file = """
@@ -22,16 +21,22 @@ class LibraryLicencesTest {
         val libraries = LibraryLicences.parse(file)
 
         assertEquals(listOf("Activity", "c:unnamed", "ktor-client-core"), libraries.map { it.name })
-        assertEquals(listOf("Apache License 2.0", "MIT License"), libraries[0].licences.map { it.name })
+        assertEquals(listOf("Apache License 2.0"), libraries[0].licences.map { it.name })
         assertEquals("Apache text", libraries[2].licences.single().text)
         assertEquals("3.6.2", libraries[2].version)
+    }
+
+    @Test
+    fun aTextReplacesTheBareNamesBesideIt() {
+        val activity = LibraryLicences.parse(file)[0]
+
+        assertEquals(listOf(LicenceText("Apache License 2.0", "Apache text")), activity.licences)
     }
 
     @Test
     fun aLicenceWithoutATextKeepsItsName() {
         val libraries = LibraryLicences.parse(file)
 
-        assertNull(libraries[0].licences[1].text)
         assertEquals(LicenceText("custom", null), libraries[1].licences.single())
         assertEquals("", libraries[1].version)
     }

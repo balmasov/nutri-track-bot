@@ -28,13 +28,20 @@ object LibraryLicences {
                     licences = library.licenses.map { id ->
                         val licence = content.licenses[id]
                         LicenceText(licence?.name ?: id, licence?.content?.takeIf { it.isNotBlank() })
-                    },
+                    }.withTexts(),
                 )
             }
             // One library is often published as several artifacts of the same name ("core", "core-android").
             .distinctBy { Triple(it.name, it.version, it.licences.map(LicenceText::name)) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
     }
+
+    /**
+     * The licences with a text, if there is one. `androidApp/licences` can only add to what the plugin finds: the text
+     * with the library's own copyright line beside the bare name "MIT", or the licence we take beside the other one
+     * a library offers.
+     */
+    private fun List<LicenceText>.withTexts() = filter { it.text != null }.ifEmpty { this }
 
     @Serializable
     private class PluginFile(val libraries: List<Library> = emptyList(), val licenses: Map<String, Licence> = emptyMap())

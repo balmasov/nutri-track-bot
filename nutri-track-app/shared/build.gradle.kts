@@ -91,10 +91,8 @@ tasks.register<JavaExec>("demoBackup") {
     val test = kotlin.jvm().compilations.getByName("test")
     classpath(main.output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
     mainClass.set("com.nutritrack.shared.demo.DemoBackupKt")
-    args(
-        providers.gradleProperty("demoServer").orElse("http://localhost:8080").get(), lang,
-        layout.buildDirectory.file("demo/nutritrack-demo-$lang.json").get().asFile.path,
-    )
+    args(listOf(lang, layout.buildDirectory.file("demo/nutritrack-demo-$lang.json").get().asFile.path) +
+        listOfNotNull(providers.gradleProperty("demoServer").orNull))
 }
 
 tasks.withType<JavaCompile>().configureEach {
