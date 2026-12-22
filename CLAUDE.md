@@ -13,6 +13,7 @@ cd nutri-track-bot && mvn verify   # unit tests (surefire) + Testcontainers ITs 
 cd nutri-track-bot && mvn test     # unit tests only, no Docker needed
 cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
+                                   # (Compose 2.21+; production: BOT_MODE=none, profile https, docs/deploy/RUNBOOK.md)
 docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
 docker compose run --rm importer --refresh-data   # data refresh on demand: new FDC releases, OFF dump, app packs
 ```
@@ -101,6 +102,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   optional `X-App-Key` (not auth), per-address token bucket (`AppApiRateLimiter`, `ClientIp`: `X-Forwarded-For` is
   believed only from a local/private peer). **Never log query text, barcodes or client addresses there, and never
   add user identity to these endpoints.** Food ids must stay below 1 000 000 000 000 (`FoodIdRange`, checked at startup).
+  `/status` (`AppStatusController`, S5-01) = oldest supported and latest app `versionCode` + optional notice key from env
+  vars (`AppStatusProperties` refuses to start when latest < minimum); the only endpoint that answers without `X-App-Key`.
 - `appapi/relay/` (app stage 4, S4-01): end-to-end-encrypted mailbox relay for coach and student, `/api/app/v1/relay/**`
   (design `nutri-track-app/docs/p2/P2-DESIGN.md` §3, contract `docs/api/app-relay-api.yaml`, checked by `RelayApiIT`).
   Excluded from `AppApiGuard`; `RelayGuard` instead: 404 for unknown paths, body size limit (`Content-Length` required),
