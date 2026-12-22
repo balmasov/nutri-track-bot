@@ -14,7 +14,7 @@ judgements where Google's text is not clear; the suggestion is the stricter or t
 | Does your app collect or share any of the required user data types? | **Yes** | The food search sends what the user types to our server. "Collected" means "sent off the device", even if it isn't stored |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | The release build accepts only an `https` server address, and plain HTTP is switched off in its network settings |
 | Which account creation methods does your app support? | **My app does not allow users to create an account** | No name, email or password anywhere. **Your call:** coach features make a random ID with keys on the phone. Google defines an account as an identity with a way to sign in "such as a password"; the page says nothing about keys. The user never sees or types it, so the suggestion is "no account" |
-| Do you provide a way for users to request that their data is deleted? | **Yes** | More → Coach and sharing → "Turn off coach features" or "Stop and leave coach" deletes the ID, keys, invites and waiting messages from the server at once. Without any action the server deletes them after 180 days. Link: `https://<your domain>/privacy` |
+| Do you provide a way for users to request that their data is deleted? | **Yes** | More → Coach and sharing → "Turn off coach features" or "Stop and leave coach" deletes the ID, keys, invites and waiting messages from the server at once; for linked phones it is More → Devices and sync → "Stop syncing this phone". Without any action the server deletes them after 180 days. Link: `https://<your domain>/privacy` |
 
 ### Data types: two are collected
 
@@ -32,7 +32,7 @@ judgements where Google's text is not clear; the suggestion is the stricter or t
   product number, nothing about a person, and Google exempts anonymous data.
 
 **Device or other IDs** is the random relay ID with two public keys and an installation number, made only when the user
-turns on coach features or accepts an invite.
+turns on coach features, accepts an invite or turns on the sync between their own phones.
 - *Not ephemeral:* stored until the user turns the feature off, or for 180 days without a connection.
 - *Security purpose:* the limits against abuse count per ID.
 - It isn't Android's device ID or the advertising ID; the app reads neither.
@@ -42,7 +42,7 @@ turns on coach features or accepts an invite.
 | Type | Why not |
 |---|---|
 | Health info, Fitness info | The diary, goals and recipes stay on the phone |
-| Messages, Name, Other user-generated content | What coach and student send each other (plans, diary days, names) is end-to-end encrypted, and only their two phones have the keys. Google exempts exactly this |
+| Messages, Name, Other user-generated content | What coach and student send each other (plans, diary days, names) is end-to-end encrypted, and only their two phones have the keys. Google exempts exactly this. The same holds for the diary that a person's own linked phones send each other |
 | Photos and videos | Camera frames are decoded on the phone and never saved or sent |
 | Crash logs, Diagnostics | A crash report stays on the phone until the user shares it with an app they choose |
 | Location | No permission. The server uses the IP address in memory to limit requests and doesn't derive a place from it |
@@ -51,7 +51,7 @@ turns on coach features or accepts an invite.
 Android's own backup to the user's Google account is made by the system and not by the app's developer. The privacy policy
 explains it.
 
-**What the server sees about coach messages** besides the ID: who sends to whom, when, and the padded size. Google's list
+**What the server sees about coach and sync messages** besides the ID: who sends to whom, when, and the padded size. Google's list
 has no type for that. It belongs to the ID and is written out in the privacy policy.
 
 ## Health apps declaration
