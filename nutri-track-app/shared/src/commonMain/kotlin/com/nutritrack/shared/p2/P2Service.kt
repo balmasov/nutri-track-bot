@@ -140,8 +140,8 @@ class P2Service(
      * After a backup replaced the data on this phone. Without the keys, [checkKeys] says so and the recovery phrase
      * or "I don't have the phrase" goes on from there. With them (a backup restored on the phone that made it) every
      * connection simply runs on, but the backup is older than what was here: the students' days are not in it, nor any
-     * plan or answer that came since, and the relay does not bring those twice. So they are asked for again. The next
-     * poll sends it, not this: the backup may have brought the offline-only mode with it.
+     * plan or answer that came since, and the relay does not bring those twice. So they are asked for again,
+     * with the next poll.
      */
     suspend fun restored() {
         checkKeys()
