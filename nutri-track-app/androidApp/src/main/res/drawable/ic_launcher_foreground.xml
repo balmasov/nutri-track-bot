@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon: a cooking pot whose body is the dial of a kitchen scale (cook once, weigh the pot). Drawn for this app,
+     no third-party art. Everything is inside the circle of 66 that every launcher shows. The scale is cut out of the
+     pot, so the same drawing also serves as the one-colour layer of themed icons.
+     To replace it: this file, composeApp/src/androidMain/res/drawable/ic_notification.xml (the same paths) and
+     `python3 tools/store_icon.py` for the store's PNG. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#9CF1EB"
+        android:pathData="M32,41.5A2.5,2.5 0 0 1 32,36.5H48.5V34A3,3 0 0 1 51.5,31H56.5A3,3 0 0 1 59.5,34V36.5H76A2.5,2.5 0 0 1 76,41.5Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M33,45H75V49.5H78.25A2.75,2.75 0 0 1 78.25,55H75V68A9,9 0 0 1 66,77H42A9,9 0 0 1 33,68V55H29.75A2.75,2.75 0 0 1 29.75,49.5H33ZM39,69.5A15,15 0 0 1 69,69.5A2,2 0 0 1 65,69.5A11,11 0 0 0 43,69.5A2,2 0 0 1 39,69.5ZM59.66,62.05L52.45,67.09A2.7,2.7 0 1 0 56.52,70.26Z" />
+</vector>
