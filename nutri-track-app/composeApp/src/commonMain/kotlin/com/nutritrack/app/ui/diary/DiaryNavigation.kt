@@ -25,9 +25,9 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.navigation.DiaryGraph
+import com.nutritrack.app.ui.onboarding.FirstRun
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.LiteOfferCard
-import com.nutritrack.app.ui.onboarding.FirstRunStage
 import com.nutritrack.app.ui.recipes.CookingBanner
 import com.nutritrack.app.ui.scanner.ScannerScreen
 import com.nutritrack.app.ui.format.LocalFormatters
@@ -105,7 +105,7 @@ fun NavGraphBuilder.diaryGraph(
                             onAddFood = { openAddFood(it, false) },
                             onSetGoal = onSetGoal,
                             onScan = openScanner,
-                            header = { mealNow ->
+                            header = { mealNow, goalFromPlan ->
                                 // A recipe that waits for its cooked weight: the way back to it, hours later.
                                 if (onEnterCookedWeight != null) {
                                     CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -120,8 +120,8 @@ fun NavGraphBuilder.diaryGraph(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                     )
                                 }
-                                val stage = app.firstRun.stage
-                                if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
+                                val stage = app.firstRun.stage?.let { FirstRun.card(it, goalFromPlan) }
+                                if (stage != null) {
                                     val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage, currentToday) {
                                         value = app.io { diary.day(currentToday).lastOrNull()?.let { it to profiles.get().displayUnit } }
                                     }

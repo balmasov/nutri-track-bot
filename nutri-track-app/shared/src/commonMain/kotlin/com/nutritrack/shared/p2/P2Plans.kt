@@ -2,6 +2,7 @@ package com.nutritrack.shared.p2
 
 import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.db.P2_plan
+import com.nutritrack.shared.db.P2_template
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.NewEntry
@@ -216,7 +217,23 @@ class P2Plans internal constructor(
         return Template(id, snapshot.name, snapshot)
     }
 
-    fun deleteTemplate(id: String) = q.deleteTemplate(id)
+    /** Deletes a template at once and returns what "Undo" puts back; null when it is already gone. */
+    fun deleteTemplate(id: String): DeletedTemplate? = db.transactionWithResult {
+        val row = q.template(id).executeAsOneOrNull()
+        q.deleteTemplate(id)
+        row?.let(::DeletedTemplate)
+    }
+
+    /** The deleted template as it was, with its id and dates. */
+    class DeletedTemplate internal constructor(internal val row: P2_template)
+
+    /** "Undo" after [deleteTemplate]. A second call changes nothing. */
+    fun restoreTemplate(deleted: DeletedTemplate) = db.transaction {
+        val row = deleted.row
+        if (q.template(row.template_id).executeAsOneOrNull() == null) {
+            q.insertTemplate(row.template_id, row.name, row.content, row.created_at, row.updated_at)
+        }
+    }
 
     // student ------------------------------------------------------------------------------------------------------
 

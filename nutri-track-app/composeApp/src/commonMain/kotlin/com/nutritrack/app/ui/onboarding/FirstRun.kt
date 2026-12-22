@@ -35,6 +35,16 @@ object FirstRun {
         !goalPrompted && !hasGoal -> FirstRunStage.GOAL_OFFER
         else -> FirstRunStage.DONE
     }
+
+    /**
+     * The card the diary shows on a day, or null for none. Where a coach's plan sets the goal of the day
+     * ([goalFromPlan]) nothing asks for one; the goal card waits for a day without plan targets.
+     */
+    fun card(stage: FirstRunStage, goalFromPlan: Boolean): FirstRunStage? = when (stage) {
+        FirstRunStage.FIRST_LOG -> stage
+        FirstRunStage.GOAL_OFFER -> stage.takeUnless { goalFromPlan }
+        FirstRunStage.WELCOME, FirstRunStage.DONE -> null
+    }
 }
 
 /** The kcal field of the goal card. */
