@@ -141,6 +141,7 @@ fun FoodDatabasesScreen(
     onWifiOnly: (PackKind, Boolean) -> Unit,
     onCheck: () -> Unit,
     modifier: Modifier = Modifier,
+    banner: @Composable () -> Unit = {},
 ) {
     var askBasicFirst by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -159,6 +160,7 @@ fun FoodDatabasesScreen(
         snackbarHost = { NutriSnackbarHost() },
     ) { innerPadding ->
         LazyColumn(contentPadding = innerPadding) {
+            item { banner() }
             item { SectionHeader(stringResource(Res.string.fooddb_mode)) }
             if (state.serverAvailable) {
                 item {

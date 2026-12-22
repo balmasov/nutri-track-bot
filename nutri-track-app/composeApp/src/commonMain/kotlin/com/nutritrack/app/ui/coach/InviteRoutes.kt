@@ -97,7 +97,7 @@ fun InviteRoute(inviteId: String?, replaces: String?, onBack: () -> Unit, onFood
                 ui = InviteUi.Ready(made.invite.token.link, format.dateOf(made.invite.expiresAt))
                 app.changed()
             }
-            is P2Invites.Created.Failed -> ui = InviteUi.Failed(offlineOnly = made.problem == RelayProblem.OFFLINE_ONLY)
+            is P2Invites.Created.Failed -> ui = InviteUi.Failed(made.problem)
             P2Invites.Created.NotCoach -> onBack()
         }
     }
@@ -185,7 +185,11 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
         is P2Invites.Read.OtherCoach -> AcceptUi.Problem(AcceptUi.Problem.Kind.OTHER_COACH, r.name)
         is P2Invites.Read.YourStudent -> AcceptUi.Problem(AcceptUi.Problem.Kind.YOUR_STUDENT, r.name)
         is P2Invites.Read.Failed -> AcceptUi.Problem(
-            if (r.problem == RelayProblem.OFFLINE_ONLY) AcceptUi.Problem.Kind.OFFLINE_ONLY else AcceptUi.Problem.Kind.UNREACHABLE,
+            when (r.problem) {
+                RelayProblem.OFFLINE_ONLY -> AcceptUi.Problem.Kind.OFFLINE_ONLY
+                RelayProblem.UPDATE_REQUIRED -> AcceptUi.Problem.Kind.UPDATE_REQUIRED
+                RelayProblem.UNREACHABLE, RelayProblem.REFUSED -> AcceptUi.Problem.Kind.UNREACHABLE
+            },
         )
     }
     AcceptInviteScreen(
@@ -217,8 +221,8 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
                     }
                     P2Invites.Accepted.Gone -> read = P2Invites.Read.Gone
                     is P2Invites.Accepted.Failed ->
-                        if (result.problem == RelayProblem.OFFLINE_ONLY) {
-                            read = P2Invites.Read.Failed(RelayProblem.OFFLINE_ONLY)
+                        if (result.problem == RelayProblem.OFFLINE_ONLY || result.problem == RelayProblem.UPDATE_REQUIRED) {
+                            read = P2Invites.Read.Failed(result.problem)
                         } else {
                             host.showSnackbar(getString(Res.string.invite_failed))
                         }

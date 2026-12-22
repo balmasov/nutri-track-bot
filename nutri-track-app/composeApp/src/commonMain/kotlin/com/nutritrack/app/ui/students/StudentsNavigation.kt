@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.students
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -122,7 +123,10 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 onRecheck = { navController.navigate(StudentsRecheck) },
                 onRecheckLater = { app.write({ p2.identity.snoozeRecheck() }) },
                 onFoodDatabases = onFoodDatabases,
-                banner = { com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp)) },
+                banner = {
+                    UpdateRequiredBanner()
+                    com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp))
+                },
             )
         }
         composable<StudentDetail> { entry ->

@@ -37,6 +37,7 @@ import com.nutritrack.app.resources.privacy_kind_food
 import com.nutritrack.app.resources.privacy_kind_pack_file
 import com.nutritrack.app.resources.privacy_kind_pack_list
 import com.nutritrack.app.resources.privacy_kind_search
+import com.nutritrack.app.resources.privacy_kind_status
 import com.nutritrack.app.resources.privacy_log_clear
 import com.nutritrack.app.resources.privacy_log_empty
 import com.nutritrack.app.resources.privacy_log_hint
@@ -230,6 +231,7 @@ private fun RequestRow(request: RequestLog.Request) {
         RequestLog.Kind.FOOD -> stringResource(Res.string.privacy_kind_food, request.detail)
         RequestLog.Kind.BARCODE -> stringResource(Res.string.privacy_kind_barcode, request.detail)
         RequestLog.Kind.PACK_LIST -> stringResource(Res.string.privacy_kind_pack_list)
+        RequestLog.Kind.STATUS -> stringResource(Res.string.privacy_kind_status)
         RequestLog.Kind.PACK_FILE -> stringResource(Res.string.privacy_kind_pack_file, request.detail.substringAfterLast('/'))
     }
     val outcome = stringResource(

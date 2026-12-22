@@ -50,6 +50,9 @@ class BarcodeLookupService(
 
         /** Not on the phone, and the server gave no answer (no connection, busy, or its own lookup failed). */
         UNREACHABLE,
+
+        /** Not on the phone, and the server no longer supports this version of the app: it was not asked. */
+        UPDATE_REQUIRED,
     }
 
     /**
@@ -97,7 +100,14 @@ class BarcodeLookupService(
             }
         } catch (e: RemoteException) {
             // The user can still add the product from its label.
-            NotFound(gtin, if (e.reason == RemoteException.Reason.OFFLINE_ONLY) NotFoundReason.OFFLINE_ONLY else NotFoundReason.UNREACHABLE)
+            NotFound(
+                gtin,
+                when (e.reason) {
+                    RemoteException.Reason.OFFLINE_ONLY -> NotFoundReason.OFFLINE_ONLY
+                    RemoteException.Reason.UPDATE_REQUIRED -> NotFoundReason.UPDATE_REQUIRED
+                    else -> NotFoundReason.UNREACHABLE
+                },
+            )
         }
     }
 

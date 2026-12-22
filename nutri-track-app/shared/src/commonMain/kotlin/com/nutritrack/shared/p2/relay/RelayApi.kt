@@ -3,6 +3,7 @@ package com.nutritrack.shared.p2.relay
 import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.net.OfflineOnlyException
 import com.nutritrack.shared.net.RemoteException
+import com.nutritrack.shared.net.UpdateRequiredException
 import com.nutritrack.shared.p2.B64
 import com.nutritrack.shared.p2.identity.P2Keys
 import io.ktor.client.request.HttpRequestBuilder
@@ -183,6 +184,8 @@ class RelayApi(private val http: AppHttp) {
             throw e
         } catch (e: OfflineOnlyException) {
             throw RemoteException(RemoteException.Reason.OFFLINE_ONLY, "offline-only", e)
+        } catch (e: UpdateRequiredException) {
+            throw RemoteException(RemoteException.Reason.UPDATE_REQUIRED, "update required", e)
         } catch (e: Exception) {
             throw RemoteException(RemoteException.Reason.UNREACHABLE, "relay unreachable", e)
         }

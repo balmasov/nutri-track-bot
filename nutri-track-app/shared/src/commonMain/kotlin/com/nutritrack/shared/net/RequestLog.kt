@@ -13,10 +13,15 @@ import kotlin.time.Instant
  *
  * **Kept in memory only.** Nothing is written to the database or a file, so a search text lives exactly as long as
  * the log can show it: until the app is closed, or the user clears the log. At most [CAPACITY] requests are kept.
- * A request refused in offline-only mode never left the phone and is not listed.
+ * A request the app refused itself (offline-only mode, update required) never left the phone and is not listed.
  */
 class RequestLog(private val clock: Clock = Clock.System) {
-    enum class Kind { SEARCH, FOOD, BARCODE, PACK_LIST, PACK_FILE }
+    enum class Kind {
+        SEARCH, FOOD, BARCODE, PACK_LIST, PACK_FILE,
+
+        /** Which app versions the server supports; it carries nothing. */
+        STATUS,
+    }
 
     enum class Outcome { ANSWERED, NOT_FOUND, FAILED }
 

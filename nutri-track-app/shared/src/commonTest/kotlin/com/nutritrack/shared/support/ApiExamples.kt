@@ -70,6 +70,8 @@ object ApiExamples {
     const val BARCODE_NOT_FOUND = """{"error":"not_found","reason":"not_in_any_source","gtin":"12345678905"}"""
 
     /** `GET /packs/manifest`. */
+    const val STATUS = """{"minSupportedVersionCode":1,"latestVersionCode":3,"noticeKey":null}"""
+
     const val MANIFEST = """{"generatedAt":"2026-12-13T03:11:42Z","packs":[{"name":"generic","version":"2026-12-13.1",
         "path":"/api/app/v1/packs/generic/2026-12-13.1.sqlite.gz","builtAt":"2026-12-13T03:11:40Z","size":1384231,
         "uncompressedSize":5124096,"sha256":"9f2b6c1d0e8a47f35b6c9d2e1f0a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a",

@@ -17,10 +17,14 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
 /** Why a relay step did not happen (offline-only mode, no connection, or the server refused). */
-enum class RelayProblem { OFFLINE_ONLY, UNREACHABLE, REFUSED }
+enum class RelayProblem { OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE, REFUSED }
 
 internal fun Exception.relayProblem(): RelayProblem = when (this) {
-    is RemoteException -> if (reason == RemoteException.Reason.OFFLINE_ONLY) RelayProblem.OFFLINE_ONLY else RelayProblem.UNREACHABLE
+    is RemoteException -> when (reason) {
+        RemoteException.Reason.OFFLINE_ONLY -> RelayProblem.OFFLINE_ONLY
+        RemoteException.Reason.UPDATE_REQUIRED -> RelayProblem.UPDATE_REQUIRED
+        else -> RelayProblem.UNREACHABLE
+    }
     else -> RelayProblem.REFUSED
 }
 

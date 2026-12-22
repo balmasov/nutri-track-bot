@@ -64,7 +64,9 @@ class NutriTrackApplication : Application(), AppCoreOwner {
         val baseUrl = BuildConfig.APP_API_BASE_URL.takeIf { it.isNotBlank() } ?: return null
         val http = platformHttp()
         return ServerAccess(
-            config = ServerConfig(baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }),
+            config = ServerConfig(
+                baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }, BuildConfig.VERSION_CODE,
+            ),
             engine = http.engine,
             // Downloaded pack files are here only until they are imported; the folder is not in Android's backup.
             packDirectory = File(filesDir, PACKS_DIR).path,

@@ -75,7 +75,7 @@ enum class PackFailure {
     /** The file is not what the manifest promised (size, checksum, content). It was deleted. */
     DAMAGED,
 
-    /** The pack needs a newer database schema than this app version has. */
+    /** The pack needs a newer database schema than this app version has, or the server needs a newer app. */
     NEEDS_NEWER_APP,
 
     /** The pack could not be written or imported on this phone (no space, or it does not fit the foods here). */

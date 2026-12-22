@@ -31,6 +31,9 @@ data class FoodSearchState(val query: String, val results: List<FoodSearchResult
 
         /** The server gave no answer: [results] are the foods on this phone. */
         UNREACHABLE,
+
+        /** Not asked: the server no longer supports this version of the app. [results] are the foods on this phone. */
+        UPDATE_REQUIRED,
     }
 
     companion object {
@@ -90,10 +93,10 @@ class FoodSearchCoordinator(
         val fromServer = try {
             server.search(request)
         } catch (e: RemoteException) {
-            val state = if (e.reason == RemoteException.Reason.OFFLINE_ONLY) {
-                FoodSearchState.Server.NOT_ASKED // the mode changed while the query waited
-            } else {
-                FoodSearchState.Server.UNREACHABLE
+            val state = when (e.reason) {
+                RemoteException.Reason.OFFLINE_ONLY -> FoodSearchState.Server.NOT_ASKED // the mode changed while the query waited
+                RemoteException.Reason.UPDATE_REQUIRED -> FoodSearchState.Server.UPDATE_REQUIRED
+                else -> FoodSearchState.Server.UNREACHABLE
             }
             emit(FoodSearchState(text, onPhone, state))
             return@flow

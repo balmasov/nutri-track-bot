@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.students
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -213,7 +214,10 @@ fun StudentDetailRoute(
             onSaveTemplate = { saveTemplate = true },
             onWithdraw = { plan?.let { p -> app.scope.launch { app.withdrawPlan(p.planId, host) } } },
         ),
-        banner = { com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp)) },
+        banner = {
+            UpdateRequiredBanner()
+            com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp))
+        },
         onBack = onBack,
         onDateChange = { dateText = it.toString() },
         onRemove = {

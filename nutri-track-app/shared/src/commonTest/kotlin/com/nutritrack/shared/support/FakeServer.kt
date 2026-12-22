@@ -45,6 +45,9 @@ class FakeServer {
     val barcodesUnavailable = mutableSetOf<String>()
     var manifest: String? = null
 
+    /** The answer about app versions; null: 404. */
+    var status: String? = ApiExamples.STATUS
+
     /** Pack files by path. */
     val files = mutableMapOf<String, ByteArray>()
 
@@ -72,8 +75,9 @@ class FakeServer {
         packDirectory: String = "no-packs-in-this-test",
         openPack: (String) -> SqlDriver = { error("This test installs no packs") },
         appKey: String? = null,
+        versionCode: Int? = null,
         closeConnections: () -> Unit = {},
-    ) = ServerAccess(ServerConfig(BASE_URL, "0.1-test", appKey), engine, packDirectory, openPack, closeConnections)
+    ) = ServerAccess(ServerConfig(BASE_URL, "0.1-test", appKey, versionCode), engine, packDirectory, openPack, closeConnections)
 
     private fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
         val path = request.url.encodedPath
@@ -98,6 +102,7 @@ class FakeServer {
                         ?: json("""{"error":"not_found","reason":"not_in_any_source","gtin":"$digits"}""", HttpStatusCode.NotFound)
                 }
             }
+            path == "$API/status" -> status?.let { json(it) } ?: notFound()
             path == "$API/packs/manifest" -> manifest?.let { json(it) } ?: json("""{"packs":[]}""")
             else -> files[path]?.let { file(request, it) } ?: notFound()
         }

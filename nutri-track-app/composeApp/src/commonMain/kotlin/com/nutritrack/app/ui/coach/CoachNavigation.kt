@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -252,7 +253,10 @@ private fun CoachSettingsRoute(
         onFoodDatabases = onFoodDatabases,
         studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases) },
         onEnterPhrase = onEnterPhrase,
-        banner = { MovedCardRoute(androidx.compose.ui.Modifier.padding(16.dp)) },
+        banner = {
+            UpdateRequiredBanner()
+            MovedCardRoute(androidx.compose.ui.Modifier.padding(16.dp))
+        },
         onWithoutPhrase = {
             busy = true
             app.scope.launch {
