@@ -251,10 +251,13 @@ public class DataRefreshService {
             Map<String, SourceState> loaded = loaded(candidate);
             boolean differs = loaded.isEmpty() || loaded.values().stream().anyMatch(state::differsFrom);
             String older = differs ? olderThanLoaded(state, loaded) : null;
-            if (!differs || older != null) {
+            // A download would be compared the same way and thrown away: Branded is 450 MB.
+            String same = differs && older == null ? sameAsLoaded(state, loaded) : null;
+            if (!differs || older != null || same != null) {
                 for (Map.Entry<String, SourceState> entry : loaded.entrySet()) {
                     // Keep the record of the loaded file; for an unchanged file refresh what the source says about it.
-                    record(runId, results, DatasetResult.unchanged(entry.getKey(), older == null ? state : entry.getValue(), older));
+                    SourceState known = differs ? newerRecord(state, entry.getValue()) : state;
+                    record(runId, results, DatasetResult.unchanged(entry.getKey(), known, older == null ? same : older));
                 }
                 continue;
             }
@@ -506,9 +509,10 @@ public class DataRefreshService {
     }
 
     /**
-     * A note when the downloaded file is the loaded one after all, else null. Same name and same size of the
-     * downloaded file: the same release (the probe can be answered by a server with another copy). Same name and an
-     * older Last-Modified than the loaded copy: a stale copy of the release, which must not replace the loaded one.
+     * A note when the file the source offers, or the one that was downloaded, is the loaded one after all, else null.
+     * Same name and same size: the same release (fdc.nal.usda.gov's servers hold copies of one file with different
+     * dates, and with them different ETags). Same name and an older Last-Modified than the loaded copy: a stale copy
+     * of the release, which must not replace the loaded one.
      */
     static String sameAsLoaded(SourceState served, Map<String, SourceState> loaded) {
         for (SourceState last : loaded.values()) {
@@ -516,7 +520,7 @@ public class DataRefreshService {
                 continue;
             }
             if (served.size() != null && served.size().equals(last.size())) {
-                return "the downloaded " + served.fileName() + " has the size of the loaded one (" + served.size()
+                return served.fileName() + " has the size of the loaded one (" + served.size()
                         + " bytes): the same file";
             }
             if (served.lastModified() != null && last.lastModified() != null

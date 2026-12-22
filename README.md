@@ -518,8 +518,9 @@ application.
    therefore records the downloaded file (the GET's `ETag` and `Last-Modified`, the size on disk). When a
    download has the name and size of the loaded release, it is the same file and nothing is imported (the
    record keeps the newer copy's `ETag` and date); an older copy under the same name never replaces the loaded one, and a HEAD
-   answer with an older `Last-Modified` than the loaded copy's (a server with a stale copy) is not downloaded.
-   A HEAD from a server whose copy is newer but different is downloaded and compared that way.
+   answer with an older `Last-Modified` than the loaded copy's (a server with a stale copy) or with the loaded
+   file's size is not downloaded (Branded, 450 MB, exists with two dates). A HEAD from a server whose copy is newer
+   and of another size is downloaded and compared that way.
 3. The packs are rebuilt, and published only if their content changed.
 4. The run is recorded in `nutri_bot.data_refresh_run` (per dataset: source file, `ETag`, size, rows new /
    updated / deactivated) and ends with one summary log line.
