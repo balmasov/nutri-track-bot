@@ -547,6 +547,11 @@ inside the bot.
 
 #### Privacy
 
+The app's privacy policy is a page of this server, `GET /privacy` (English or Russian: `?lang=en|ru`, else by
+`Accept-Language`), made from `nutri-track-bot/src/main/resources/privacy/policy_en.md` and `policy_ru.md`. **When you
+change what the app sends or how long the server keeps something, change both texts too.** The same files are in
+`nutri-track-app/docs/release/` for the store listing. What the code does:
+
 - The app sends no user id, device id or account to the food API; no food endpoint asks for, reads or stores
   any identity. There are no cookies or sessions. (The [coach relay](#coach-relay) under `/api/app/v1/relay` is
   separate: it knows random device ids, nothing else about a person.)
@@ -659,6 +664,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `APP_API_KEY` | empty (no check) | App API: static `X-App-Key` the app must send; filters casual scraping, **not** authentication |
 | `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` | `1`, the minimum | App API status: apps older than the minimum ask for an update and stop their food and relay calls; apps older than the latest show one line. The latest must not be below the minimum (the server refuses to start) |
 | `APP_NOTICE_KEY` | empty | App API status: key of a notice text the app knows (`maintenance`) |
+| `PRIVACY_CONTACT_EMAIL`, `PRIVACY_POLICY_DATE` | empty | The privacy policy page `/privacy`: contact address, and the day the reviewed policy takes effect (`YYYY-MM-DD`). The page is marked as a draft while one is empty |
 | `APP_PACKS_DIR` | temp dir (`/data/packs` in compose) | Where the app's offline packs and their manifest live |
 | `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
 | `RELAY_MAX_REQUEST_SIZE`, `RELAY_PAGE_MAX_SIZE` | `6MB`, `4MB` | Coach relay: largest request body; ciphertext per page of `GET /messages` |

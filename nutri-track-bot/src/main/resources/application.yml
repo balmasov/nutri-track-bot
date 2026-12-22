@@ -116,6 +116,13 @@ miniapp:
   # Photos decoded at the same time by the scanner's photo fallback.
   decode-concurrency: ${MINIAPP_DECODE_CONCURRENCY:2}
 
+# The mobile app's privacy policy, served at /privacy (texts: resources/privacy).
+privacy:
+  # Where people can ask about privacy; shown at the end of the policy.
+  contact-email: ${PRIVACY_CONTACT_EMAIL:}
+  # The day the reviewed policy takes effect, e.g. 2027-01-15. While one of the two is empty, the page says "Draft".
+  effective-date: ${PRIVACY_POLICY_DATE:}
+
 # Public food API for the mobile app (/api/app/v1, see README "App API" and docs/api). No accounts, no user data.
 app-api:
   # Optional static key the app sends as X-App-Key. Empty (default): no check. It ships inside the app, so it

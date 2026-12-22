@@ -122,6 +122,9 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   never logged in after 7). `AppApiRateLimiter` fails closed when its map is full (a new client gets 429) and sweeps it at most once a second. `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
   **Never log a body, a header, a device id, a token, a nonce, an invite id or a client address there** (access line =
   method, path template, status, latency; `RelayApiIT` checks a whole flow), and never store more than the design lists.
+- `privacy/` (S5-01): `/privacy`, the app's privacy policy from `resources/privacy/policy_{en,ru}.md` (commonmark), marked as a
+  draft until `PRIVACY_CONTACT_EMAIL` and `PRIVACY_POLICY_DATE` are set. Any change of what is sent, stored or kept needs
+  both texts changed (and the copies in `nutri-track-app/docs/release/`).
 - `appapi/packs/`: offline packs `generic`, `branded` (CC0) and `off_us` (ODbL, separate file) as gzipped SQLite in
   the app's schema + `pack_meta`. The DDL has one copy, `src/main/resources/packs/pack-schema.sql`; it must equal the
   app's `Food.sq`/`Off.sq` (`PackSchemaTest`; a change the app cannot read bumps `PackSchema.MIN_APP_SCHEMA_VERSION`).

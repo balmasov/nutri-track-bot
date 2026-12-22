@@ -25,6 +25,7 @@
         <!-- commons-csv needs commons-io 2.20; telegrambots alone would pull 2.15 -->
         <commons-io.version>2.20.0</commons-io.version>
         <zxing.version>3.5.3</zxing.version>
+        <commonmark.version>0.33.0</commonmark.version>
         <db-scheduler.version>16.12.0</db-scheduler.version>
         <xchart.version>3.8.8</xchart.version>
         <poi.version>5.4.1</poi.version>
@@ -121,6 +122,13 @@
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
             <version>${poi.version}</version>
+        </dependency>
+
+        <!-- The privacy policy page: Markdown to HTML (S5-01) -->
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark</artifactId>
+            <version>${commonmark.version}</version>
         </dependency>
 
         <!-- Barcode decoding from photos (prompt 05) -->

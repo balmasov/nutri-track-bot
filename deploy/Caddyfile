@@ -35,7 +35,8 @@
 	# Public: the Mini App (the SPA and its initData-checked API) and the food API of the mobile app (no
 	# accounts; the app limits the request rate per client address, which it takes from the X-Forwarded-For
 	# header Caddy sets). Actuator and everything else stay private (the app port is published on 127.0.0.1 only).
-	@app path /app /app/* /api/miniapp/* /api/app/*
+	# /privacy: the mobile app's privacy policy (linked from the app and the store listing).
+	@app path /app /app/* /api/miniapp/* /api/app/* /privacy
 	handle @app {
 		reverse_proxy app:8080
 	}
