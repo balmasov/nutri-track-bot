@@ -43,6 +43,8 @@ class AppCore(
     val crashReports: CrashReports = CrashReports.None,
     /** Testing settings of a debug build; null in a release build. */
     val debugTools: DebugTools? = null,
+    /** The periodic relay poll of coach features (Android: WorkManager). */
+    val p2Polling: P2Polling = P2Polling.None,
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -87,12 +89,41 @@ class AppCore(
      */
     val packDownloads: PackDownloads = packDownloads ?: InAppPackDownloads(core.packs, scope, ::changed)
 
+    private val _p2 = MutableStateFlow(P2Status.NONE)
+
+    /** Coach and student state (coach mode, contacts, offline-only); follows every change. */
+    val p2: StateFlow<P2Status> = _p2.asStateFlow()
+
+    private fun refreshP2() {
+        scope.launch {
+            val status = runCatching { io { P2Status.of(this) } }.getOrNull() ?: return@launch
+            _p2.value = status
+            val wanted = io { p2.sync.wantsPolling() }
+            p2Polling.sync(wanted)
+        }
+    }
+
+    /**
+     * Asks the relay for new messages and sends what waits in the outbox, if coach features or a coach connection
+     * are on (otherwise nothing happens and no request is made). Called when the app opens and every 15 minutes on
+     * coach screens.
+     */
+    fun pollRelay() {
+        scope.launch {
+            val report = withContext(Dispatchers.Default) { core.p2.sync.poll() }
+            if (!report.skipped && (report.received > 0 || report.sent > 0)) changed() else refreshP2()
+        }
+    }
+
     init {
+        // Received plans and days change what the screens show.
+        core.p2.sync.onChange = { scope.launch { changed() } }
         refreshAppearance()
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
             firstRun.refresh()
             changed()
+            pollRelay()
             // The installed packs and the remembered manifest, for the More row and the Food databases screen.
             runCatching { io { packs.refresh() } }
         }
@@ -119,6 +150,7 @@ class AppCore(
         refreshAppearance()
         // A reminder's next time follows the diary's zone, which Settings can change.
         syncReminders()
+        refreshP2()
     }
 
     /** Sets the platform's reminder alarms again from the stored reminders. */

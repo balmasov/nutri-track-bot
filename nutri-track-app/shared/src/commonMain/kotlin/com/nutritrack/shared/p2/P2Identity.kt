@@ -23,6 +23,10 @@ data class IdentityState(
     val phraseRecheckOn: Boolean,
     /** Restored without the phrase: there are no keys; every connection is broken. */
     val keysMissing: Boolean,
+    /** Epoch ms when the identity was made (coach features turned on, or the first invite accepted). */
+    val createdAt: Long = 0,
+    /** Epoch ms when the phrase was last confirmed; null: never. */
+    val phraseConfirmedAt: Long? = null,
 )
 
 internal fun P2_identity.toState() = IdentityState(
@@ -34,6 +38,8 @@ internal fun P2_identity.toState() = IdentityState(
     phraseRecheckAt = phrase_recheck_at,
     phraseRecheckOn = phrase_recheck_on == 1L,
     keysMissing = keys_missing == 1L,
+    createdAt = created_at,
+    phraseConfirmedAt = phrase_confirmed_at,
 )
 
 /**

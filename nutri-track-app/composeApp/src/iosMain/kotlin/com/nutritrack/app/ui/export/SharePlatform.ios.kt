@@ -13,3 +13,7 @@ actual fun rememberFileSaver(mimeType: String, onSaved: (Boolean) -> Unit): File
 /** iOS comes later: `UIPasteboard` is not wired yet. */
 @Composable
 actual fun rememberTextCopier(): TextCopier = TextCopier { _, _ -> }
+
+/** iOS comes later: `UIPasteboard` is not wired yet. */
+@Composable
+actual fun rememberSecretCopier(): TextCopier = TextCopier { _, _ -> }

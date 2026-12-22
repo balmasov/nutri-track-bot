@@ -1,5 +1,9 @@
 package com.nutritrack.app.ui.more
 
+import com.nutritrack.app.ui.coach.CoachSettings
+import com.nutritrack.app.ui.coach.coachRowState
+import com.nutritrack.app.ui.coach.coachScreens
+import com.nutritrack.app.ui.coach.privacyCoachState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -113,12 +117,15 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
                 onSettings = { navController.navigate(Settings) },
                 onPrivacy = { navController.navigate(Privacy) },
                 onReminders = { navController.navigate(Reminders) },
+                onCoach = { navController.navigate(CoachSettings) },
             )
         }
+        coachScreens(navController, onFoodDatabases = { navController.navigate(FoodDatabases) })
         composable<Reminders> { RemindersRoute(onBack = { navController.popBackStack() }) }
         composable<Privacy> {
             PrivacyRoute(
                 onBack = { navController.popBackStack() },
+                onCoach = { navController.navigate(CoachSettings) },
                 onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onBackup = { navController.navigate(Backup) },
             )
@@ -152,8 +159,10 @@ private fun MoreHomeRoute(
     onSettings: () -> Unit,
     onPrivacy: () -> Unit,
     onReminders: () -> Unit,
+    onCoach: () -> Unit,
 ) {
     val app = LocalAppCore.current
+    val status by app.p2.collectAsState()
     val dataVersion by rememberDataVersion()
     val reminderSettings by produceState<ReminderSettings?>(null, dataVersion) { value = app.io { reminders.settings() } }
     val unit by produceState(DisplayUnit.G, dataVersion) { value = app.io { profiles.get().displayUnit } }
@@ -174,8 +183,9 @@ private fun MoreHomeRoute(
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = APP_VERSION,
             settings = stringResource(Res.string.more_settings_state, language, units),
-            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer)),
+            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coachActive || status.coach != null),
             reminders = remindersRowState(reminderSettings),
+            coach = if (app.core.hasServer || status.identity != null) coachRowState(status) else null,
         ),
         onGoals = onGoals,
         onBackup = onBackup,
@@ -184,6 +194,7 @@ private fun MoreHomeRoute(
         onSettings = onSettings,
         onPrivacy = onPrivacy,
         onReminders = onReminders,
+        onCoach = onCoach,
     )
 }
 
@@ -208,11 +219,12 @@ private fun RemindersRoute(onBack: () -> Unit) {
 
 /** [PrivacyScreen] with the food mode, the backup state and the request log of `NutriCore`. */
 @Composable
-private fun PrivacyRoute(onBack: () -> Unit, onFoodDatabases: () -> Unit, onBackup: () -> Unit) {
+private fun PrivacyRoute(onBack: () -> Unit, onCoach: () -> Unit, onFoodDatabases: () -> Unit, onBackup: () -> Unit) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
     val mode by produceState<FoodMode?>(null, dataVersion) { value = app.io { appState.get().foodMode } }
     val requests by app.core.requestLog.requests.collectAsState()
+    val status by app.p2.collectAsState()
     LaunchedEffect(Unit) { app.backup.refresh() }
     val shownMode = mode ?: return
     PrivacyScreen(
@@ -221,11 +233,14 @@ private fun PrivacyRoute(onBack: () -> Unit, onFoodDatabases: () -> Unit, onBack
             hasServer = app.core.hasServer,
             backupState = backupRowState(app.backup.state),
             requests = requests,
+            coach = if (app.core.hasServer) privacyCoachState(status) else null,
+            relay = status.coachActive || status.coach != null,
         ),
         onBack = onBack,
         onFoodDatabases = onFoodDatabases,
         onBackup = onBackup,
         onClearLog = app.core.requestLog::clear,
+        onCoach = onCoach,
     )
 }
 
