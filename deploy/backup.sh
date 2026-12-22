@@ -39,7 +39,15 @@ age_hours() {
     echo $((($(date +%s) - $(stat -c %Y "$1")) / 3600))
 }
 
+has_tables() { # false on a new server until the app has created them
+    [ "$(psql -At -c "select to_regclass('nutri_bot.flyway_schema_history') is not null" 2>/dev/null)" = t ]
+}
+
 backup() {
+    if ! has_tables; then
+        line ERROR "failed: the database does not answer or has no tables"
+        return 1
+    fi
     mkdir -p "$DIR/daily" "$DIR/weekly"
     started=$(date +%s)
     file="$DIR/daily/nutri_bot-$(date -u +%Y-%m-%d-%H%M%S).dump"
@@ -73,6 +81,8 @@ case "${1:-}" in
 loop)
     trap 'exit 0' TERM INT
     pause() { sleep "$1" & wait $!; } # so that "docker compose stop" does not have to wait for the sleep
+    # On a new server the app creates the tables first; an empty dump would only take the place of a real one.
+    until has_tables; do pause 15; done
     # A new server, or one that was off at the usual time, does not wait until tomorrow.
     last=$(newest "$DIR/daily")
     if [ -z "$last" ] || [ "$(age_hours "$last")" -ge 24 ]; then
