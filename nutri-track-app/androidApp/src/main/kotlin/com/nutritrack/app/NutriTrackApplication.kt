@@ -29,6 +29,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
     override fun onCreate() {
         super.onCreate()
         crashLog.install()
+        watchForSlowWork()
     }
 
     override val appCore: AppCore by lazy {

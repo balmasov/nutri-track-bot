@@ -185,6 +185,9 @@ dependencies {
     implementation(libs.appcompat)
     // Lets Android Studio render the @Preview functions of :composeApp.
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // The empty activity the Compose tests show their screens in; not in a release build.
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.compose.ui.test.accessibility)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.junit4)
 }

@@ -54,6 +54,8 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "compose-multiplatform" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version = "1.13.1" }
 # The decoder test of :androidApp (androidTest): runs on a device or emulator, not in the CI command.
+# Android's accessibility test framework for Compose, on a device: labels, touch targets, contrast (AccessibilityTest).
+compose-ui-test-accessibility = { module = "androidx.compose.ui:ui-test-junit4-accessibility", version.ref = "androidx-compose-ui-tooling" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 # Compose Multiplatform (UI lives in composeApp/commonMain)
