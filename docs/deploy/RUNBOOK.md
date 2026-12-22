@@ -212,8 +212,8 @@ The service `backup` writes a dump of the database every day at 02:15 UTC and ke
 
 Measured with the complete data: a copy is 54 MB and takes 8 seconds. After the loss of every volume the restore took one
 minute; two phones that were connected before it went on without noticing, and a message that was waiting on the relay
-arrived.
-
+arrived. Search and barcodes of USDA foods work at once; the refresh that brings back Open Food Facts and the packs took
+30 minutes (without the download of the Open Food Facts file, see [section 7](#7-weekly-refresh)).
 
 ```sh
 docker compose exec backup sh /deploy/backup.sh list      # all copies with their size
