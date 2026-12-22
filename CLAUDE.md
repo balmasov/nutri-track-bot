@@ -104,6 +104,22 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   optional `X-App-Key` (not auth), per-address token bucket (`AppApiRateLimiter`, `ClientIp`: `X-Forwarded-For` is
   believed only from a local/private peer). **Never log query text, barcodes or client addresses there, and never
   add user identity to these endpoints.** Food ids must stay below 1 000 000 000 000 (`FoodIdRange`, checked at startup).
+- `appapi/relay/` (app stage 4, S4-01): end-to-end-encrypted mailbox relay for coach and student, `/api/app/v1/relay/**`
+  (design `nutri-track-app/docs/p2/P2-DESIGN.md` §3, contract `docs/api/app-relay-api.yaml`, checked by `RelayApiIT`).
+  Excluded from `AppApiGuard`; `RelayGuard` instead: 404 for unknown paths, body size limit (`Content-Length` required),
+  `X-App-Key`, bearer auth for everything not `@RelayPublic` (SHA-256 of the token looked up, device id into the
+  request attribute `RelayGuard.DEVICE`), rate limits per address (public calls and bad tokens) / per device
+  (`AppApiRateLimiter`, `ClientIp`). `RelayCrypto` = JDK Ed25519 verify on raw 32-byte keys (X.509 prefix), SHA-256,
+  base64url without padding. `RelayService` (injected `Clock`, quota under a row lock per mailbox) → `RelayRepository`
+  (`JdbcTemplate`, tables `relay_*` of `V11__relay.sql`; `V12` adds the device's active installation: a login signs a
+  random installation id, another installation gets `409 superseded` unless it sends a signed claim; a login without it is
+  `400`; `V13__relay_limits.sql`: `relay_usage`, kept by statement triggers on `relay_message`, for the relay-wide cap
+  `relay_full`, and `relay_sender_day` for the per-sender daily quota `daily_quota`; `V14`: index for the per-sender
+  waiting cap `sender_full`; new devices per address per day in
+  `RelayService`); retention = db-scheduler task `relay-cleanup` (`RelayCleanupJob`, also devices unseen 180 days or
+  never logged in after 7). `AppApiRateLimiter` fails closed when its map is full (a new client gets 429) and sweeps it at most once a second. `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
+  **Never log a body, a header, a device id, a token, a nonce, an invite id or a client address there** (access line =
+  method, path template, status, latency; `RelayApiIT` checks a whole flow), and never store more than the design lists.
 - `appapi/packs/`: offline packs `generic`, `branded` (CC0) and `off_us` (ODbL, separate file) as gzipped SQLite in
   the app's schema + `pack_meta`. The DDL has one copy, `src/main/resources/packs/pack-schema.sql`; it must equal the
   app's `Food.sq`/`Off.sq` (`PackSchemaTest`; a change the app cannot read bumps `PackSchema.MIN_APP_SCHEMA_VERSION`).
