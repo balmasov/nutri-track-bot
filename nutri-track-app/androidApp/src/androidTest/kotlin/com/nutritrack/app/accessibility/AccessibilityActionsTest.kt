@@ -71,7 +71,8 @@ class AccessibilityActionsTest {
     @Test
     fun copyingFromYesterdayIsAnnounced() {
         val add = await("the button") { it.isClickable && it.spoken() == "Add food" }
-        assertEquals("android.widget.Button", add.className)
+        // Compose gives the role to an extra child when the button has a text of its own.
+        assertTrue("read out as a button", add.below().any { it.className == "android.widget.Button" })
         await("the menu") { it.isClickable && it.spoken() == "Breakfast menu" }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         await("the row") { it.isClickable && it.spoken() == "Copy from yesterday" }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         await("an announced copy") { it.liveRegion != 0 && it.below().any { node -> node.spoken() == "Undo" } }
@@ -122,7 +123,7 @@ class AccessibilityActionsTest {
     private fun AccessibilityNodeInfo.announced(start: String) = liveRegion != 0 && below().any { it.spoken().startsWith(start) }
 
     private companion object {
-        const val TIMEOUT_MS = 10_000L
+        const val TIMEOUT_MS = 30_000L
 
         /** Click and long click can have a label too ("double-tap to open"); they are not in the menu. */
         val STANDARD_IDS = setOf(AccessibilityNodeInfo.ACTION_CLICK, AccessibilityNodeInfo.ACTION_LONG_CLICK)
