@@ -44,7 +44,39 @@ tags:
     description: Product lookup by barcode (FDC Branded, then Open Food Facts).
   - name: packs
     description: Offline packs, gzipped SQLite files in the app's local schema, and their manifest.
+  - name: status
+    description: Which app versions the server supports.
 paths:
+  /api/app/v1/status:
+    get:
+      tags: [status]
+      operationId: getStatus
+      summary: Which app versions the server supports
+      description: |
+        Set by the server operator. The request carries no identity and not the app's version either: the app
+        compares the numbers with its own `versionCode`.
+
+        - Below `minSupportedVersionCode`: the app asks for an update and stops its food and relay calls.
+          Everything on the phone keeps working. This call itself may go on, so the app notices when the minimum
+          is lowered again.
+        - At or above the minimum and below `latestVersionCode`: one line that can be dismissed.
+        - `noticeKey` names a text the app has in its own languages. The app ignores a key it does not know.
+
+        The app asks for it together with its other food API calls (not on a schedule of its own), and never in
+        its offline-only mode. `X-App-Key` is not needed, also when the server has one.
+      responses:
+        '200':
+          description: The supported versions.
+          headers:
+            Cache-Control: { schema: { type: string }, description: 'public, max-age=300' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Status' }
+              example:
+                minSupportedVersionCode: 1
+                latestVersionCode: 3
+                noticeKey: null
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/app/v1/foods/search:
     get:
       tags: [foods]
@@ -475,6 +507,23 @@ components:
         gtin:
           type: string
           description: Only for a barcode that was not found; the normalized barcode.
+    Status:
+      type: object
+      required: [minSupportedVersionCode, latestVersionCode, noticeKey]
+      properties:
+        minSupportedVersionCode:
+          type: integer
+          minimum: 1
+          description: Oldest Android `versionCode` the server still supports.
+        latestVersionCode:
+          type: integer
+          minimum: 1
+          description: Newest `versionCode` in the store; never below the minimum.
+        noticeKey:
+          type: string
+          nullable: true
+          pattern: '^[a-z0-9_]{1,40}$'
+          description: Key of a notice text the app knows (`maintenance`), or null.
     SearchResponse:
       type: object
       required: [foods]

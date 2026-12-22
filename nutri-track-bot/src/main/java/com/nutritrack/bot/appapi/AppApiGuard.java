@@ -51,7 +51,9 @@ public class AppApiGuard implements HandlerInterceptor {
         if (query != null && query.length() > MAX_QUERY_STRING) {
             return refuse(request, response, HttpStatus.URI_TOO_LONG, "uri_too_long");
         }
-        if (!appKey.isEmpty() && !appKey.equals(request.getHeader(APP_KEY_HEADER))) {
+        // The status answers without the key: an app whose key is no longer accepted must still learn that it is too old.
+        if (!appKey.isEmpty() && !AppStatusController.PATH.equals(request.getRequestURI())
+                && !appKey.equals(request.getHeader(APP_KEY_HEADER))) {
             return refuse(request, response, HttpStatus.UNAUTHORIZED, "app_key");
         }
         String client = ClientIp.key(ClientIp.resolve(request.getRemoteAddr(), request.getHeader("X-Forwarded-For")));
