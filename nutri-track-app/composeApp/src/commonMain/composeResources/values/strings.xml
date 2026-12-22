@@ -1086,4 +1086,16 @@
     <string name="update_dismiss">Hide this line</string>
     <string name="notice_maintenance">Maintenance on the NutriTrack server: online search and sharing may not work for a while. Everything on this phone keeps working.</string>
     <string name="privacy_kind_status">Which app versions the server supports</string>
+    <!-- S5-01: open-source licences and the privacy policy -->
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_state">Food data, font and libraries in this app</string>
+    <string name="about_policy">Privacy policy</string>
+    <string name="about_policy_state">Opens in your browser</string>
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_data">Food data</string>
+    <string name="licences_data_usda">U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov. Public domain (CC0 1.0).</string>
+    <string name="licences_data_off">Contains information from Open Food Facts (openfoodfacts.org), © Open Food Facts contributors, made available under the Open Database License (ODbL) 1.0. The contents are under the Database Contents License (DbCL) 1.0.</string>
+    <string name="licences_font">Font</string>
+    <string name="licences_libraries">Libraries</string>
+    <string name="licences_no_text">The publisher of this library gives only the name of its licence.</string>
 </resources>

@@ -83,6 +83,20 @@ tasks.withType<Test>().configureEach {
     )
 }
 
+// Store screenshots: a backup file with a made-up week, restored in the app like any backup (docs/release/README.md).
+// ./gradlew :shared:demoBackup -PdemoLang=ru -PdemoServer=<address>   needs a server with the USDA foods
+tasks.register<JavaExec>("demoBackup") {
+    val lang = providers.gradleProperty("demoLang").orElse("en").get()
+    val main = kotlin.jvm().compilations.getByName("main")
+    val test = kotlin.jvm().compilations.getByName("test")
+    classpath(main.output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass.set("com.nutritrack.shared.demo.DemoBackupKt")
+    args(
+        providers.gradleProperty("demoServer").orElse("http://localhost:8080").get(), lang,
+        layout.buildDirectory.file("demo/nutritrack-demo-$lang.json").get().asFile.path,
+    )
+}
+
 tasks.withType<JavaCompile>().configureEach {
     sourceCompatibility = "17"
     targetCompatibility = "17"
