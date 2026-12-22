@@ -76,6 +76,38 @@ services:
     # Let in-flight updates finish on `docker compose down` (the app waits up to SHUTDOWN_TIMEOUT).
     stop_grace_period: 45s
 
+  # A dump of the database every day at BACKUP_TIME (UTC), 7 daily and 4 weekly copies in the backups volume, one log
+  # line per run. By hand: `docker compose exec backup sh /deploy/backup.sh now`. Restore: deploy/restore.sh.
+  # The copies are on the same disk: also fetch them to another computer (RUNBOOK "Backup and restore").
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${DB_NAME:-nutri_bot}
+      PGUSER: ${DB_USER:-nutri}
+      PGPASSWORD: ${DB_PASSWORD:-nutri}
+      BACKUP_TIME: ${BACKUP_TIME:-02:15}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+    entrypoint: ["sh", "/deploy/backup.sh"]
+    command: ["loop"]
+    healthcheck:
+      # Healthy = the newest dump is less than 26 hours old.
+      test: ["CMD", "sh", "/deploy/backup.sh", "status"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 15m
+    volumes:
+      - ./deploy:/deploy:ro
+      - backups:/backups
+
   # One-off food database import (USDA FoodData Central; Open Food Facts with `--import-off`), or the whole
   # data refresh on demand (`--refresh-data`: new FDC releases, Open Food Facts dump, offline packs).
   # Not started by `docker compose up`; run it with `docker compose run --rm importer`.
@@ -149,5 +181,6 @@ volumes:
   postgres-data:
   import-cache:
   packs:
+  backups:
   caddy-data:
   caddy-config:

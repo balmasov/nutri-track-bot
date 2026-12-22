@@ -649,6 +649,7 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `EXPORT_MAX_FILE_SIZE`, `EXPORT_FETCH_SIZE` | `45MB`, `500` | Largest exported file (bigger exports are split; max 50MB); rows per DB round trip |
 | `MINIAPP_URL` | empty | Public HTTPS URL of the Mini App (`https://<domain>/app/`); set → "Open app" menu button and /settings button |
 | `PUBLIC_DOMAIN` | `localhost` | Domain of the Caddy proxy (compose profile `https`); `MINIAPP_DOMAIN` is the old name and still works |
+| `BACKUP_TIME`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` | `02:15` (UTC), `7`, `4` | The `backup` service: when the daily dump is made, how many copies stay |
 | `CADDY_TLS` | empty | Empty: a Let's Encrypt certificate. `tls internal`: Caddy's own CA, for a rehearsal without a real domain |
 | `POSTGRES_MEMORY`, `APP_MEMORY`, `IMPORTER_MEMORY`, `CADDY_MEMORY` | `1g`, `3g`, `3g`, `256m` | Memory limit of each container; the JVM uses 70 % of it for its heap. `APP_MEMORY=1g` is enough when the weekly refresh runs in the importer (`DATA_REFRESH_ENABLED=false`) |
 | `MINIAPP_AUTH_MAX_AGE` | `24h` | Oldest accepted `auth_date` of Telegram initData |
@@ -687,6 +688,20 @@ up -d`). The server needs Docker, a directory with `.env` and these repository *
 `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`, optionally `GHCR_READ_TOKEN`. Every service has a memory limit, a healthcheck (the
 one-off importer has none) and log rotation (5 files of 10 MB).
 The one-time move from AWS Lambda is described in [docs/cutover.md](docs/cutover.md).
+
+#### Backups
+
+The service `backup` ([`deploy/backup.sh`](deploy/backup.sh)) dumps the database every day into the `backups` volume,
+keeps 7 daily and 4 weekly copies and logs one line per run (`docker compose logs backup`). It is a container of its
+own, so a stopped or broken app does not stop the backups. [`deploy/restore.sh`](deploy/restore.sh) puts a dump back.
+
+- **What it protects:** the coach relay (device ids, public keys, waiting ciphertext, open invites), the bot's users
+  with their diaries and recipes if the bot is ever turned on, the state of the weekly refresh, and the food table with
+  its ids (the apps and the offline packs refer to them; a new import would number the foods differently).
+- **What is left out:** the rows of `off_product` (Open Food Facts) and the importer's staging tables, and the offline
+  packs. One `--refresh-data` after a restore loads and builds them again.
+- The copies are on the server's own disk. Fetch them to another computer too: [RUNBOOK, "Backup and
+  restore"](docs/deploy/RUNBOOK.md).
 
 #### Weekly data refresh on the server
 
