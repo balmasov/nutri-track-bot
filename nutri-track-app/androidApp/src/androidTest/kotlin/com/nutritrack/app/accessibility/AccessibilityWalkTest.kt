@@ -1,5 +1,6 @@
 package com.nutritrack.app.accessibility
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nutritrack.app.NutriApp
@@ -31,7 +33,7 @@ import org.junit.Test
 import kotlin.time.Clock
 
 /**
- * The same checks as [AccessibilityTest] on the running app with a week of made-up data (`assets/demo-en.json`, written
+ * The same checks as [AccessibilityTest] on the running app with two weeks of made-up data (`assets/demo-en.json`, written
  * by `:shared:demoBackup`): the diary, search, sheets, recipes, report and every screen under More, reached by tapping
  * what a user taps. It works in a database of its own, not in the installed app's.
  */
@@ -66,14 +68,16 @@ class AccessibilityWalkTest {
             tap(hasContentDescription("Day menu")); check("Day menu"); back()
             tap(hasText(DISH, substring = true)); check("Entry sheet"); back()
             tap(hasContentDescription("Add food")); waitFor(hasText(DISH, substring = true)); check("Add food")
-            tap(hasText(DISH, substring = true)); check("Amount sheet"); back(); back()
+            tap(hasText(DISH, substring = true)); check("Amount sheet")
+            // The keyboard, the sheet, "Add food": how many times back depends on whether the keyboard came up.
+            repeat(3) { if (!exists(hasContentDescription("Day menu"))) back() }
             tab("Recipes"); waitFor(hasText(DISH, substring = true)); check("Recipes")
             tap(hasText(DISH, substring = true)); check("Recipe"); back()
             tab("Report"); waitFor(hasText("kcal", substring = true)); check("Report")
             tab("More")
             check("More")
             for (row in MORE) {
-                scrollTo(hasText(row)); tap(hasText(row)); compose.waitForIdle(); check(row); back()
+                tap(hasText(row)); compose.waitForIdle(); check(row); back()
             }
             tab("Diary")
         }
@@ -84,19 +88,27 @@ class AccessibilityWalkTest {
 
     private fun tap(what: SemanticsMatcher) {
         val target = what and hasClickAction()
-        waitFor(target)
-        compose.onAllNodes(target)[0].performClick()
+        // A lazy list does not hold what is below the fold: look for it by scrolling.
+        compose.waitUntil(TIMEOUT_MS) { exists(target) || scrolledTo(target) }
+        val node = compose.onAllNodes(target)[0]
+        // Below the fold a click would land outside the window. What does not scroll is on the screen.
+        runCatching { node.performScrollTo() }
+        node.performClick()
         compose.waitForIdle()
     }
 
     private fun tab(name: String) = tap(hasText(name) and !hasScrollToNodeAction())
 
-    private fun scrollTo(what: SemanticsMatcher) {
-        compose.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(what)
+    private fun exists(what: SemanticsMatcher) = compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
+
+    private fun scrolledTo(what: SemanticsMatcher): Boolean {
+        val lists = compose.onAllNodes(hasScrollToNodeAction())
+        return lists.fetchSemanticsNodes().indices.any { runCatching { lists[it].performScrollToNode(what) }.isSuccess }
     }
 
     private fun back() {
-        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        // As a key: it goes to the window in front (a menu, a sheet), not always to the activity.
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.waitForIdle()
     }
 
@@ -129,6 +141,7 @@ class AccessibilityWalkTest {
         const val DATABASE = "accessibility-walk.db"
         const val DISH = "Buckwheat with chicken"
         const val TIMEOUT_MS = 10_000L
-        val MORE = listOf("Goals", "Coach and sharing", "Reminders", "Backup and export", "Food databases", "Settings", "Privacy", "About")
+        // "Coach and sharing" needs a server; its screens are in [AccessibilityTest].
+        val MORE = listOf("Goals", "Reminders", "Backup and export", "Food databases", "Settings", "Privacy", "About")
     }
 }

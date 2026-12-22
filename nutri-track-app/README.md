@@ -51,7 +51,7 @@ readers, touch targets of 48 dp, contrast of texts and icons, each in the light 
 
 - `AccessibilityTest` shows every function named `…Preview` in `composeApp` and the coach screens. A new screen with a
   preview is checked without any extra code.
-- `AccessibilityWalkTest` taps through the running app with a week of made-up data (`assets/demo-en.json`). It uses a
+- `AccessibilityWalkTest` taps through the running app with two weeks of made-up data (`assets/demo-en.json`). It uses a
   database of its own, so the installed app's data stays as it is.
 
 ```sh
