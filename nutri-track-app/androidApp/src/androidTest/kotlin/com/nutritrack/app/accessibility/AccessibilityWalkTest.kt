@@ -64,7 +64,8 @@ class AccessibilityWalkTest {
             tap(hasContentDescription("Add food")); waitFor(hasText(DISH, substring = true)); check("Add food")
             tap(hasText(DISH, substring = true)); check("Amount sheet")
             // The keyboard, the sheet, "Add food": how many times back depends on whether the keyboard came up.
-            repeat(5) { if (!exists(hasContentDescription("Day menu"))) back() }
+            // The day needs a moment to load; one Back too many would leave the app.
+            repeat(5) { if (!appears(hasContentDescription("Day menu"))) back() }
             waitFor(hasContentDescription("Day menu"))
             tab("Recipes"); waitFor(hasText(DISH, substring = true)); check("Recipes")
             tap(hasText(DISH, substring = true)); check("Recipe"); back()
@@ -95,6 +96,9 @@ class AccessibilityWalkTest {
     private fun tab(name: String) = tap(hasText(name) and !hasScrollToNodeAction())
 
     private fun exists(what: SemanticsMatcher) = compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
+
+    private fun appears(what: SemanticsMatcher) =
+        runCatching { compose.waitUntilAtLeastOneExists(what, 1_500) }.isSuccess
 
     private fun scrolledTo(what: SemanticsMatcher): Boolean {
         val lists = compose.onAllNodes(hasScrollToNodeAction())
