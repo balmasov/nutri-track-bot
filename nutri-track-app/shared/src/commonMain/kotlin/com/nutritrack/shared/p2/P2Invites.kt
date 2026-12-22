@@ -19,6 +19,14 @@ import kotlin.time.Duration.Companion.days
 /** Why a relay step did not happen (offline-only mode, no connection, or the server refused). */
 enum class RelayProblem { OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE, REFUSED }
 
+/** Why a poll did not get through (only for a report with a [PollReport.failure]). */
+internal fun PollReport.problem(): RelayProblem = when (failure) {
+    RemoteException.Reason.OFFLINE_ONLY.name -> RelayProblem.OFFLINE_ONLY
+    RemoteException.Reason.UPDATE_REQUIRED.name -> RelayProblem.UPDATE_REQUIRED
+    null -> RelayProblem.UNREACHABLE
+    else -> if (failure.first().isDigit()) RelayProblem.REFUSED else RelayProblem.UNREACHABLE
+}
+
 internal fun Exception.relayProblem(): RelayProblem = when (this) {
     is RemoteException -> when (reason) {
         RemoteException.Reason.OFFLINE_ONLY -> RelayProblem.OFFLINE_ONLY

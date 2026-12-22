@@ -418,13 +418,15 @@ all phones, because the tables themselves have only local ids. It is in the back
 
 - **uid** of a row this phone sees for the first time = `b64(crypto_generichash(16, kind || its unchanging fields))`
   (creation time and what it was made of; the n-th equal row gets the suffix n). Two phones restored from one backup
-  therefore give the same row the same uid, and nothing doubles when they are linked.
+  therefore give the same row the same uid, and nothing doubles when they are linked. Rows made after the phone was
+  linked also have its id in the hash, so two phones never give two rows one uid.
 - **Finding changes:** before every poll the synced rows are read and their digests compared with `sync_row`, as
   `day_sync` does for days (§4.1). No trigger and no change in the repositories: whatever writes a row is noticed. A
-  new or changed row gets `stamp` = now, a row that is gone is kept as `deleted`.
+  new or changed row gets a new `stamp`, a row that is gone is kept as `deleted`.
 - **Merging:** the higher `(stamp, by_device)` wins, per row; a deletion is a stamped row like any other. The order in
-  which messages arrive does not matter. A stamp further ahead than 10 minutes is cut to now, so a wrong clock cannot
-  win for ever. Changes made here since the last look are recorded before a message is applied.
+  which messages arrive does not matter. A change gets `stamp` = the later of now and one more than the row's last
+  stamp, so it wins over what it changed even when the other phone's clock is ahead. Changes made here since the last
+  look are recorded before a message is applied.
 - **References** between rows go by uid. Server foods go by id, source and reference, with the food itself in `foods`,
   so an entry can be shown and logged again offline; Open Food Facts products go by code. When a reference cannot be
   resolved the entry stays, with its own numbers (the diary's snapshot, as everywhere).

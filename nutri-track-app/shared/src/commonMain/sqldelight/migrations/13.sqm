@@ -1,0 +1,35 @@
+-- Schema 13 → 14 (S5-01): device sync, the same DDL as Devices.sq.
+CREATE TABLE p2_device (
+    device_id        TEXT    PRIMARY KEY,
+    name             TEXT    NOT NULL,
+    sign_key         BLOB    NOT NULL,
+    box_key          BLOB    NOT NULL,
+    added_at         INTEGER NOT NULL,
+    since            INTEGER NOT NULL,
+    history_from     TEXT,
+    state            TEXT    NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'gone')),
+    sent_seq         INTEGER NOT NULL DEFAULT 0,
+    everything       INTEGER NOT NULL DEFAULT 0 CHECK (everything IN (0, 1)),
+    last_received_at INTEGER,
+    last_sent_at     INTEGER
+);
+
+CREATE TABLE sync_row (
+    kind      TEXT    NOT NULL,
+    uid       TEXT    NOT NULL,
+    local_id  INTEGER,
+    digest    TEXT    NOT NULL,
+    stamp     INTEGER NOT NULL,
+    by_device TEXT    NOT NULL,
+    deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    seq       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, uid)
+);
+
+CREATE TABLE sync_state (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    own_name   TEXT,
+    removed_at INTEGER,
+    polled_at  INTEGER,
+    ask_again  INTEGER NOT NULL DEFAULT 0 CHECK (ask_again IN (0, 1))
+);

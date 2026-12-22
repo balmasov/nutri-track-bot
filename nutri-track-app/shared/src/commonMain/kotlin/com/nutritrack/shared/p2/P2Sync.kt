@@ -82,6 +82,8 @@ class Incoming(
     val plain: Plain,
     /** The sender as a contact; null only for `invite_accept` from a device not yet in the contacts. */
     val contact: Contact?,
+    /** The sender as another phone of this person (§7); null for a coach, a student or an unknown sender. */
+    val device: LinkedDevice?,
     /** The sender's keys (for an unknown sender: as the server reported them, to be checked by the handler). */
     val senderKeys: PublicKeys,
     /** This phone's keys, for replies queued by the handler ([P2Sync.reply]). */
@@ -197,6 +199,9 @@ class P2Sync(
     private val clock: Clock,
     val installation: P2Installation = P2Installation(db, clock),
 ) {
+    /** The person's other phones (§7); set by [P2Service]. */
+    internal var devices: P2Devices? = null
+
     private val q get() = db.p2Queries
     private val session = api?.let { RelaySession(it, identity, installation, clock) }
     private val handlers = HashMap<String, P2Handler>()
@@ -225,6 +230,7 @@ class P2Sync(
         if (s.keysMissing) return false
         if (installation.supersededAt(s.deviceId) != null) return false
         if (s.coachMode) return true
+        if (devices?.let { it.linked() || it.codeShown() } == true) return true
         return q.contactsByRole(ContactRole.COACH.wire).executeAsList().any { it.state != ContactState.GONE.wire } ||
             q.outboxCount().executeAsOne() > 0
     }
@@ -260,12 +266,15 @@ class P2Sync(
     /** This phone's keys (null: no identity, or its keys are missing). */
     internal suspend fun keys(): P2Keys? = identity.keys()
 
-    internal fun enqueue(keys: P2Keys, to: Contact, type: String, body: JsonObject): String {
+    internal fun enqueue(keys: P2Keys, to: Contact, type: String, body: JsonObject): String =
+        enqueue(keys, to.deviceId, to.keys, type, body)
+
+    internal fun enqueue(keys: P2Keys, to: String, toKeys: PublicKeys, type: String, body: JsonObject): String {
         val id = randomUuid()
         val now = clock.now().toEpochMilliseconds()
-        val plain = Plain(type = type, from = keys.deviceId, to = to.deviceId, id = id, sent = now, body = body)
-        val wire = Envelopes.seal(plain, keys, to.keys)
-        q.enqueue(id, to.deviceId, type, wire, now, now)
+        val plain = Plain(type = type, from = keys.deviceId, to = to, id = id, sent = now, body = body)
+        val wire = Envelopes.seal(plain, keys, toKeys)
+        q.enqueue(id, to, type, wire, now, now)
         return id
     }
 
@@ -326,6 +335,7 @@ class P2Sync(
             val kept = (clock.now() - PROCESSED_KEPT).toEpochMilliseconds()
             q.pruneProcessed(kept)
             q.pruneFailing(kept)
+            if (held == 0) devices?.polled()
             if (sent + received > 0) onChange?.invoke()
             PollReport(sent = sent, received = received, dropped = dropped, held = held)
         } catch (e: CancellationException) {
@@ -360,12 +370,14 @@ class P2Sync(
                     result?.id != null -> {
                         q.deleteOutbox(row.id)
                         q.contactSent(now, row.recipient)
+                        db.devicesQueries.deviceSent(now, row.recipient)
                         delivered++
                     }
                     result?.error == "unknown_recipient" -> {
                         // The other phone turned coach features off: nothing will reach it again.
                         q.deleteOutboxFor(row.recipient)
                         q.setContactState(ContactState.GONE.wire, now, 0, row.recipient)
+                        db.devicesQueries.deviceState("gone", row.recipient)
                     }
                     result?.error == "too_large" -> q.deleteOutbox(row.id)
                     else -> q.retryLater(now + backoff(row.attempts).inWholeMilliseconds, result?.error ?: "no result", row.id)
@@ -390,13 +402,14 @@ class P2Sync(
     private suspend fun process(keys: P2Keys, from: String, body: String): Outcome {
         val wire = runCatching { B64.decode(body) }.getOrNull() ?: return Outcome.DROPPED
         val contact = q.contact(from).executeAsOneOrNull()?.toContact()
-        val senderKeys = contact?.keys ?: unknownSenderKeys(keys, from) ?: return Outcome.DROPPED
+        val device = if (contact == null) devices?.device(from) else null
+        val senderKeys = contact?.keys ?: device?.keys ?: unknownSenderKeys(keys, from) ?: return Outcome.DROPPED
         val plain = try {
             Envelopes.open(wire, from, senderKeys, keys)
         } catch (e: EnvelopeException) {
             return Outcome.DROPPED
         }
-        if (!admitted(contact, plain)) return Outcome.DROPPED
+        if (!admitted(contact, device, plain)) return Outcome.DROPPED
         val handler = handlers[plain.type] ?: return Outcome.DROPPED
         val now = clock.now().toEpochMilliseconds()
         return try {
@@ -407,7 +420,8 @@ class P2Sync(
                 // Kept until PROCESSED_KEPT after the later of now and `sent`: as long as the message could be accepted.
                 q.markProcessed(plain.id, maxOf(now, plain.sent))
                 if (contact != null) q.contactReceived(now, from)
-                handler.handle(Incoming(plain, contact, senderKeys, keys))
+                if (device != null) db.devicesQueries.deviceReceived(now, from)
+                handler.handle(Incoming(plain, contact, device, senderKeys, keys))
                 Outcome.APPLIED
             }
         } catch (e: CancellationException) {
@@ -425,13 +439,19 @@ class P2Sync(
      * The one gate for every opened message (P2-DESIGN.md §5): what each contact state may still send, and nothing
      * older than the connection or than the window of remembered message ids (a replay).
      */
-    private fun admitted(contact: Contact?, plain: Plain): Boolean {
+    private fun admitted(contact: Contact?, device: LinkedDevice?, plain: Plain): Boolean {
         val now = clock.now().toEpochMilliseconds()
         if (plain.sent < now - REPLAY_WINDOW.inWholeMilliseconds) return false
         // From the future: its id would be forgotten before it stops being accepted (a later replay).
         if (plain.sent > now + FUTURE_SLACK.inWholeMilliseconds) return false
-        // A sender this phone does not know: only a student accepting an invite of this phone.
-        if (contact == null) return plain.type == MessageType.INVITE_ACCEPT
+        // The person's own phones and the coach or students never send each other's messages (§7.3).
+        if (device != null) return plain.type in P2Devices.TYPES && plain.sent >= device.since - CLOCK_SLACK.inWholeMilliseconds
+        // A sender this phone does not know: a student accepting an invite of this phone, or the phone that scanned
+        // the code this one shows. Their handlers check the proof.
+        if (contact == null) {
+            return plain.type == MessageType.INVITE_ACCEPT || (plain.type == MessageType.LINK_OFFER && devices?.codeShown() == true)
+        }
+        if (plain.type in P2Devices.TYPES) return false
         if (plain.sent < contact.since - CLOCK_SLACK.inWholeMilliseconds) return false
         // Left, gone or broken: the connection ended; only a new accept (the replacement flow) starts another.
         return contact.reachable || plain.type in AFTER_END
@@ -443,7 +463,8 @@ class P2Sync(
      */
     private suspend fun unknownSenderKeys(keys: P2Keys, from: String): PublicKeys? {
         if (!KeyDerivation.isDeviceId(from)) return null
-        if (q.pendingInvites(clock.now().toEpochMilliseconds() - INVITE_GRACE.inWholeMilliseconds).executeAsList().isEmpty()) return null
+        val invited = q.pendingInvites(clock.now().toEpochMilliseconds() - INVITE_GRACE.inWholeMilliseconds).executeAsList().isNotEmpty()
+        if (!invited && devices?.codeShown() != true) return null
         val reported = try {
             session!!.authed(keys) { api!!.deviceKeys(it, from) }
         } catch (e: RelayRefused) {

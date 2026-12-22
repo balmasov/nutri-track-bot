@@ -32,6 +32,7 @@ class P2Service(
     val sharing = P2Sharing(db, sync, clock)
     val days = P2Days(db, sync, diary, clock)
     val plans = P2Plans(db, sync, diary, clock)
+    val devices = P2Devices(db, identity, sync, clock)
     val hasServer: Boolean = http != null
 
     init {
@@ -39,6 +40,8 @@ class P2Service(
         sharing.register()
         days.register()
         plans.register()
+        sync.devices = devices
+        devices.register()
         // The coach moved or restored with the phrase: the student re-sends its days and confirms its plans.
         sync.register(MessageType.RESYNC_REQUEST) {
             days.onResyncRequest(it)
@@ -48,6 +51,7 @@ class P2Service(
             invites.cancelRestored()
             plans.answerWaitingRequests()
             days.queueChanged()
+            devices.queueChanged()
         }
     }
 
@@ -74,6 +78,7 @@ class P2Service(
                     val type = if (c.role == ContactRole.STUDENT) MessageType.REMOVE_STUDENT else MessageType.LEAVE_COACH
                     sync.enqueue(c, type, JsonObject(emptyMap()))
                 }
+                devices.leave()
                 sync.poll()
                 sync.authed { api, token -> api.deleteMe(token) }
             } catch (e: CancellationException) {
@@ -100,11 +105,37 @@ class P2Service(
             q.deleteContact(coach.deviceId)
             return TurnOffResult.DONE
         }
-        if (identity.state()?.coachMode != true) return turnOff()
+        if (identity.state()?.coachMode != true && !devices.linked()) return turnOff()
         if (coach.reachable && movedAt() == null) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
         q.deleteContact(coach.deviceId)
         sync.poll()
         return TurnOffResult.DONE
+    }
+
+    /**
+     * "Stop syncing this phone" (§7.5): the other phones drop it, the diary stays. Without coach features and a coach
+     * this phone needs its identity no more, so that goes too, on the server as well.
+     */
+    suspend fun stopDeviceSync(): TurnOffResult {
+        if (!identityNeededForCoaching()) return turnOff()
+        devices.leave()
+        devices.forgetAll()
+        sync.poll()
+        return TurnOffResult.DONE
+    }
+
+    /**
+     * The code screen was left, or the note that this phone was removed was read: an identity made only for device sync
+     * goes again when no phone is linked.
+     */
+    suspend fun forgetUnusedIdentity() {
+        devices.hideCode()
+        if (!devices.linked() && !identityNeededForCoaching()) turnOff()
+    }
+
+    private fun identityNeededForCoaching(): Boolean {
+        val s = identity.state() ?: return false
+        return s.coachMode || s.phraseConfirmed || sync.contacts().isNotEmpty()
     }
 
     // restore (UX 6.5, P2-DESIGN.md §6) -------------------------------------------------------------------------
@@ -167,6 +198,7 @@ class P2Service(
             sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
         }
         plans.askCoachesAgain()
+        devices.askAgain()
     }
 
     // two installations of one identity (P2-DESIGN.md §3.2, §6) ---------------------------------------------------
@@ -206,6 +238,8 @@ class P2Service(
             q.clearAllDaysSent()
             q.breakAllContacts(clock.now().toEpochMilliseconds())
         }
+        // The names of the rows stay: when the phones are linked again, nothing doubles.
+        db.devicesQueries.deleteAllDevices()
         identity.forget()
         sync.installation.reset()
         sync.forgetSession()
@@ -220,6 +254,7 @@ class P2Service(
             q.deleteAllContacts()
             q.clearAllDaysSent()
         }
+        devices.forgetAll()
         identity.forget()
         sync.installation.reset()
         sync.forgetSession()

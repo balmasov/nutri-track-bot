@@ -313,6 +313,9 @@ UPDATE p2_outbox SET attempts = attempts + 1, next_attempt_at = ?, last_error = 
 deleteOutbox:
 DELETE FROM p2_outbox WHERE id = ?;
 
+outboxOf:
+SELECT type FROM p2_outbox WHERE recipient = ? ORDER BY created_at;
+
 deleteOutboxFor:
 DELETE FROM p2_outbox WHERE recipient = ?;
 
