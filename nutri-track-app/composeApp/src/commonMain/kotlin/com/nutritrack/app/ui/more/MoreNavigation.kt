@@ -37,6 +37,10 @@ import com.nutritrack.app.ui.backup.rememberBackupFileActions
 import com.nutritrack.app.ui.coach.CoachSettings
 import com.nutritrack.app.ui.coach.coachRowState
 import com.nutritrack.app.ui.coach.coachScreens
+import com.nutritrack.app.ui.devices.Devices
+import com.nutritrack.app.ui.devices.deviceScreens
+import com.nutritrack.app.ui.devices.devicesRow
+import com.nutritrack.app.ui.devices.privacySyncState
 import com.nutritrack.app.ui.coach.privacyCoachState
 import com.nutritrack.app.ui.crash.CrashReportRoute
 import com.nutritrack.app.ui.export.ExportRange
@@ -131,14 +135,17 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
                 onPrivacy = { navController.navigate(Privacy) },
                 onReminders = { navController.navigate(Reminders) },
                 onCoach = { navController.navigate(CoachSettings) },
+                onDevices = { navController.navigate(Devices) },
             )
         }
         coachScreens(navController, onFoodDatabases = { navController.navigate(FoodDatabases) })
+        deviceScreens(navController, onFoodDatabases = { navController.navigate(FoodDatabases) })
         composable<Reminders> { RemindersRoute(onBack = { navController.popBackStack() }) }
         composable<Privacy> {
             PrivacyRoute(
                 onBack = { navController.popBackStack() },
                 onCoach = { navController.navigate(CoachSettings) },
+                onDevices = { navController.navigate(Devices) },
                 onFoodDatabases = { navController.navigate(FoodDatabases) },
                 onBackup = { navController.navigate(Backup) },
             )
@@ -181,6 +188,7 @@ private fun MoreHomeRoute(
     onPrivacy: () -> Unit,
     onReminders: () -> Unit,
     onCoach: () -> Unit,
+    onDevices: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val status by app.p2.collectAsState()
@@ -207,9 +215,10 @@ private fun MoreHomeRoute(
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = app.appVersion,
             settings = stringResource(Res.string.more_settings_state, language, units),
-            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coachActive || status.coach != null),
+            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coaching, sync = status.sync.on),
             reminders = remindersRowState(reminderSettings),
             coach = if (app.core.hasServer || status.identity != null) coachRowState(status) else null,
+            devices = if (app.core.hasServer || status.sync.any) devicesRow(status) else null,
             appStatus = appStatus,
         ),
         onGoals = onGoals,
@@ -220,6 +229,7 @@ private fun MoreHomeRoute(
         onPrivacy = onPrivacy,
         onReminders = onReminders,
         onCoach = onCoach,
+        onDevices = onDevices,
         onOpenStore = rememberOpenStore(),
         onDismissUpdate = { app.scope.launch { app.io { this.appStatus.dismissUpdate() } } },
     )
@@ -246,7 +256,13 @@ private fun RemindersRoute(onBack: () -> Unit) {
 
 /** [PrivacyScreen] with the food mode, the backup state and the request log of `NutriCore`. */
 @Composable
-private fun PrivacyRoute(onBack: () -> Unit, onCoach: () -> Unit, onFoodDatabases: () -> Unit, onBackup: () -> Unit) {
+private fun PrivacyRoute(
+    onBack: () -> Unit,
+    onCoach: () -> Unit,
+    onDevices: () -> Unit,
+    onFoodDatabases: () -> Unit,
+    onBackup: () -> Unit,
+) {
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
     val mode by produceState<FoodMode?>(null, dataVersion) { value = app.io { appState.get().foodMode } }
@@ -261,7 +277,9 @@ private fun PrivacyRoute(onBack: () -> Unit, onCoach: () -> Unit, onFoodDatabase
             backupState = backupRowState(app.backup.state),
             requests = requests,
             coach = if (app.core.hasServer) privacyCoachState(status) else null,
-            relay = status.coachActive || status.coach != null,
+            relay = status.coaching,
+            sync = if (app.core.hasServer || status.sync.any) privacySyncState(status) else null,
+            phonesLinked = status.sync.on,
             policyUrl = policyUrl(app),
         ),
         onBack = onBack,
@@ -269,6 +287,7 @@ private fun PrivacyRoute(onBack: () -> Unit, onCoach: () -> Unit, onFoodDatabase
         onBackup = onBackup,
         onClearLog = app.core.requestLog::clear,
         onCoach = onCoach,
+        onDevices = onDevices,
     )
 }
 

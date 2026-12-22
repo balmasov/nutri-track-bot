@@ -17,6 +17,7 @@ import com.nutritrack.app.resources.more_about
 import com.nutritrack.app.resources.more_about_state
 import com.nutritrack.app.resources.more_coach
 import com.nutritrack.app.resources.more_backup
+import com.nutritrack.app.resources.more_devices
 import com.nutritrack.app.resources.more_food_databases
 import com.nutritrack.app.resources.more_goals
 import com.nutritrack.app.resources.more_goals_not_set
@@ -27,6 +28,7 @@ import com.nutritrack.app.resources.nav_more
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
+import com.nutritrack.app.ui.devices.DevicesRow
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
@@ -47,6 +49,8 @@ data class MoreRowsState(
     val reminders: String = "",
     /** "Coach and sharing" state line; null hides the row (a build with no server). */
     val coach: String? = null,
+    /** "Devices and sync"; null hides the row (a build with no server where nothing is linked). */
+    val devices: DevicesRow? = null,
     /** What the server said about this version: an update it needs or offers, and its notice. */
     val appStatus: AppStatus = AppStatus(),
 )
@@ -68,6 +72,7 @@ fun MoreScreen(
     onPrivacy: () -> Unit = {},
     onReminders: () -> Unit = {},
     onCoach: () -> Unit = {},
+    onDevices: () -> Unit = {},
     onOpenStore: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
 ) {
@@ -126,6 +131,16 @@ fun MoreScreen(
                     )
                 }
             }
+            if (state.devices != null) {
+                item {
+                    MoreRow(
+                        title = stringResource(Res.string.more_devices),
+                        state = state.devices.text,
+                        failed = state.devices.problem,
+                        onClick = onDevices,
+                    )
+                }
+            }
             item {
                 MoreRow(
                     title = stringResource(Res.string.more_privacy),
@@ -180,6 +195,7 @@ private fun MoreScreenPreview() = NutriTheme {
             settings = "English · grams",
             privacy = "Food search: the NutriTrack server only",
             reminders = "Lunch, dinner",
+            devices = DevicesRow("Linked phones: 1", problem = false),
         ),
         onGoals = {},
         onBackup = {},

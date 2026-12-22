@@ -17,12 +17,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.core.DeviceSync
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.coach_ready
 import com.nutritrack.app.resources.coach_turn_off_offline
 import com.nutritrack.app.resources.coach_turn_off_unreachable
 import com.nutritrack.app.resources.coach_turned_off
+import com.nutritrack.app.resources.devices_problem_keys
 import com.nutritrack.app.resources.phrase_copied
 import com.nutritrack.app.resources.phrase_file_name
 import com.nutritrack.app.resources.phrase_file_text
@@ -104,6 +106,7 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
     }
     composable<TurnOnCoach> {
         val app = LocalAppCore.current
+        val host = LocalSnackbarHostState.current
         TurnOnCoachScreen(
             onTurnOn = {
                 app.scope.launch {
@@ -115,6 +118,8 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
                     app.changed()
                     if (confirmed == null) {
                         navController.popBackStack()
+                        // Only device sync used that identity, so Coach and sharing has no card about it.
+                        if (app.p2.value.sync.problem == DeviceSync.Problem.KEYS) host.showSnackbar(getString(Res.string.devices_problem_keys))
                         return@launch
                     }
                     val next: Any = if (confirmed) CoachName(setup = true) else RecoveryPhrase(setup = true)
@@ -227,6 +232,7 @@ private fun CoachSettingsRoute(
             offlineOnly = status.offlineOnly,
             busy = busy,
             keysMissing = identity?.keysMissing == true,
+            phonesLinked = status.sync.on && status.movedAt == null,
         ),
         onBack = onBack,
         onTurnOn = onTurnOn,
