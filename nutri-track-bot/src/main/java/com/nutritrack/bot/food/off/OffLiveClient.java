@@ -77,7 +77,8 @@ public class OffLiveClient {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted", e);
         } finally {
-            logger.info("Open Food Facts live lookup of {}", code);
+            // Without the barcode: what somebody scans does not belong in a log (README "Privacy").
+            logger.info("Open Food Facts live lookup");
         }
     }
 }

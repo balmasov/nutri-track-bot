@@ -19,12 +19,15 @@ This page says what leaves your phone, when, and what happens to it.
 number to our server and gets the matching foods back. When you download a food database, the app asks for that file. The
 app may also ask which app versions the server supports.
 
-These requests carry no name, no account and no device identifier. Our server does not write the search text or your IP
-address to its logs. It keeps your IP address in memory for a short time to limit how many requests one address can make,
+These requests carry no name, no account and no device identifier. Our server does not write the search text, the barcode
+or your IP address to its logs. It keeps your IP address in memory for a short time to limit how many requests one address can make,
 and does not store it.
 
 If our server does not know a barcode, it may ask Open Food Facts (openfoodfacts.org), a public food database. Open Food
-Facts then sees our server and the barcode, not you. Our server keeps the barcode, without any information about who asked.
+Facts then sees our server and the barcode, not you.
+
+Our server keeps a list of the barcodes it was asked for, with how often and when each was last asked for, so that we know
+which products are missing. The list has no information about who asked.
 
 **In offline-only mode** (More → Food databases) the app sends nothing at all.
 
@@ -56,7 +59,7 @@ The app can also save a copy to a place you choose, for example a folder or a cl
 
 ## How long our server keeps data, and how to delete it
 
-- **Food search:** nothing about you is stored, so there is nothing to delete.
+- **Food search and barcodes:** nothing that points to you is stored, so there is nothing to delete.
 - **Coach features:** "Turn off coach features" (for a coach) and "Stop and leave coach" (for a student) in More → Coach
   and sharing delete your ID from the server, with your keys, invites and the messages waiting for you. If your phone does
   not connect for 180 days, the server deletes them by itself. Messages you sent stay until the other phone picks them
