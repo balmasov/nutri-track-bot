@@ -172,6 +172,12 @@ class P2Sync(
     /** Called after a poll that received or sent something (screens refresh). */
     var onChange: (() -> Unit)? = null
 
+    /**
+     * Runs at the start of every poll that may reach the relay, before the outbox goes out: the student's changed days
+     * are queued here, so every caller of [poll] (app start, foreground, WorkManager, coach screens) sends them.
+     */
+    internal var beforeFlush: (suspend () -> Unit)? = null
+
     fun register(type: String, handler: P2Handler) {
         handlers[type] = handler
     }
@@ -237,6 +243,7 @@ class P2Sync(
         var received = 0
         var dropped = 0
         try {
+            beforeFlush?.invoke()
             sent = flush(keys)
             var after: Long? = null
             while (true) {

@@ -853,7 +853,6 @@
     <string name="preview_nothing">Ничего из дневника. Тренер сможет присылать вам планы.</string>
     <string name="preview_empty">В дневнике нет записей за последние 30 дней. Дни, которые вы запишете, будут отправляться в таком виде.</string>
     <string name="preview_intro">Ваши последние дни с записями — ровно так, как они будут отправлены:</string>
-    <string name="preview_totals">%1$s ккал · белки %2$s г · жиры %3$s г · углеводы %4$s г</string>
     <string name="preview_entries">Записей: %1$d</string>
     <string name="preview_no_items">Без списка продуктов</string>
     <string name="your_coach">Ваш тренер</string>
@@ -893,4 +892,38 @@
     <string name="scan_no_camera">На этом телефоне нет камеры. Откройте ссылку-приглашение.</string>
     <string name="more_coach_student">Тренер: %1$s · %2$s</string>
     <string name="more_coach_gone">Тренер завершил связь</string>
+    <!-- Coach features (P2): student list and student detail -->
+    <string name="students_flagged">Нет записей 2+ дня (%1$d)</string>
+    <string name="students_others">Остальные</string>
+    <string name="student_today">%1$s · сегодня %2$s</string>
+    <string name="student_nothing_today">%1$s · сегодня ничего не записано</string>
+    <string name="students_search">Поиск учеников</string>
+    <string name="students_search_close">Закрыть поиск</string>
+    <string name="students_no_match">Нет ученика с именем «%1$s»</string>
+    <string name="student_flag">Требует внимания</string>
+    <string name="detail_tab_day">День</string>
+    <string name="detail_tab_access">Доступ</string>
+    <string name="detail_totals_only">%1$s делится только итогами дня. Если нужен список продуктов, попросите открыть весь дневник.</string>
+    <string name="detail_plans_only">%1$s получает планы и не делится дневником.</string>
+    <string name="detail_no_diary">%1$s сейчас не делится дневником. То, что было получено, удалено с этого телефона.</string>
+    <string name="detail_nothing_day">За этот день записей нет или они ещё не пришли.</string>
+    <string name="detail_last_update">Последнее обновление получено %1$s</string>
+    <string name="detail_no_update">Обновлений пока не было</string>
+    <string name="detail_status">Статус</string>
+    <string name="detail_connected">На связи</string>
+    <string name="detail_shares">Делится</string>
+    <string name="detail_since">На связи с</string>
+    <string name="detail_choice">Что показывать, выбирает ученик. Он может изменить это в своём приложении в любой момент.</string>
+    <!-- Coach features (P2): a synced day's totals -->
+    <string name="preview_protein">белки %1$s</string>
+    <string name="preview_fat">жиры %1$s</string>
+    <string name="preview_carbs">углеводы %1$s</string>
+    <string name="student_no_entries">Нет записей %1$s</string>
+    <plurals name="unit_days">
+        <item quantity="one">%1$s&#160;день</item>
+        <item quantity="few">%1$s&#160;дня</item>
+        <item quantity="many">%1$s&#160;дней</item>
+        <item quantity="other">%1$s&#160;дня</item>
+    </plurals>
+    <string name="unit_days_fraction">%1$s&#160;дня</string>
 </resources>

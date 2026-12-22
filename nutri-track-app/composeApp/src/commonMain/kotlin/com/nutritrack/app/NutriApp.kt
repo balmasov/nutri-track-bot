@@ -41,7 +41,11 @@ fun NutriApp(
     val p2 by core.p2.collectAsState()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, core) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) core.pollRelay() }
+        // Coming forward: what arrived meanwhile. Going to the background: what was just logged goes to the coach now,
+        // not at the next periodic poll.
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) core.pollRelay()
+        }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
