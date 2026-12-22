@@ -53,6 +53,10 @@ readers, touch targets of 48 dp, contrast of texts and icons, each in the light 
   preview is checked without any extra code.
 - `AccessibilityWalkTest` taps through the running app with two weeks of made-up data (`assets/demo-en.json`). It uses a
   database of its own, so the installed app's data stays as it is.
+- `AccessibilityActionsTest` reads the tree TalkBack reads: the actions of a diary and a product row, what is selected,
+  and that "Deleted", "Logged" and "Copied" are announced.
+- `LeavingTest`: a double tap on Back leaves one screen. Every screen is left with `navController.leave(entry)`
+  (`ui/navigation/Leaving.kt`), never with a bare `popBackStack()`.
 
 ```sh
 ./gradlew :androidApp:connectedDebugAndroidTest \
