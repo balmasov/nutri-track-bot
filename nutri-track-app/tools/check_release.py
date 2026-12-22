@@ -119,6 +119,8 @@ def check(apk, url, version):
     facts.append(f"{root.get('package')} {root.get('versionName')} ({root.get('versionCode')}), target SDK {sdk.get('targetSdkVersion')}")
     if app.get("debuggable") == "true":
         problems.append("debuggable")
+    if "icon" not in app:
+        problems.append("no icon")
     if app.get("testOnly") == "true":
         problems.append("testOnly")
     if app.get("usesCleartextTraffic") == "true":

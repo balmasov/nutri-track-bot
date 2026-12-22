@@ -8,7 +8,8 @@ Everything the Google Play listing needs, ready to copy. The steps on the server
 | [`store-listing.md`](store-listing.md) | App name, short and full description, feature graphic text, alt texts, release notes (EN and RU) |
 | [`play-console-forms.md`](play-console-forms.md) | Every declaration under "App content": Data safety, health apps, content rating, audience and the rest, each answer with its reason |
 | [`privacy-policy.en.md`](privacy-policy.en.md), [`privacy-policy.ru.md`](privacy-policy.ru.md) | **Draft.** The same text the server shows at `/privacy` |
-| [`screenshots/`](screenshots) | Store screenshots: phone, 7-inch and 10-inch tablet, EN and RU, with made-up data |
+| [`graphics/`](graphics) | App icon for the store (512 × 512) and the feature graphic (1024 × 500, EN and RU), drawn by `tools/store_icon.py` and `tools/store_feature_graphic.py` |
+| [`screenshots/`](screenshots) | Store screenshots: phone, 7-inch and 10-inch tablet, EN and RU, with made-up data, taken by `tools/store_screenshots.py` |
 
 ## Before the first upload (only you can do these)
 

@@ -125,6 +125,23 @@ server: the same code after R8, but it takes any `https` address and trusts cert
 It is signed with the debug key, is called "NutriTrack R" and has its own application id, so it installs beside the app
 and cannot go to the store. `-PREHEARSAL_SAME_ID` keeps the application id, to test an update over a debug build.
 
+### Name and icon
+
+The app is called **NutriTrack** in both languages: the label is a manifest placeholder (`androidApp/build.gradle.kts`), not
+a string resource, and is not translated. The icon is a cooking pot whose body is the dial of a kitchen scale, drawn for this
+app ([screenshot](docs/screenshots/stage5/09-icon-launcher-themed-notification.png)).
+
+| File | Used for |
+|---|---|
+| `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` | The drawing, a vector. Also the one-colour layer of themed icons (Android 13): the scale is cut out of the pot. |
+| `androidApp/src/main/res/values/colors.xml` | The background, `primary` of the light theme |
+| `androidApp/src/main/res/mipmap-anydpi/ic_launcher.xml` | The adaptive icon made of the two; `minSdk` 26 needs no bitmaps |
+| `composeApp/src/androidMain/res/drawable/ic_notification.xml` | The status bar and the meal reminders: the same paths at 24 dp |
+| `docs/release/graphics/icon-512.png` | The store's icon (512 x 512), drawn from the first two by `python3 tools/store_icon.py` (needs Pillow) |
+
+To replace the icon, change the first two files, copy the paths into the fourth and run the script. Keep the drawing inside
+the middle circle of 66 of 108: launchers cut off the rest.
+
 ### Long texts (debug builds)
 
 A debug build has More → About → **Pad texts**: every text from the string resources is put in brackets and padded
