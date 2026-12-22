@@ -29,7 +29,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
 /**
- * Writes a backup with a made-up week for the store screenshots: `./gradlew :shared:demoBackup` with a server that has
+ * Writes a backup with two made-up weeks for the store screenshots: `./gradlew :shared:demoBackup` with a server that has
  * the USDA foods (`-PdemoServer=<address>`, default the local one). The file is restored in the app like any backup, so
  * the release build needs no test hook. Every number comes from the server's foods and the app's own calculations;
  * only the amounts and the names of the dishes are made up.
@@ -76,6 +76,13 @@ private class DemoBackup(server: String, private val lang: String) {
         return requireNotNull(app.recipes.finishCooking(scale))
     }
 
+    private fun again(dish: RecipeVersion, scale: Double): RecipeVersion {
+        app.recipes.cookAgain(dish.recipeId)
+        app.recipes.finishIngredients()
+        dish.cookwareId?.let(app.recipes::chooseCookware)
+        return requireNotNull(app.recipes.finishCooking(scale))
+    }
+
     private fun weighed(food: Long, grams: Double, state: WeighedAs, meal: Meal, date: LocalDate) {
         val conversion = app.diary.weighed(food, grams, state)
         if (conversion != null) app.diary.logWeighed(conversion, meal, date) else app.diary.logFood(food, grams, meal, date)
@@ -103,19 +110,23 @@ private class DemoBackup(server: String, private val lang: String) {
         val almonds = food("almonds", "almond")
 
         app.goals.save(DailyGoals(kcal = 2100.0, typedProtein = 120.0, typedFat = 70.0, typedCarbs = 240.0))
-        val first = today.minus(DatePeriod(days = 6))
+        val first = today.minus(DatePeriod(days = 13))
         at(first, 7)
         val pot = app.recipes.addCookware(text("Big pot", "Большая кастрюля"), 1240.0)
         app.recipes.addCookware(text("Frying pan", "Сковорода"), 860.0)
         at(first, 11)
-        val buckwheatDish = dish(text("Buckwheat with chicken", "Гречка с курицей"), pot, 2985.0,
+        var buckwheatDish = dish(text("Buckwheat with chicken", "Гречка с курицей"), pot, 2985.0,
             buckwheat to 400.0, chicken to 650.0, onion to 150.0, carrot to 160.0, oil to 30.0)
         at(first.minus(DatePeriod(days = -3)), 17)
-        val soup = dish(text("Vegetable soup", "Овощной суп"), pot, 3710.0,
+        var soup = dish(text("Vegetable soup", "Овощной суп"), pot, 3710.0,
             potato to 600.0, carrot to 200.0, onion to 150.0, tomato to 300.0, oil to 25.0)
 
-        for (day in 0..6) {
-            val date = first.minus(DatePeriod(days = -day))
+        for (n in 0..13) {
+            val date = first.minus(DatePeriod(days = -n))
+            val day = n % 7
+            // A new pot of each dish in the second week.
+            if (n == 7) at(date, 11).also { buckwheatDish = again(buckwheatDish, 2950.0) }
+            if (n == 10) at(date, 11).also { soup = again(soup, 3660.0) }
             at(date, 8, 10)
             if (day % 3 != 2) {
                 app.diary.logFood(oats, 60.0 + 5 * (day % 2), Meal.BREAKFAST, date)
@@ -126,8 +137,8 @@ private class DemoBackup(server: String, private val lang: String) {
                 app.diary.logFood(bread, 64.0, Meal.BREAKFAST, date)
             }
             at(date, 13, 20)
-            val dish = if (day >= 3 && day % 2 == 1) soup else buckwheatDish
-            app.recipes.log(RecipeService.cooked(dish, if (dish === soup) 420.0 else 350.0 - 10 * day), Meal.LUNCH, date)
+            val ofSoup = day >= 3 && day % 2 == 1
+            app.recipes.log(RecipeService.cooked(if (ofSoup) soup else buckwheatDish, if (ofSoup) 420.0 else 350.0 - 10 * day), Meal.LUNCH, date)
             app.diary.logFood(cucumber, 90.0, Meal.LUNCH, date)
             // Today is still going on: no dinner yet.
             if (date == today) continue

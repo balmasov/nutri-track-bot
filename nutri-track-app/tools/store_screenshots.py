@@ -5,7 +5,7 @@
     ./gradlew :androidApp:assembleRehearsal -PAPP_API_BASE_URL=https://<any test server>
     python3 tools/store_screenshots.py --serial emulator-5554
 
-The release-like build is installed under its own application id and cleared for each language; the made-up week comes in
+The release-like build is installed under its own application id and cleared for each language; the made-up diary comes in
 through "Restore from a backup", as for any user. Needs a running emulator (API 33 or newer) and Pillow.
 Only emulators: the script clears the app's data and changes the screen size.
 """
@@ -26,16 +26,16 @@ ROOT = os.path.dirname(HERE)
 
 # Size and density of the pictures. Google Play: phone up to 2.3 times as high as wide, tablets 16:9 and 1080 px or more.
 DEVICES = {
-    "phone": (1080, 2160, 420),
+    "phone": (1080, 2160, 320),
     "tablet7": (1080, 1920, 288),
     "tablet10": (2560, 1440, 288),
 }
 
 TEXTS = {
     "en": dict(restore="Restore from a backup", confirm="Restore", diary="Diary", recipes="Recipes", report="Report", more="More",
-               add="Add food", kcal="kcal", dish="Buckwheat with chicken", privacy="Privacy", cooked="Cooked"),
+               add="Add food", kcal="kcal", dish="Buckwheat with chicken", privacy="Privacy", week="Previous week"),
     "ru": dict(restore="Восстановить из копии", confirm="Восстановить", diary="Дневник", recipes="Рецепты", report="Отчёт", more="Ещё",
-               add="Добавить еду", kcal="ккал", dish="Гречка с курицей", privacy="Конфиденциальность", cooked="Готовый"),
+               add="Добавить еду", kcal="ккал", dish="Гречка с курицей", privacy="Конфиденциальность", week="Предыдущая неделя"),
 }
 
 
@@ -95,9 +95,10 @@ class Emulator:
 
 
 def quiet_status_bar(emulator):
+    """Again after each change of size: the status bar is built anew then and would show its icons twice."""
     emulator.shell("settings put global sysui_demo_allowed 1")
-    for extra in ("enter", "clock -e hhmm 1200", "battery -e level 100 -e plugged false", "notifications -e visible false",
-                  "network -e wifi show -e level 4 -e mobile hide"):
+    for extra in ("exit", "enter", "clock -e hhmm 1200", "battery -e level 100 -e plugged false", "notifications -e visible false",
+                  "network -e wifi show -e level 4 -e fully true -e mobile hide"):
         emulator.shell(f"am broadcast -a com.android.systemui.demo -e command {extra} >/dev/null")
 
 
@@ -117,7 +118,7 @@ def restore(emulator, lang, demo_dir):
     emulator.tap(t["restore"])
     emulator.tap(name)
     emulator.tap(t["confirm"])
-    emulator.find(t["dish"])
+    emulator.find(t["kcal"])
 
 
 def take(emulator, lang, device, out):
@@ -125,8 +126,8 @@ def take(emulator, lang, device, out):
     width, height, density = DEVICES[device]
     emulator.shell(f"wm size {width}x{height}")
     emulator.shell(f"wm density {density}")
-    emulator.shell("settings put system accelerometer_rotation 0")
     time.sleep(2)
+    quiet_status_bar(emulator)
     start(emulator)
 
     def picture(number, name):
@@ -137,6 +138,8 @@ def take(emulator, lang, device, out):
     picture(1, "diary")
     emulator.tap(t["add"])
     emulator.tap(t["dish"])
+    if width > height:
+        emulator.back()  # the keyboard would cover the button
     picture(2, "portion")
     start(emulator)
     emulator.tap(t["recipes"])
@@ -144,6 +147,7 @@ def take(emulator, lang, device, out):
     picture(3, "recipe")
     start(emulator)
     emulator.tap(t["report"])
+    emulator.tap(t["week"])
     emulator.find(t["kcal"])
     picture(4, "report")
     start(emulator)
@@ -165,7 +169,6 @@ def main():
     emulator = Emulator(args.adb, args.serial)
     print(emulator.run("install", "-r", args.apk).strip())
     try:
-        quiet_status_bar(emulator)
         for lang in args.langs.split(","):
             restore(emulator, lang, args.demo)
             for device in args.devices.split(","):
