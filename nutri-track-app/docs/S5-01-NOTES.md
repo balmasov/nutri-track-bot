@@ -20,6 +20,8 @@ App PRs go into `mobile-app`:
 | Order | PR | What |
 |---|---|---|
 | 1 | [#64](https://github.com/balmasov/nutri-track-bot/pull/64) | Goal from the coach's plan, template delete with Undo |
+| 2 | [#68](https://github.com/balmasov/nutri-track-bot/pull/68) | Which app versions the server supports: update required, new version, notice |
+| 3 | [#70](https://github.com/balmasov/nutri-track-bot/pull/70) | Release build: R8, HTTPS only, signing key outside the repository, a check of the finished APK |
 
 ## Only you can do these
 
@@ -87,6 +89,28 @@ Test server: an Ubuntu 24.04 container with Docker from the official repository,
 | `check.sh`: failed, killed and old refresh, full disk, stopped backup, stopped Caddy | Each is reported in the first lines, exit code 1 |
 | Mail from cron | Arrives at a local test mail server, through `msmtp` as in the runbook |
 | Stopping only the relay in Caddy | Relay answers 503, food search goes on |
+
+## Phase 2: the app
+
+### Decisions
+
+- **Decided: the list of open-source licences is made in every build by the Gradle plugin AboutLibraries, shown by our own
+  screen,** because a hand-kept list goes stale. None of the plugin's code is in the app. A new library under a licence
+  other than Apache-2.0, MIT, BSD or ISC stops the build. Confirm or change.
+- **Decided: JNA is used under Apache 2.0.** Its authors offer that or the LGPL, and Apache asks less of an app in a store.
+
+### Found and fixed on the way
+
+- **On the accept-invite screen and in the change-access, new-plan and copy-day dialogs, rows were 40 to 44 dp high;**
+  now 48 dp. Found by the new accessibility test.
+- **The time of a switched-off reminder was too pale to read** (contrast 4.27, the minimum is 4.5).
+
+### What was proven, and how
+
+| Check | Result |
+|---|---|
+| Accessibility test framework of Android on 44 previews and 6 coach screens, each in light, dark and at 200 % font | Passes on the emulator (API 35), about 25 s: `AccessibilityTest` |
+| Licences and About in Russian, and in English at 200 % | Checked by eye on the emulator |
 
 ## Disk
 
