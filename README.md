@@ -463,6 +463,7 @@ accounts and no user data** behind this API. Contract: [docs/api/app-food-api.ya
 | `GET /api/app/v1/barcodes/{gtin}` | FDC Branded → Open Food Facts dump → live Open Food Facts lookup; says which source answered; Open Food Facts results carry the ODbL attribution; `404` with a JSON reason |
 | `GET /api/app/v1/packs/manifest` | The published packs (version, size, sha256, row counts, source releases, licence) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | A pack file (`Range`, `ETag`, cacheable forever) |
+| `GET /api/app/v1/status` | The oldest supported and the newest app version (`versionCode`) and an optional notice key, from `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` and `APP_NOTICE_KEY`. No app key, no identity |
 
 ```sh
 curl "http://localhost:8080/api/app/v1/foods/search?q=гречка&lang=ru"
@@ -651,6 +652,8 @@ All settings come from environment variables (`.env` with Docker Compose); see
 | `MINIAPP_MAX_UPLOAD_SIZE`, `MINIAPP_DECODE_CONCURRENCY` | `10MB`, `2` | Scanner photo fallback: max upload; photos decoded at once |
 | `APP_API_RATE_LIMIT_PER_MINUTE`, `APP_API_RATE_LIMIT_BURST` | `300`, `60` | App API: requests per client address (refill per minute, burst); `429` + `Retry-After` beyond |
 | `APP_API_KEY` | empty (no check) | App API: static `X-App-Key` the app must send; filters casual scraping, **not** authentication |
+| `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` | `1`, the minimum | App API status: apps older than the minimum ask for an update and stop their food and relay calls; apps older than the latest show one line. The latest must not be below the minimum (the server refuses to start) |
+| `APP_NOTICE_KEY` | empty | App API status: key of a notice text the app knows (`maintenance`) |
 | `APP_PACKS_DIR` | temp dir (`/data/packs` in compose) | Where the app's offline packs and their manifest live |
 | `APP_PACKS_KEEP_VERSIONS`, `APP_PACKS_FETCH_SIZE` | `2`, `2000` | Versions kept per pack; rows per DB round trip while building a pack |
 | `RELAY_MAX_REQUEST_SIZE`, `RELAY_PAGE_MAX_SIZE` | `6MB`, `4MB` | Coach relay: largest request body; ciphertext per page of `GET /messages` |
