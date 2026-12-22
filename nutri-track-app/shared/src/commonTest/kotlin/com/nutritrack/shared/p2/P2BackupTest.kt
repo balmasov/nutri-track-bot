@@ -16,6 +16,13 @@ class P2BackupTest {
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
+    /**
+     * Two neighbours of the phrase stand next to each other in [text]. One word alone proves nothing: "coach", "food"
+     * and other words of every backup are in the word list too.
+     */
+    private fun holdsPhrase(text: String, phrase: List<String>) =
+        phrase.zipWithNext().any { (a, b) -> Regex("\\b$a\\W{1,5}$b\\b").containsMatchIn(text) }
+
     @Test
     fun theCoachsWorkIsInTheBackupAndTheStudentsDaysAndTheSeedAreNot() = runTest {
         val core = testCore(clock)
@@ -36,10 +43,14 @@ class P2BackupTest {
         val json = core.backup.exportJson()
         assertTrue(json.contains("\"p2\""))
         assertTrue(json.contains("Anna") && json.contains("December") && json.contains("Base") && json.contains("inv1"))
-        assertTrue(!json.contains("1450"), "a student's synced day is not in the backup")
+        // With its decimal point: "1450" alone can turn up in the hex digits of a random key.
+        assertTrue(!json.contains("1450.0"), "a student's synced day is not in the backup")
         assertTrue(json.contains("\"withdrawn_on\":\"2026-12-22\""), "a withdrawn plan stays withdrawn")
         assertTrue(!json.contains(hex(keys.seed)) && !json.contains(B64.encode(keys.seed)), "the seed is not in the backup")
-        keys.phrase.forEach { word -> assertTrue(!json.contains("\"$word\""), "no word of the phrase is in the backup") }
+        assertTrue(!holdsPhrase(json, keys.phrase), "the phrase is not in the backup")
+        // The check finds a phrase in either form it could be written in.
+        assertTrue(holdsPhrase(json + keys.phrase.joinToString(" "), keys.phrase))
+        assertTrue(holdsPhrase(json + keys.phrase.joinToString(",") { "\"$it\"" }, keys.phrase))
 
         // Restore on a new phone: the public identity, contacts, plans and templates come back; no keys.
         val other = testCore(MutableClock())
