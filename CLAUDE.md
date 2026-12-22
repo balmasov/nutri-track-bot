@@ -13,6 +13,9 @@ cd nutri-track-bot && mvn verify   # unit tests (surefire) + Testcontainers ITs 
 cd nutri-track-bot && mvn test     # unit tests only, no Docker needed
 cp .env.example .env               # set BOT_TOKEN
 docker compose up --build          # postgres 16 + bot (long polling); health: localhost:8080/actuator/health
+                                   # (Compose 2.21+; production: BOT_MODE=none, profile https, docs/deploy/RUNBOOK.md)
+docker compose exec backup sh /deploy/backup.sh now   # a database dump (service `backup`; deploy/restore.sh puts it back)
+deploy/check.sh                    # on the server: health, disk, last refresh and backup, relay size (exit 1 = look at it)
 docker compose run --rm importer   # one-off food database import (FDC; `--import-off` for Open Food Facts)
 docker compose run --rm importer --refresh-data   # data refresh on demand: new FDC releases, OFF dump, app packs
 ```
@@ -101,6 +104,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   optional `X-App-Key` (not auth), per-address token bucket (`AppApiRateLimiter`, `ClientIp`: `X-Forwarded-For` is
   believed only from a local/private peer). **Never log query text, barcodes or client addresses there, and never
   add user identity to these endpoints.** Food ids must stay below 1 000 000 000 000 (`FoodIdRange`, checked at startup).
+  `/status` (`AppStatusController`, S5-01) = oldest supported and latest app `versionCode` + optional notice key from env
+  vars (`AppStatusProperties` refuses to start when latest < minimum); the only endpoint that answers without `X-App-Key`.
 - `appapi/relay/` (app stage 4, S4-01): end-to-end-encrypted mailbox relay for coach and student, `/api/app/v1/relay/**`
   (design `nutri-track-app/docs/p2/P2-DESIGN.md` §3, contract `docs/api/app-relay-api.yaml`, checked by `RelayApiIT`).
   Excluded from `AppApiGuard`; `RelayGuard` instead: 404 for unknown paths, body size limit (`Content-Length` required),
@@ -117,6 +122,9 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   never logged in after 7). `AppApiRateLimiter` fails closed when its map is full (a new client gets 429) and sweeps it at most once a second. `RelayExceptionHandler` answers `{"error":"<code>"}` and never logs an exception message.
   **Never log a body, a header, a device id, a token, a nonce, an invite id or a client address there** (access line =
   method, path template, status, latency; `RelayApiIT` checks a whole flow), and never store more than the design lists.
+- `privacy/` (S5-01): `/privacy`, the app's privacy policy from `resources/privacy/policy_{en,ru}.md` (commonmark), marked as a
+  draft until `PRIVACY_CONTACT_EMAIL` and `PRIVACY_POLICY_DATE` are set. Any change of what is sent, stored or kept needs
+  both texts changed (and the copies in `nutri-track-app/docs/release/`).
 - `appapi/packs/`: offline packs `generic`, `branded` (CC0) and `off_us` (ODbL, separate file) as gzipped SQLite in
   the app's schema + `pack_meta`. The DDL has one copy, `src/main/resources/packs/pack-schema.sql`; it must equal the
   app's `Food.sq`/`Off.sq` (`PackSchemaTest`; a change the app cannot read bumps `PackSchema.MIN_APP_SCHEMA_VERSION`).
@@ -127,7 +135,8 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   `FDC_IMPORT_SOURCES`) → change detection (`SourceProbe`/`SourceState`) → `FdcImporter` → `OffDumpImporter` → packs;
   each run is a row in `data_refresh_run` (+ `data_refresh_dataset`), shown on `/actuator/datarefresh`. Runs weekly
   as the db-scheduler recurring task `data-refresh` (`DataRefreshJob`, `DATA_REFRESH_CRON`, UTC) and on demand with
-  `--refresh-data`. A failed run publishes nothing. Tests switch the schedule off (`src/test/resources/config/application.yml`);
+  `--refresh-data`. A failed run publishes nothing. Its last log line (`data-refresh status=…`, `statusLine`) is read by
+  the operator: keep the format (`RefreshStatusLineTest`). Tests switch the schedule off (`src/test/resources/config/application.yml`);
   `DataRefreshIT` plays the FDC site with a local HTTP server.
 
 ## Rules of thumb

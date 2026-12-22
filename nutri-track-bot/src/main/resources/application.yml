@@ -116,6 +116,13 @@ miniapp:
   # Photos decoded at the same time by the scanner's photo fallback.
   decode-concurrency: ${MINIAPP_DECODE_CONCURRENCY:2}
 
+# The mobile app's privacy policy, served at /privacy (texts: resources/privacy).
+privacy:
+  # Where people can ask about privacy; shown at the end of the policy.
+  contact-email: ${PRIVACY_CONTACT_EMAIL:}
+  # The day the reviewed policy takes effect, e.g. 2027-01-15. While one of the two is empty, the page says "Draft".
+  effective-date: ${PRIVACY_POLICY_DATE:}
+
 # Public food API for the mobile app (/api/app/v1, see README "App API" and docs/api). No accounts, no user data.
 app-api:
   # Optional static key the app sends as X-App-Key. Empty (default): no check. It ships inside the app, so it
@@ -132,6 +139,14 @@ app-api:
     keep-versions: ${APP_PACKS_KEEP_VERSIONS:2}
     # Rows per database round trip while a pack is built.
     fetch-size: ${APP_PACKS_FETCH_SIZE:2000}
+  # GET /api/app/v1/status: which app versions this server supports (Android versionCode).
+  status:
+    # Older apps show "Please update the app" and stop their food and relay calls.
+    min-supported-version-code: ${APP_MIN_SUPPORTED_VERSION_CODE:1}
+    # The newest version in the store; older apps show one dismissible line. Not below the minimum (the default).
+    latest-version-code: ${APP_LATEST_VERSION_CODE:}
+    # Key of a text the app knows (now: maintenance), shown as one line. Empty: no notice.
+    notice-key: ${APP_NOTICE_KEY:}
   # End-to-end-encrypted mailbox relay for coach and student (/api/app/v1/relay, see README "Coach relay").
   # Stores only device ids, public keys, opaque ciphertext and dates; logs no body, id, token or address.
   relay:

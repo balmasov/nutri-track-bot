@@ -74,6 +74,11 @@ public class PackService {
                 if (upToDate) {
                     continue;
                 }
+                if (!hasRows(name)) {
+                    // After a restore, or with a source switched off: the apps must not replace a full pack with nothing.
+                    logger.warn("Pack {} is not built: there are no products for it in the database", name.id());
+                    continue;
+                }
                 fingerprints.put(name, fingerprint);
                 fingerprintChanged |= current != null && !fingerprint.equals(current.fingerprint());
                 Optional<BuiltPack> pack = builder.build(name, store.nextVersion(name, today), now,
@@ -97,6 +102,15 @@ public class PackService {
             logger.info("Packs published: {}", published);
         }
         return published;
+    }
+
+    private boolean hasRows(PackName name) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(switch (name) {
+            case GENERIC -> "SELECT EXISTS (SELECT 1 FROM nutri_bot.food"
+                    + " WHERE source IN ('fdc_foundation', 'fdc_sr_legacy', 'fdc_fndds'))";
+            case BRANDED -> "SELECT EXISTS (SELECT 1 FROM nutri_bot.food WHERE source = 'fdc_branded')";
+            case OFF_US -> "SELECT EXISTS (SELECT 1 FROM nutri_bot.off_product)";
+        }, Boolean.class));
     }
 
     /**

@@ -1,0 +1,88 @@
+# NutriTrack privacy policy
+
+NutriTrack is a food diary for your phone. Your diary, recipes, goals and settings are stored on your phone. There is no
+account. The app has no ads, no analytics and no software from advertising or analytics companies.
+
+This page says what leaves your phone, when, and what happens to it.
+
+## What stays on your phone
+
+- Your diary, recipes, saved meals, cookware, goals, reminders and settings.
+- Camera pictures. When you scan a barcode or a QR code, the phone reads the picture itself. The app does not save the
+  picture and does not send it.
+- Crash reports. If the app stops unexpectedly, it writes a report on your phone. Nobody gets it unless you choose to
+  share it.
+
+## What the app sends to our server
+
+**When you look up food.** If a food or product is not on your phone, the app sends the text you typed or the barcode
+number to our server and gets the matching foods back. When you download a food database, the app asks for that file. The
+app may also ask which app versions the server supports.
+
+These requests carry no name, no account and no device identifier. Our server does not write the search text, the barcode
+or your IP address to its logs. It keeps your IP address in memory for a short time to limit how many requests one address can make,
+and does not store it.
+
+If our server does not know a barcode, it may ask Open Food Facts (openfoodfacts.org), a public food database. Open Food
+Facts then sees our server and the barcode, not you.
+
+Our server keeps a list of the barcodes it was asked for, with how often and when each was last asked for, so that we know
+which products are missing. The list has no information about who asked.
+
+**In offline-only mode** (More → Food databases) the app sends nothing at all.
+
+## Coach features (off until you turn them on)
+
+A coach and a student can exchange meal plans and, if the student agrees, diary data. This is off until you turn on coach
+features or accept a coach's invite. The app tells you what will be sent before anything is sent.
+
+The messages are encrypted on your phone and can only be read on the other person's phone. Our server passes them on and
+cannot read them. To do that, it sees and stores:
+
+- a random ID for your phone and two public keys, and a random number for the installation of the app;
+- which ID sends a message to which ID, when, and its size;
+- the encrypted message until the other phone has picked it up, at most 30 days;
+- invites, without the coach's name, until they are used, at most 7 days;
+- the day your phone last connected, and how much data it sent today.
+
+It does not see names, foods, numbers from your diary, plans or goals.
+
+What you share with a coach is stored on the coach's phone. If you stop sharing or leave your coach, the coach's app
+deletes your diary data the next time it connects. We cannot control what a person wrote down or photographed before.
+
+## Backups of your phone
+
+If backup is turned on in your phone's Android settings, Android may save a copy of your NutriTrack diary to your Google
+account. Google runs that backup, not us, and we have no access to it. You can turn it off in your phone's settings.
+
+The app can also save a copy to a place you choose, for example a folder or a cloud drive. That copy goes only there.
+
+## How long our server keeps data, and how to delete it
+
+- **Food search and barcodes:** nothing that points to you is stored, so there is nothing to delete.
+- **Coach features:** "Turn off coach features" (for a coach) and "Stop and leave coach" (for a student) in More → Coach
+  and sharing delete your ID from the server, with your keys, invites and the messages waiting for you. If your phone does
+  not connect for 180 days, the server deletes them by itself. Messages you sent stay until the other phone picks them
+  up, at most 30 days.
+- **Backups of the server:** we keep copies of the server's database so that we can repair it, for up to 5 weeks. Data
+  you deleted can remain in those copies until they are replaced.
+- **On your phone:** uninstalling the app deletes everything the app stored on it. Copies you saved elsewhere stay.
+
+## Permissions
+
+- **Camera:** to scan barcodes and invite codes. Asked when you first open the scanner. You can type the number instead.
+- **Notifications:** for reminders you turn on.
+- **Internet:** for the requests described above.
+
+## Selling and sharing
+
+We do not sell data and do not give it to advertisers. The food data in the app comes from USDA FoodData Central and Open
+Food Facts; they get no data about you from the app.
+
+## Changes
+
+If this policy changes, the new version appears on this page with a new date.
+
+## Contact
+
+Questions about privacy: {{contact}}
