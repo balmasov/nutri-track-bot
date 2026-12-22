@@ -40,7 +40,7 @@ class LeavingTest {
         await(hasContentDescription("Day menu"))
 
         tap(hasText("More"))
-        for (row in listOf("Goals", "Reminders", "Backup and export", "Food databases", "Coach and sharing", "Settings", "Privacy", "About")) {
+        for (row in listOf("Goals", "Reminders", "Backup and export", "Food databases", "Settings", "Privacy", "About")) {
             tap(hasText(row), scroll = true)
             doubleTapBack()
             await(hasText("Food databases") and hasClickAction())

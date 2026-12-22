@@ -64,7 +64,8 @@ class AccessibilityWalkTest {
             tap(hasContentDescription("Add food")); waitFor(hasText(DISH, substring = true)); check("Add food")
             tap(hasText(DISH, substring = true)); check("Amount sheet")
             // The keyboard, the sheet, "Add food": how many times back depends on whether the keyboard came up.
-            repeat(3) { if (!exists(hasContentDescription("Day menu"))) back() }
+            repeat(5) { if (!exists(hasContentDescription("Day menu"))) back() }
+            waitFor(hasContentDescription("Day menu"))
             tab("Recipes"); waitFor(hasText(DISH, substring = true)); check("Recipes")
             tap(hasText(DISH, substring = true)); check("Recipe"); back()
             tab("Report"); waitFor(hasText("kcal", substring = true)); check("Report")
