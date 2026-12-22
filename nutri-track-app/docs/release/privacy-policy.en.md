@@ -90,7 +90,8 @@ The app can also save a copy to a place you choose, for example a folder or a cl
   up, at most 30 days. If your phones are linked, the ID stays for the sync until you stop that too.
 - **Sync between your phones:** "Stop syncing this phone" in More → Devices and sync, or removing the last linked phone there,
   deletes this phone's ID from the server, with its keys and the messages waiting for it. If this phone also uses coach
-  features or has a coach, the ID stays for them until you turn them off too. The 180 days and the 30 days above apply here as well.
+  features or has a coach, the ID stays for them until you turn them off too. The 180 days and the 30 days above apply here
+  as well.
 - **Backups of the server:** we keep copies of the server's database so that we can repair it, for up to 5 weeks. Data
   you deleted can remain in those copies until they are replaced.
 - **On your phone:** uninstalling the app deletes everything the app stored on it. Copies you saved elsewhere stay.
