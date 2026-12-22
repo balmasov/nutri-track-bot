@@ -22,8 +22,11 @@ import com.nutritrack.shared.p2.envelope.PlanDay
 import com.nutritrack.shared.p2.envelope.PlanDish
 import com.nutritrack.shared.p2.envelope.PlanReceivedBody
 import com.nutritrack.shared.p2.envelope.PlanWithdrawBody
+import com.nutritrack.shared.p2.identity.P2Keys
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.jsonObject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Plans (§4.2, UX 3.10 and 3.1): the coach makes and sends them, the student's diary shows them.
@@ -284,8 +287,12 @@ class P2Plans internal constructor(
     /** A plan this phone received, and when the coach withdrew it (null: not withdrawn). */
     data class ReceivedPlan(val body: PlanBody, val withdrawnOn: LocalDate?)
 
-    /** The plans this phone received, newest start first (for "Coach and sharing"). */
-    fun studentPlanList(): List<ReceivedPlan> = studentPlans()
+    /**
+     * The plans this phone received, newest start first. [coachId]: only the plans of that coach (the card of "Coach
+     * and sharing"); the plans of a coach the student left stay in the diary, but they are not the new coach's.
+     */
+    fun studentPlanList(coachId: String? = null): List<ReceivedPlan> = studentPlans()
+        .filter { (row, _) -> coachId == null || row.contact_id == coachId }
         .map { (row, body) -> ReceivedPlan(body, row.withdrawn_on?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
         .sortedByDescending { it.body.startDate }
 
@@ -345,9 +352,92 @@ class P2Plans internal constructor(
         sync.register(MessageType.PLAN) { onPlan(it) }
         sync.register(MessageType.PLAN_RECEIVED) { onPlanReceived(it) }
         sync.register(MessageType.PLAN_WITHDRAW) { onPlanWithdraw(it) }
+        sync.register(MessageType.PLANS_REQUEST) { onPlansRequest(it) }
     }
 
-    private suspend fun onPlan(m: Incoming) {
+    // after a move (P2-DESIGN.md §6, open question 41) --------------------------------------------------------------
+
+    /**
+     * Student: this phone claimed the identity or was restored with the phrase, so plans (and withdrawals) the other
+     * installation took from the mailbox are not here. Asks every reachable coach for them again (`plans_request`)
+     * and confirms the plans this phone holds (`plan_received`), so the coach's "received" is right too.
+     */
+    internal suspend fun askCoachesAgain() {
+        val keys = sync.keys() ?: return
+        for (coach in sync.contacts().filter { it.role == ContactRole.COACH && it.reachable }) {
+            sync.enqueue(keys, coach, MessageType.PLANS_REQUEST, kotlinx.serialization.json.JsonObject(emptyMap()))
+            for (body in held(coach)) {
+                sync.enqueue(keys, coach, MessageType.PLAN_RECEIVED, Envelopes.JSON.encodeToJsonElement(PlanReceivedBody.serializer(), body).jsonObject)
+            }
+        }
+    }
+
+    /** Student: the coach moved or restored (`resync_request`): confirms again the plans this phone holds from it. */
+    internal fun onResyncRequest(m: Incoming) {
+        val coach = m.contact?.takeIf { it.role == ContactRole.COACH && it.reachable } ?: return
+        for (body in held(coach)) sync.reply(m, coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), body)
+    }
+
+    private fun held(coach: Contact): List<PlanReceivedBody> = q.studentPlans().executeAsList()
+        .filter { it.contact_id == coach.deviceId }
+        .mapNotNull { row -> row.received_version?.let { PlanReceivedBody(row.plan_id, it.toInt()) } }
+
+    /**
+     * Coach: the student's phone asks for its plans again. Answered at most once every [PLANS_ANSWER_EVERY] per
+     * student, since every answer re-sends all of that student's plans and counts against this phone's daily quota
+     * on the relay: a request within that time waits, and [answerWaitingRequests] answers it when the time is over.
+     */
+    private fun onPlansRequest(m: Incoming) {
+        val student = m.contact?.takeIf { it.role == ContactRole.STUDENT && it.reachable } ?: return
+        val now = now()
+        val last = q.plansAnswer(student.deviceId).executeAsOneOrNull()
+        if (last != null && now < last.answered_at + PLANS_ANSWER_EVERY.inWholeMilliseconds) {
+            q.plansRequestWaits(student.deviceId)
+            return
+        }
+        answerPlans(m.keys, student)
+        q.plansAnswered(student.deviceId, now)
+    }
+
+    /** Coach: the requests that waited (see [onPlansRequest]) and whose time is over; run before each flush. */
+    internal suspend fun answerWaitingRequests() {
+        val now = now()
+        val due = q.plansRequestsDue(now - PLANS_ANSWER_EVERY.inWholeMilliseconds).executeAsList()
+        if (due.isEmpty()) return
+        val keys = sync.keys() ?: return
+        for (row in due) {
+            val student = sync.contacts().firstOrNull { it.deviceId == row.device_id }
+            db.transaction {
+                if (student != null && student.role == ContactRole.STUDENT && student.reachable) answerPlans(keys, student)
+                q.plansAnswered(row.device_id, now)
+            }
+        }
+    }
+
+    /**
+     * Each plan's last sent version goes again (the student's phone keeps a version it has and confirms it); a
+     * withdrawn plan gets its `plan_withdraw` again. Drafts stay.
+     */
+    private fun answerPlans(keys: P2Keys, student: Contact) {
+        for (row in q.coachPlans(student.deviceId).executeAsList()) {
+            val sent = row.sent_version ?: continue
+            if (row.withdrawn_at != null) {
+                sync.enqueue(keys, student, MessageType.PLAN_WITHDRAW, json(PlanWithdrawBody.serializer(), PlanWithdrawBody(row.plan_id, sent.toInt())))
+                continue
+            }
+            val body = content(row.plan_id, sent) ?: continue
+            try {
+                sync.enqueue(keys, student, MessageType.PLAN, json(PlanBody.serializer(), body))
+            } catch (e: EnvelopeException) {
+                // It fitted one envelope when it was sent; nothing else to do if it does not now.
+            }
+        }
+    }
+
+    private fun <T> json(serializer: kotlinx.serialization.KSerializer<T>, body: T) =
+        Envelopes.JSON.encodeToJsonElement(serializer, body).jsonObject
+
+    private fun onPlan(m: Incoming) {
         val coach = m.contact?.takeIf { it.role == ContactRole.COACH } ?: return
         val body = runCatching { m.body(PlanBody.serializer()) }.getOrNull()?.let(PlanEdits::sanitize) ?: return
         val existing = q.plan(body.planId).executeAsOneOrNull()
@@ -367,7 +457,9 @@ class P2Plans internal constructor(
             }
         }
         // Confirmed also for a version already here, so a lost confirmation is answered again.
-        if (coach.reachable) sync.enqueue(coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(body.planId, body.version))
+        // The confirmation is about what this phone holds now (a newer version may be here already).
+        val held = q.plan(body.planId).executeAsOneOrNull()?.received_version?.toInt() ?: return
+        if (coach.reachable) sync.reply(m, coach, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(body.planId, held))
     }
 
     private fun onPlanReceived(m: Incoming) {
@@ -395,6 +487,9 @@ class P2Plans internal constructor(
         q.planVersion(planId, version).executeAsOneOrNull()?.content?.let(::decode)
 
     companion object {
+        /** A student's `plans_request` is answered at most once in this time (each answer re-sends all its plans). */
+        val PLANS_ANSWER_EVERY = 6.hours
+
         private const val EATEN = "eaten"
         private const val SKIPPED = "skipped"
 

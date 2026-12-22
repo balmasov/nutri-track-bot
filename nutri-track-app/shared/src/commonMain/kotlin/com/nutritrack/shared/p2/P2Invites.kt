@@ -120,6 +120,31 @@ class P2Invites internal constructor(
         return Cancelled.DONE
     }
 
+    /**
+     * Invites restored from a backup (P2-DESIGN.md §6): the backup holds no tokens, so they came back expired. One
+     * that may still be open on the server is cancelled there, so nobody can use it (its accept could not be checked
+     * here). Runs before every poll's flush until each is done; a network problem leaves the rest for the next poll.
+     */
+    internal suspend fun cancelRestored() {
+        val restored = q.invites().executeAsList().filter { it.state == STATE_PENDING && it.token.isEmpty() }
+        for (row in restored) {
+            val now = clock.now().toEpochMilliseconds()
+            if (row.created_at + LIFETIME.inWholeMilliseconds > now) {
+                try {
+                    sync.authed { api, t -> api.cancelInvite(t, row.invite_id) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RemoteException) {
+                    return
+                } catch (e: RelayRefused) {
+                    // 404: gone or expired there; 410: used just now (its accept is dropped here: no token to check).
+                    if (e.status != 404 && e.status != 410) return
+                }
+            }
+            q.setInviteState(STATE_CANCELLED, now, null, row.invite_id)
+        }
+    }
+
     // student ----------------------------------------------------------------------------------------------------
 
     /** What an invite link says, after reading it from the server. */
@@ -165,10 +190,8 @@ class P2Invites internal constructor(
             return Read.Failed(e.relayProblem())
         }
         val sealed = runCatching { B64.decode(response.payload) }.getOrNull() ?: return Read.Gone
+        // Also refused when the coach id is not the id of the payload's keys (InviteToken.openPayload).
         val payload = token.openPayload(sealed) ?: return Read.Gone
-        if (runCatching { PublicKeys(B64.decode(payload.signKey), B64.decode(payload.boxKey)).deviceId }.getOrNull() != payload.coach) {
-            return Read.Gone
-        }
         val own = identity.state()
         if (own != null && own.deviceId == payload.coach) return Read.Own
         q.contact(payload.coach).executeAsOneOrNull()
@@ -196,7 +219,8 @@ class P2Invites internal constructor(
     suspend fun accept(invite: Read.Ok, name: String, level: AccessLevel, recipes: Boolean): Accepted {
         val coachKeys = PublicKeys(B64.decode(invite.payload.signKey), B64.decode(invite.payload.boxKey))
         val hadIdentity = identity.keys() != null
-        val keys = identity.ensure(name.trim())
+        // An identity whose keys cannot be used here is never replaced by a new one (P2-DESIGN.md §6).
+        val keys = identity.ensure(name.trim()) ?: return Accepted.Failed(RelayProblem.REFUSED)
         if (identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
         val now = clock.now().toEpochMilliseconds()
         val previous = q.contact(invite.payload.coach).executeAsOneOrNull()
@@ -251,7 +275,7 @@ class P2Invites internal constructor(
      * `invite_accept` from a device this phone does not know yet. Its keys came from the server; they are believed
      * only if the proof, keyed by the invite token, covers exactly them (§2.3).
      */
-    internal suspend fun onAccept(message: Incoming) {
+    internal fun onAccept(message: Incoming) {
         val body = message.body(InviteAcceptBody.serializer())
         val row = q.invite(body.inviteId).executeAsOneOrNull() ?: return
         val now = clock.now().toEpochMilliseconds()
@@ -281,10 +305,11 @@ class P2Invites internal constructor(
                 q.deleteStudentItems(keys.deviceId)
                 q.deleteStudentDays(keys.deviceId)
             }
+            // `since` on the student's clock (the accept's `sent`), which every later message of the student follows.
             q.upsertContact(
                 keys.deviceId, ContactRole.STUDENT.wire, body.name.trim().take(MAX_NAME), keys.signKey, keys.boxKey,
-                AccessLevel.of(body.level).wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now,
-                message.plain.sent, now, existing?.last_sent_at, body.inviteId,
+                AccessLevel.of(body.level).wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire,
+                minOf(now, message.plain.sent), now, message.plain.sent, now, existing?.last_sent_at, body.inviteId,
             )
             q.setInviteState(STATE_ACCEPTED, now, keys.deviceId, body.inviteId)
         }

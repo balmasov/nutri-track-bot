@@ -32,7 +32,11 @@ class InviteToken private constructor(val bytes: ByteArray) {
         return nonce + SecretBox.easy(json.asUByteArray(), nonce.asUByteArray(), payloadKey).asByteArray()
     }
 
-    /** @return null when the payload does not open with this token or is not an invite */
+    /**
+     * @return null when the payload does not open with this token, is not an invite, or its coach id is not the id
+     *   of its signing key (`b32(BLAKE2b(signKey))[0..16]`, §2.1), so an id and keys that do not belong together
+     *   never reach the accept screen or a contact row
+     */
     fun openPayload(sealed: ByteArray): InvitePayload? {
         if (sealed.size <= NONCE_BYTES) return null
         return try {
@@ -42,7 +46,7 @@ class InviteToken private constructor(val bytes: ByteArray) {
                 payloadKey,
             ).asByteArray().decodeToString()
             Envelopes.JSON.decodeFromString(InvitePayload.serializer(), json)
-                .takeIf { KeyDerivation.isDeviceId(it.coach) }
+                .takeIf { KeyDerivation.isDeviceId(it.coach) && it.keys()?.deviceId == it.coach }
         } catch (e: Exception) {
             null
         }
@@ -51,6 +55,9 @@ class InviteToken private constructor(val bytes: ByteArray) {
     /** `BLAKE2b-256(studentDeviceId || signKey || boxKey, key = Kproof)`: binds the accepting keys to this token. */
     fun proof(student: PublicKeys): String =
         B64.encode(Sodium.blake2b(student.deviceId.encodeToByteArray() + student.signKey + student.boxKey, 32, proofKey))
+
+    private fun InvitePayload.keys(): PublicKeys? =
+        runCatching { PublicKeys(B64.decode(signKey), B64.decode(boxKey)) }.getOrNull()
 
     companion object {
         const val BYTES = 16

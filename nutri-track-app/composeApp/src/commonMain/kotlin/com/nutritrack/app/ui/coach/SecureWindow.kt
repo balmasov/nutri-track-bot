@@ -8,3 +8,10 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 expect fun SecureWindow()
+
+/**
+ * Text fields inside [content] ask the keyboard not to learn what is typed (Android:
+ * `IME_FLAG_NO_PERSONALIZED_LEARNING`, the keyboard's incognito mode). Used on the recovery phrase inputs.
+ */
+@Composable
+expect fun NoImeLearning(content: @Composable () -> Unit)

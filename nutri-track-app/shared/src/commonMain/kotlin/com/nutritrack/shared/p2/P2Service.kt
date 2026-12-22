@@ -39,7 +39,16 @@ class P2Service(
         sharing.register()
         days.register()
         plans.register()
-        sync.beforeFlush = { days.queueChanged() }
+        // The coach moved or restored with the phrase: the student re-sends its days and confirms its plans.
+        sync.register(MessageType.RESYNC_REQUEST) {
+            days.onResyncRequest(it)
+            plans.onResyncRequest(it)
+        }
+        sync.beforeFlush = {
+            invites.cancelRestored()
+            plans.answerWaitingRequests()
+            days.queueChanged()
+        }
     }
 
     /** Result of [turnOff]. */
@@ -107,14 +116,23 @@ class P2Service(
      * ([restoreWithPhrase]) or go on without ([withoutPhrase]); a phone that never confirmed a phrase (a student)
      * has none to enter, so its connections are marked broken at once.
      *
+     * A seed that is stored but cannot be decrypted (a Keystore failure) is different: the keys are marked missing
+     * and everything stops, but the seed stays, nothing is broken or replaced, and every start tries to read it
+     * again. Only the user's choice ([withoutPhrase], turning off) starts over.
+     *
      * @return true when the keys turned out to be missing just now
      */
     suspend fun checkKeys(): Boolean {
         val s = identity.state() ?: return false
-        if (s.keysMissing || identity.keys() != null) return false
-        identity.markKeysMissing()
+        if (s.keysMissing) {
+            if (identity.readableAgain()) sync.forgetSession()
+            return false
+        }
+        if (identity.keys() != null) return false
+        val unreadable = identity.seedStored()
+        identity.markKeysMissing(keepSeed = unreadable)
         sync.forgetSession()
-        if (!s.phraseConfirmed) withoutPhrase()
+        if (!s.phraseConfirmed && !unreadable) withoutPhrase()
         return true
     }
 
@@ -137,12 +155,18 @@ class P2Service(
         return result
     }
 
-    /** The students re-send all their days (`resync_request`); this phone, as a student, re-sends all of its own. */
+    /**
+     * After a claim or a restore with the phrase, what the other installation took from the mailbox is not here
+     * (P2-DESIGN.md §6, open question 41). The students re-send all their days and confirm their plans
+     * (`resync_request`); this phone, as a student, re-sends all of its own days, asks its coach for the plans again
+     * (`plans_request`) and confirms the plans it holds.
+     */
     private suspend fun askForEverythingAgain() {
         q.clearAllDaysSent()
         for (student in sync.contacts().filter { it.role == ContactRole.STUDENT && it.state == ContactState.ACTIVE }) {
             sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
         }
+        plans.askCoachesAgain()
     }
 
     // two installations of one identity (P2-DESIGN.md §3.2, §6) ---------------------------------------------------

@@ -181,6 +181,7 @@ class P2SyncTest {
         val keys = phone.p2.identity.create(null, coachMode = true)
         assertEquals(keys.deviceId, phone.p2.identity.keys()!!.deviceId)
         // Another seed in the vault (not this identity's): no keys.
+        vault.clear()
         vault.save(ByteArray(16) { 9 })
         val other = phone(vault)
         assertNull(other.p2.identity.keys())

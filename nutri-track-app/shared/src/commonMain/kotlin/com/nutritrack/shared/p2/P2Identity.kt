@@ -5,6 +5,7 @@ import com.nutritrack.shared.db.P2_identity
 import com.nutritrack.shared.p2.identity.Bip39
 import com.nutritrack.shared.p2.identity.KeyDerivation
 import com.nutritrack.shared.p2.identity.P2Keys
+import com.nutritrack.shared.p2.identity.SeedUnreadableException
 import com.nutritrack.shared.p2.identity.SeedVault
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,19 +56,33 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
 
     /**
      * The key pairs, or null when there is no identity or its seed is not in the vault (a restore without the
-     * phrase). The seed must give the device id of the row; otherwise the row is from another seed and null comes
-     * back too.
+     * phrase) or cannot be read (the Keystore key failed or is gone). The seed must give the device id of the row;
+     * otherwise the row is from another seed and null comes back too.
      */
     suspend fun keys(): P2Keys? = lock.withLock {
         val row = q.identity().executeAsOneOrNull() ?: return@withLock null.also { cached = null }
         cached?.takeIf { it.deviceId == row.device_id }?.let { return@withLock it }
         Sodium.ready()
-        val seed = vault.load() ?: return@withLock null
+        val seed = try {
+            vault.load()
+        } catch (e: SeedUnreadableException) {
+            null
+        } ?: return@withLock null
         KeyDerivation.fromSeed(seed).takeIf { it.deviceId == row.device_id }.also { cached = it }
     }
 
-    /** A new identity (a new seed in the vault, a new row). Replaces any old one. */
+    /** True when a seed is stored on this installation, readable or not. */
+    fun seedStored(): Boolean = vault.exists()
+
+    /**
+     * A new identity (a new seed in the vault, a new row). Refused while an identity row or a stored seed exists,
+     * even one that cannot be read right now: an identity is replaced only after the user chose to start over
+     * ("I don't have the phrase", turning coach features off), which forgets the old one first.
+     *
+     * @throws IdentityExistsException when there is one
+     */
     suspend fun create(displayName: String?, coachMode: Boolean): P2Keys = lock.withLock {
+        if (q.identity().executeAsOneOrNull() != null || vault.exists()) throw IdentityExistsException()
         Sodium.ready()
         val keys = KeyDerivation.fromSeed(KeyDerivation.newSeed())
         vault.save(keys.seed)
@@ -77,11 +92,22 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
         keys
     }
 
-    /** The identity's keys, made first when there is none (a student accepting an invite). */
-    suspend fun ensure(displayName: String?): P2Keys {
+    /**
+     * The identity's keys, made first when there is none at all (a student accepting an invite). Null when there is
+     * an identity whose keys cannot be used here (missing or unreadable seed): it is never replaced silently.
+     */
+    suspend fun ensure(displayName: String?): P2Keys? {
         keys()?.let { return it }
-        return create(displayName, coachMode = false)
+        if (state() != null || vault.exists()) return null
+        return try {
+            create(displayName, coachMode = false)
+        } catch (e: IdentityExistsException) {
+            null
+        }
     }
+
+    /** [create] while an identity exists. */
+    class IdentityExistsException : IllegalStateException("an identity exists on this installation")
 
     /** Result of entering the phrase after a restore. */
     enum class PhraseResult { RESTORED, WRONG_PHRASE, OTHER_IDENTITY, INVALID }
@@ -96,6 +122,8 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
         val keys = KeyDerivation.fromSeed(check.seed)
         val row = q.identity().executeAsOneOrNull()
         if (row == null) {
+            // Entering the phrase is the user's choice: it replaces whatever seed is stored.
+            vault.clear()
             vault.save(keys.seed)
             q.insertIdentity(keys.deviceId, keys.signPublic, keys.boxPublic, clock.now().toEpochMilliseconds(), 0L, null)
             q.setPhraseConfirmed(clock.now().toEpochMilliseconds(), null)
@@ -103,6 +131,8 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
             return@withLock PhraseResult.RESTORED
         }
         if (keys.deviceId != row.device_id) return@withLock PhraseResult.OTHER_IDENTITY
+        // The same seed as the identity's: a stored copy that could not be read is replaced by this one.
+        vault.clear()
         vault.save(keys.seed)
         q.setKeysMissing(0L)
         cached = keys
@@ -143,11 +173,30 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
 
     internal fun markRegistered() = q.setRegisteredAt(clock.now().toEpochMilliseconds())
 
-    /** After a restore without the phrase: no keys, nothing can be sent or read. */
-    internal suspend fun markKeysMissing() = lock.withLock {
+    /**
+     * No keys: nothing can be sent or read. [keepSeed]: a seed is stored but could not be read; it stays, so a later
+     * start can read it again ([readableAgain]) and nothing replaces it.
+     */
+    internal suspend fun markKeysMissing(keepSeed: Boolean = false) = lock.withLock {
         q.setKeysMissing(1L)
-        vault.clear()
+        if (!keepSeed) vault.clear()
         cached = null
+    }
+
+    /** Keys marked missing while the stored seed could not be read: true when it reads now (the mark is cleared). */
+    internal suspend fun readableAgain(): Boolean = lock.withLock {
+        val row = q.identity().executeAsOneOrNull() ?: return@withLock false
+        if (row.keys_missing != 1L || !vault.exists()) return@withLock false
+        Sodium.ready()
+        val seed = try {
+            vault.load()
+        } catch (e: SeedUnreadableException) {
+            null
+        } ?: return@withLock false
+        val keys = KeyDerivation.fromSeed(seed).takeIf { it.deviceId == row.device_id } ?: return@withLock false
+        q.setKeysMissing(0L)
+        cached = keys
+        true
     }
 
     /** Forgets the identity: the vault and the row. */
