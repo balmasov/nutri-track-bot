@@ -95,6 +95,41 @@ class P2RestoreTest {
     }
 
     @Test
+    fun aBackupRestoredOnTheSameCoachPhoneBringsTheStudentsDaysBack() = runTest {
+        val (coach, student, anna) = connected()
+        coach.backup.restore(coach.backup.read(coach.backup.exportJson()))
+        assertNull(coach.p2.days.day(anna, today), "the students' days are not in the backup")
+
+        coach.p2.restored()
+        assertFalse(coach.p2.identity.state()!!.keysMissing)
+        assertNull(coach.p2.sync.poll().failure)
+        student.p2.sync.poll()
+        coach.p2.sync.poll()
+        assertEquals(450.0, coach.p2.days.day(anna, today)?.kcal)
+    }
+
+    @Test
+    fun anOlderBackupRestoredOnTheSameStudentPhoneGetsTheNewerPlanAgain() = runTest {
+        val (coach, student, anna) = connected()
+        val before = student.backup.exportJson()
+        val newer = coach.p2.plans.newPlan(anna, "January", LocalDate(2026, 12, 23), days = 7)
+        coach.p2.plans.edit(newer.planId) { it.addDish(1, Meal.BREAKFAST, oats) }
+        assertEquals(P2Plans.SendResult.SENT, coach.p2.plans.send(newer.planId))
+        coach.p2.sync.poll()
+        student.p2.sync.poll()
+        assertNotNull(student.p2.plans.studentDay(LocalDate(2026, 12, 23)))
+
+        student.backup.restore(student.backup.read(before))
+        assertNull(student.p2.plans.studentDay(LocalDate(2026, 12, 23)), "the backup is older than the plan")
+        student.p2.restored()
+        student.p2.sync.poll()
+        coach.p2.sync.poll()
+        student.p2.sync.poll()
+        assertNotNull(student.p2.plans.studentDay(LocalDate(2026, 12, 23)))
+        assertNotNull(student.p2.plans.studentDay(today))
+    }
+
+    @Test
     fun aStudentRestoredWithoutAPhraseIsBrokenAtOnceAndInviteAgainMendsIt() = runTest {
         val (coach, student, anna) = connected()
         val maria = coach.p2.identity.state()!!.deviceId
