@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -174,5 +175,6 @@ private fun <T> AnalyzingCamera(
         if (current.cameraInfo.hasFlashUnit()) current.cameraControl.enableTorch(torch)
     }
 
-    AndroidView(factory = { previewView }, modifier = modifier)
+    // The picture fills the view and is larger than it: without the clip it covers the text above and below.
+    AndroidView(factory = { previewView }, modifier = modifier.clipToBounds())
 }
