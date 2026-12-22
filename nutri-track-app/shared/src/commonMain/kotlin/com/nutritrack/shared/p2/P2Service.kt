@@ -31,12 +31,14 @@ class P2Service(
     val invites = P2Invites(db, identity, sync, clock)
     val sharing = P2Sharing(db, sync, clock)
     val days = P2Days(db, sync, diary, clock)
+    val plans = P2Plans(db, sync, diary, clock)
     val hasServer: Boolean = http != null
 
     init {
         sync.register(MessageType.INVITE_ACCEPT) { invites.onAccept(it) }
         sharing.register()
         days.register()
+        plans.register()
         sync.beforeFlush = { days.queueChanged() }
     }
 

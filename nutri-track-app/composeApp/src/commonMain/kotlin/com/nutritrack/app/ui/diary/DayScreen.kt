@@ -94,6 +94,7 @@ import com.nutritrack.app.resources.macro_protein
 import com.nutritrack.app.resources.move_confirm
 import com.nutritrack.app.resources.move_title
 import com.nutritrack.app.resources.nutrient_calories
+import com.nutritrack.app.resources.planned_logged
 import com.nutritrack.app.resources.progress_description
 import com.nutritrack.app.resources.progress_left
 import com.nutritrack.app.resources.progress_left_at_most
@@ -136,6 +137,7 @@ import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.goals.DaySummary
 import com.nutritrack.shared.goals.GoalProgress
+import com.nutritrack.shared.p2.P2Plans
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -154,6 +156,8 @@ internal data class DayData(
     val unit: DisplayUnit,
     val defaultMeal: Meal,
     val kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
+    /** The coach's plan for this date (a student's phone), if any. */
+    val plan: P2Plans.StudentDay? = null,
 ) {
     fun meal(meal: Meal): List<DiaryEntry> = entries.filter { it.meal == meal }
 }
@@ -169,6 +173,7 @@ internal fun NutriCore.loadDay(date: LocalDate): DayData {
         unit = profile.displayUnit,
         defaultMeal = diary.defaultMeal(),
         kcalDisplay = appState.get().kcalDisplay,
+        plan = p2.plans.studentDay(date),
     )
 }
 
@@ -317,6 +322,20 @@ fun DayScreen(
                             onCopyFromYesterday = { copy.copyFromDayBefore(meal, day.date) },
                             onCopyTo = { dialog = DayDialog.CopyMealTo(meal) },
                             onSaveAsMeal = { dialog = DayDialog.SaveMeal(meal) },
+                            planned = day.plan?.meal(meal),
+                            onAtePlanned = {
+                                app.scope.launch {
+                                    val logged = app.io { p2.plans.ateAsPlanned(day.date, meal) }
+                                    app.changed()
+                                    if (logged != null && undo.show(getString(Res.string.planned_logged))) {
+                                        app.io { p2.plans.undo(day.date, meal) }
+                                        app.changed()
+                                    }
+                                }
+                            },
+                            onEditPlanned = { dialog = DayDialog.EditPlanned(meal) },
+                            onSkipPlanned = { app.write({ p2.plans.skip(day.date, meal) }) },
+                            onUndoPlanned = { app.write({ p2.plans.undo(day.date, meal) }) },
                         )
                     }
                 }
@@ -381,6 +400,25 @@ fun DayScreen(
                 onDismiss = close,
             )
         }
+        is DayDialog.EditPlanned -> {
+            val planned = data?.plan?.meal(d.meal)
+            if (planned == null) close() else PlannedEditDialog(
+                mealName = stringResource(DiaryTexts.mealName(d.meal)),
+                dishes = planned.dishes,
+                onLog = { dishes ->
+                    close()
+                    app.scope.launch {
+                        val logged = app.io { p2.plans.ateAsPlanned(date, d.meal, dishes) }
+                        app.changed()
+                        if (logged != null && undo.show(getString(Res.string.planned_logged))) {
+                            app.io { p2.plans.undo(date, d.meal) }
+                            app.changed()
+                        }
+                    }
+                },
+                onDismiss = close,
+            )
+        }
         DayDialog.SaveSelection -> MealNameDialog(
             title = stringResource(Res.string.save_meal_title),
             initialName = data?.entries?.firstOrNull { it.id in selected }?.let { stringResource(DiaryTexts.mealName(it.meal)) }.orEmpty(),
@@ -398,6 +436,7 @@ private sealed interface DayDialog {
     data object CopySelection : DayDialog
     data object MoveSelection : DayDialog
     data object SaveSelection : DayDialog
+    data class EditPlanned(val meal: Meal) : DayDialog
 }
 
 /** The top bar while entries are selected: how many, and what can be done with them. */
@@ -623,6 +662,11 @@ private fun MealSection(
     onCopyFromYesterday: () -> Unit,
     onCopyTo: () -> Unit,
     onSaveAsMeal: () -> Unit,
+    planned: P2Plans.PlannedMeal? = null,
+    onAtePlanned: () -> Unit = {},
+    onEditPlanned: () -> Unit = {},
+    onSkipPlanned: () -> Unit = {},
+    onUndoPlanned: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     val selecting = selected.isNotEmpty()
@@ -667,6 +711,9 @@ private fun MealSection(
                     )
                 }
             }
+        }
+        if (planned != null) {
+            PlannedBlock(planned, enabled = !selecting, onAte = onAtePlanned, onEdit = onEditPlanned, onSkip = onSkipPlanned, onUndo = onUndoPlanned)
         }
         val editLabel = stringResource(Res.string.action_edit)
         val repeatLabel = stringResource(Res.string.action_repeat)

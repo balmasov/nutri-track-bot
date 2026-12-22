@@ -55,6 +55,7 @@ import com.nutritrack.app.resources.accept_recipes
 import com.nutritrack.app.resources.accept_start
 import com.nutritrack.app.resources.accept_title
 import com.nutritrack.app.resources.accept_totals
+import com.nutritrack.app.resources.accept_your_student
 import com.nutritrack.app.resources.coach_close
 import com.nutritrack.app.resources.invite_failed
 import com.nutritrack.app.resources.invite_retry
@@ -82,7 +83,7 @@ sealed interface AcceptUi {
         val busy: Boolean = false,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
-        enum class Kind { GONE, OWN, OTHER_COACH, NOT_A_LINK, OFFLINE_ONLY, UNREACHABLE }
+        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UNREACHABLE }
     }
 }
 
@@ -137,6 +138,7 @@ private fun ProblemContent(state: AcceptUi.Problem, onBack: () -> Unit, onRetry:
                     AcceptUi.Problem.Kind.GONE -> stringResource(Res.string.accept_gone)
                     AcceptUi.Problem.Kind.OWN -> stringResource(Res.string.accept_own)
                     AcceptUi.Problem.Kind.OTHER_COACH -> stringResource(Res.string.accept_other_coach, state.coachName)
+                    AcceptUi.Problem.Kind.YOUR_STUDENT -> stringResource(Res.string.accept_your_student, state.coachName)
                     else -> stringResource(Res.string.accept_not_link)
                 },
             )

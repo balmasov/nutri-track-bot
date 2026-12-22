@@ -169,7 +169,7 @@ private fun MoreHomeRoute(
     val language = stringResource(if (stringResource(Res.string.locale_tag) == "ru") Res.string.welcome_language_ru else Res.string.welcome_language_en)
     val units = stringResource(if (unit == DisplayUnit.OZ) Res.string.settings_units_ounces_short else Res.string.settings_units_grams_short)
     val goalKcal by produceState<Double?>(null, dataVersion) {
-        value = app.io { goals.get()?.kcal }
+        value = app.io { goals.forDate(diary.today())?.kcal }
     }
     val foodMode by produceState(FoodMode.ONLINE, dataVersion) { value = app.io { appState.get().foodMode } }
     val packState by app.core.packs.state.collectAsState()

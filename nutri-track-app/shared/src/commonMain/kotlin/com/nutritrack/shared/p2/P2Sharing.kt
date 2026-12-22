@@ -53,13 +53,18 @@ class P2Sharing internal constructor(
         return true
     }
 
-    /** The coach removes a student: `remove_student`, then the row and the student's days are gone here. */
+    /**
+     * The coach removes a student: `remove_student`, then the row, the student's days and the plans made for this
+     * student are gone here (templates stay).
+     */
     suspend fun removeStudent(deviceId: String): Boolean {
         val student = sync.contact(deviceId)?.takeIf { it.role == ContactRole.STUDENT } ?: return false
         if (student.reachable) sync.enqueue(student, MessageType.REMOVE_STUDENT, JsonObject(emptyMap()))
         db.transaction {
             q.deleteStudentItems(deviceId)
             q.deleteStudentDays(deviceId)
+            q.deleteCoachPlansOf(deviceId)
+            q.deleteOrphanPlanVersions()
             q.deleteContact(deviceId)
         }
         sync.poll()
