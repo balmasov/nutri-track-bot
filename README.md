@@ -507,7 +507,8 @@ application.
    `ETag` and size are unchanged is skipped; if the page cannot be read, `FDC_IMPORT_SOURCES` is used. An
    older release than the loaded one is never imported.
 2. Changed FDC releases are downloaded, checked and imported with the importer described above; then the
-   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`). The check reads the zip: it must open, hold
+   Open Food Facts dump, if it changed (`DATA_REFRESH_OFF_ENABLED`); it is imported while it is downloaded, and a
+   connection that breaks off or goes silent is picked up where it stopped (`ResumableDownload`). The check reads the zip: it must open, hold
    the dataset's files (`food.csv`, `food_nutrient.csv` and the dataset's own file) with rows, and read to the end
    without a damaged entry; a cut-off or damaged download is refused and deleted, then fetched again (4 attempts
    before the run fails). What the HEAD request said only decides whether to download: fdc.nal.usda.gov sits
