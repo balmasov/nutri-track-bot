@@ -582,7 +582,19 @@ class DataRefreshIT {
         assertThat(dataset(staleHead, "fdc_foundation").note()).contains("older copy");
         assertThat(site.downloads()).isEqualTo(downloadsBefore);
 
-        // The HEAD describes another copy with a later date: the file is downloaded again, and as it has the name
+        // Branded, December 2026: a copy with another date and ETag but the size of the loaded file is the same file.
+        // Nothing is downloaded, and its date is remembered.
+        byte[] otherEtag = current.clone();
+        otherEtag[otherEtag.length - 1] ^= 1;
+        site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(otherEtag, "Fri, 19 Nov 2027 20:00:00 GMT"));
+        DataRefreshService.Report sameSize = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(sameSize.status()).isEqualTo("unchanged");
+        assertThat(dataset(sameSize, "fdc_foundation").note()).contains("same file");
+        assertThat(dataset(sameSize, "fdc_foundation").source().lastModified())
+                .isEqualTo(java.time.Instant.parse("2027-11-19T20:00:00Z"));
+        assertThat(site.downloads()).isEqualTo(downloadsBefore);
+
+        // The HEAD describes a copy of another size with a later date: the file is downloaded again, and as it has the name
         // and size of the loaded one, nothing is imported.
         site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Sat, 20 Nov 2027 09:00:00 GMT"));
         DataRefreshService.Report again = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
