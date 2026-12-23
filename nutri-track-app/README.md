@@ -76,6 +76,7 @@ code:
 |---|---|---|
 | `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not the `https` address of a public host name (no IP address, `localhost`, `.test`, `.local`, no path). | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
 | `APP_API_KEY` | empty | Only when the server has `APP_API_KEY` set: sent as `X-App-Key`. It ships inside the app, so it is not a secret. |
+| `PACK_MIRROR_URL` | `https://github.com/balmasov/nutri-track-bot/releases/download/packs-latest` | The second place pack files are downloaded from, only while our server cannot be reached ("Signed packs and the second download place" below). A release build takes a release folder on `github.com` over HTTPS or an empty value (no second place) and fails with anything else; a debug build takes any address, for a stand-in on the developer's machine. |
 
 Plain HTTP is allowed in debug builds only: `res/xml/network_security_config.xml` of `androidApp/src/debug` allows it and
 trusts certificate authorities the user installed (for a local HTTPS server); the one of `src/main` allows HTTPS with the
@@ -257,12 +258,13 @@ Food Facts, see the root README "App API"), in two ways, and the user chooses in
 
 | Mode (`AppState.foodMode`) | Search and barcodes | Network |
 |---|---|---|
-| **Online** (default) | The phone first, then our server | Our server only |
+| **Online** (default) | The phone first, then our server | Our server; GitHub for a pack download while our server cannot be reached |
 | **Offline only** | The phone only | None at all |
 
-**One host.** `net/AppHttp` is the only place where an HTTP client is created. It sends a request only to the
-host of `APP_API_BASE_URL` (anything else fails with `ForeignHostException`, redirects are not followed) and fails
-with `OfflineOnlyException` before a connection is opened when the mode is offline-only. Going offline-only
+**One host, and one exception.** `net/AppHttp` is the only place where an HTTP client is created. It sends a
+request only to the host of `APP_API_BASE_URL` (anything else fails with `ForeignHostException`, redirects are not
+followed) and fails with `OfflineOnlyException` before a connection is opened when the mode is offline-only. The
+exception is a pack download from the mirror, described under "Signed packs and the second download place". Going offline-only
 (`NutriCore.setFoodMode`, or `applyFoodMode()` after a restore) also closes the connections that the online mode
 left open, so that not even the closing of an idle connection is exchanged later (Android and JVM; not yet on
 iOS). Requests carry no user
@@ -315,6 +317,67 @@ delete the files. The import is **one transaction of the app's database**: rows 
 pack's sources that the pack no longer has become `active = 0` (nothing is deleted, the diary and recipes may refer
 to them), child rows of the pack's foods are rewritten. Any failure rolls the whole import back and leaves the
 previous data as it was. Deleting a pack deletes its foods that nothing refers to and deactivates the rest.
+
+### Signed packs and the second download place
+
+**Every pack list is signed, and the app installs nothing without the signature.** The server's manifest carries
+`signed`: the list as a small JSON document (`format`, `generatedAt`, the packs without their addresses) and an
+Ed25519 signature over the line `nutritrack-pack-manifest-v1` followed by the exact bytes of that document.
+`packs/PackSignature` checks it against the two public keys built into the app (`packs/PackSigningKeys`: the key
+in use and the one a rotation would bring) and reads the packs **from the signed bytes**, not from the fields
+beside them. A pack file is then accepted only with the SHA-256 of that list. So a host that is taken over, or
+anything between it and the phone, can keep a pack back and nothing else; it cannot make one.
+
+| The list | What the app does |
+|---|---|
+| Signed with a pinned key | Uses it |
+| Not signed, signed with another key, or changed after signing | Installs nothing: "This download couldn't be confirmed as coming from NutriTrack" (`PackFailure.NOT_VERIFIED`) |
+| Signed, in a `format` this app does not know | "This database needs a newer version of the app" |
+| Empty and unsigned (a server before its first pack build) | "The server doesn't have this database yet"; what the phone knew stays |
+| Signed, and its pack is older than the one on the phone | Keeps the pack on the phone: an older pack is never installed over a newer one, so a list that was signed once cannot bring old data back |
+
+The private key is a GitHub Actions secret and a setting of the server, never in the repository; the public keys
+have one copy in the server's `packs/signing-keys.txt`, and `PackSigningKeysTest` fails when the app pins
+anything else. `PackSignatureTest` includes a list the server's own code signed with the real key, so the two
+sides (the JDK there, libsodium here) are proven to agree on the bytes. Rotation: `docs/deploy/pack-signing.md`
+in the repository root.
+
+**The second place.** `.github/workflows/packs.yml` builds the same packs every week and publishes them, with the
+signed list, as assets of the GitHub release `packs-latest`. The app asks our server first, always. Only when the
+server **cannot be reached** (no connection to it, a timeout, or a 5xx answer; not "not found", not "too many
+requests", not a refused app key) and only for **a download the user started**, `net/PackMirrorApi` fetches
+`manifest.signed.json` and `<pack>-<version>.sqlite.gz` from `PACK_MIRROR_URL`. Looking for updates never goes
+there. The list and the file always come from the same place: our server and GitHub build their own files, which
+can have the same version and different bytes, so the downloaded part carries the start of its checksum in its
+name and is never continued with the other place's file.
+
+What makes this safe to allow in `AppHttp`:
+
+- A request reaches another host only when it carries the mark `AppHttp.PACK_MIRROR`, which one class sets
+  (`PackMirrorApi`, two requests: the list and a file). A marked request may go to the folder of `PACK_MIRROR_URL`
+  (same scheme, host and port, a path inside the folder) and, over HTTPS, to the two hosts GitHub redirects a
+  download to (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`). Everything else is still
+  a `ForeignHostException`, our own server included. `NoOtherHostsTest.thePackMirrorIsOnlyForPackDownloads` reads
+  the sources and fails when the mark, the class or a GitHub host name shows up anywhere else.
+- The client still follows no redirect by itself. `PackMirrorApi` follows **one**, and the address it leads to
+  passes `AppHttp` like the first.
+- The other hosts get `User-Agent: NutriTrack/<version>` and the name of the file. No app key, no cookie, nothing
+  about the user. They do see the phone's IP address, as any host does; Privacy says so in one sentence, and the
+  request log lists these downloads as "from GitHub".
+- Offline-only mode and "update required" refuse these requests like all others.
+
+A build with an empty `PACK_MIRROR_URL` has no second place and behaves as before this change.
+
+**To try it without GitHub**, serve a server's pack folder the way GitHub serves a release (a redirect to a
+one-time address, `Range`), build a debug app against it, stop the server and start a download in Food databases:
+
+```sh
+python3 tools/pack_mirror.py --packs-dir <APP_PACKS_DIR>            # prints every request with its headers
+./gradlew :androidApp:installDebug -PPACK_MIRROR_URL=http://10.0.2.2:8090/packs-latest
+```
+
+A local server signs its packs only with `APP_PACKS_SIGNING_KEY` set (root README); with any other key than the
+two the app pins, the app refuses the list, which is the point.
 
 ### The pack inside the app
 
@@ -404,6 +467,9 @@ cannot be installed on iOS, and the iOS code of this stage has not been compiled
 - Online mode sends to our server what the user types into the food search, the barcodes they look up, and the
   names of the packs they download. Nothing identifies the user or the phone; the server does not log query text
   (root README "App API").
+- While our server cannot be reached, a pack the user downloads comes from GitHub: GitHub's hosts then see the
+  phone's IP address, `User-Agent: NutriTrack/<version>` and the name of the pack file, and nothing else ("Signed
+  packs and the second download place").
 - With the first food request after a start, and then at most every 6 hours, the app asks which app versions the
   server supports (`GET /status`). That request carries nothing, not even the app's version.
 - Offline-only mode makes no network request of any kind. `OfflineOnlyModeTest` and `AppHttpTest` hold this for the
@@ -838,11 +904,14 @@ server).
   you look up, and the databases you download, go to the NutriTrack server; nothing else. Offline-only: nothing.
   The diary stays on the phone and in the phone's own backup (Android Auto Backup of `files/autobackup/` is on).
   "No account. No analytics. No ads. No crash reports unless you send one yourself."
+  In online mode one more sentence names the one other host: "If our server can't be reached, a food database you
+  download comes from GitHub instead. GitHub then sees your IP address and which database you download."
 - **Online search** shows the mode and opens Food databases, where the switch is (UX 6.2, 7: controls live where
   the explanation is). **Copy of my diary** shows the backup state and opens Backup.
-- **Requests since the app started**: every request to our server, newest first, with what it carried ("Search:
+- **Requests since the app started**: every request the app sent, newest first, with what it carried ("Search:
   oatmeal", "Barcode: 4006381333948", "Food details: no. 3", the pack file name), its time and its outcome (answered,
-  not found, no answer). `shared/net/RequestLog` keeps at most 100 requests **in memory only**, so a search text
+  not found, no answer). A request that went to GitHub says so: "Food database download from GitHub:
+  branded-2026-12-27.1.sqlite.gz". `shared/net/RequestLog` keeps at most 100 requests **in memory only**, so a search text
   lives exactly as long as the log can show it: until the app is closed, or Clear. `FoodApi` records every request;
   one refused in offline-only mode never left the phone and is not listed. Tests: `RequestLogTest`,
   `PrivacyStateTest`.

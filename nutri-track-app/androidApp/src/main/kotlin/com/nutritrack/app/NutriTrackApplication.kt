@@ -14,6 +14,7 @@ import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.data.DriverFactory
 import com.nutritrack.shared.data.createDatabase
 import com.nutritrack.shared.lite.LiteOfferRule
+import com.nutritrack.shared.net.PackMirror
 import com.nutritrack.shared.net.ServerAccess
 import com.nutritrack.shared.net.ServerConfig
 import com.nutritrack.shared.net.platformHttp
@@ -66,8 +67,9 @@ class NutriTrackApplication : Application(), AppCoreOwner {
     }
 
     /**
-     * Our server, the only host the app talks to: its address is a setting of the build (`APP_API_BASE_URL`).
-     * A build without one has no server and works on the phone's own data.
+     * Our server, the host the app talks to: its address is a setting of the build (`APP_API_BASE_URL`). A build
+     * without one has no server and works on the phone's own data. `PACK_MIRROR_URL` is the second place pack files
+     * may come from when the server cannot be reached ([PackMirror]).
      */
     private fun server(drivers: DriverFactory): ServerAccess? {
         val baseUrl = BuildConfig.APP_API_BASE_URL.takeIf { it.isNotBlank() } ?: return null
@@ -75,6 +77,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
         return ServerAccess(
             config = ServerConfig(
                 baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }, BuildConfig.VERSION_CODE,
+                PackMirror.of(BuildConfig.PACK_MIRROR_URL),
             ),
             engine = http.engine,
             packDirectory = packDirectory,

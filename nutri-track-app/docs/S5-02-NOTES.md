@@ -13,7 +13,13 @@ _Written at the end of the run. Until then the sections below are the state of t
 
 ## Pull requests
 
-_Filled in as they are opened._
+In merge order. The app PRs are stacked: each one is based on the one before.
+
+| # | What | Into | Link |
+|---|------|------|------|
+| 1 | Server: signed pack lists, the weekly GitHub workflow, the release script | `master` (on top of #74) | https://github.com/balmasov/nutri-track-bot/pull/77 |
+| 2 | App, part 1: the basic pack inside the app | `mobile-app` | https://github.com/balmasov/nutri-track-bot/pull/78 |
+| 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | the pull request of branch `feat/app-signed-packs-mirror` |
 
 ## Decisions
 
@@ -85,6 +91,73 @@ _Filled in as they are opened._
 - **Decided: "unreachable" is a network error, a timeout or a 5xx,** as the prompt says. A 429 (too many requests) or
   a 401 (app key) is an answer of a server that is there: it shows the old "couldn't reach the server" line and
   offers nothing. Confirm or change.
+
+The app's side of part 2:
+
+- **Decided: an app with this change installs no pack from a list that is not signed, our server's included,**
+  because "accept a pack only when the signature and the sha256 match, from either source" leaves no room for an
+  unsigned source. **What this means for the order of things:** the server must run with #77 and with
+  `APP_PACKS_SIGNING_KEY` set **before** an app with this change reaches a phone. Until then such an app shows
+  "This download couldn't be confirmed as coming from NutriTrack" for every download and update; search, barcodes
+  and the pack inside the app work as before. The app that is on your phone today reads the old fields and is not
+  affected by either order. Confirm or change (the other way is to accept unsigned lists from our own server for a
+  while, which I did not do: it would be the hole the signature closes).
+- **Decided: GitHub is asked only for a download the user started,** never by "look for updates" or anything in
+  the background, because every request there shows GitHub the phone's IP address. Confirm or change.
+- **Decided: two GitHub file hosts are allowed for the redirect,** `release-assets.githubusercontent.com` (what
+  GitHub used tonight) and `objects.githubusercontent.com` (what it used before), over HTTPS only, and only for a
+  request the pack downloader marked. If GitHub moves its files to a third host, downloads from GitHub stop
+  ("couldn't reach the server") until an app update adds it; downloads from our server are not affected.
+  Confirm or change.
+- **Decided: an older pack is never installed over a newer one,** whichever place offers it. A list that was
+  signed once stays validly signed for ever, so without this rule a host that was taken over could bring an old
+  pack back; with it, the worst it can do is keep a new pack from arriving. It also covers the ordinary case that
+  GitHub's weekly build is behind our server's.
+- **Decided: the downloaded part carries the start of the file's checksum in its name,** because our server and
+  GitHub each build their own files and the same version can be two different files. A part from one is never
+  continued with the other's.
+- **Decided: a server that has built no pack yet (empty list, nothing to sign) still reads as "The server doesn't
+  have this database yet",** not as a failed check, and the sizes the phone already knows stay.
+- **Decided: a release build accepts for `PACK_MIRROR_URL` only a release folder on `github.com` over HTTPS, or an
+  empty value** (no second place); a debug build takes any address. So a store build cannot be pointed at a
+  stand-in by accident. `tools/pack_mirror.py` is that stand-in for tests on this computer.
+- **In the tests there is one pack list signed with the real key** (`ServerSignedManifest.kt`): the `signed` part
+  of what my local server answered tonight. It is public data, the same every phone will receive, and it proves
+  that what the server signs (JDK) is what the app accepts (libsodium) with the keys built into the app. Its
+  packs are tonight's local builds, so nobody can use it for anything: the files exist only here, and the rule
+  above keeps an older list from replacing newer packs. Confirm or change (the other way: remove it and trust
+  the two sides' own tests).
+- **This pull request carries a copy of two server files** from #77, `signing-keys.txt` and the `signed` part of
+  the API contract, so that the app's tests compare against them instead of being skipped. They are identical to
+  #77's, so the later merge of `master` into `mobile-app` has nothing to resolve.
+
+## Checked by hand
+
+Emulator: Pixel 7, API 35. The phone was not visible over USB (see "What only you can do").
+
+**Part 1 (#78).** New install in English: "rice" and "chicken breast" find foods with the network off; Food
+databases shows "Basic foods · 13,653 foods · 2.2 MB · On this phone". Deleting the pack and restarting the app
+leaves it deleted and offers "Download". New install in Russian at 200 % font: «гречка» finds buckwheat, the
+Food databases screen reads without cut text. Update over the app of `mobile-app` with one diary entry: the entry
+is kept and the pack arrives.
+
+**Part 2.** A debug build with `PACK_MIRROR_URL` set to `tools/pack_mirror.py` on this computer, which answers like
+a GitHub release (a redirect to another address, then the file), with the packs my local server signed with the
+real key:
+
+- Local server stopped, "Download" on Packaged products: the list and the 61 MB file came from the stand-in, the
+  pack was installed (432,856 products). The stand-in's log shows only `User-Agent: NutriTrack/0.1`, no app key.
+- Privacy → Requests shows it: "List of food databases · no answer", "List of food databases, from GitHub ·
+  answered", "Food database download from GitHub: branded-2026-12-23.1.sqlite.gz · answered".
+- A list that was changed after signing (one size, by one byte): "This download couldn't be confirmed as coming
+  from NutriTrack, so it wasn't used. Try again later." No file was asked for.
+- A pack file with one changed bit: "The downloaded file was damaged. Try again." Nothing was installed.
+- Local server running again, "Try again": the pack came from our server, the stand-in was not asked at all.
+- Offline-only mode: the rows offer no download, and the stand-in saw no request.
+- Russian at 200 % font: the failure text, the Privacy paragraph about GitHub and the request log read in full.
+
+Not checked: a download from the real `github.com`. No release exists until #77 is merged and the workflow has
+run once; until then the address answers 404 and the app says "couldn't reach the server".
 
 ## Open questions
 

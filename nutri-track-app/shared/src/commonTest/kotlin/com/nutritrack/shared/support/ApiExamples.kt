@@ -82,5 +82,7 @@ object ApiExamples {
         "licence":"CC0-1.0","licenceUrl":"https://creativecommons.org/publicdomain/zero/1.0/",
         "licenceNotice":"USDA FoodData Central data are in the public domain and published under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No permission is needed to use them.",
         "attribution":"U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov",
-        "minAppSchemaVersion":1}]}"""
+        "minAppSchemaVersion":1}],
+        "signed":{"manifest":"eyJmb3JtYXQiOjEsImdlbmVyYXRlZEF0IjoiMjAyNi0xMi0xM1QwMzoxMTo0MloiLCJwYWNrcyI6W119",
+          "signature":"c2lnbmF0dXJlLW9mLTY0LWJ5dGVzLWFzLWJhc2U2NHVybC13aXRob3V0LXBhZGRpbmctZXhhbXBsZS0wMDAwMA"}}"""
 }

@@ -126,6 +126,12 @@ enum class PackFailure {
 
     /** The pack could not be written or imported on this phone (no space, or it does not fit the foods here). */
     STORAGE,
+
+    /**
+     * The pack list has no signature of a key this app accepts ([PackSignature]): nothing was downloaded. A server
+     * without a signing key answers so, and so does a list that was changed on the way.
+     */
+    NOT_VERIFIED,
 }
 
 class PackException(val reason: PackFailure, message: String, cause: Throwable? = null) : Exception(message, cause)

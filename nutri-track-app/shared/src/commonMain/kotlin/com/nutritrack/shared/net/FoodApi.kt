@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -24,9 +25,23 @@ import kotlin.time.Duration
  * The server gave no usable answer. Callers fall back to what is on the phone for every reason; nothing here is
  * shown to the user as an error dialog.
  */
-class RemoteException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
+class RemoteException(
+    val reason: Reason,
+    message: String,
+    cause: Throwable? = null,
+    /** The HTTP status of a [Reason.REJECTED] answer. */
+    val status: Int? = null,
+) : Exception(message, cause) {
     /** False: the app refused the request itself, nothing left the phone. */
     val sent: Boolean get() = reason != Reason.OFFLINE_ONLY && reason != Reason.UPDATE_REQUIRED
+
+    /**
+     * The server is not there: no connection, a timeout, or it answered that it is broken (5xx). Only then does the
+     * app look elsewhere (the pack mirror). An answer of a server that works, "not found", "too many requests" or
+     * a refused app key included, is an answer.
+     */
+    val serverDown: Boolean
+        get() = reason == Reason.UNREACHABLE || (reason == Reason.REJECTED && status != null && status in 500..599)
 
     enum class Reason {
         /** The app is in offline-only mode: nothing was sent. */
@@ -133,32 +148,7 @@ class FoodApi(
         onStart: suspend (Long) -> Unit,
         onBytes: suspend (ByteArray, Int) -> Unit,
     ): Boolean = logged(RequestLog.Kind.PACK_FILE, path, { if (it) RequestLog.Outcome.ANSWERED else RequestLog.Outcome.NOT_FOUND }) {
-        http.client.prepareGet(http.url(path)) {
-            if (offset > 0) header(HttpHeaders.Range, "bytes=$offset-")
-            timeout {
-                requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-                socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MS
-            }
-        }.execute { response ->
-            val start = when (response.status) {
-                HttpStatusCode.PartialContent -> contentRangeStart(response.headers[HttpHeaders.ContentRange]) ?: offset
-                HttpStatusCode.OK -> 0L
-                HttpStatusCode.RequestedRangeNotSatisfiable -> return@execute false
-                else -> throw rejected(response.status)
-            }
-            if (start != offset && start != 0L) {
-                throw RemoteException(RemoteException.Reason.INVALID, "Asked for bytes from $offset, got them from $start")
-            }
-            onStart(start)
-            val channel = response.bodyAsChannel()
-            val buffer = ByteArray(DOWNLOAD_BUFFER)
-            while (true) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read < 0) break
-                if (read > 0) onBytes(buffer, read)
-            }
-            true
-        }
+        http.client.prepareGet(http.url(path)) { fileRequest(offset) }.execute { it.receiveFile(offset, onStart, onBytes) }
     }
 
     // The parameter is not called "build": inside the request block that name is HttpRequestBuilder.build().
@@ -202,36 +192,7 @@ class FoodApi(
         else -> RequestLog.Outcome.FAILED
     }
 
-    /** Turns everything that can go wrong with a request into a [RemoteException]. */
-    private suspend fun <T> guarded(block: suspend () -> T): T = try {
-        block()
-    } catch (e: RemoteException) {
-        throw e
-    } catch (e: StorageException) {
-        throw e
-    } catch (e: OfflineOnlyException) {
-        throw RemoteException(RemoteException.Reason.OFFLINE_ONLY, "Offline-only mode", e)
-    } catch (e: UpdateRequiredException) {
-        throw RemoteException(RemoteException.Reason.UPDATE_REQUIRED, "The app needs an update", e)
-    } catch (e: CancellationException) {
-        // The caller was cancelled (a newer search, the screen was left): pass it on. Anything else that arrives
-        // as a cancellation is a request that did not finish.
-        currentCoroutineContext().ensureActive()
-        throw RemoteException(RemoteException.Reason.UNREACHABLE, "The request was cancelled", e)
-    } catch (e: Exception) {
-        throw RemoteException(RemoteException.Reason.UNREACHABLE, "The server is not reachable", e)
-    }
-
-    private fun <T> decode(serializer: DeserializationStrategy<T>, body: String): T = try {
-        json.decodeFromString(serializer, body)
-    } catch (e: SerializationException) {
-        throw RemoteException(RemoteException.Reason.INVALID, "The server's answer is not valid", e)
-    } catch (e: IllegalArgumentException) {
-        throw RemoteException(RemoteException.Reason.INVALID, "The server's answer is not valid", e)
-    }
-
-    private fun rejected(status: HttpStatusCode) =
-        RemoteException(RemoteException.Reason.REJECTED, "The server answered HTTP ${status.value}")
+    private fun <T> decode(serializer: DeserializationStrategy<T>, body: String): T = decodeAnswer(json, serializer, body)
 
     companion object {
         const val BASE = "/api/app/v1"
@@ -242,11 +203,82 @@ class FoodApi(
         const val MAX_LIMIT = 50
 
         private const val REASON_LIVE_LOOKUP_UNAVAILABLE = "live_lookup_unavailable"
-        private const val DOWNLOAD_BUFFER = 64 * 1024
-        private const val DOWNLOAD_SOCKET_TIMEOUT_MS = 30_000L
 
         /** The first byte of `Content-Range: bytes 1000-1999/2000`. */
         internal fun contentRangeStart(header: String?): Long? =
             header?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull()
     }
+}
+
+private const val DOWNLOAD_BUFFER = 64 * 1024
+private const val DOWNLOAD_SOCKET_TIMEOUT_MS = 30_000L
+
+/** Turns everything that can go wrong with a request into a [RemoteException]. */
+internal suspend fun <T> guarded(block: suspend () -> T): T = try {
+    block()
+} catch (e: RemoteException) {
+    throw e
+} catch (e: StorageException) {
+    throw e
+} catch (e: OfflineOnlyException) {
+    throw RemoteException(RemoteException.Reason.OFFLINE_ONLY, "Offline-only mode", e)
+} catch (e: UpdateRequiredException) {
+    throw RemoteException(RemoteException.Reason.UPDATE_REQUIRED, "The app needs an update", e)
+} catch (e: CancellationException) {
+    // The caller was cancelled (a newer search, the screen was left): pass it on. Anything else that arrives
+    // as a cancellation is a request that did not finish.
+    currentCoroutineContext().ensureActive()
+    throw RemoteException(RemoteException.Reason.UNREACHABLE, "The request was cancelled", e)
+} catch (e: Exception) {
+    throw RemoteException(RemoteException.Reason.UNREACHABLE, "The server is not reachable", e)
+}
+
+internal fun <T> decodeAnswer(json: Json, serializer: DeserializationStrategy<T>, body: String): T = try {
+    json.decodeFromString(serializer, body)
+} catch (e: SerializationException) {
+    throw RemoteException(RemoteException.Reason.INVALID, "The server's answer is not valid", e)
+} catch (e: IllegalArgumentException) {
+    throw RemoteException(RemoteException.Reason.INVALID, "The server's answer is not valid", e)
+}
+
+internal fun rejected(status: HttpStatusCode) =
+    RemoteException(RemoteException.Reason.REJECTED, "The server answered HTTP ${status.value}", status = status.value)
+
+/** A file download from byte [offset] on: no limit on the whole request, a limit on every wait for data. */
+internal fun HttpRequestBuilder.fileRequest(offset: Long) {
+    if (offset > 0) header(HttpHeaders.Range, "bytes=$offset-")
+    timeout {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MS
+    }
+}
+
+/**
+ * Reads the answer to a [fileRequest] (see [FoodApi.download] for the parameters).
+ *
+ * @return false when the server cannot serve the range
+ */
+internal suspend fun HttpResponse.receiveFile(
+    offset: Long,
+    onStart: suspend (Long) -> Unit,
+    onBytes: suspend (ByteArray, Int) -> Unit,
+): Boolean {
+    val start = when (status) {
+        HttpStatusCode.PartialContent -> FoodApi.contentRangeStart(headers[HttpHeaders.ContentRange]) ?: offset
+        HttpStatusCode.OK -> 0L
+        HttpStatusCode.RequestedRangeNotSatisfiable -> return false
+        else -> throw rejected(status)
+    }
+    if (start != offset && start != 0L) {
+        throw RemoteException(RemoteException.Reason.INVALID, "Asked for bytes from $offset, got them from $start")
+    }
+    onStart(start)
+    val channel = bodyAsChannel()
+    val buffer = ByteArray(DOWNLOAD_BUFFER)
+    while (true) {
+        val read = channel.readAvailable(buffer, 0, buffer.size)
+        if (read < 0) break
+        if (read > 0) onBytes(buffer, read)
+    }
+    return true
 }

@@ -369,6 +369,12 @@ paths:
         and `off_us` (Open Food Facts products; ODbL, a file of its own). `packs` is empty until the
         first refresh has built them. The app downloads a pack when `version` differs from the one it
         has, and checks `sha256` and `size` after the download.
+
+        `signed` is the same list with a signature (Ed25519). An app that checks signatures reads the packs
+        from `signed.manifest` after it has verified `signed.signature` against the public keys it was built
+        with, and takes a file only when its SHA-256 is the one in there. The fields next to `signed` are for
+        the apps from before the signature. `signed` is `null` on a server without a signing key
+        (`APP_PACKS_SIGNING_KEY`): such an app then installs nothing from it.
       parameters:
         - $ref: '#/components/parameters/AppKey'
       responses:
@@ -397,6 +403,10 @@ paths:
                     licenceNotice: USDA FoodData Central data are in the public domain and published under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No permission is needed to use them.
                     attribution: U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov
                     minAppSchemaVersion: 1
+                # Shortened: the real document inside lists the packs above, and this is not a valid signature.
+                signed:
+                  manifest: eyJmb3JtYXQiOjEsImdlbmVyYXRlZEF0IjoiMjAyNi0xMi0xM1QwMzoxMTo0MloiLCJwYWNrcyI6W119
+                  signature: c2lnbmF0dXJlLW9mLTY0LWJ5dGVzLWFzLWJhc2U2NHVybC13aXRob3V0LXBhZGRpbmctZXhhbXBsZS0wMDAwMA
         '401': { $ref: '#/components/responses/AppKeyRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/app/v1/packs/{name}/{version}.sqlite.gz:
@@ -696,6 +706,40 @@ components:
       type: object
       required: [packs]
       properties:
+        generatedAt: { type: string, format: date-time, nullable: true }
+        packs:
+          type: array
+          items: { $ref: '#/components/schemas/PackEntry' }
+        signed:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SignedPackManifest'
+    SignedPackManifest:
+      type: object
+      description: |
+        The pack list with a signature. The same object is the file `manifest.signed.json` next to the copies
+        of the packs in the GitHub release `packs-latest`, so the app checks both sources the same way.
+      required: [manifest, signature]
+      properties:
+        manifest:
+          type: string
+          description: |
+            base64url without padding of a JSON document, a `SignedPackManifestContent`. The signature covers
+            exactly these bytes, and the app reads the packs from them.
+        signature:
+          type: string
+          description: |
+            base64url without padding of the Ed25519 signature (64 bytes) over the ASCII line
+            `nutritrack-pack-manifest-v1` with its line feed, followed by the bytes of `manifest`.
+    SignedPackManifestContent:
+      type: object
+      description: |
+        What is inside `SignedPackManifest.manifest`. Its packs have every field of a `PackEntry` but `path`:
+        where a file is fetched from follows from the host that is asked (this server:
+        `/api/app/v1/packs/{name}/{version}.sqlite.gz`; the release: the asset `{name}-{version}.sqlite.gz`).
+      required: [format, packs]
+      properties:
+        format: { type: integer, description: '1. A document the app of today cannot read gets another number.' }
         generatedAt: { type: string, format: date-time, nullable: true }
         packs:
           type: array

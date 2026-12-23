@@ -133,16 +133,45 @@ internal data class ApiStatus(val minSupportedVersionCode: Int, val latestVersio
     val valid: Boolean get() = minSupportedVersionCode >= 1 && latestVersionCode >= minSupportedVersionCode
 }
 
-/** `GET /packs/manifest`. */
+/**
+ * `GET /packs/manifest`.
+ *
+ * @param signed the same list with a signature. The app installs only what is in there ([com.nutritrack.shared.packs.PackSignature]);
+ *               [packs] beside it is what apps from before the signature read, and is not trusted. Null: a server
+ *               without a signing key.
+ */
 @Serializable
-data class PackManifest(val generatedAt: String? = null, val packs: List<PackEntry> = emptyList()) {
+data class PackManifest(
+    val generatedAt: String? = null,
+    val packs: List<PackEntry> = emptyList(),
+    val signed: SignedPackManifest? = null,
+) {
     fun find(name: String): PackEntry? = packs.firstOrNull { it.name == name }
 }
 
 /**
+ * The pack list with its signature: [PackManifest.signed] of our server, and the file `manifest.signed.json` beside
+ * the copies of the packs in the GitHub release.
+ *
+ * @param manifest  base64url without padding of a JSON document ([SignedPackList]); the signature covers these bytes
+ * @param signature base64url without padding of the Ed25519 signature
+ */
+@Serializable
+data class SignedPackManifest(val manifest: String, val signature: String)
+
+/**
+ * What is inside [SignedPackManifest.manifest]. Its packs have no [PackEntry.path]: where a file is fetched from
+ * follows from the host that is asked.
+ *
+ * @param format 1; a document this app cannot read has another number
+ */
+@Serializable
+data class SignedPackList(val format: Int, val generatedAt: String? = null, val packs: List<PackEntry> = emptyList())
+
+/**
  * One published pack.
  *
- * @param path                download path on our server
+ * @param path                download path on our server; empty in a signed list ([SignedPackList])
  * @param size                bytes of the `.sqlite.gz` file; [sha256] is of that file, lower-case hex
  * @param rowCounts           rows per table the pack fills
  * @param minAppSchemaVersion lowest version of the app's database schema that can read the pack
@@ -151,7 +180,7 @@ data class PackManifest(val generatedAt: String? = null, val packs: List<PackEnt
 data class PackEntry(
     val name: String,
     val version: String,
-    val path: String,
+    val path: String = "",
     val builtAt: String = "",
     val size: Long,
     val uncompressedSize: Long = 0,

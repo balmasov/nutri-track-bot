@@ -286,6 +286,7 @@
     <string name="fooddb_failed_damaged">The downloaded file was damaged. Try again.</string>
     <string name="fooddb_failed_newer_app">This database needs a newer version of the app.</string>
     <string name="fooddb_failed_storage">Couldn’t save the database. Check the free space on this phone.</string>
+    <string name="fooddb_failed_not_verified">This download couldn’t be confirmed as coming from NutriTrack, so it wasn’t used. Try again later.</string>
     <string name="fooddb_action_download">Download</string>
     <string name="fooddb_action_update">Update</string>
     <string name="fooddb_action_retry">Try again</string>
@@ -634,6 +635,9 @@
     <string name="privacy_kind_barcode">Barcode: %1$s</string>
     <string name="privacy_kind_pack_list">List of food databases</string>
     <string name="privacy_kind_pack_file">Food database download: %1$s</string>
+    <string name="privacy_kind_mirror_pack_list">List of food databases, from GitHub</string>
+    <string name="privacy_kind_mirror_pack_file">Food database download from GitHub: %1$s</string>
+    <string name="privacy_pack_mirror">If our server can’t be reached, a food database you download comes from GitHub instead. GitHub then sees your IP address and which database you download.</string>
     <!-- %1$s: time, "14:05"; %2$s: privacy_outcome_* -->
     <string name="privacy_request_line">%1$s · %2$s</string>
     <string name="privacy_outcome_answered">answered</string>

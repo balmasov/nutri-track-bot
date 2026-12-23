@@ -42,7 +42,9 @@ class BundledPackTest {
     private val storage = PackStorage(PackFiles(folder.absolutePath), DriverFactory()::openPack)
 
     /** An app with a server. */
-    private val core = testCore(clock, server.access(folder.absolutePath, DriverFactory()::openPack))
+    private val core = testCore(clock, access())
+
+    private fun access() = server.access(folder.absolutePath, DriverFactory()::openPack, packKeys = listOf(TestPackKeys.server.public))
     private val packs = core.packs
 
     @AfterTest

@@ -116,6 +116,9 @@ class FoodApiTest {
         assertEquals("CC0-1.0", pack.licence)
         assertEquals(1, pack.minAppSchemaVersion)
         assertNull(manifest.find("branded"))
+        // The signed copy of the list comes as it is; PackSignature opens it.
+        assertTrue(assertNotNull(manifest.signed).manifest.startsWith("eyJmb3JtYXQiOjEs"))
+        assertEquals(86, manifest.signed?.signature?.length)
     }
 
     @Test

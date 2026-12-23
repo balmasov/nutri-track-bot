@@ -39,6 +39,7 @@ import com.nutritrack.shared.net.AppStatusCheck
 import com.nutritrack.shared.net.AppStatusStore
 import com.nutritrack.shared.export.DiaryCsvExport
 import com.nutritrack.shared.net.FoodApi
+import com.nutritrack.shared.net.PackMirrorApi
 import com.nutritrack.shared.net.RequestLog
 import com.nutritrack.shared.reminder.ReminderService
 import com.nutritrack.shared.net.ServerAccess
@@ -48,6 +49,7 @@ import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
 import com.nutritrack.shared.packs.PackRemote
+import com.nutritrack.shared.packs.PackSignature
 import com.nutritrack.shared.packs.PackStorage
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeSearchProvider
@@ -148,6 +150,9 @@ class NutriCore(
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null
 
+    /** True when this build downloads packs from the mirror (GitHub) while our server cannot be reached. */
+    val hasPackMirror: Boolean = server?.config?.packMirror != null
+
     /** Our server's page with the privacy policy, for the browser; the app itself does not load it. */
     val privacyPolicyUrl: String? = server?.let { it.config.root + "/privacy" }
 
@@ -164,7 +169,14 @@ class NutriCore(
     val scanLookup = ScanLookup(barcodes, catalog, appState)
     val packs = PackManager(
         database,
-        if (server != null && api != null) PackRemote(api, PackFiles(server.packDirectory), server.openPack) else null,
+        if (server != null && api != null && http != null) {
+            PackRemote(
+                api, PackFiles(server.packDirectory), server.openPack,
+                mirror = PackMirrorApi(http, requestLog).takeIf { it.available }, signature = PackSignature(server.packKeys),
+            )
+        } else {
+            null
+        },
         clock, offlineOnly, energyDenseKcal, local = packStorage,
     )
 

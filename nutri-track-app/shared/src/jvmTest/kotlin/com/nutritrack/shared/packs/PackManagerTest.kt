@@ -1,5 +1,6 @@
 package com.nutritrack.shared.packs
 
+import app.cash.sqldelight.db.SqlDriver
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.barcode.BarcodeLookupService
@@ -53,7 +54,14 @@ class PackManagerTest {
     private val work: File = Files.createTempDirectory("nutritrack-fixtures").toFile()
     private val clock = MutableClock()
     private val server = FakeServer()
-    private val core = testCore(clock, server.access(folder.absolutePath, DriverFactory()::openPack))
+    private val core = testCore(clock, access())
+
+    /** The app's access to the fake server; its pack lists are signed with the key of the tests. */
+    private fun access(openPack: (String) -> SqlDriver = DriverFactory()::openPack) =
+        server.access(folder.absolutePath, openPack, packKeys = listOf(TestPackKeys.server.public))
+
+    /** The name a download of [pack] has in the phone's folder: version and the start of the file's checksum. */
+    private fun archiveName(pack: PackFixture) = "${pack.kind.id}-${pack.entry.version}-${pack.entry.sha256.take(12)}.sqlite.gz"
     private val packs = core.packs
     private val q get() = core.database.foodQueries
 
@@ -203,13 +211,13 @@ class PackManagerTest {
         inFile.close()
         assertEquals(mapOf(1L to 1L, 2L to 0L, 3L to 1L, 4L to 1L, 5L to 0L, 6L to 0L), flags)
 
-        val strict = NutriCore(core.database, server.access(folder.absolutePath, DriverFactory()::openPack), clock, energyDenseKcal = 400.0)
+        val strict = NutriCore(core.database, access(), clock, energyDenseKcal = 400.0)
         assertEquals(PackOutcome.INSTALLED, strict.packs.install(PackKind.GENERIC))
         // On the phone only oil (884 kcal) is above this app's 400.
         assertEquals(listOf(4L), (1L..6L).filter { core.foods.findById(it)!!.energyDense })
 
         // An update of foods that are already here recomputes the flag too, and with the configured threshold.
-        val lenient = NutriCore(core.database, server.access(folder.absolutePath, DriverFactory()::openPack), clock, energyDenseKcal = 350.0)
+        val lenient = NutriCore(core.database, access(), clock, energyDenseKcal = 350.0)
         publish(genericV2())
         assertEquals(PackOutcome.INSTALLED, lenient.packs.install(PackKind.GENERIC))
         assertTrue(lenient.foods.findById(1)!!.energyDense) // 366 kcal, updated in place
@@ -354,20 +362,21 @@ class PackManagerTest {
 
     @Test
     fun anInstallThatIsStoppedWhileImportingKeepsTheDownloadedFile() = runTest {
-        publish(genericV1())
+        val pack = genericV1()
+        publish(pack)
         // The system ends the background work (or the user cancels) when the import is about to begin.
         var stop: (() -> Unit)? = null
         val openPack = { path: String ->
             stop?.invoke()
             DriverFactory().openPack(path)
         }
-        val stoppable = testCore(clock, server.access(folder.absolutePath, openPack))
+        val stoppable = testCore(clock, access(openPack))
         val job = launch { stoppable.packs.install(PackKind.GENERIC) }
         stop = { job.cancel() }
         job.join()
 
         assertTrue(job.isCancelled)
-        assertEquals(listOf("generic-2026-12-13.1.sqlite.gz"), filesLeft()) // the archive stays, the unpacked file is gone
+        assertEquals(listOf(archiveName(pack)), filesLeft()) // the archive stays, the unpacked file is gone
         assertEquals(0, stoppable.database.foodQueries.countFoodsOfSources(PackKind.GENERIC.sources).executeAsOne())
         assertEquals(PackActivity.Idle, stoppable.packs.state.value.of(PackKind.GENERIC).activity)
 
@@ -481,7 +490,7 @@ class PackManagerTest {
         assertEquals(PackOutcome.FAILED, packs.install(PackKind.GENERIC))
         assertEquals(emptyList(), filesLeft().filter { it.endsWith(".sqlite") })
 
-        server.manifest = """{"packs":[]}"""
+        server.manifest = PackFixture.manifest()
         assertEquals(PackOutcome.FAILED, packs.install(PackKind.GENERIC))
         assertEquals(PackActivity.Failed(PackFailure.NOT_PUBLISHED), state().activity)
     }
@@ -491,7 +500,7 @@ class PackManagerTest {
         val pack = genericV1()
         publish(pack)
         assertTrue(pack.bytes.size > 2000, "the fixture is ${pack.bytes.size} bytes")
-        val archive = File(folder, "generic-2026-12-13.1.sqlite.gz")
+        val archive = File(folder, archiveName(pack))
 
         server.cutDownloadsAfter = 1000
         assertEquals(PackOutcome.UNREACHABLE, packs.install(PackKind.GENERIC))
@@ -526,15 +535,17 @@ class PackManagerTest {
 
     @Test
     fun leftOversOfAnotherVersionAreNotContinued() = runTest {
-        publish(genericV1())
+        val first = genericV1()
+        val second = genericV2()
+        publish(first)
         server.cutDownloadsAfter = 800
         packs.install(PackKind.GENERIC)
-        assertTrue(File(folder, "generic-2026-12-13.1.sqlite.gz").exists())
+        assertTrue(File(folder, archiveName(first)).exists())
         // A file that is longer than the manifest's is not a part of it either.
-        File(folder, "generic-2026-12-20.1.sqlite.gz").writeBytes(ByteArray(500_000))
+        File(folder, archiveName(second)).writeBytes(ByteArray(500_000))
 
         server.cutDownloadsAfter = null
-        publish(genericV2())
+        publish(second)
         assertEquals(PackOutcome.INSTALLED, packs.install(PackKind.GENERIC))
         assertNull(server.seen.last().headers[HttpHeaders.Range]) // from the first byte
         assertEquals("2026-12-20.1", state().installed?.version)
@@ -686,7 +697,7 @@ class PackManagerTest {
 
         // The app starts again: another manager over the same database, and the server is away.
         server.down = true
-        val restarted = NutriCore(core.database, server.access(folder.absolutePath, DriverFactory()::openPack), clock).packs
+        val restarted = NutriCore(core.database, access(), clock).packs
         assertEquals(PacksState.EMPTY, restarted.state.value)
         val state = restarted.refresh()
         assertEquals(listOf(true, false, true), state.packs.map { it.wifiOnly })
@@ -743,7 +754,7 @@ class PackManagerTest {
             seen["import"] = own!!.state.value.changingFoods // the pack is opened: the import begins
             DriverFactory().openPack(path)
         }
-        val manager = testCore(clock, server.access(folder.absolutePath, openPack)).packs
+        val manager = testCore(clock, access(openPack)).packs
         own = manager
         server.onRequest[pack.entry.path] = { seen["download"] = manager.state.value.changingFoods }
 

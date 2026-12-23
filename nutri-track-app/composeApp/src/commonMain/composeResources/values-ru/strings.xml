@@ -291,6 +291,7 @@
     <string name="fooddb_failed_damaged">Скачанный файл повреждён. Повторите загрузку.</string>
     <string name="fooddb_failed_newer_app">Для этой базы нужна более новая версия приложения.</string>
     <string name="fooddb_failed_storage">Не удалось сохранить базу. Проверьте свободное место на телефоне.</string>
+    <string name="fooddb_failed_not_verified">Не удалось подтвердить, что эта загрузка от NutriTrack, поэтому она не использована. Попробуйте позже.</string>
     <string name="fooddb_action_download">Скачать</string>
     <string name="fooddb_action_update">Обновить</string>
     <string name="fooddb_action_retry">Повторить</string>
@@ -610,6 +611,9 @@
     <string name="privacy_kind_barcode">Штрихкод: %1$s</string>
     <string name="privacy_kind_pack_list">Список баз продуктов</string>
     <string name="privacy_kind_pack_file">Загрузка базы продуктов: %1$s</string>
+    <string name="privacy_kind_mirror_pack_list">Список баз продуктов, с GitHub</string>
+    <string name="privacy_kind_mirror_pack_file">Загрузка базы продуктов с GitHub: %1$s</string>
+    <string name="privacy_pack_mirror">Если наш сервер недоступен, база продуктов, которую вы скачиваете, загружается с GitHub. Тогда GitHub видит ваш IP-адрес и то, какую базу вы скачиваете.</string>
     <string name="privacy_request_line">%1$s · %2$s</string>
     <string name="privacy_outcome_answered">ответ получен</string>
     <string name="privacy_outcome_not_found">не найдено</string>

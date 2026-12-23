@@ -8,8 +8,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * The activity log of Privacy (UX foundation 3.12, 6): every request the app sent to our server since it was
- * started, newest first, with what it carried (the search text, the barcode, a food number, a pack name).
+ * The activity log of Privacy (UX foundation 3.12, 6): every request the app sent since it was started, to our
+ * server or to another host, newest first, with what it carried (the search text, the barcode, a food number, a
+ * pack name).
  *
  * **Kept in memory only.** Nothing is written to the database or a file, so a search text lives exactly as long as
  * the log can show it: until the app is closed, or the user clears the log. At most [CAPACITY] requests are kept.
@@ -18,6 +19,9 @@ import kotlin.time.Instant
 class RequestLog(private val clock: Clock = Clock.System) {
     enum class Kind {
         SEARCH, FOOD, BARCODE, PACK_LIST, PACK_FILE,
+
+        /** The pack list and a pack file from the mirror (GitHub), when our server could not be reached. */
+        MIRROR_PACK_LIST, MIRROR_PACK_FILE,
 
         /** Which app versions the server supports; it carries nothing. */
         STATUS,
