@@ -787,8 +787,7 @@ server).
   `PrivacyStateTest`.
 
 The UX foundation had moved the activity log to P3 (Revision 2); it is built here because stage 3 asked for it.
-The 3.12 sketch also links the privacy policy and the source code; those links are not on the screen, because
-there is no published address for either yet.
+The policy and the source code are linked from here and from About ([Licences and the privacy policy](#licences-and-the-privacy-policy)).
 
 ### Manual check (emulator, 2026-12-13)
 
@@ -801,6 +800,28 @@ name "Поиск в интернете", now "Поиск онлайн" as in Foo
    row "Выключен", the More row "Ничего не покидает телефон". Searching "milk" adds nothing to the log.
 3. Clear empties the log ("С момента запуска запросов не было.").
 4. EN at 200 %: an unknown barcode reads "Barcode: 4006381333948 · 9:19 PM · not found"; nothing is cut off.
+
+## Licences and the privacy policy
+
+More → About → **Open-source licences** lists the food data with the attribution each source asks for (USDA FoodData
+Central, Open Food Facts), the Inter font, and every library in the build. A tap shows the full licence.
+
+- The library list is made **in every Android build** from the libraries that are really in it, by the Gradle plugin
+  [AboutLibraries](https://github.com/mikepenz/AboutLibraries) (`res/raw/aboutlibraries.json`). None of the plugin's code
+  is in the app: `licences/LibraryLicences` reads the file, `ui/more/LicencesScreen` shows it.
+- **A new dependency under another licence than Apache-2.0, MIT, BSD or ISC stops the build** (`aboutLibraries` in
+  `androidApp/build.gradle.kts`). Read the licence, then add it to the list or choose another library. The full texts are
+  in `androidApp/licences/licenses/`; a library whose licence has its own copyright line (MIT, BSD) also gets a file in
+  `androidApp/licences/libraries/`.
+- What the plugin can't see is added by hand in `MoreNavigation` (`rememberLicensed`): the font and libsodium, which is
+  inside the crypto bindings as machine code. Their texts are in `composeResources/files/licences/`.
+
+**Privacy policy:** More → About and More → Privacy open our server's page `/privacy?lang=<the app's language>` in the
+browser; the app itself doesn't load it. The text lives on the server
+(`nutri-track-bot/src/main/resources/privacy/`), with copies for reading in [`docs/release/`](docs/release).
+
+**Store texts, forms and screenshots:** [`docs/release/`](docs/release/README.md). `ReleaseTextsTest` checks Google Play's
+length limits and that the policy copies equal the server's texts.
 
 ## Export CSV
 

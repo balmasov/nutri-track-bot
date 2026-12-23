@@ -27,6 +27,8 @@ import com.nutritrack.app.resources.privacy_sync_off
 import com.nutritrack.app.resources.privacy_sync
 import com.nutritrack.app.resources.privacy_coach
 import com.nutritrack.app.resources.more_privacy_coach
+import com.nutritrack.app.resources.about_policy
+import com.nutritrack.app.resources.about_policy_state
 import com.nutritrack.app.resources.about_source
 import com.nutritrack.app.resources.more_privacy_offline
 import com.nutritrack.app.resources.more_privacy_online
@@ -75,6 +77,7 @@ import kotlinx.datetime.toLocalDateTime
  * @param hasServer     the build has a server; without one the online search row is not shown
  * @param backupState   `backupRowState(...)`, e.g. "Automatic · this phone only"
  * @param requests      [RequestLog.requests], newest first
+ * @param policyUrl     our server's page with the privacy policy; null in a build with no server
  * @param coach         coach features' line (`privacyCoachState`); null hides the coach rows (a build with no server)
  */
 data class PrivacyState(
@@ -84,6 +87,7 @@ data class PrivacyState(
     val requests: List<RequestLog.Request>,
     val coach: String? = null,
     val relay: Boolean = false,
+    val policyUrl: String? = null,
 ) {
     companion object {
         fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
@@ -160,6 +164,16 @@ fun PrivacyScreen(
             }
             item {
                 LinkRow(title = stringResource(Res.string.privacy_backup), state = state.backupState, onClick = onBackup)
+            }
+            if (state.policyUrl != null) {
+                item {
+                    val uriHandler = LocalUriHandler.current
+                    LinkRow(
+                        title = stringResource(Res.string.about_policy),
+                        state = stringResource(Res.string.about_policy_state),
+                        onClick = { uriHandler.openUri(state.policyUrl) },
+                    )
+                }
             }
             item {
                 val uriHandler = LocalUriHandler.current

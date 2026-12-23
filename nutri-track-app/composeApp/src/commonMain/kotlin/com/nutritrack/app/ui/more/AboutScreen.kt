@@ -14,9 +14,11 @@ import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.about_crash
 import com.nutritrack.app.resources.about_free
-import com.nutritrack.app.resources.about_licence
-import com.nutritrack.app.resources.about_licence_state
+import com.nutritrack.app.resources.about_licences
+import com.nutritrack.app.resources.about_licences_state
 import com.nutritrack.app.resources.about_not_medical
+import com.nutritrack.app.resources.about_policy
+import com.nutritrack.app.resources.about_policy_state
 import com.nutritrack.app.resources.about_source
 import com.nutritrack.app.resources.about_title
 import com.nutritrack.app.resources.about_version
@@ -30,7 +32,8 @@ import com.nutritrack.app.ui.theme.NutriTheme
 const val SOURCE_CODE_URL = "https://github.com/balmasov/nutri-track-bot"
 
 /**
- * More → About (UX foundation 3.12, 6.6): version, licence, source code, that the app is free, and the
+ * More → About (UX foundation 3.12, 6.6): version, the licences of what is in the app, the privacy policy (our server's page,
+ * opened in the browser), source code, that the app is free, and the
  * "not a medical device" note that Google Play asks health apps to show.
  */
 @Composable
@@ -38,6 +41,8 @@ fun AboutScreen(
     version: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    policyUrl: String? = null,
+    onLicences: () -> Unit = {},
     crashReportState: String? = null,
     onCrashReport: () -> Unit = {},
     debugRows: (@Composable () -> Unit)? = null,
@@ -57,9 +62,19 @@ fun AboutScreen(
             }
             item {
                 ListItem(
-                    headlineContent = { Text(stringResource(Res.string.about_licence)) },
-                    supportingContent = { Text(stringResource(Res.string.about_licence_state)) },
+                    headlineContent = { Text(stringResource(Res.string.about_licences)) },
+                    supportingContent = { Text(stringResource(Res.string.about_licences_state)) },
+                    modifier = Modifier.clickable(onClick = onLicences),
                 )
+            }
+            if (policyUrl != null) {
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.about_policy)) },
+                        supportingContent = { Text(stringResource(Res.string.about_policy_state)) },
+                        modifier = Modifier.clickable { uriHandler.openUri(policyUrl) },
+                    )
+                }
             }
             item {
                 ListItem(

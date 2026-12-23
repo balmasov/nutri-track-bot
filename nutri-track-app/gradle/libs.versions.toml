@@ -18,6 +18,8 @@ zxing-cpp = "3.2.2"
 # Tests only: reads back the QR codes the app draws (QrCodeTest).
 zxing-core = "3.5.3"
 libsodium-bindings = "0.9.6"
+# Build only: lists the libraries of the Android build with their licences (About). None of its code is in the app.
+aboutlibraries = "15.3.0"
 snakeyaml = "2.7"
 # JVM tests only: RealRelayTest builds the relay server and Postgres in Docker (same version as the server).
 testcontainers = "1.21.4"
@@ -89,5 +91,6 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

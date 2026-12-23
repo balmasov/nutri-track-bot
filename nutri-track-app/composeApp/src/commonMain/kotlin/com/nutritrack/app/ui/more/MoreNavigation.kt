@@ -1,9 +1,5 @@
 package com.nutritrack.app.ui.more
 
-import com.nutritrack.app.ui.coach.CoachSettings
-import com.nutritrack.app.ui.coach.coachRowState
-import com.nutritrack.app.ui.coach.coachScreens
-import com.nutritrack.app.ui.coach.privacyCoachState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,8 +13,13 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
+import androidx.navigation.toRoute
+import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
+import com.nutritrack.app.licences.LibraryLicence
+import com.nutritrack.app.licences.LibraryLicences
+import com.nutritrack.app.licences.LicenceText
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.about_crash_state
 import com.nutritrack.app.resources.diary_quick_add_name
@@ -33,6 +34,10 @@ import com.nutritrack.app.ui.backup.BackupController
 import com.nutritrack.app.ui.backup.BackupScreen
 import com.nutritrack.app.ui.backup.backupRowState
 import com.nutritrack.app.ui.backup.rememberBackupFileActions
+import com.nutritrack.app.ui.coach.CoachSettings
+import com.nutritrack.app.ui.coach.coachRowState
+import com.nutritrack.app.ui.coach.coachScreens
+import com.nutritrack.app.ui.coach.privacyCoachState
 import com.nutritrack.app.ui.crash.CrashReportRoute
 import com.nutritrack.app.ui.export.ExportRange
 import com.nutritrack.app.ui.export.ExportScreen
@@ -105,6 +110,14 @@ data object Reminders
 @Serializable
 data object Privacy
 
+/** More → About → Open-source licences. */
+@Serializable
+data object Licences
+
+/** The licence text of one library, by its place in the list ([LICENCE_OF_FONT]: the font). */
+@Serializable
+data class LicenceOf(val library: Int)
+
 /** Every screen of the More tab. */
 fun NavGraphBuilder.moreGraph(navController: NavHostController) {
     navigation<MoreGraph>(startDestination = MoreHome) {
@@ -137,8 +150,16 @@ fun NavGraphBuilder.moreGraph(navController: NavHostController) {
         }
         composable<ExportCsv> { ExportRoute(onBack = { navController.popBackStack() }) }
         composable<About> {
-            AboutRoute(onBack = { navController.popBackStack() }, onCrashReport = { navController.navigate(CrashReportDestination) })
+            AboutRoute(
+                onBack = { navController.popBackStack() },
+                onLicences = { navController.navigate(Licences) },
+                onCrashReport = { navController.navigate(CrashReportDestination) },
+            )
         }
+        composable<Licences> {
+            LicencesRoute(onBack = { navController.popBackStack() }, onOpen = { navController.navigate(LicenceOf(it)) })
+        }
+        composable<LicenceOf> { entry -> LicenceTextRoute(entry.toRoute<LicenceOf>().library, onBack = { navController.popBackStack() }) }
         composable<CrashReportDestination> {
             CrashReportRoute(LocalAppCore.current, onBack = { navController.popBackStack() })
         }
@@ -241,6 +262,7 @@ private fun PrivacyRoute(onBack: () -> Unit, onCoach: () -> Unit, onFoodDatabase
             requests = requests,
             coach = if (app.core.hasServer) privacyCoachState(status) else null,
             relay = status.coachActive || status.coach != null,
+            policyUrl = policyUrl(app),
         ),
         onBack = onBack,
         onFoodDatabases = onFoodDatabases,
@@ -374,7 +396,7 @@ private val ExportRangeSaver = androidx.compose.runtime.saveable.Saver<ExportRan
 
 /** [AboutScreen] with the last crash report's row, when there is one. */
 @Composable
-private fun AboutRoute(onBack: () -> Unit, onCrashReport: () -> Unit) {
+private fun AboutRoute(onBack: () -> Unit, onLicences: () -> Unit, onCrashReport: () -> Unit) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
     val dataVersion by rememberDataVersion()
@@ -388,8 +410,53 @@ private fun AboutRoute(onBack: () -> Unit, onCrashReport: () -> Unit) {
     AboutScreen(
         version = app.appVersion,
         onBack = onBack,
+        policyUrl = policyUrl(app),
+        onLicences = onLicences,
         crashReportState = crashState,
         onCrashReport = onCrashReport,
         debugRows = app.debugTools?.let { tools -> { tools.AboutRows() } },
     )
+}
+
+/** The privacy policy in the app's language (`/privacy?lang=ru`); null in a build with no server. */
+@Composable
+private fun policyUrl(app: AppCore): String? {
+    val lang = stringResource(Res.string.locale_tag)
+    return app.core.privacyPolicyUrl?.let { "$it?lang=$lang" }
+}
+
+private const val LICENCE_OF_FONT = -1
+
+/** The font's licence and the libraries of this build with theirs, read once per screen. */
+private class Licensed(val font: LibraryLicence, val libraries: List<LibraryLicence>)
+
+@Composable
+private fun rememberLicensed(app: AppCore): Licensed? = produceState<Licensed?>(null) {
+    value = withContext(Dispatchers.Default) {
+        suspend fun text(name: String) = Res.readBytes("files/licences/$name.txt").decodeToString()
+        // libsodium is inside the crypto bindings as machine code, so no build tool lists it.
+        val sodium = LibraryLicence("libsodium", "", listOf(LicenceText("ISC License", text("libsodium-isc"))))
+        Licensed(
+            font = LibraryLicence("Inter", "", listOf(LicenceText("SIL Open Font License 1.1", text("inter-ofl")))),
+            libraries = (app.libraryLicences()?.let(LibraryLicences::parse).orEmpty() + sodium)
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+        )
+    }
+}.value
+
+@Composable
+private fun LicencesRoute(onBack: () -> Unit, onOpen: (Int) -> Unit) {
+    val licensed = rememberLicensed(LocalAppCore.current) ?: return
+    LicencesScreen(
+        font = licensed.font,
+        libraries = licensed.libraries,
+        onBack = onBack,
+        onOpen = { onOpen(if (it === licensed.font) LICENCE_OF_FONT else licensed.libraries.indexOf(it)) },
+    )
+}
+
+@Composable
+private fun LicenceTextRoute(library: Int, onBack: () -> Unit) {
+    val licensed = rememberLicensed(LocalAppCore.current) ?: return
+    LicenceTextScreen(if (library == LICENCE_OF_FONT) licensed.font else licensed.libraries.getOrNull(library) ?: return, onBack)
 }

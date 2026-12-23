@@ -201,8 +201,6 @@
     <string name="more_about_state">Version %1$s · free and open source</string>
     <string name="about_title">About</string>
     <string name="about_version">Version</string>
-    <string name="about_licence">Licence</string>
-    <string name="about_licence_state">Open source; the licence will be published with the first release</string>
     <string name="about_source">Source code</string>
     <string name="about_free">Everything in the app is free. There is no account and no subscription.</string>
     <string name="about_not_medical">NutriTrack is not a medical device. It does not diagnose, treat or give medical advice. For advice about your diet, talk to a doctor or a registered dietitian.</string>
@@ -1084,4 +1082,16 @@
     <string name="update_dismiss">Hide this line</string>
     <string name="notice_maintenance">Maintenance on the NutriTrack server: online search and sharing may not work for a while. Everything on this phone keeps working.</string>
     <string name="privacy_kind_status">Which app versions the server supports</string>
+    <!-- S5-01: open-source licences and the privacy policy -->
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_state">Food data, font and libraries in this app</string>
+    <string name="about_policy">Privacy policy</string>
+    <string name="about_policy_state">Opens in your browser</string>
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_data">Food data</string>
+    <string name="licences_data_usda">U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov. Public domain (CC0 1.0).</string>
+    <string name="licences_data_off">Contains information from Open Food Facts (openfoodfacts.org), © Open Food Facts contributors, made available under the Open Database License (ODbL) 1.0. The contents are under the Database Contents License (DbCL) 1.0.</string>
+    <string name="licences_font">Font</string>
+    <string name="licences_libraries">Libraries</string>
+    <string name="licences_no_text">The publisher of this library gives only the name of its licence.</string>
 </resources>

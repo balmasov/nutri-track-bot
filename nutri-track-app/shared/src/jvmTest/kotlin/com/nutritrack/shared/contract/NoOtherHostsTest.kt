@@ -190,6 +190,10 @@ class NoOtherHostsTest {
                 Regex("""ui/more/AppStatusCards\.kt$"""), Regex("""https://play\.google\.com/store/apps/details\?id=com\.nutritrack\.app"""),
                 "the app's store page, for a required or new version: handed to the system when the user taps it",
             ),
+            Allowed(
+                Regex("""composeResources/files/licences/\S+\.txt$"""), Regex("""https?://\S+"""),
+                "addresses inside licence texts, which the app shows as plain text",
+            ),
         )
     }
 }

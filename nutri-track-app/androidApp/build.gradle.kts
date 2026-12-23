@@ -3,6 +3,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.aboutlibraries.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -159,6 +160,21 @@ tasks.register("checkReleaseAddressRule") {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// About → Open-source licences: res/raw/aboutlibraries.json, made in every build from the libraries that are really in
+// it. A library under a licence that is not on this list stops the build, so that somebody looks at it first.
+aboutLibraries {
+    offlineMode = true
+    // The licence texts; the libraries with a copyright line of their own have a file in licences/libraries.
+    collect { configPath = file("licences") }
+    library { requireLicense = true }
+    license {
+        allowedLicenses.addAll("Apache-2.0", "MIT", "BSD-3-Clause", "ISC")
+        // JNA is offered under Apache 2.0 or the LGPL; we take Apache 2.0.
+        allowedLicensesMap.put("LGPL-2.1-or-later", listOf("net.java.dev.jna:jna"))
+        strictMode = com.mikepenz.aboutlibraries.plugin.StrictMode.FAIL
     }
 }
 

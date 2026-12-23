@@ -200,8 +200,6 @@
     <string name="more_about_state">Версия %1$s · бесплатно, открытый код</string>
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия</string>
-    <string name="about_licence">Лицензия</string>
-    <string name="about_licence_state">Открытый код; лицензия будет опубликована с первым выпуском</string>
     <string name="about_source">Исходный код</string>
     <string name="about_free">Всё в приложении бесплатно. Без аккаунта и без подписки.</string>
     <string name="about_not_medical">NutriTrack не является медицинским изделием. Приложение не ставит диагнозы, не лечит и не даёт медицинских советов. По вопросам питания обратитесь к врачу или диетологу.</string>
@@ -1054,4 +1052,16 @@
     <string name="update_dismiss">Скрыть эту строку</string>
     <string name="notice_maintenance">На сервере NutriTrack идут технические работы: онлайн-поиск и обмен могут временно не работать. Всё, что есть на этом телефоне, работает как раньше.</string>
     <string name="privacy_kind_status">Какие версии приложения поддерживает сервер</string>
+    <!-- S5-01: open-source licences and the privacy policy -->
+    <string name="about_licences">Лицензии открытого ПО</string>
+    <string name="about_licences_state">Данные о продуктах, шрифт и библиотеки приложения</string>
+    <string name="about_policy">Политика конфиденциальности</string>
+    <string name="about_policy_state">Откроется в браузере</string>
+    <string name="licences_title">Лицензии открытого ПО</string>
+    <string name="licences_data">Данные о продуктах</string>
+    <string name="licences_data_usda">U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov. Общественное достояние (CC0 1.0).</string>
+    <string name="licences_data_off">Содержит данные Open Food Facts (openfoodfacts.org), © участники Open Food Facts, доступные по лицензии Open Database License (ODbL) 1.0. Содержимое базы — по лицензии Database Contents License (DbCL) 1.0.</string>
+    <string name="licences_font">Шрифт</string>
+    <string name="licences_libraries">Библиотеки</string>
+    <string name="licences_no_text">Издатель этой библиотеки указывает только название лицензии.</string>
 </resources>
