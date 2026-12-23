@@ -1,22 +1,14 @@
 package com.nutritrack.app.core
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.runtime.Composable
 
 /**
  * Settings for testing the app, in a debug build only: the platform passes them to [AppCore] in a debug build and
- * null in a release one, so a release build has no way to switch them on.
- *
- * [padTexts]: every text in brackets and at a translation's length ([com.nutritrack.app.ui.text.PseudoLength]), to
- * check layouts for long languages without switching the language. [store] keeps the choice across restarts.
+ * null in a release one. What implements this ([com.nutritrack.app.ui.text.PadTexts]) is named only by the debug
+ * source set of `androidApp`, so R8 leaves it out of a release build (`tools/check_release.py` checks it).
  */
-class DebugTools(padTexts: Boolean = false, private val store: (padTexts: Boolean) -> Unit = {}) {
-    private val _padTexts = MutableStateFlow(padTexts)
-    val padTexts: StateFlow<Boolean> = _padTexts.asStateFlow()
-
-    fun setPadTexts(on: Boolean) {
-        _padTexts.value = on
-        store(on)
-    }
+interface DebugTools {
+    /** The settings' rows in More → About. */
+    @Composable
+    fun AboutRows()
 }

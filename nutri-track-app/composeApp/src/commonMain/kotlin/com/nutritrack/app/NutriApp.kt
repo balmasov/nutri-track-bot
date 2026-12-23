@@ -15,7 +15,6 @@ import com.nutritrack.app.ui.backup.AutomaticBackupEffect
 import com.nutritrack.app.ui.crash.CrashOffer
 import com.nutritrack.app.ui.navigation.NutriAppShell
 import com.nutritrack.app.ui.onboarding.FirstRunGate
-import com.nutritrack.app.ui.text.PseudoLength
 import com.nutritrack.app.ui.theme.AppearanceSettings
 import com.nutritrack.app.ui.theme.NutriTheme
 import kotlin.time.Duration.Companion.minutes
@@ -58,9 +57,6 @@ fun NutriApp(
             }
         }
     }
-    val padTexts = core.debugTools?.padTexts?.collectAsState()?.value ?: false
-    // Set before the texts below are read, so the first frame already has them padded.
-    if (PseudoLength.enabled != padTexts) PseudoLength.enabled = padTexts
     CompositionLocalProvider(LocalAppCore provides core, LocalNutriCore provides core.core) {
         AutomaticBackupEffect(core.backup)
         NutriTheme(appearance ?: stored ?: AppearanceSettings()) {
