@@ -11,6 +11,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.zip.GZIPOutputStream
+import kotlin.time.Instant
 
 /**
  * A pack file for tests, built **with the app's own schema** (`NutriDatabase.Schema`), so it has exactly the tables
@@ -23,6 +24,7 @@ class PackFixture(
     private val minAppSchemaVersion: Int = 1,
     private val nameInFile: String = kind.id,
     private val versionInFile: String = version,
+    private val builtAt: Long = BUILT_AT,
 ) {
     /** The gzipped file as the server publishes it. */
     lateinit var bytes: ByteArray
@@ -43,7 +45,7 @@ class PackFixture(
         driver.execute(null, "INSERT INTO pack_meta VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 10) {
             bindString(0, nameInFile)
             bindString(1, versionInFile)
-            bindLong(2, BUILT_AT)
+            bindLong(2, builtAt)
             bindString(3, """{"fdc_sr_legacy":"FoodData_Central_sr_legacy_food_csv_2018-04.zip"}""")
             bindString(4, countsJson)
             bindString(5, if (kind == PackKind.OFF_US) "ODbL-1.0" else "CC0-1.0")
@@ -59,7 +61,7 @@ class PackFixture(
         bytes = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(plain) } }.toByteArray()
         entry = PackEntry(
             name = kind.id, version = version, path = "/api/app/v1/packs/${kind.id}/$version.sqlite.gz",
-            builtAt = "2026-12-13T03:11:40Z", size = bytes.size.toLong(), uncompressedSize = plain.size.toLong(),
+            builtAt = Instant.fromEpochMilliseconds(builtAt).toString(), size = bytes.size.toLong(), uncompressedSize = plain.size.toLong(),
             sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
             rowCounts = counts, sourceReleases = mapOf("fdc_sr_legacy" to "FoodData_Central_sr_legacy_food_csv_2018-04.zip"),
             licence = if (kind == PackKind.OFF_US) "ODbL-1.0" else "CC0-1.0", licenceUrl = "licence-url-of-${kind.id}",
@@ -67,6 +69,10 @@ class PackFixture(
         )
         return this
     }
+
+    /** This pack as one that comes inside the app: its manifest entry as the description, its file as it is. */
+    fun bundled(read: suspend () -> ByteArray = { bytes }): BundledPack =
+        BundledPack.of(json.encodeToString(PackEntry.serializer(), entry), read)
 
     class Content(val db: NutriDatabase, val foods: ReferenceDataWriter)
 

@@ -182,7 +182,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
 | `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode, nothing when the server needs a newer app), the client of the app food API (`FoodApi`) and the supported app versions (`AppStatusStore`, `AppStatusCheck`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
-| `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
+| `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs; the basic pack that comes inside the app (`installBundled`) |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
 | `goals` | (app only) | One daily goal: kcal and macros in grams or percent (the other form derived, "adds up to" kcal); `DaySummary`/`GoalProgress` for the diary bars (neutral over-goal geometry, "at least" when values are missing, lite = kcal + protein) |
 | `report` | `report` (`WeeklyAggregator`) | The week: day totals or nothing for an empty day, averages over the days with entries, the kcal goal for the chart line, week start for any first day |
@@ -250,7 +250,8 @@ is `backupRowState(backup.state)`.
 
 ## Food data: our server, offline packs, offline-only mode
 
-A clean install has no food database. The foods come from our server (the bot's PostgreSQL with USDA FDC and Open
+A clean install has the basic foods (13 653 USDA foods, "The pack inside the app" below), so search works at the
+first start with no network. Everything else comes from our server (the bot's PostgreSQL with USDA FDC and Open
 Food Facts, see the root README "App API"), in two ways, and the user chooses in **More → Food databases**:
 
 | Mode (`AppState.foodMode`) | Search and barcodes | Network |
@@ -313,6 +314,39 @@ delete the files. The import is **one transaction of the app's database**: rows 
 pack's sources that the pack no longer has become `active = 0` (nothing is deleted, the diary and recipes may refer
 to them), child rows of the pack's foods are rewritten. Any failure rolls the whole import back and leaves the
 previous data as it was. Deleting a pack deletes its foods that nothing refers to and deactivates the rest.
+
+### The pack inside the app
+
+The basic pack (`generic`) comes inside the app, in `composeApp/src/commonMain/composeResources/files/packs`:
+`generic.sqlite.gz` is the file a server published, byte for byte, and `generic.json` is its entry of that manifest.
+At start `AppCore` hands them to `PackManager.installBundled` (`core/BundledPacks`), which checks the file against
+the entry (size, SHA-256) and imports it with the steps of a downloaded pack. No request is made: it works in
+offline-only mode and in a build without a server address.
+
+- **Once per version.** `bundled_pack` (schema 15) records the version this phone has dealt with. A new install
+  imports the pack; an app update imports its pack only when that is newer (by build time) than the basic pack on
+  the phone, so a newer downloaded pack is never replaced by an older one.
+- **A deleted pack stays deleted.** After "Delete" in Food databases the pack is not put back at the next start, nor
+  by an app update. "Download" on that screen brings it back from the server.
+- **Updates are the ordinary ones.** In Food databases the pack shows its version like a downloaded one; when the
+  server has a newer version the screen says so and "Update" replaces the pack.
+- **A failed import** (no space, for example) leaves the foods as they were, shows on the Food databases screen and
+  is tried again at the next start.
+
+The file is 2.2 MB (13 653 foods, 36 673 portions, 1 936 RU/EN names, 46 183 brand words) and the APK grows by that
+much: the release APK went from 12.69 MB to 14.89 MB. The import takes about 5 seconds on a JVM and the banner of
+"Known limit" below shows meanwhile.
+
+To replace the pack with a newer one, from a server's pack folder or from a manifest and a file:
+
+```sh
+python3 tools/update_bundled_pack.py --packs-dir <APP_PACKS_DIR>
+python3 tools/update_bundled_pack.py --manifest manifest.json --file generic-2026-12-27.1.sqlite.gz
+```
+
+The tool refuses a file that does not fit its manifest entry or is larger than 4 MB. `BundledPackFileTest` then
+installs the committed file with this version of the app and searches it in English and in Russian, so a pack this
+app cannot read fails in CI, not on a phone.
 
 What is kept and what is not:
 

@@ -13,6 +13,7 @@ import com.nutritrack.app.ui.backup.BackupController
 import com.nutritrack.app.ui.onboarding.FirstRunController
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.backup.AutomaticBackup
+import com.nutritrack.shared.packs.BundledPack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,7 @@ import kotlinx.coroutines.withContext
  *
  * The only network use of the app goes through [core] (`NutriCore.foodSearch`, `cacheFood`, `packs`), which talks
  * to our server and to nothing else, and to nothing at all in offline-only mode. UI code opens no connections.
+ * The basic food database comes inside the app and is installed at start ([BundledPacks]), with no network.
  */
 class AppCore(
     val core: NutriCore,
@@ -50,6 +52,8 @@ class AppCore(
     val appVersion: String = "",
     /** The licence plugin's list of the libraries in this build, for About ([LibraryLicences]); null: none was made. */
     val libraryLicences: () -> String? = { null },
+    /** The food database that comes inside the app ([BundledPacks]); null: this app has none (tests, the demo data). */
+    bundledPack: suspend () -> BundledPack? = { null },
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -164,6 +168,9 @@ class AppCore(
             }
             // The installed packs and the remembered manifest, for the More row and the Food databases screen.
             runCatching { io { packs.refresh() } }
+            // The basic foods that come inside the app: on a new phone, and after an app update with a newer pack.
+            // After the restore above, so that it meets the foods a backup brought. No network is used.
+            runCatching { bundledPack()?.let { pack -> if (core.packs.installBundled(pack)) changed() } }
         }
     }
 

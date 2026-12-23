@@ -48,6 +48,7 @@ import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
 import com.nutritrack.shared.packs.PackRemote
+import com.nutritrack.shared.packs.PackStorage
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeSearchProvider
 import com.nutritrack.shared.recipe.RecipeService
@@ -67,6 +68,8 @@ import kotlin.time.Clock
  * connection.
  *
  * @param server null: a build (or test) without a server; everything works on the phone's own data
+ * @param packStorage the phone's folder for pack files, for the pack that comes inside the app; by default the
+ *   server's ([ServerAccess.packDirectory]), so a build without a server has to give it
  * @param seedVault where the P2 seed is kept (Android: wrapped by the Keystore); never inside the database
  */
 class NutriCore(
@@ -80,6 +83,7 @@ class NutriCore(
     seedVault: SeedVault = MemorySeedVault(),
     /** Where the version check runs beside the food calls ([AppStatusCheck]). */
     backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    packStorage: PackStorage? = server?.let { PackStorage(PackFiles(it.packDirectory), it.openPack) },
 ) {
     val foods = FoodRepository(database)
     val offProducts = OffProductRepository(database, clock)
@@ -161,7 +165,7 @@ class NutriCore(
     val packs = PackManager(
         database,
         if (server != null && api != null) PackRemote(api, PackFiles(server.packDirectory), server.openPack) else null,
-        clock, offlineOnly, energyDenseKcal,
+        clock, offlineOnly, energyDenseKcal, local = packStorage,
     )
 
     /**

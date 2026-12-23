@@ -1,0 +1,6 @@
+-- Schema 14 → 15 (S5-02): the basic pack comes inside the app; the same DDL as Pack.sq.
+CREATE TABLE bundled_pack (
+    name       TEXT PRIMARY KEY,
+    version    TEXT    NOT NULL,
+    handled_at INTEGER NOT NULL
+);

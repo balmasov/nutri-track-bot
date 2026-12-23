@@ -159,7 +159,7 @@ class NoOtherHostsTest {
     }
 
     private companion object {
-        val BINARY = setOf("png", "jpg", "jpeg", "webp", "gif", "ico", "db", "ttf", "otf", "jar", "keystore", "jks")
+        val BINARY = setOf("png", "jpg", "jpeg", "webp", "gif", "ico", "db", "ttf", "otf", "jar", "keystore", "jks", "gz")
 
         val URL = Regex("""https?://[^\s"'<>)\\`]+""")
 
@@ -193,6 +193,12 @@ class NoOtherHostsTest {
             Allowed(
                 Regex("""composeResources/files/licences/\S+\.txt$"""), Regex("""https?://\S+"""),
                 "addresses inside licence texts, which the app shows as plain text",
+            ),
+            Allowed(
+                Regex("""^composeApp/src/commonMain/composeResources/files/packs/generic\.json$"""),
+                Regex("""https://(creativecommons\.org/publicdomain/zero/1\.0/|fdc\.nal\.usda\.gov)"""),
+                "licence and attribution of the basic pack inside the app, as its manifest entry has them: the app does not " +
+                    "read them from there (it shows the ones in the pack file, as plain text)",
             ),
         )
     }

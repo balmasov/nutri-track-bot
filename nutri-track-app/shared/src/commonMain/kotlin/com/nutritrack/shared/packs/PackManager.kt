@@ -45,7 +45,8 @@ class PackRemote(val api: FoodApi, val files: PackFiles, val openPack: (String) 
  * [state] is what the Food databases screen shows. One pack is worked on at a time. In offline-only mode nothing
  * here reaches the network: every request is refused by the HTTP client before it is sent.
  *
- * @param remote        null: this build has no server; the installed packs (none) can still be listed
+ * @param remote        null: this build has no server; the installed packs can still be listed
+ * @param local         the phone's folder for pack files; null: a pack that came inside the app cannot be installed
  * @param offlineOnly   the mode; also checked while a download runs, which stops it
  * @param schemaVersion version of the app's database schema, for the pack's `minAppSchemaVersion`
  * @param dispatcher    where the file and database work runs
@@ -58,6 +59,7 @@ class PackManager(
     energyDenseKcal: Double,
     private val schemaVersion: Long = NutriDatabase.Schema.version,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val local: PackStorage? = remote?.let { PackStorage(it.files, it.openPack) },
 ) {
     private val q get() = db.packQueries
     private val importer = PackImporter(db, clock, energyDenseKcal, schemaVersion)
@@ -182,11 +184,11 @@ class PackManager(
 
                 download(server, kind, entry, archive)
                 activity(kind, PackActivity.Verifying)
-                verify(server.files, entry, archive)
+                verify(server.files, entry.size, entry.sha256, archive)
                 var stopped = false
                 try {
                     unpack(server.files, entry, archive, unpacked)
-                    import(server, kind, entry, unpacked)
+                    import(PackStorage(server.files, server.openPack), kind, entry.size, entry.version, unpacked)
                 } catch (e: CancellationException) {
                     stopped = true
                     throw e
@@ -219,6 +221,64 @@ class PackManager(
                 }
             } catch (e: Exception) {
                 fail(kind, PackFailure.STORAGE)
+            }
+        }
+    }
+
+    /**
+     * Installs a pack that came inside the app ([BundledPack]): on a new phone, and after an app update that brought
+     * a newer pack than the one here. Nothing is sent or received, so it works in offline-only mode and in a build
+     * without a server. From the check of the file on it is the install of a downloaded pack, and the server's next
+     * version replaces it like any other.
+     *
+     * Each version is dealt with once (`bundled_pack`), and a pack the user deleted stays deleted: it is not put
+     * back at the next start, nor by an app update. Food databases still offers to download it.
+     *
+     * Never throws except when the caller is cancelled; a failure is shown in [state], leaves the foods that were
+     * on the phone as they were, and is tried again at the next start.
+     *
+     * @return true when the pack was installed now
+     */
+    suspend fun installBundled(pack: BundledPack): Boolean = withContext(dispatcher) {
+        val place = local ?: return@withContext false
+        val files = place.files
+        val kind = pack.kind
+        working.withLock {
+            val handled = q.bundledPack(kind.id).executeAsOneOrNull()
+            if (handled?.version == pack.version) return@withLock false
+            val installed = q.installedPack(kind.id).executeAsOneOrNull()
+            val deletedByTheUser = handled != null && installed == null
+            val asNew = installed != null &&
+                (installed.version == pack.version || installed.built_at >= pack.builtAt.toEpochMilliseconds())
+            if (deletedByTheUser || asNew) {
+                q.saveBundledPack(kind.id, pack.version, clock.now().toEpochMilliseconds())
+                return@withLock false
+            }
+            // Names no download uses ("<pack>-<version>…"), so neither clears the other's files.
+            val archive = "$BUNDLED${kind.id}$ARCHIVE"
+            val unpacked = "$BUNDLED${kind.id}$UNPACKED"
+            try {
+                activity(kind, PackActivity.Verifying)
+                val bytes = pack.read()
+                storage { files.sink(archive, append = false).use { it.write(bytes) } }
+                verify(files, pack.size, pack.sha256, archive)
+                storage { files.unpack(archive, unpacked) }
+                import(place, kind, pack.size, pack.version, unpacked)
+                q.saveBundledPack(kind.id, pack.version, clock.now().toEpochMilliseconds())
+                refresh()
+                activity(kind, rest(kind))
+                true
+            } catch (e: CancellationException) {
+                activity(kind, rest(kind))
+                throw e
+            } catch (e: PackException) {
+                fail(kind, e.reason)
+                false
+            } catch (e: Exception) {
+                fail(kind, PackFailure.STORAGE)
+                false
+            } finally {
+                runCatching { files.list().filter { it.startsWith("$BUNDLED${kind.id}") }.forEach(files::delete) }
             }
         }
     }
@@ -293,15 +353,16 @@ class PackManager(
         }
     }
 
-    private fun verify(files: PackFiles, entry: PackEntry, archive: String) {
-        val size = files.size(archive)
+    /** @param size and [sha256]: what the file must be, as the manifest (or the app, for a bundled pack) says */
+    private fun verify(files: PackFiles, size: Long, sha256: String, archive: String) {
+        val actual = files.size(archive)
         val damaged = when {
-            size != entry.size -> "its size is $size, the manifest says ${entry.size}"
-            !files.sha256(archive).equals(entry.sha256, ignoreCase = true) -> "its SHA-256 is not the manifest's"
+            actual != size -> "its size is $actual, not $size"
+            !files.sha256(archive).equals(sha256, ignoreCase = true) -> "its SHA-256 is not the expected one"
             else -> return
         }
         files.delete(archive)
-        throw PackException(PackFailure.DAMAGED, "The downloaded pack is damaged: $damaged")
+        throw PackException(PackFailure.DAMAGED, "The pack file is damaged: $damaged")
     }
 
     private fun unpack(files: PackFiles, entry: PackEntry, archive: String, unpacked: String) {
@@ -312,13 +373,13 @@ class PackManager(
         }
     }
 
-    private suspend fun import(server: PackRemote, kind: PackKind, entry: PackEntry, unpacked: String) {
+    private suspend fun import(place: PackStorage, kind: PackKind, size: Long, version: String, unpacked: String) {
         val job = currentCoroutineContext()[Job]
         activity(kind, PackActivity.Installing(0, 0))
-        val pack = server.openPack(server.files.path(unpacked))
+        val pack = place.openPack(place.files.path(unpacked))
         try {
             importer.import(
-                kind, pack, entry.size, entry.version,
+                kind, pack, size, version,
                 onProgress = { rows, total -> activity(kind, PackActivity.Installing(rows, total)) },
                 cancelled = { job?.isActive == false },
             )
@@ -351,5 +412,6 @@ class PackManager(
     private companion object {
         const val ARCHIVE = ".sqlite.gz"
         const val UNPACKED = ".sqlite"
+        const val BUNDLED = "bundled-"
     }
 }

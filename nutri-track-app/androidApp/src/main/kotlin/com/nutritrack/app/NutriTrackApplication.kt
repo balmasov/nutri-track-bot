@@ -3,6 +3,7 @@ package com.nutritrack.app
 import android.app.Application
 import com.nutritrack.app.backup.AndroidBackup
 import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.core.BundledPacks
 import com.nutritrack.app.crash.AndroidCrashLog
 import com.nutritrack.app.p2.AndroidSeedVault
 import com.nutritrack.app.p2.WorkManagerP2Polling
@@ -16,6 +17,8 @@ import com.nutritrack.shared.lite.LiteOfferRule
 import com.nutritrack.shared.net.ServerAccess
 import com.nutritrack.shared.net.ServerConfig
 import com.nutritrack.shared.net.platformHttp
+import com.nutritrack.shared.packs.PackFiles
+import com.nutritrack.shared.packs.PackStorage
 import java.io.File
 
 /**
@@ -44,6 +47,8 @@ class NutriTrackApplication : Application(), AppCoreOwner {
                 BuildConfig.LITE_OFFER_MIN_MISSED_DAYS,
             ),
             seedVault = AndroidSeedVault(noBackupFilesDir),
+            // Also in a build without a server: the pack that comes inside the app is unpacked there.
+            packStorage = PackStorage(PackFiles(packDirectory), drivers::openPack),
         )
         AppCore(
             core,
@@ -56,6 +61,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             WorkManagerP2Polling(this),
             BuildConfig.VERSION_NAME,
             { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
+            BundledPacks::basic,
         )
     }
 
@@ -71,12 +77,14 @@ class NutriTrackApplication : Application(), AppCoreOwner {
                 baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }, BuildConfig.VERSION_CODE,
             ),
             engine = http.engine,
-            // Downloaded pack files are here only until they are imported; the folder is not in Android's backup.
-            packDirectory = File(filesDir, PACKS_DIR).path,
+            packDirectory = packDirectory,
             openPack = drivers::openPack,
             closeConnections = http.closeConnections,
         )
     }
+
+    /** Pack files are here only until they are imported; the folder is not in Android's backup. */
+    private val packDirectory: String get() = File(filesDir, PACKS_DIR).path
 
     private companion object {
         const val PACKS_DIR = "packs"

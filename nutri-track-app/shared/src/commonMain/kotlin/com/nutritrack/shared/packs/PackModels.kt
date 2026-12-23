@@ -1,6 +1,10 @@
 package com.nutritrack.shared.packs
 
+import app.cash.sqldelight.db.SqlDriver
 import com.nutritrack.shared.net.PackEntry
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlin.time.Instant
 
 /**
@@ -26,6 +30,48 @@ enum class PackKind(val id: String, val sources: List<String>, val wifiOnlyByDef
         fun of(id: String): PackKind? = entries.firstOrNull { it.id == id }
     }
 }
+
+/**
+ * A pack that comes inside the app: the basic foods, so that search finds everyday foods right after the app is
+ * installed, with no network. It is the file our server publishes for that pack, unchanged, and it is installed
+ * like a downloaded one ([PackManager.installBundled]).
+ *
+ * @param builtAt when the server built it: the phone keeps a pack it already has unless this one is newer
+ * @param size    bytes of the gzipped file; [sha256] is of that file, lower-case hex
+ * @param read    the gzipped file
+ */
+class BundledPack(
+    val kind: PackKind,
+    val version: String,
+    val builtAt: Instant,
+    val size: Long,
+    val sha256: String,
+    val read: suspend () -> ByteArray,
+) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /**
+         * @param info the pack's entry of the manifest it was published with (the JSON file beside the pack)
+         * @throws IllegalArgumentException when [info] is not such an entry, or names a pack the app does not know
+         */
+        fun of(info: String, read: suspend () -> ByteArray): BundledPack {
+            val entry = try {
+                json.decodeFromString(Info.serializer(), info)
+            } catch (e: SerializationException) {
+                throw IllegalArgumentException("Not the description of a pack", e)
+            }
+            val kind = requireNotNull(PackKind.of(entry.name)) { "Unknown pack ${entry.name}" }
+            return BundledPack(kind, entry.version, Instant.parse(entry.builtAt), entry.size, entry.sha256, read)
+        }
+    }
+
+    @Serializable
+    private class Info(val name: String, val version: String, val builtAt: String, val size: Long, val sha256: String)
+}
+
+/** Where pack files are written, and how an unpacked one is opened for reading: the platform's part of an install. */
+class PackStorage(val files: PackFiles, val openPack: (String) -> SqlDriver)
 
 /** A pack that is on this phone, as recorded when it was imported. */
 data class InstalledPack(
