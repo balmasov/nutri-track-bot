@@ -70,9 +70,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # Next to the checkout, not in it.
-      PACKS_DIR: ${{ github.workspace }}/../packs-out
-      IMPORT_CACHE_DIR: ${{ github.workspace }}/../fdc-cache
+      # Folders of the run, beside the sources. No ".." in them: upload-artifact refuses such a path.
+      PACKS_DIR: ${{ github.workspace }}/packs-out
+      IMPORT_CACHE_DIR: ${{ github.workspace }}/fdc-cache
+    defaults:
+      run:
+        # With pipefail, which the default shell of a step does not have: the refresh is piped into tee, and a
+        # refresh that failed must fail its step.
+        shell: bash
     steps:
       - name: The signing key is there
         if: github.event_name != 'pull_request'
