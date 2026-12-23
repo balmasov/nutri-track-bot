@@ -115,6 +115,32 @@ revision 2 is changed for entry rows (`nutri-track-app/docs/S5-03-NOTES.md` has 
   it is never marked.
 - *Meal menu: "Clear this meal"*, with one Undo for all its entries.
 
+**Owner's decision and implementation notes (S5-03 part 2, 23 Dec 2026).** Day templates: a day kept under a name
+and written into the diary on many days at once. They write entries, not plans: there is no "Ate" button to press
+afterwards (a coach's plans of 3.10 and 3.11 stay as they are).
+
+- *Day menu: "Save day as template"* (3.1): a name (the day's date is offered) and an optional description. The
+  template is a snapshot of the day's entries by meal, with their grams, the weighed state and the values, hand
+  edits included. A day without entries has nothing to save.
+- *Recipes → Templates*, next to Saved meals (2.2, 2.3, 3.5): name, description, number of items, calories; "+"
+  applies; the menu has Apply to days…, Edit template, Name and description, Delete (with Undo, history included).
+- *Edit template* is a day: the four meals, a swipe to the left deletes with Undo, a tap opens the entry sheet of
+  3.1 (amount, I weighed it, Change food, calories and macros by hand, meal), "+ Add to lunch" opens the food
+  search, the meal menu has Quick add and Clear this meal. No Repeat and no "undo logging": nothing was logged.
+- *Apply to days…* is one screen with three ways to say which days: **One day** (a date), **Several days** (a
+  month calendar in which any number of days is tapped; every day is a check box that says its whole date),
+  **By weekday** (any weekdays, from a date, **for a number of weeks** or **until a date**). Below: "If a day
+  already has entries: Add to them (default) | Replace them". Above the button, one line says what will happen
+  before it does: "26 days, 2,100 kcal a day", and how many of the days have entries already. More than 366 days at
+  once is refused with a sentence and the button off; nothing is cut short silently.
+- *After applying:* a snackbar "Applied to 26 days" with one Undo for all of it (the entries carry a batch id;
+  replaced entries come back). The template keeps a history: "Applied to 26 days on Dec 23", the first and last
+  day, how many of those entries are still in the diary, and **Remove these entries**, with Undo. Entries removed
+  that way do not bring back what "Replace them" had taken out: that is what the snackbar's Undo was for.
+- *200 % font:* the three ways wrap one under another, the calendar keeps seven columns, a dialog's description
+  field has a one-word label ("Description") and "Optional" under it, because a long floating label ran into the
+  field above.
+
 ## How to read this document
 
 Every statement that comes from outside is tagged with how well it was checked:
@@ -393,7 +419,7 @@ can be both.
 | Destination | Shown when | Contains |
 |---|---|---|
 | **Diary** | Always | Day view, add food, scanner, the coach's plan for the day (students) |
-| **Recipes** | Always | Recipes, saved meals, my products, cookware, my yields |
+| **Recipes** | Always | Recipes, saved meals, day templates, my products, cookware, my yields |
 | **Report** | Always | Week view, averages against goals, days logged |
 | **Students** | Coach mode on | Student list, plans, templates, invites (groups later, P3) |
 | **More** | Always | Goals, coach and sharing, devices and sync, backup and export, reminders, privacy, settings, about |
@@ -418,12 +444,13 @@ Diary
 │  │  └─ Scanner → amount sheet │ not found → Add from label
 │  ├─ Entry sheet (edit amount, meal, delete, undo, repeat)
 │  ├─ Meal menu (copy from yesterday, copy to…, save as meal)
-│  ├─ Day menu (copy day, go to date)
+│  ├─ Day menu (copy day, save day as template, go to date)
 │  └─ Planned meal (ate as planned, edit, skip)            [student]
 Recipes
 ├─ Recipes list → Recipe (versions, cook again, edit, log portion)
 │  └─ Recipe builder: ingredients → cookware → cooked weight → result
 ├─ Saved meals
+├─ Templates (days kept under a name) → Edit template · Apply to days
 ├─ My products (added from labels)
 ├─ Cookware (name, tare)
 └─ My yields (per food: measured, manual, reference)
@@ -507,7 +534,7 @@ Wireframes are schematic. Numbers in them are examples. Unless tagged, the layou
   swipe to the left deletes the entry, with Undo (see "Gestures" below; S5-03). An entry with values typed by hand
   says "edited" under its name.
 - **Meal menu:** Copy from yesterday · Copy to… · Save as meal · Clear this meal (one Undo for all of it).
-- **Day menu:** Copy day from… · Go to date.
+- **Day menu:** Copy day from… · Save day as template (S5-03 part 2) · Go to date.
 - **Plan items (students):** shown inside each meal, visually distinct from logged entries. "Ate as planned" logs all
   items of that meal in one action with one Undo.
 - **Unfinished recipe:** if a recipe version is in the "cooking" state, a banner sits under the summary: "Borscht is
@@ -727,7 +754,7 @@ Screenshot references:
 **Recipes list**
 
 ```
-│ Recipes   Saved meals   My products   Cookware   My yields │  secondary tabs
+│ Recipes  Saved meals  Templates  My products  Cookware  My yields │  secondary tabs
 │ ⏳ Borscht · cooking since 14:20     [ Enter weight ]       │  unfinished version on top
 │ Chicken soup        62 kcal/100 g · cooked Dec 3           │
 │                     [ Log portion ]  [ Cook again ]        │
@@ -1496,6 +1523,7 @@ NN/g gives an empty state three jobs: say what the status is, teach what goes he
 | Recent / Frequent | "Foods you log will show up here for one-tap repeat." | (search field focused, keyboard up) |
 | Recipes | "Cook a pot once, log portions all week. We do the maths from the pot's weight." | New recipe |
 | Saved meals | "Save a meal from your diary to log it again in one tap." | — |
+| Templates | "A template is a whole day of food that you can put into the diary again, on one day or on many. Open a day in the Diary and choose “Save day as template” in its menu." | — |
 | Cookware | "Add a pot with its empty weight, so you never subtract it yourself." | Add a pot |
 | My yields | "When you weigh a food dry and cooked, your own factor appears here." | — |
 | Report | "Log for a day or two and your week will appear here." | — |
@@ -2084,6 +2112,8 @@ that slows the first run.
 - P1 · Multi-select entries: copy, move, delete, save as meal.
 - P1 · Meals tab in Add food; log a saved meal in one tap.
 - P1 · Saved meals list: log, rename, delete.
+- P1 · Day templates (S5-03 part 2): save a day, edit it like a day, apply to one day, several days, weekdays for
+  N weeks or until a date; add or replace; preview; one Undo; history with "Remove these entries".
 
 **Report (U17) · step 4**
 

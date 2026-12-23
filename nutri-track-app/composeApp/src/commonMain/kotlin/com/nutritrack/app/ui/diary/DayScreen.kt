@@ -113,6 +113,7 @@ import com.nutritrack.app.resources.selection_selected
 import com.nutritrack.app.resources.entry_edited_marker
 import com.nutritrack.app.resources.snackbar_deleted
 import com.nutritrack.app.resources.snackbar_meal_cleared
+import com.nutritrack.app.resources.template_save_day
 import com.nutritrack.app.resources.snackbar_logged
 import com.nutritrack.app.ui.addfood.FoodChooserScreen
 import com.nutritrack.app.ui.addfood.amountText
@@ -134,6 +135,8 @@ import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.format.SpokenUnit
 import com.nutritrack.app.ui.format.spokenQuantity
 import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.templates.TemplateActions
+import com.nutritrack.app.ui.templates.TemplateNameDialog
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
@@ -232,6 +235,7 @@ fun DayScreen(
     val format = LocalFormatters.current
     val currentToday by rememberUpdatedState(today)
     val copy = remember(app, undo, format) { CopyActions(app, undo, format) { currentToday } }
+    val templates = remember(app, undo, format) { TemplateActions(app, undo, format) }
     // Multi-select (UX foundation 3.1): long-press a row, or its "Select" action. Another day starts afresh.
     var selected by remember(date) { mutableStateOf(emptySet<Long>()) }
     var dialog by remember(date) { mutableStateOf<DayDialog?>(null) }
@@ -287,6 +291,12 @@ fun DayScreen(
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.copy_day_from)) },
                                     onClick = { dayMenu = false; dialog = DayDialog.CopyDayFrom },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.template_save_day)) },
+                                    onClick = { dayMenu = false; dialog = DayDialog.SaveTemplate },
+                                    // A day without entries has nothing to keep.
+                                    enabled = data?.entries?.isNotEmpty() == true,
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.go_to_date)) },
@@ -450,6 +460,14 @@ fun DayScreen(
                 onDismiss = close,
             )
         }
+        DayDialog.SaveTemplate -> TemplateNameDialog(
+            title = stringResource(Res.string.template_save_day),
+            // A name to type over: the day it was.
+            initialName = format.dates.dayTitle(date),
+            initialDescription = "",
+            onSave = { name, description -> close(); templates.saveDay(date, name, description) },
+            onDismiss = close,
+        )
         DayDialog.SaveSelection -> MealNameDialog(
             title = stringResource(Res.string.save_meal_title),
             initialName = data?.entries?.firstOrNull { it.id in selected }?.let { stringResource(DiaryTexts.mealName(it.meal)) }.orEmpty(),
@@ -467,6 +485,7 @@ private sealed interface DayDialog {
     data object CopySelection : DayDialog
     data object MoveSelection : DayDialog
     data object SaveSelection : DayDialog
+    data object SaveTemplate : DayDialog
     data class EditPlanned(val meal: Meal) : DayDialog
 }
 
@@ -503,11 +522,32 @@ private val SWIPE_THRESHOLD = 96.dp
 private val FAB_CLEARANCE = 88.dp
 
 /**
+ * What the edit sheet ([EntrySheet]) does with what it edits: an entry of the user's day ([EntryActions]), or an item
+ * of a day template, which is edited in the same sheet.
+ */
+internal interface EntrySheetActions {
+    /** Saves everything the sheet changed in one step, with one Undo. */
+    fun edit(entry: DiaryEntry, edit: DiaryService.EntryEdit, message: String)
+
+    fun delete(entry: DiaryEntry)
+
+    /** It is an entry logged in the user's diary: it can be logged again, and its logging undone for a few minutes. */
+    val logged: Boolean get() = true
+
+    /** It is not saved yet: the sheet adds it (no Delete, and Save says "Add"). */
+    fun isNew(entry: DiaryEntry): Boolean = false
+
+    fun repeat(entry: DiaryEntry, date: LocalDate) {}
+
+    fun undoLog(entry: DiaryEntry) {}
+}
+
+/**
  * Logging actions with their Undo snackbar. They run in the app scope, so leaving the screen does not lose the
  * change or the Undo.
  */
-internal class EntryActions(private val app: AppCore, private val undo: UndoSnackbar) {
-    fun repeat(entry: DiaryEntry, date: LocalDate) {
+internal class EntryActions(private val app: AppCore, private val undo: UndoSnackbar) : EntrySheetActions {
+    override fun repeat(entry: DiaryEntry, date: LocalDate) {
         app.scope.launch {
             val logged = app.io { diary.repeat(entry.id, entry.meal, date) } ?: return@launch
             app.changed()
@@ -518,7 +558,7 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
         }
     }
 
-    fun delete(entry: DiaryEntry) {
+    override fun delete(entry: DiaryEntry) {
         app.scope.launch {
             app.io { diary.delete(entry.id) } ?: return@launch
             app.changed()
@@ -533,7 +573,7 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
      * Saves everything the edit sheet changed (the amount, the food, the values, the meal) in one step; one Undo puts
      * the entry back as it was.
      */
-    fun edit(entry: DiaryEntry, edit: DiaryService.EntryEdit, message: String) {
+    override fun edit(entry: DiaryEntry, edit: DiaryService.EntryEdit, message: String) {
         app.scope.launch {
             val before = app.io { diary.edit(entry.id, edit) } ?: return@launch
             app.changed()
@@ -558,7 +598,7 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
     }
 
     /** Undoes the logging action that created [entry] (only within 5 minutes; the domain checks). */
-    fun undoLog(entry: DiaryEntry) {
+    override fun undoLog(entry: DiaryEntry) {
         app.write({ diary.undo(entry.batchId) })
     }
 }

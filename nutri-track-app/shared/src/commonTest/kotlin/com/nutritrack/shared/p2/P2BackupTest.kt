@@ -62,7 +62,7 @@ class P2BackupTest {
         assertEquals(1, other.database.backupQueries.allP2Templates().executeAsList().size)
         assertEquals(0, other.database.backupQueries.allP2PlanVersions().executeAsList().size - 1)
         assertEquals(0L, other.database.p2Queries.outboxCount().executeAsOne())
-        assertEquals(BackupFormat.VERSION, 3)
+        assertTrue(BackupFormat.VERSION >= 3, "coach and student came with format 3")
     }
 
     @Test

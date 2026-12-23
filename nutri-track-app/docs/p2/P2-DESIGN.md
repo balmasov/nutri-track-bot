@@ -360,8 +360,8 @@ needs no change** and cannot tell a linked phone from a coach. UX: 6.3 (turning 
 - Each phone holds a row per other phone (`p2_device`): id, both public keys, name, dates. At most 5 phones together.
 - Off until the user links a phone. Linking makes an identity if there is none, without a recovery phrase (UX 6.5: the
   second phone is itself a copy). A phone is either a contact (§2.3) or a linked phone, never both.
-- **Synced:** diary entries, saved meals, finished recipes with their versions, cookware, the user's own products with
-  barcodes, dry/cooked factors, serving weights, the user's own goals. **Not synced:** the coach connection, students,
+- **Synced:** diary entries, saved meals, day templates with their history (S5-03), finished recipes with their
+  versions, cookware, the user's own products with barcodes, dry/cooked factors, serving weights, the user's own goals. **Not synced:** the coach connection, students,
   plans, goals set by a coach, reminders, settings, a dish still being cooked.
 
 ### 7.2 Linking
@@ -453,6 +453,19 @@ all phones, because the tables themselves have only local ids. It is in the back
   phone separately, so their rows count as changed once: the first sync after the update sends every entry again and
   the higher stamp wins, uid included. Until all phones are updated an older phone can send a row back without the
   uid; that changes nothing here, since the local one is kept.
+- **A batch has a name too**, `diary_entry.batch_uid` (a random UUID, schema 19, S5-03 part 2): every entry written
+  by one "apply a template" (and, from part 3 on, by one copy to several days) carries the same one, on every phone.
+  It is what the template's history and its "Remove these entries" go by. The local `batch_id` stays what it was: a
+  number of this phone only, for the 5-minute Undo. An entry from a phone with an older app has no `batch_uid`; the
+  receiving phone keeps the one it has, as with `uid`.
+- **Day templates** are the row kind `template` (schema 19): one row is the whole template, that is its name and
+  description, its items (meal, food by reference as for an entry, grams, the weighed state, the values, `edited`,
+  the order) and its history (`batch_uid`, when, how many days, first and last day, "replaced", "removed"). The later
+  change of a template wins as a whole; two phones that edit different items of one template at the same time keep
+  the later phone's version of it. A deleted template takes its history with it; the entries it wrote stay, since
+  they are diary rows of their own. A phone with an older app skips rows of a kind it does not know
+  (`OwnRows`: the row is left out, the rest of the message is applied). After its update it gets a template the next
+  time that template changes, and all of them when it asks for everything again (`rows_request`, §7.3).
 - Parts of at most 160 KiB, each applied in one transaction with its "processed" mark (§5).
 
 ### 7.5 Removing and turning off

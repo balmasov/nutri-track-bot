@@ -32,8 +32,10 @@ object BackupFormat {
      * 2: `app_states.food_mode` (online or offline-only) replaces `off_lookup_enabled`. Format 1 files restore.
      * 3: `p2`: coach and student (identity public keys, contacts, invites, plans, templates, planned meals). Older
      *    files restore without it (and clear what this phone had of it).
+     * 4: day templates (`day_templates`, `day_template_items`, `template_applies`). Older files restore without
+     *    them. A new version because an older app would restore such a file and silently drop the templates.
      */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Suggested file name for a backup made at [at] (UTC date). */
     fun fileName(at: Instant): String = "nutritrack-backup-${at.toString().take(10)}.json"
@@ -76,6 +78,7 @@ class BackupFile internal constructor(internal val content: BackupContent) {
  */
 class BackupService(private val db: NutriDatabase, private val clock: Clock) {
     private val q get() = db.backupQueries
+    private val t get() = db.templateQueries
 
     /** The whole user database as a backup file (JSON, UTF-8). */
     fun exportJson(): String = JSON.encodeToString(BackupContent.serializer(), snapshot())
@@ -147,6 +150,9 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             d.pending.forEach { q.restorePending(it.toDb()) }
             d.savedMeals.forEach { q.restoreSavedMeal(it.toDb()) }
             d.savedMealItems.forEach { q.restoreSavedMealItem(it.copy(food_id = food(it.food_id)).toDb()) }
+            d.dayTemplates.forEach { t.restoreTemplate(it.toDb()) }
+            d.dayTemplateItems.forEach { t.restoreItem(it.copy(food_id = food(it.food_id)).toDb()) }
+            d.templateApplies.forEach { t.restoreApply(it.toDb()) }
             d.entries.forEach { q.restoreEntry(it.copy(food_id = food(it.food_id)).toDb()) }
             d.weighPrefs.forEach { q.restoreWeighPref(it.copy(food_id = foodRequired(it.food_id)).toDb()) }
             d.servingWeights.forEach { row -> food(row.food_id)?.let { q.restoreServingWeight(row.copy(food_id = it).toDb()) } }
@@ -165,6 +171,9 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
         q.wipeEntries()
         q.wipeSavedMealItems()
         q.wipeSavedMeals()
+        t.wipeItems()
+        t.wipeApplies()
+        t.wipeTemplates()
         q.wipeIngredients()
         q.wipeVersions()
         q.wipeRecipes()
@@ -221,6 +230,9 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             servingWeights = q.allServingWeights().executeAsList().map { it.toRow() },
             savedMeals = q.allSavedMeals().executeAsList().map { it.toRow() },
             savedMealItems = q.allSavedMealItems().executeAsList().map { it.toRow() },
+            dayTemplates = t.allTemplates().executeAsList().map { it.toRow() },
+            dayTemplateItems = t.allItems().executeAsList().map { it.toRow() },
+            templateApplies = t.allApplies().executeAsList().map { it.toRow() },
             cookware = q.allCookware().executeAsList().map { it.toRow() },
             recipes = q.allRecipes().executeAsList().map { it.toRow() },
             versions = q.allVersions().executeAsList().map { it.toRow() },
@@ -298,6 +310,10 @@ internal class BackupData(
     @SerialName("serving_weights") val servingWeights: List<ServingWeightRow> = emptyList(),
     @SerialName("saved_meals") val savedMeals: List<SavedMealRow> = emptyList(),
     @SerialName("saved_meal_items") val savedMealItems: List<SavedMealItemRow> = emptyList(),
+    /** Format 4. */
+    @SerialName("day_templates") val dayTemplates: List<DayTemplateRow> = emptyList(),
+    @SerialName("day_template_items") val dayTemplateItems: List<DayTemplateItemRow> = emptyList(),
+    @SerialName("template_applies") val templateApplies: List<TemplateApplyRow> = emptyList(),
     val cookware: List<CookwareRow> = emptyList(),
     val recipes: List<RecipeRow> = emptyList(),
     val versions: List<RecipeVersionRow> = emptyList(),

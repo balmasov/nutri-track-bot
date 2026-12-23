@@ -3,6 +3,7 @@ package com.nutritrack.shared
 import com.nutritrack.shared.barcode.MyProductsService
 import com.nutritrack.shared.food.rawcooked.MyYieldsService
 import com.nutritrack.shared.report.WeeklyReportService
+import com.nutritrack.shared.templates.TemplateService
 import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.backup.BackupService
@@ -123,6 +124,7 @@ class NutriCore(
     val report = WeeklyReportService(diary, goals, profiles)
     val weighPreferences = WeighPreferences(database, clock)
     val backup = BackupService(database, clock)
+    val templates = TemplateService(database, diary, clock)
     val liteOffer = LiteOffer(database, diary, profiles, clock, liteOfferRule)
     val userProducts = UserProductService(database, clock, energyDenseKcal)
 

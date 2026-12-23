@@ -427,12 +427,18 @@ fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit, onScan:
  * Recipes and search, online and offline. Nothing is logged here and no amount is asked: what is tapped goes to
  * [onChosen], with the state it was last weighed in when the row knows one, and the entry's sheet goes on with it.
  * A saved meal is several foods, a quick add is none, and a scan has its own way to the diary: they are not offered.
+ *
+ * @param title what the food is chosen for: "Change food", or "Add food" for a new item of a day template
  */
 @Composable
-internal fun FoodChooserScreen(onChosen: (AmountTarget, WeighedAs?) -> Unit, onBack: () -> Unit) {
+internal fun FoodChooserScreen(
+    onChosen: (AmountTarget, WeighedAs?) -> Unit,
+    onBack: () -> Unit,
+    title: StringResource = Res.string.entry_change_food,
+) {
     FoodSearchScreen(
         date = null, initialMeal = Meal.BREAKFAST, onDone = onBack, openQuickAdd = false, picker = null, onScan = null,
-        chooser = onChosen,
+        chooser = onChosen, chooserTitle = title,
     )
 }
 
@@ -454,6 +460,7 @@ private fun FoodSearchScreen(
     onOpenYield: ((foodId: Long) -> Unit)? = null,
     showBack: Boolean = true,
     chooser: ((AmountTarget, WeighedAs?) -> Unit)? = null,
+    chooserTitle: StringResource = Res.string.entry_change_food,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -590,7 +597,7 @@ private fun FoodSearchScreen(
                 },
                 title = {
                     if (chooser != null) {
-                        Text(stringResource(Res.string.entry_change_food))
+                        Text(stringResource(chooserTitle))
                     } else if (picker != null) {
                         Text(stringResource(picker.title ?: Res.string.recipe_add_ingredient))
                     } else {

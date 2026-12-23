@@ -66,6 +66,7 @@ SELECT * FROM food
 WHERE source IN ('user', 'label_ocr', 'ai_estimate')
    OR id IN (SELECT food_id FROM diary_entry WHERE food_id IS NOT NULL
              UNION SELECT food_id FROM saved_meal_item WHERE food_id IS NOT NULL
+             UNION SELECT food_id FROM day_template_item WHERE food_id IS NOT NULL
              UNION SELECT food_id FROM recipe_ingredient
              UNION SELECT food_id FROM user_yield
              UNION SELECT food_id FROM food_weigh_pref
@@ -83,7 +84,8 @@ SELECT * FROM food_portion WHERE food_id IN ? ORDER BY id;
 backupOffProducts:
 SELECT * FROM off_product
 WHERE code IN (SELECT off_code FROM diary_entry WHERE off_code IS NOT NULL
-               UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL)
+               UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL
+               UNION SELECT off_code FROM day_template_item WHERE off_code IS NOT NULL)
 ORDER BY code;
 
 -- restore: wipe (children first) -----------------------------------------------------------------------

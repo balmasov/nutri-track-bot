@@ -11,6 +11,7 @@ import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.db.Off_product
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.food.model.FoodSource
+import com.nutritrack.shared.diary.model.NewEntry
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.product.ProductRef
@@ -599,16 +600,19 @@ class PackManagerTest {
         core.diary.logFood(3, 60.0, Meal.BREAKFAST)
         core.diary.saveMeal(core.diary.today(), Meal.BREAKFAST, "Porridge")
         core.weighPreferences.remember(1, WeighedAs.COOKED)
+        // A food that only a day template has (S5-03 part 2).
+        val template = assertNotNull(core.templates.create("Chicken day", null, listOf(
+            NewEntry(Meal.LUNCH, 6, null, null, "Chicken", 120.0, Nutrients(198.0, null, null, null), FoodSource.FDC_SR_LEGACY.dbValue),
+        )))
 
         packs.remove(PackKind.GENERIC)
 
         // foods that nothing refers to are gone, with their child rows
         assertNull(name(5))
-        assertNull(name(6))
-        assertEquals(emptyList(), core.foods.portions(6))
-        // the others stay, switched off: diary entry, recipe ingredient, saved meal, weighing preference
-        assertEquals(listOf(1L, 2L, 3L, 4L), q.foodIdsOfSources(PackKind.GENERIC.sources).executeAsList())
-        assertFalse(active(1) || active(2) || active(3) || active(4))
+        // the others stay, switched off: diary entry, recipe ingredient, saved meal, weighing preference, template
+        assertEquals(listOf(1L, 2L, 3L, 4L, 6L), q.foodIdsOfSources(PackKind.GENERIC.sources).executeAsList())
+        assertFalse(active(1) || active(2) || active(3) || active(4) || active(6))
+        assertEquals(6, core.templates.get(template.id)?.items?.single()?.foodId)
         assertEquals(2, core.diary.entry(entry.id)?.foodId)
         assertEquals(158.0, core.foods.defaultPortion(2)?.gramWeight) // with their portions, to log them again
         assertEquals(1, core.diary.savedMeals().size)

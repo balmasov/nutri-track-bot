@@ -11,7 +11,10 @@ import com.nutritrack.shared.db.App_state
 import com.nutritrack.shared.db.Branded_serving
 import com.nutritrack.shared.db.Cookware
 import com.nutritrack.shared.db.Serving_weight
+import com.nutritrack.shared.db.Template_apply
 import com.nutritrack.shared.db.Daily_goal
+import com.nutritrack.shared.db.Day_template
+import com.nutritrack.shared.db.Day_template_item
 import com.nutritrack.shared.db.Diary_entry
 import com.nutritrack.shared.util.newUuid
 import com.nutritrack.shared.db.Food
@@ -157,18 +160,20 @@ internal data class DiaryEntryRow(
     val uid: String? = null,
     val author: String? = null,
     val edited: Long? = null,
+    // Schema 19 (S5-03 part 2): the name shared by the entries one action wrote (a template applied, a copy).
+    val batch_uid: String? = null,
 )
 
 internal fun Diary_entry.toRow(
     ) = DiaryEntryRow(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit, uid, author, edited.takeIf { it != 0L },
+    yield_factor, yield_source, amount_unit, uid, author, edited.takeIf { it != 0L }, batch_uid,
 )
 
 internal fun DiaryEntryRow.toDb(
     ) = Diary_entry(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit, uid ?: newUuid(), author, edited ?: 0L,
+    yield_factor, yield_source, amount_unit, uid ?: newUuid(), author, edited ?: 0L, batch_uid,
 )
 
 /** The weight of one ml serving (schema 7), from the label or typed by the user. */
@@ -213,6 +218,75 @@ internal fun Saved_meal_item.toRow(
 internal fun SavedMealItemRow.toDb(
     ) = Saved_meal_item(id, saved_meal_id, food_id, recipe_version_id, off_code, grams, servings,
 )
+
+// Day templates (schema 19, backup format 4).
+@Serializable
+internal data class DayTemplateRow(
+    val id: Long,
+    val uid: String,
+    val name: String,
+    val description: String? = null,
+    val created_at: Long,
+    val updated_at: Long,
+)
+
+internal fun Day_template.toRow() = DayTemplateRow(id, uid, name, description, created_at, updated_at)
+
+internal fun DayTemplateRow.toDb() = Day_template(id, uid, name, description, created_at, updated_at)
+
+@Serializable
+internal data class DayTemplateItemRow(
+    val id: Long,
+    val template_id: Long,
+    val meal: String,
+    val food_id: Long? = null,
+    val recipe_version_id: Long? = null,
+    val off_code: String? = null,
+    val description: String,
+    val grams: Double? = null,
+    val servings: Double? = null,
+    val kcal: Double? = null,
+    val protein: Double? = null,
+    val fat: Double? = null,
+    val carbs: Double? = null,
+    val source: String,
+    val weighed_as: String? = null,
+    val other_grams: Double? = null,
+    val yield_factor: Double? = null,
+    val yield_source: String? = null,
+    val amount_unit: String? = null,
+    val edited: Long = 0,
+    val position: Long = 0,
+)
+
+internal fun Day_template_item.toRow() = DayTemplateItemRow(
+    id, template_id, meal, food_id, recipe_version_id, off_code, description, grams, servings, kcal, protein, fat, carbs,
+    source, weighed_as, other_grams, yield_factor, yield_source, amount_unit, edited, position,
+)
+
+internal fun DayTemplateItemRow.toDb() = Day_template_item(
+    id, template_id, meal, food_id, recipe_version_id, off_code, description, grams, servings, kcal, protein, fat, carbs,
+    source, weighed_as, other_grams, yield_factor, yield_source, amount_unit, edited, position,
+)
+
+@Serializable
+internal data class TemplateApplyRow(
+    val id: Long,
+    val template_id: Long,
+    val batch_uid: String,
+    val applied_at: Long,
+    val days: Long,
+    val first_date: String,
+    val last_date: String,
+    val replaced: Long = 0,
+    val removed_at: Long? = null,
+)
+
+internal fun Template_apply.toRow() =
+    TemplateApplyRow(id, template_id, batch_uid, applied_at, days, first_date, last_date, replaced, removed_at)
+
+internal fun TemplateApplyRow.toDb() =
+    Template_apply(id, template_id, batch_uid, applied_at, days, first_date, last_date, replaced, removed_at)
 
 @Serializable
 internal data class CookwareRow(

@@ -161,7 +161,7 @@ INSERT OR REPLACE INTO diary_entry VALUES ?;
 
 -- The name an entry has here: kept when another phone, with an older app, sends the row without one.
 entryUid:
-SELECT uid FROM diary_entry WHERE id = ?;
+SELECT uid, batch_uid FROM diary_entry WHERE id = ?;
 
 deleteGoal:
 DELETE FROM daily_goal;
