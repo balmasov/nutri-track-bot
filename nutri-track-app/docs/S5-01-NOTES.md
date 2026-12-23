@@ -1,9 +1,9 @@
 # S5-01 notes: release readiness
 
-## Morning summary (2026-12-22)
+## Morning summary (2026-12-22, updated 2026-12-23)
 
-**All 15 pull requests are open with green CI, nothing is merged.** The server and the app are ready for a first closed
-test, except for what needs a real phone, a server or your decision.
+**The app side is merged into `mobile-app`** (December 23, on your word, after the check on your phone). The server side
+goes into `master`, which is locked and needs a review, so it needs your administrator override. All of it had green CI.
 
 | Full test runs on this computer | Tests | Failed | Skipped |
 |---|---|---|---|
@@ -15,15 +15,13 @@ test, except for what needs a real phone, a server or your decision.
 sizes. The app has a signed release build, an icon, licences, store texts and pictures, and it can keep one diary on a
 person's own phones.
 
-**Not done:** everything on your phone. It never showed up over USB, neither in `adb` nor in Windows (looked again and
-again from 11:29 to 17:05). Nothing was installed on it and nothing was changed. What could be checked on the
-emulator instead was checked there ([below](#instead-of-the-phone)); the rest is in
+**On your phone (December 23, 7:58 to 8:45):** it did not show up over USB on the first day; the next morning it did, and
+the update and the open checks passed on it ([below](#on-the-phone)). What needs a person is in
 [your list](#only-you-can-do-these).
 
 ### Pull requests
 
-Nothing is merged. **Server, into `master`, in this order.** Each contains the ones before it, so its diff shrinks as
-they are merged.
+**Server, into `master`, in this order.** Each contains the ones before it, so its diff shrinks as they are merged.
 
 | Order | PR | What | CI |
 |---|---|---|---|
@@ -32,10 +30,10 @@ they are merged.
 | 3 | [#65](https://github.com/balmasov/nutri-track-bot/pull/65) | Daily backups and the restore script | green |
 | 4 | [#66](https://github.com/balmasov/nutri-track-bot/pull/66) | `deploy/check.sh`, status line of the refresh, safer refresh | green |
 | 5 | [#67](https://github.com/balmasov/nutri-track-bot/pull/67) | Privacy policy at `/privacy` (draft), no barcodes in the log | green |
-| 6 | [#73](https://github.com/balmasov/nutri-track-bot/pull/73) | Policy: sync between your own phones. **Together with the app's device sync PR** | green |
+| 6 | [#73](https://github.com/balmasov/nutri-track-bot/pull/73) | Policy: sync between your own phones. **Must be live before an app with device sync (#76) is given to anyone** | green |
 | 7 | [#74](https://github.com/balmasov/nutri-track-bot/pull/74) | `docs/deploy/RUNBOOK.md` with the measured sizes | green |
 
-**App, into `mobile-app`, stacked, in this order:**
+**App, into `mobile-app`: merged on December 23, in this order.** The result has the same content as the tested #76.
 
 | Order | PR | What | CI |
 |---|---|---|---|
@@ -59,9 +57,12 @@ they are merged.
    folder. With Play App Signing a lost upload key can be reset, but that takes days.
 4. **Read the privacy policy** (EN and RU), then set the contact address and the date on the server.
 5. Choose a licence for the code (question 1 below).
-6. **On the phone:** try another cable or port first. Then install the release candidate with `adb install -r` (in-app
-   backup before that) and do the open boxes of #32 and #39 that need a person: torch, a curved barcode, TalkBack by ear,
-   CSV in Excel and Sheets, a reminder after a restart. Link the phone with a second device once.
+6. **On the phone, about five minutes:** scan a real barcode with the torch in a dim corner, a curved one (can, bottle) and
+   a small one from 40 cm; TalkBack by ear; the CSV in Excel and Google Sheets; a reminder after a restart of the phone.
+   Link a second device once under More → Devices and sync: the app asks for your screen lock, so nobody else can do it.
+7. **Moving from this test version to the store version:** the store build has another signing key, so Android will not
+   install it over the app that is on the phone now. Save a copy to a file first (More → Backup and export), uninstall,
+   install from the store, restore.
 
 ## Open questions, most important first
 
@@ -246,11 +247,39 @@ Release build, emulator with API 35 (x86_64, 4 cores). A phone is slower.
 | Memory: diary / search / recipes / report / camera | 38 / 54 / 60 / 60 / 66 MB |
 | Memory after a monkey run of 3,600 events | 75 MB |
 
-### Instead of the phone
+### On the phone
+
+Pixel 10, Android 17, with your real diary. Backups first, both outside the repository, then `adb install -r` only.
+
+| Check | Result |
+|---|---|
+| Update from the version of December 22 to the release candidate (R8, schema 12 → 14) | Every old row of every table is unchanged |
+| Cold start | 0.1 s; the old debug version needed 0.5 s |
+| 70 g dry rice by text; 200 g cooked → dry → Undo; another amount afterwards | Right amounts, the factor stays, Undo gives back the same entry |
+| Recent at 200 % font | Names readable, amounts below them |
+| Calories "Left" with a goal | "1,738 kcal left" |
+| Offline-only: search, unknown barcode | Offline message, "No requests since the app started"; Privacy says "Paused" for coach messages |
+| Torch | The camera service reports the light on, then off |
+| Crash report | Offered once; Copy and Delete work, Share and Save open their system page (cancelled) |
+| CSV | 18 entries, ml without grams, all columns of weighed foods filled. Share sheet cancelled |
+| The lite offer of December 15 | Does not come again |
+| Reminder with the new icon | "Snack?" set for 8:35 came at 8:45, inside the ten minutes Android may take. The pot icon is clear in the status bar |
+| Phone as student: invite by link, daily totals, a plan | Both sides show 262 kcal; "Goal from your coach's plan"; withdrawing takes the goal away; leaving works |
+| Phone as coach: invite, student with full diary, remove, turn off | The meal arrives; afterwards the server no longer knows the phone |
+
+The coach checks used the debug version and a server on this computer, because the release build takes only an https
+address on the internet. Over HTTPS the release build was tested on the emulator (phase 1).
+
+**Restored:** calorie goal (none), "Eaten", font size, Online search, reminder off at 4:00 PM, notification permission off,
+coach features off, `adb reverse` removed. Test entries are deleted. Left behind: two unknown barcodes in the list of
+looked-up ones, and one withdrawn, empty test plan. **The phone now has the release candidate.** It has no server
+yet, so online search finds nothing until there is one.
+
+### Before that, on the emulator
 
 The release candidate (R8, like the store build) on the emulator with API 35. Results are also in
 [#32](https://github.com/balmasov/nutri-track-bot/issues/32) and
-[#39](https://github.com/balmasov/nutri-track-bot/issues/39). **No box is ticked there,** because they ask for a phone.
+[#39](https://github.com/balmasov/nutri-track-bot/issues/39). What passed on the phone is ticked there.
 
 | Check | On the emulator |
 |---|---|
@@ -264,8 +293,8 @@ The release candidate (R8, like the store build) on the emulator with API 35. Re
 | CSV export | The share sheet opens (cancelled). Cyrillic readable, unknown values empty |
 | Crash report | Offered once; copy, share, save and delete work |
 
-**Not tried anywhere:** torch, a curved barcode, a small one from 40 cm, TalkBack by ear, the CSV in Excel or Google
-Sheets, old drafts (box 18 of #39), the bot (boxes 36 and 37 of #39), and the other hand tests of S4-01 on a real phone.
+**Not tried anywhere:** a curved barcode, a small one from 40 cm, TalkBack by ear, the CSV in Excel or Google Sheets, a
+draft with an ml product that was never weighed (box 18 of #39), the bot (boxes 36 and 37 of #39).
 
 **Left as it is:** a phrase with both "raw" and "dry" and an amount ("rice raw 70g dry") is not read as an amount.
 
@@ -284,4 +313,4 @@ from files of this run that were left behind; what it is I don't know.
   is the way you approved in the plan of the last run. Docker was empty before.
 - Kept: one system image (API 35, x86_64) and two AVDs, `Pixel_7_API_35` and `Student_API_35`, both empty. The Gradle
   cache (8.8 GB) stays, because every build needs it.
-- `IdeaProjects\myAPP\kept` holds the upload key, made tonight, and the phone backup of the last run. Do not delete it.
+- `IdeaProjects\myAPP\kept` holds the upload key, made tonight, and the phone backups of December 22 and 23. Do not delete it.
