@@ -2,7 +2,25 @@
 
 ## Morning summary
 
-_Written at the end of the run. Until then the sections below are the state of the work._
+The combined summary of the night, with the state of every PR's CI, is at the top of `S5-03-NOTES.md`. This is
+S5-02 on its own.
+
+- **All four parts are written, tested and in pull requests:** #77 and #82 (server, into `master`), #78, #79, #80
+  and #81 (app, stacked, into `mobile-app`). Nothing is merged.
+- **What a user gets:** Basic foods work on a new install without any network. Packs are accepted only with our
+  signature, from our server or from a GitHub release. When our server is down, search, the scanner and the
+  ingredient picker offer the databases, and after "Not now" the lookup goes to Open Food Facts with one line that
+  says so. Offline-only mode sends nothing anywhere.
+- **Tests:** the app's CI steps locally 1036 tests, the server's `mvn clean verify` 433 + 138 tests, 0 failed and
+  0 skipped in both.
+- **Checked by hand:** on the emulator only, in Russian and English, at 100 % and 200 % font. The list is under
+  "Checked by hand".
+- **Not done:**
+  - **The phone:** it was not visible over USB at any time. What to check is under "What only you can do".
+  - **A download from the real github.com:** there is no release until #77 is merged, the secret is set and the
+    workflow has run. Checked against a stand-in on this computer, with packs signed with the real key.
+- **Needs you:** the signing secret, the merges into `master`, the first run of the workflow, the Data safety
+  answer. Details under "What only you can do".
 
 ## Start
 
@@ -13,7 +31,8 @@ _Written at the end of the run. Until then the sections below are the state of t
 
 ## Pull requests
 
-In merge order. The app PRs are stacked: each one is based on the one before.
+In merge order. The app PRs (2 to 5) are stacked: each one is based on the one before. The two server PRs (1 and 6)
+go into `master`; 6 contains 1.
 
 | # | What | Into | Link |
 |---|------|------|------|
@@ -21,7 +40,8 @@ In merge order. The app PRs are stacked: each one is based on the one before.
 | 2 | App, part 1: the basic pack inside the app | `mobile-app` | https://github.com/balmasov/nutri-track-bot/pull/78 |
 | 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | https://github.com/balmasov/nutri-track-bot/pull/79 |
 | 4 | App, part 3: the offer to download databases | `mobile-app` (on #79) | https://github.com/balmasov/nutri-track-bot/pull/80 |
-| 5 | App, part 4: Open Food Facts asked by the phone when our server is not there | `mobile-app` (on #80) | the pull request of branch `feat/app-direct-off-lookup` |
+| 5 | App, part 4: Open Food Facts asked by the phone when our server is not there | `mobile-app` (on #80) | https://github.com/balmasov/nutri-track-bot/pull/81 |
+| 6 | Server: the privacy page says what parts 2 and 4 send to GitHub and Open Food Facts | `master` (on #77) | https://github.com/balmasov/nutri-track-bot/pull/82 |
 
 ## Decisions
 
@@ -235,8 +255,8 @@ The app's side of part 2:
   (`docs/release/play-console-forms.md` says why, and what would make "no" honest: build without `OFF_DIRECT_URL`,
   or ask before the first direct lookup instead of telling at it).
 - **The privacy policy drafts** in `docs/release` have a new section, "When our server can't be reached" (GitHub
-  and Open Food Facts), in both languages. The text the server shows at `/privacy` gets the same section in a server
-  pull request (see the table above).
+  and Open Food Facts), in both languages. The text the server shows at `/privacy` gets the same section, line for
+  line, in #82. Merge #82 before an app with part 4 is released, so that the policy is true when the app does it.
 - **Found on the way: the CI of #80 failed once in SQLDelight's migration check,** with "Comparison method violates
   its general contract" inside the library that reads the database schema (`schemacrawler`, on a pool thread). Our
   code is not in that stack, the same check passed here every time, and the re-run passed. **Decided: re-run, no
@@ -336,8 +356,49 @@ run once; until then the address answers 404 and the app says "couldn't reach th
 
 ## Open questions
 
-_Most important first; filled in as they come up._
+Most important first. Each one is a "Decided" above; this is the order in which to look at them.
+
+1. **The order of release** (part 2). An app with this stage installs packs only from a signed list. So the server
+   needs #77 and `APP_PACKS_SIGNING_KEY` before such an app reaches a phone. Is that order fine, or should the app
+   accept unsigned lists from our own server for a while?
+2. **Data safety form** (part 4). A direct lookup sends what was looked up to Open Food Facts, so I changed the
+   suggested answer for "In-app search history" to "shared". Confirm, or choose one of the two ways that make "not
+   shared" honest.
+3. **When the phone asks Open Food Facts** (part 4). I took "whenever our server is down and no sheet stands in the
+   way". The strict reading is "only right after 'Not now' or a download that can't start".
+4. **Open Food Facts in search when the phone found something** (part 4): listed below the phone's results. Or only
+   when the phone found nothing?
+5. **One signing key in two places** (part 2): GitHub Actions and the server. Or should the server stop building
+   packs and hand out GitHub's?
+6. **How often the sheet comes up** (part 3): 3 times in all, the first-scan one included. Or 3 times after it?
+7. **The basic pack is 2.2 MB, not 1.3 MB** (part 1), because of the brand list. Keep, or build a smaller one for
+   bundling?
+8. **The budget for direct lookups** (part 4): 8 product reads and 5 searches a minute, half of what Open Food Facts
+   allows.
+9. **One line in the store listing** about the direct lookup (part 4).
+10. **Packaged products by name need Basic foods on the phone** (part 3, found on the way). Should the server put the
+    brand list into the Packaged products pack too?
 
 ## What only you can do
 
-_Filled in at the end._
+- **The signing key.** Set the repository secret `PACK_SIGNING_KEY` and the server's `APP_PACKS_SIGNING_KEY` (one
+  command each, in `docs/deploy/pack-signing.md`). The two key files are in `IdeaProjects\myAPP\kept\signing\` and
+  nowhere else: **back them up**. I did not touch the repository's secrets or settings.
+- **Merge the server PRs** into `master`, in this order: #74, #77, #82.
+- **The first real release.** After #77 is merged and the secret is set: Actions → "Packs" → "Run workflow". It
+  takes a few hours (about 15 GB of downloads). Then the release `packs-latest` exists.
+- **After that release:**
+  - check one download from the real `github.com` on the phone with our server stopped (tonight it was checked
+    against a stand-in on this computer);
+  - run `tools/update_bundled_pack.py` with the published manifest before the store release, so that phones are not
+    offered an update that changes nothing.
+- **For the release build:** `PACK_MIRROR_URL` (the release folder on github.com) and `PROJECT_URL` (the project's
+  page, for the User-Agent). Tell Open Food Facts about the app; they ask apps to.
+- **The Data safety form** in the Play Console (question 2 above).
+- **Everything on the phone.** No part of this stage was checked on the phone: it did not show up over USB at any
+  time tonight (`adb devices` listed only the emulator; I looked before every part). To check there, in Russian and
+  in English at 200 % font:
+  - after the update the diary is as before, and Basic foods is on the phone;
+  - with the server unreachable: a search and a scan bring up the sheet; "Not now" leads to Open Food Facts with the
+    line; the Privacy switch turns that off; offline-only mode sends nothing.
+- **The camera.** On the emulator every barcode was typed. A real scan with the server unreachable is still to do.
