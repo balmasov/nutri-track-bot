@@ -159,7 +159,7 @@ class NoOtherHostsTest {
     }
 
     private companion object {
-        val BINARY = setOf("png", "jpg", "jpeg", "webp", "gif", "ico", "db", "ttf", "otf", "jar", "keystore", "jks", "gz")
+        val BINARY = setOf("png", "jpg", "jpeg", "webp", "gif", "ico", "db", "ttf", "otf", "jar", "keystore", "jks", "pack")
 
         val URL = Regex("""https?://[^\s"'<>)\\`]+""")
 

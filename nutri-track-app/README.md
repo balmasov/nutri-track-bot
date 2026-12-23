@@ -102,7 +102,8 @@ the libsodium bindings and JNA need keep rules, since native code looks them up 
 
 **What must not be in it.** `tools/check_release.py` reads the finished APK: application id and version, not debuggable, no
 plain HTTP, only the system's certificate authorities, no permission and no exported component that is not on its list, no
-"Pad texts", preview tools or test code, no debug address, the native libraries of 64-bit phones aligned to 16 KB pages.
+"Pad texts", preview tools or test code, no debug address, the native libraries of 64-bit phones aligned to 16 KB pages,
+and the basic food pack as the file its description names, with nothing else beside it.
 CI runs it on the unsigned release, and with `--must-fail` on the debug APK, to prove that it finds these things.
 A new permission or exported component, also one of a library, goes on the list in that file with its reason.
 
@@ -318,7 +319,8 @@ previous data as it was. Deleting a pack deletes its foods that nothing refers t
 ### The pack inside the app
 
 The basic pack (`generic`) comes inside the app, in `composeApp/src/commonMain/composeResources/files/packs`:
-`generic.sqlite.gz` is the file a server published, byte for byte, and `generic.json` is its entry of that manifest.
+`generic.pack` is the `.sqlite.gz` file a server published, byte for byte, and `generic.json` is its entry of that
+manifest. (Not named `.gz`: the Android build unpacks an asset with that ending and renames it.)
 At start `AppCore` hands them to `PackManager.installBundled` (`core/BundledPacks`), which checks the file against
 the entry (size, SHA-256) and imports it with the steps of a downloaded pack. No request is made: it works in
 offline-only mode and in a build without a server address.
@@ -334,8 +336,11 @@ offline-only mode and in a build without a server address.
   is tried again at the next start.
 
 The file is 2.2 MB (13 653 foods, 36 673 portions, 1 936 RU/EN names, 46 183 brand words) and the APK grows by that
-much: the release APK went from 12.69 MB to 14.89 MB. The import takes about 5 seconds on a JVM and the banner of
-"Known limit" below shows meanwhile.
+much: the release APK went from 10.56 MB to 12.75 MB (10 564 540 → 12 754 546 bytes, measured 2026-12-23 with the
+same unsigned build before and after). On an emulator the pack is imported 3 seconds after the app's process starts,
+while the first-start screen is still open; the banner of "Known limit" below shows meanwhile on a slower phone.
+`tools/check_release.py` checks every release APK: the pack is in it, it is the file `generic.json` describes, and
+nothing else is in that folder.
 
 To replace the pack with a newer one, from a server's pack folder or from a manifest and a file:
 

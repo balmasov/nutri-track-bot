@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
 class BundledPackFileTest {
     private val folder: File = Files.createTempDirectory("nutritrack-bundled").toFile()
     private val packs = File(System.getProperty("nutritrack.app.root"), "composeApp/src/commonMain/composeResources/files/packs")
-    private val file = File(packs, "generic.sqlite.gz")
+    private val file = File(packs, "generic.pack")
     private val info = File(packs, "generic.json")
 
     @AfterTest
@@ -51,6 +51,17 @@ class BundledPackFileTest {
         assertEquals(MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }, pack.sha256)
         // The APK grows by the file: it must stay the small pack.
         assertTrue(file.length() in 200_000..MAX_BYTES, "The basic pack is ${file.length()} bytes")
+    }
+
+    @Test
+    fun theAndroidBuildWillNotUnpackIt() {
+        // An asset whose name ends in .gz is unpacked by the Android build and loses the ending: the app would look
+        // for a file that is not in the APK, and its checksum would be of other bytes.
+        val names = packs.list()!!.sorted()
+        assertEquals(listOf("generic.json", "generic.pack"), names)
+        // And it is the gzip file all the same.
+        val head = file.inputStream().use { it.readNBytes(2) }
+        assertEquals(listOf(0x1f, 0x8b), head.map { it.toInt() and 0xff })
     }
 
     @Test

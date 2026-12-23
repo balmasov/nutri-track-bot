@@ -40,6 +40,16 @@ _Filled in as they are opened._
   newer downloaded pack is never replaced by an older bundled one.
 - The line "Searching our server. You can download the database…" under the search of a new install no longer shows
   on a new install, because that install now has a database. It still shows when no database is on the phone.
+- **Found on the way: the Android build unpacks a `.gz` file that is put inside the app and drops the ending.** With
+  the first version the APK held `generic.sqlite` (6.5 MB, unpacked) where the app looked for `generic.sqlite.gz`,
+  so on a phone the pack would never have been installed, while every test on the computer passed. **Decided: the
+  file inside the app is called `generic.pack`** (the same bytes as the published `.sqlite.gz`), a test fails if a
+  `.gz` name comes back, and `tools/check_release.py` now opens every release APK and checks that the pack in it
+  is the file its description names and that nothing else lies beside it.
+- **APK size, measured:** release APK **10.56 MB before, 12.75 MB after** (10 564 540 → 12 754 546 bytes; the same
+  unsigned build of `mobile-app` and of this branch, both from clean outputs). The debug APK is 32.8 MB.
+- **Import time, measured on the emulator:** the pack is in the database 3.0 s after the app's process starts, while
+  the first screen ("Start") is still open.
 
 ### Part 2: signing and the second download source
 

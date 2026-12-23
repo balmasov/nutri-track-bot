@@ -1,2 +1,2 @@
 # The basic food pack inside the app is a gzip file: never a line-ending conversion, never a text diff.
-*.sqlite.gz binary
+*.pack binary

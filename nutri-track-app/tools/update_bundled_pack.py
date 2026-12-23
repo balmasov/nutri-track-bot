@@ -8,8 +8,9 @@ The first form reads a server's pack folder (`manifest.json` and `generic/<versi
 manifest as `GET /api/app/v1/packs/manifest` answers it, or the `manifest.json` of the GitHub release
 `packs-latest`, and the pack file beside it.
 
-Writes two files into `composeApp/src/commonMain/composeResources/files/packs`: `generic.sqlite.gz`, the published
-file byte for byte, and `generic.json`, its entry of the manifest. The file is checked against the entry first (size
+Writes two files into `composeApp/src/commonMain/composeResources/files/packs`: `generic.pack`, the published
+`.sqlite.gz` file byte for byte (under a name the Android build does not unpack), and `generic.json`, its entry of
+the manifest. The file is checked against the entry first (size
 and SHA-256); nothing is written when they do not fit. Run the app's tests afterwards: `BundledPackFileTest` installs
 the new pack with this version of the app. Python 3.9+, no packages, no network.
 """
@@ -69,7 +70,7 @@ def main():
              "raise the limit here and in BundledPackFileTest if it is meant")
 
     TARGET.mkdir(parents=True, exist_ok=True)
-    (TARGET / f"{PACK}.sqlite.gz").write_bytes(data)
+    (TARGET / f"{PACK}.pack").write_bytes(data)
     info = {key: entry[key] for key in KEPT if key in entry}
     (TARGET / f"{PACK}.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     foods = (entry.get("rowCounts") or {}).get("food", "?")
