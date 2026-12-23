@@ -96,6 +96,16 @@
     <string name="snackbar_logged">Записано: %1$s</string>
     <string name="snackbar_deleted">Удалено: %1$s</string>
     <string name="snackbar_updated">Изменено: %1$s</string>
+    <string name="entry_change_food">Заменить продукт</string>
+    <string name="entry_values_title">Калории и БЖУ</string>
+    <string name="entry_values_edit">Изменить калории и БЖУ</string>
+    <string name="entry_values_hint">Эти числа заменят значения продукта только в этой записи.</string>
+    <string name="entry_values_typed">Введено вручную</string>
+    <string name="entry_values_reset">Вернуть значения продукта</string>
+    <string name="entry_values_no_food">Значений этого продукта на телефоне больше нет.</string>
+    <string name="entry_edited_marker">изменено</string>
+    <string name="clear_meal">Очистить приём пищи</string>
+    <string name="snackbar_meal_cleared">Очищено: %1$s</string>
     <string name="snackbar_undone">Отменено</string>
     <string name="add_food_search_hint">Поиск продуктов</string>
     <string name="add_food_clear_search">Очистить поиск</string>
@@ -316,6 +326,7 @@
     <string name="direct_failed_hint_ingredient">Можно добавить продукт с этикетки или повторить попытку.</string>
     <string name="direct_failed_search">Не удалось связаться ни с нашим сервером, ни с Open Food Facts. Отсканируйте штрихкод, чтобы добавить продукт с этикетки, запишите только калории или повторите попытку.</string>
     <string name="direct_failed_search_ingredient">Не удалось связаться ни с нашим сервером, ни с Open Food Facts. Отсканируйте штрихкод, чтобы добавить продукт с этикетки, или повторите попытку.</string>
+    <string name="direct_failed_search_choose">Не удалось связаться ни с нашим сервером, ни с Open Food Facts. Попробуйте ещё раз или выберите продукт, который уже есть на этом телефоне.</string>
     <string name="direct_failed_line">С Open Food Facts тоже не удалось связаться.</string>
     <string name="direct_too_often">Слишком много запросов в Open Food Facts за минуту. Повторите через минуту.</string>
     <string name="direct_try_again">Повторить</string>

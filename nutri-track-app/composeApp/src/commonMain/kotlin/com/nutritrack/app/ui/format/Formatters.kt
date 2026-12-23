@@ -54,6 +54,10 @@ class Formatters(
     fun amountForInput(grams: Double?, unit: DisplayUnit): String =
         if (grams == null) "" else numbers.decimal(Units.fromGrams(grams, unit), fractionDigits(unit), grouping = false)
 
+    /** Calories or a macro as text for an input field: one decimal, no thousands grouping, unknown is empty. */
+    fun valueForInput(value: Double?): String =
+        if (value == null) "" else numbers.decimal(value, MACRO_FRACTION_DIGITS, grouping = false)
+
     /** Joins a formatted number and a unit symbol with a no-break space, so they never split across lines. */
     fun withUnit(number: String, symbol: String): String = "$number$NBSP$symbol"
 

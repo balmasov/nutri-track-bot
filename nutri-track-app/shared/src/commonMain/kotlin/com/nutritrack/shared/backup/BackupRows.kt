@@ -13,6 +13,7 @@ import com.nutritrack.shared.db.Cookware
 import com.nutritrack.shared.db.Serving_weight
 import com.nutritrack.shared.db.Daily_goal
 import com.nutritrack.shared.db.Diary_entry
+import com.nutritrack.shared.util.newUuid
 import com.nutritrack.shared.db.Food
 import com.nutritrack.shared.db.Food_barcode_user
 import com.nutritrack.shared.db.Food_portion
@@ -151,18 +152,23 @@ internal data class DiaryEntryRow(
     val yield_source: String? = null,
     // Schema 7 (S3-01 part 2): 'g' or 'ml'. Absent in older files: filled from the food's basis unit on restore.
     val amount_unit: String? = null,
+    // Schema 18 (S5-03): the entry's name on every phone, who changed it last (null: the user), and 1 when its values
+    // were typed by hand. Absent in older files: such an entry gets a new uid when it is restored.
+    val uid: String? = null,
+    val author: String? = null,
+    val edited: Long? = null,
 )
 
 internal fun Diary_entry.toRow(
     ) = DiaryEntryRow(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit,
+    yield_factor, yield_source, amount_unit, uid, author, edited.takeIf { it != 0L },
 )
 
 internal fun DiaryEntryRow.toDb(
     ) = Diary_entry(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit,
+    yield_factor, yield_source, amount_unit, uid ?: newUuid(), author, edited ?: 0L,
 )
 
 /** The weight of one ml serving (schema 7), from the label or typed by the user. */

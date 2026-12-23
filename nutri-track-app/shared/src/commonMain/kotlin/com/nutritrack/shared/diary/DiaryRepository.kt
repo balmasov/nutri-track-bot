@@ -15,6 +15,7 @@ import com.nutritrack.shared.diary.model.Units
 import com.nutritrack.shared.diary.model.Weighed
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.lite.EnergyDensity
+import com.nutritrack.shared.util.newUuid
 import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -40,12 +41,15 @@ class DiaryRepository(
             date.toString(), entry.meal.dbValue, entry.foodId, entry.recipeVersionId, entry.savedMealId, entry.offCode,
             entry.description, entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, batchId,
             now(), w?.state?.dbValue, w?.otherGrams, w?.factor, w?.source?.let(Weighed::sourceDbValue),
-            entry.grams?.let { entry.amountUnit },
+            entry.grams?.let { entry.amountUnit }, entry.uid ?: newUuid(), entry.author, if (entry.edited) 1 else 0,
         )
         q.lastInsertId().executeAsOne()
     }
 
-    /** Copies entries (their snapshots) to [toDate], into [toMeal] or their own meal when null. */
+    /**
+     * Copies entries (their snapshots) to [toDate], into [toMeal] or their own meal when null. A copy is a new entry
+     * of the user's: its own uid, no author; values typed by hand stay typed by hand.
+     */
     fun copy(entries: List<DiaryEntry>, toDate: LocalDate, toMeal: Meal?, batchId: Long) {
         db.transaction {
             for (e in entries.sortedBy { it.id }) {
@@ -53,13 +57,34 @@ class DiaryRepository(
                     toDate.toString(), (toMeal ?: e.meal).dbValue, e.foodId, e.recipeVersionId, e.savedMealId,
                     e.offCode, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat, e.carbs, e.source,
                     batchId, now(), e.weighed?.state?.dbValue, e.weighed?.otherGrams, e.weighed?.factor,
-                    e.weighed?.source?.let(Weighed::sourceDbValue), e.grams?.let { e.amountUnit },
+                    e.weighed?.source?.let(Weighed::sourceDbValue), e.grams?.let { e.amountUnit }, newUuid(), null,
+                    if (e.edited) 1 else 0,
                 )
             }
         }
     }
 
     fun find(entryId: Long): DiaryEntry? = q.entryById(entryId).executeAsOneOrNull()?.toEntry()
+
+    /** The entry with this [uid], with whether it is deleted; null when this phone never had it. */
+    fun findByUid(uid: String): Pair<DiaryEntry, Boolean>? =
+        q.entryByUid(uid).executeAsOneOrNull()?.let { it.toEntry() to (it.deleted_at != null) }
+
+    /**
+     * Writes everything an edit can change: the food, the amount, the values, the meal and the day, the "edited"
+     * mark and the author. When it was logged, its batch and its uid stay. Also for a deleted entry (Undo puts one
+     * back as it was).
+     */
+    fun rewrite(entryId: Long, date: LocalDate, entry: NewEntry) {
+        val n = entry.nutrients
+        val w = entry.weighed
+        q.rewriteEntry(
+            date.toString(), entry.meal.dbValue, entry.foodId, entry.recipeVersionId, entry.offCode, entry.description,
+            entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, w?.state?.dbValue, w?.otherGrams,
+            w?.factor, w?.source?.let(Weighed::sourceDbValue), entry.grams?.let { entry.amountUnit },
+            if (entry.edited) 1 else 0, entry.author, entryId,
+        )
+    }
 
     fun day(date: LocalDate): List<DiaryEntry> = q.day(date.toString()).executeAsList().map { it.toEntry() }
 
@@ -189,5 +214,6 @@ class DiaryRepository(
         id, LocalDate.parse(local_date), Meal.fromDb(meal), food_id, recipe_version_id, saved_meal_id, description,
         grams, kcal, protein, fat, carbs, source, batch_id, Instant.fromEpochMilliseconds(created_at), off_code, servings,
         Weighed.fromDb(weighed_as, other_grams, yield_factor, yield_source), amount_unit ?: Units.G,
+        uid.orEmpty(), author, edited != 0L,
     )
 }

@@ -68,7 +68,7 @@ class DirectLookupMigrationTest {
     fun anUpdatedPhoneKeepsItsDataAndGetsTheSwitchOnAndNoNoticeShown() {
         version16Database("old.db")
         val driver = open("old.db")
-        assertEquals("17", rows(driver, "PRAGMA user_version", 1).single()[0])
+        // Whatever the newest schema is: later migrations run on top of this one.
         assertEquals(NutriDatabase.Schema.version.toString(), rows(driver, "PRAGMA user_version", 1).single()[0])
         assertEquals(
             listOf(listOf("1000", "online", "dark", "1", null)),
