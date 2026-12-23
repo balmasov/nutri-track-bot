@@ -98,9 +98,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 entryById:
 SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;
 
+-- By the time of logging: with device sync the ids of two phones say nothing about which entry came first.
 day:
 SELECT * FROM diary_entry WHERE local_date = ? AND deleted_at IS NULL
-ORDER BY CASE meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, id;
+ORDER BY CASE meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, created_at, id;
 
 batch:
 SELECT * FROM diary_entry WHERE batch_id = ? AND deleted_at IS NULL ORDER BY id;
@@ -164,7 +165,7 @@ LEFT JOIN recipe_version v ON v.id = e.recipe_version_id
 LEFT JOIN recipe r ON r.id = v.recipe_id
 WHERE e.deleted_at IS NULL AND e.grams IS NOT NULL
   AND (e.food_id IS NOT NULL OR e.off_code IS NOT NULL OR (v.id IS NOT NULL AND r.archived_at IS NULL))
-ORDER BY e.id DESC;
+ORDER BY e.created_at DESC, e.id DESC;
 
 -- saved meals ------------------------------------------------------------------------------------------
 
@@ -218,11 +219,13 @@ SELECT count(*) FROM diary_entry WHERE local_date BETWEEN :from AND :to AND dele
 -- The latest amount logged of a food or product (the sheet opens on it when there is no label serving).
 lastAmountOfFood:
 SELECT grams, servings, amount_unit FROM diary_entry
-WHERE food_id = ? AND deleted_at IS NULL AND grams IS NOT NULL AND weighed_as IS NULL ORDER BY id DESC LIMIT 1;
+WHERE food_id = ? AND deleted_at IS NULL AND grams IS NOT NULL AND weighed_as IS NULL
+ORDER BY created_at DESC, id DESC LIMIT 1;
 
 lastAmountOfOff:
 SELECT grams, servings, amount_unit FROM diary_entry
-WHERE off_code = ? AND food_id IS NULL AND deleted_at IS NULL AND grams IS NOT NULL ORDER BY id DESC LIMIT 1;
+WHERE off_code = ? AND food_id IS NULL AND deleted_at IS NULL AND grams IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1;
 
 -- serving weights (migration 6) ----------------------------------------------------------------------------
 

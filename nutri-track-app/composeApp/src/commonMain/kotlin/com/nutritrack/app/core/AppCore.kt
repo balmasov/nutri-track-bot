@@ -129,14 +129,17 @@ class AppCore(
         }
     }
 
+    /** The code that links this phone to another one of the same person, while its screen is open. */
+    val linkCode = LinkCodeController(NewPhoneLink.of(core.p2), scope, changed = ::changed)
+
     /**
-     * Asks the relay for new messages and sends what waits in the outbox, if coach features or a coach connection
-     * are on (otherwise nothing happens and no request is made). Called when the app opens and every 15 minutes on
-     * coach screens.
+     * Asks the relay for new messages and sends what waits in the outbox, if coach features, a coach connection or
+     * device sync are on (otherwise nothing happens and no request is made). Called when the app opens or is left, and
+     * every 15 minutes.
      */
     fun pollRelay() {
         scope.launch {
-            val report = withContext(Dispatchers.Default) { core.p2.sync.poll() }
+            val report = withContext(Dispatchers.Default) { core.p2.poll() }
             if (!report.skipped && (report.received > 0 || report.sent > 0)) changed() else refreshP2()
         }
     }
@@ -154,6 +157,11 @@ class AppCore(
             firstRun.refresh()
             changed()
             pollRelay()
+            // The app was closed while a link code was on the screen: its identity goes again.
+            scope.launch {
+                runCatching { withContext(Dispatchers.Default) { core.p2.cleanUp() } }
+                refreshP2()
+            }
             // The installed packs and the remembered manifest, for the More row and the Food databases screen.
             runCatching { io { packs.refresh() } }
         }

@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The relay poll in the background (P2-DESIGN.md §5): every 15 minutes (WorkManager's minimum), only with a
- * network, and only while coach mode is on or a coach is connected. No push service: the phone asks.
+ * network, and only while coach mode is on, a coach is connected or phones are linked. No push service: the phone
+ * asks.
  */
 class WorkManagerP2Polling(context: Context) : P2Polling {
     private val work by lazy { WorkManager.getInstance(context.applicationContext) }
@@ -43,7 +44,7 @@ class P2PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val app = applicationContext as? AppCoreOwner ?: return Result.success()
         val core = app.appCore.core
         if (!core.p2.sync.wantsPolling()) return Result.success()
-        val report = core.p2.sync.poll()
+        val report = core.p2.poll()
         if (report.received > 0 || report.sent > 0) app.appCore.changed()
         return Result.success()
     }

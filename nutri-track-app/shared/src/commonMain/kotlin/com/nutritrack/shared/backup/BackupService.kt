@@ -151,7 +151,7 @@ class BackupService(private val db: NutriDatabase, private val clock: Clock) {
             d.weighPrefs.forEach { q.restoreWeighPref(it.copy(food_id = foodRequired(it.food_id)).toDb()) }
             d.servingWeights.forEach { row -> food(row.food_id)?.let { q.restoreServingWeight(row.copy(food_id = it).toDb()) } }
             q.fillAmountUnits()
-            P2Backup.restore(db, d.p2 ?: P2BackupData())
+            P2Backup.restore(db, d.p2 ?: P2BackupData(), ::food)
             q.unlockRestore()
         }
         return file.preview

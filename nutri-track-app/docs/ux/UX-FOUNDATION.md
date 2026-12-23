@@ -1738,6 +1738,9 @@ disclosure in short form with a link to the full one, so the student consents on
   terms. **[R]** [RCW 19.373](https://app.leg.wa.gov/RCW/default.aspx?cite=19.373&full=true)
 - **What comes after turning on depends on the role (6.5).** Coach mode goes straight to the recovery phrase, and
   coach features stay off until it is confirmed. Accepting an invite and device sync do not ask for it then.
+- **Device sync has its own words in the same screen (S5-01):** "Turn on sync", what the installation ID is for between a
+  person's own phones, and that stopping deletes the ID unless coach features still need it. It is shown on either phone as
+  long as no phone is linked.
 
 ### 6.4 Sharing with a coach
 

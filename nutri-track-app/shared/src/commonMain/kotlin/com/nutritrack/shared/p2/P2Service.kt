@@ -9,6 +9,7 @@ import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.p2.relay.RelayApi
 import com.nutritrack.shared.p2.relay.RelayRefused
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 
@@ -32,6 +33,7 @@ class P2Service(
     val sharing = P2Sharing(db, sync, clock)
     val days = P2Days(db, sync, diary, clock)
     val plans = P2Plans(db, sync, diary, clock)
+    val devices = P2Devices(db, identity, sync, clock)
     val hasServer: Boolean = http != null
 
     init {
@@ -39,6 +41,8 @@ class P2Service(
         sharing.register()
         days.register()
         plans.register()
+        sync.devices = devices
+        devices.register()
         // The coach moved or restored with the phrase: the student re-sends its days and confirms its plans.
         sync.register(MessageType.RESYNC_REQUEST) {
             days.onResyncRequest(it)
@@ -48,6 +52,7 @@ class P2Service(
             invites.cancelRestored()
             plans.answerWaitingRequests()
             days.queueChanged()
+            devices.queueChanged()
         }
     }
 
@@ -60,52 +65,158 @@ class P2Service(
      * (`DELETE /devices/me`), then forgets the identity, the contacts with their synced days, the invites and the
      * outbox on this phone. Plans and templates stay: they are the user's own work.
      *
-     * The server must be reachable, so the ID really is gone there; otherwise nothing changes on the phone.
+     * With phones linked (§7) the ID and the keys stay, because the other phones know this one by them; the contacts
+     * are told and forgotten and the open invites cancelled all the same.
+     *
+     * The server must be reachable, so all of that really is gone there; otherwise nothing changes on the phone.
      */
-    suspend fun turnOff(): TurnOffResult {
+    suspend fun turnOff(): TurnOffResult = devices.lifecycle.withLock {
+        if (devices.linked() && identity.keys() != null && movedAt() == null) coachingOff() else everythingOff()
+    }
+
+    private suspend fun everythingOff(): TurnOffResult {
         val state = identity.state() ?: return TurnOffResult.DONE
-        val keys = identity.keys()
         // Superseded: the identity lives on in another installation, which keeps the server's device and mailbox and
         // tells the contacts whatever it decides. Here it is only forgotten.
         val moved = movedAt() != null
-        if (keys != null && state.registered && hasServer && !moved) {
+        if (identity.keys() == null || !state.registered || !hasServer || moved) {
+            forgetLocally()
+            return TurnOffResult.DONE
+        }
+        val said = sayGoodbye() + devices.leave()
+        q.outboxDueNow()
+        sync.poll()
+        val result = sync.betweenPolls {
             try {
-                for (c in sync.contacts().filter { it.reachable }) {
-                    val type = if (c.role == ContactRole.STUDENT) MessageType.REMOVE_STUDENT else MessageType.LEAVE_COACH
-                    sync.enqueue(c, type, JsonObject(emptyMap()))
-                }
-                sync.poll()
                 sync.authed { api, token -> api.deleteMe(token) }
+                TurnOffResult.DONE
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RemoteException) {
-                return if (e.reason == RemoteException.Reason.OFFLINE_ONLY) TurnOffResult.OFFLINE_ONLY else TurnOffResult.UNREACHABLE
+                if (e.reason == RemoteException.Reason.OFFLINE_ONLY) TurnOffResult.OFFLINE_ONLY else TurnOffResult.UNREACHABLE
             } catch (e: RelayRefused) {
-                if (e.status != 404) return TurnOffResult.UNREACHABLE
+                if (e.status == 404) TurnOffResult.DONE else TurnOffResult.UNREACHABLE
+            }.also { if (it == TurnOffResult.DONE) forgetLocally() }
+        }
+        if (result != TurnOffResult.DONE) takeBack(said)
+        return result
+    }
+
+    /** [turnOff] while phones are linked. */
+    private suspend fun coachingOff(): TurnOffResult {
+        // First what is waiting: an accept that arrives now is a student who has to be told as well.
+        sync.poll().takeIf { it.failure != null }?.let { return it.asResult() }
+        for (open in invites.pending()) {
+            when (invites.cancel(open.inviteId)) {
+                P2Invites.Cancelled.DONE -> Unit
+                P2Invites.Cancelled.ALREADY_ACCEPTED -> sync.poll()
+                P2Invites.Cancelled.OFFLINE_ONLY -> return TurnOffResult.OFFLINE_ONLY
+                P2Invites.Cancelled.UNREACHABLE -> return TurnOffResult.UNREACHABLE
             }
         }
-        forgetLocally()
+        val said = sayGoodbye()
+        val report = sync.poll()
+        if (takeBack(said)) return report.asResult()
+        db.transaction {
+            sync.contacts().forEach { q.deleteOutboxFor(it.deviceId) }
+            q.deleteAllInvites()
+            q.deleteAllContacts()
+            q.clearAllDaysSent()
+            identity.keepForSync()
+        }
         return TurnOffResult.DONE
+    }
+
+    private fun PollReport.asResult(): TurnOffResult =
+        if (failure == RemoteException.Reason.OFFLINE_ONLY.name) TurnOffResult.OFFLINE_ONLY else TurnOffResult.UNREACHABLE
+
+    /** Queues the end of every coach and student connection; [takeBack] undoes what did not go out. */
+    private suspend fun sayGoodbye(): List<String> = sync.contacts().filter { it.reachable }.mapNotNull { c ->
+        sync.enqueue(c, if (c.role == ContactRole.STUDENT) MessageType.REMOVE_STUDENT else MessageType.LEAVE_COACH, JsonObject(emptyMap()))
+    }
+
+    /** Turning off failed, so nothing may say later that it happened. @return true when some of [said] was still waiting */
+    private fun takeBack(said: List<String>): Boolean {
+        val waiting = q.waitingMessages().executeAsList().toSet()
+        val unsent = said.filter { it in waiting }
+        db.transaction { unsent.forEach { q.deleteMessage(it) } }
+        return unsent.isNotEmpty()
     }
 
     /**
      * The student leaves the coach ("Stop and leave coach", UX 3.11). Without coach features of its own this phone
      * needs its identity no more, so it is turned off as a whole ([turnOff] tells the coach first). A coach who is
-     * also a student only drops the coach and tells it.
+     * also a student, and a student with linked phones, only drop the coach and tell it.
      */
-    suspend fun leaveCoach(): TurnOffResult {
+    suspend fun leaveCoach(): TurnOffResult = devices.lifecycle.withLock { dropCoach() }
+
+    private suspend fun dropCoach(): TurnOffResult {
         val coach = sharing.coach() ?: return TurnOffResult.DONE
         // A connection broken by a restore without the phrase: there is no identity and nobody to tell.
         if (identity.state() == null) {
             q.deleteContact(coach.deviceId)
             return TurnOffResult.DONE
         }
-        if (identity.state()?.coachMode != true) return turnOff()
+        val coachMode = identity.state()?.coachMode == true
+        if (!coachMode && !devices.linked()) return everythingOff()
         if (coach.reachable && movedAt() == null) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
         q.deleteContact(coach.deviceId)
+        if (!coachMode) identity.keepForSync()
         sync.poll()
         return TurnOffResult.DONE
     }
+
+    /**
+     * "Stop syncing this phone" (§7.5): the other phones drop it, the diary stays. Without coach features and a coach
+     * this phone needs its identity no more, so that goes too, on the server as well.
+     */
+    suspend fun stopDeviceSync(): TurnOffResult = devices.lifecycle.withLock {
+        if (usedForSyncOnly()) return everythingOff()
+        devices.leave()
+        devices.forgetAll()
+        sync.poll()
+        TurnOffResult.DONE
+    }
+
+    /** Removes another phone from the list (§7.5). With the last one the identity goes too when only the sync used it. */
+    suspend fun removeDevice(deviceId: String) = devices.lifecycle.withLock {
+        devices.remove(deviceId)
+        dropUnused()
+    }
+
+    /** "This phone was removed from your devices" was read. */
+    suspend fun dismissRemoved() {
+        devices.dismissRemoved()
+        forgetUnusedIdentity()
+    }
+
+    /**
+     * The code screen was left, or the note that this phone was removed was read: an identity made only for device sync
+     * goes again when no phone is linked. Waits for a code that is still being made.
+     */
+    suspend fun forgetUnusedIdentity() = devices.lifecycle.withLock {
+        devices.hideCode()
+        dropUnused()
+    }
+
+    /**
+     * At start: the app was closed while the code was on the screen, or the server could not be reached when the last
+     * phone was removed. Without such a leftover nothing is sent.
+     */
+    suspend fun cleanUp() = devices.lifecycle.withLock { if (!devices.codeShown()) dropUnused() }
+
+    /**
+     * The app's regular poll. It may bring the news that the last other phone stopped its sync: then an identity that
+     * only the sync used goes at once, not at the next start.
+     */
+    suspend fun poll(): PollReport = sync.poll().also { cleanUp() }
+
+    private suspend fun dropUnused() {
+        // While the note that this phone was removed is on the screen, it stays (it goes with the identity).
+        if (usedForSyncOnly() && !devices.linked() && devices.removedAt() == null) everythingOff()
+    }
+
+    private fun usedForSyncOnly(): Boolean = identity.state()?.syncOnly == true
 
     // restore (UX 6.5, P2-DESIGN.md §6) -------------------------------------------------------------------------
 
@@ -179,6 +290,7 @@ class P2Service(
             sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
         }
         plans.askCoachesAgain()
+        devices.askAgain()
     }
 
     // two installations of one identity (P2-DESIGN.md §3.2, §6) ---------------------------------------------------
@@ -218,6 +330,8 @@ class P2Service(
             q.clearAllDaysSent()
             q.breakAllContacts(clock.now().toEpochMilliseconds())
         }
+        // The names of the rows stay: when the phones are linked again, nothing doubles.
+        db.devicesQueries.deleteAllDevices()
         identity.forget()
         sync.installation.reset()
         sync.forgetSession()
@@ -232,6 +346,7 @@ class P2Service(
             q.deleteAllContacts()
             q.clearAllDaysSent()
         }
+        devices.forgetAll()
         identity.forget()
         sync.installation.reset()
         sync.forgetSession()

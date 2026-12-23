@@ -9,7 +9,8 @@ This page says what leaves your phone, when, and what happens to it.
 
 ## What stays on your phone
 
-- Your diary, recipes, saved meals, cookware, goals, reminders and settings.
+- Your diary, recipes, saved meals, cookware, goals, reminders and settings. They leave it only if you share with a coach,
+  link your own phones or use a backup, as described below.
 - Camera pictures. When you scan a barcode or a QR code, the phone reads the picture itself. The app does not save the
   picture and does not send it.
 - Crash reports. If the app stops unexpectedly, it writes a report on your phone. Nobody gets it unless you choose to
@@ -52,6 +53,27 @@ It does not see names, foods, numbers from your diary, plans or goals.
 What you share with a coach is stored on the coach's phone. If you stop sharing or leave your coach, the coach's app
 deletes your diary data the next time it connects. We cannot control what a person wrote down or photographed before.
 
+## Sync between your own phones (off until you turn it on)
+
+You can link up to five of your own phones or tablets, so that they keep one diary. This is off until you turn it on, and
+the app tells you before that what our server will see.
+
+The linked phones send each other your diary, saved meals, recipes, cookware, the products you added, your serving weights
+and goals, and the names you give the phones. The connection with a coach or students, meal plans, reminders and settings
+are not synced.
+
+These messages are encrypted on your phone and can only be read on your other phones. Our server passes them on and cannot
+read them. It sees and stores the same as for coach features, without the invites: the random ID, the public keys and the
+installation number of each phone, which ID sends a message to which ID, when, and its size, the encrypted message until
+the other phone has picked it up (at most 30 days), and the day each phone last connected and how much data it sent today.
+It is not told that the phones belong to one person, but it can see that they write to each other.
+
+Phones are linked with a QR code that one phone shows and the other scans after you unlock it with your screen lock. The
+code is not sent to our server.
+
+If you remove a phone, or stop syncing on it, it and your other phones send each other nothing more. What is already on a
+phone stays there until you delete it or uninstall the app.
+
 ## Backups of your phone
 
 If backup is turned on in your phone's Android settings, Android may save a copy of your NutriTrack diary to your Google
@@ -65,14 +87,19 @@ The app can also save a copy to a place you choose, for example a folder or a cl
 - **Coach features:** "Turn off coach features" (for a coach) and "Stop and leave coach" (for a student) in More → Coach
   and sharing delete your ID from the server, with your keys, invites and the messages waiting for you. If your phone does
   not connect for 180 days, the server deletes them by itself. Messages you sent stay until the other phone picks them
-  up, at most 30 days.
+  up, at most 30 days. If your phones are linked, the ID stays for the sync until you stop that too.
+- **Sync between your phones:** "Stop syncing this phone" in More → Devices and sync, or removing the last linked phone there,
+  deletes this phone's ID from the server, with its keys and the messages waiting for it. If this phone also uses coach
+  features or has a coach, the ID stays for them until you turn them off too. The 180 days and the 30 days above apply here
+  as well.
 - **Backups of the server:** we keep copies of the server's database so that we can repair it, for up to 5 weeks. Data
   you deleted can remain in those copies until they are replaced.
 - **On your phone:** uninstalling the app deletes everything the app stored on it. Copies you saved elsewhere stay.
 
 ## Permissions
 
-- **Camera:** to scan barcodes and invite codes. Asked when you first open the scanner. You can type the number instead.
+- **Camera:** to scan barcodes, invite codes and the code of your other phone. Asked when you first open the scanner. You
+  can type a barcode instead.
 - **Notifications:** for reminders you turn on.
 - **Internet:** for the requests described above.
 

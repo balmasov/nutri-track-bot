@@ -1,0 +1,177 @@
+-- Device sync (docs/p2/P2-DESIGN.md §7). Added in schema 14 (migrations/13.sqm).
+
+-- The other phones of this person. history_from: the first diary date that is synced with it (null: everything).
+-- sent_seq: rows of sync_row up to here were queued for it. everything = 1: the next send is every row, not only the
+-- ones changed on this phone. state gone: its identity is no longer on the relay.
+CREATE TABLE p2_device (
+    device_id        TEXT    PRIMARY KEY,
+    name             TEXT    NOT NULL,
+    sign_key         BLOB    NOT NULL,
+    box_key          BLOB    NOT NULL,
+    added_at         INTEGER NOT NULL,
+    since            INTEGER NOT NULL,
+    history_from     TEXT,
+    state            TEXT    NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'gone')),
+    sent_seq         INTEGER NOT NULL DEFAULT 0,
+    everything       INTEGER NOT NULL DEFAULT 0 CHECK (everything IN (0, 1)),
+    last_received_at INTEGER,
+    last_sent_at     INTEGER
+);
+
+-- The name (uid) of every synced row, the same on all phones, with its last change: stamp (epoch ms) and the phone
+-- that made it. digest: the row as last seen here; seq: the order of the changes made on this phone.
+CREATE TABLE sync_row (
+    kind      TEXT    NOT NULL,
+    uid       TEXT    NOT NULL,
+    local_id  INTEGER,
+    digest    TEXT    NOT NULL,
+    stamp     INTEGER NOT NULL,
+    by_device TEXT    NOT NULL,
+    deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    seq       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, uid)
+);
+
+-- One row. own_name: how the other phones show this one. removed_at: another phone removed this one. polled_at: the
+-- last complete poll. ask_again = 1: every linked phone is asked for all rows at the next poll (after a restore).
+CREATE TABLE sync_state (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    own_name   TEXT,
+    removed_at INTEGER,
+    polled_at  INTEGER,
+    ask_again  INTEGER NOT NULL DEFAULT 0 CHECK (ask_again IN (0, 1))
+);
+
+devices:
+SELECT * FROM p2_device ORDER BY added_at, device_id;
+
+device:
+SELECT * FROM p2_device WHERE device_id = ?;
+
+deviceCount:
+SELECT count(*) FROM p2_device;
+
+putDevice:
+INSERT OR REPLACE INTO p2_device VALUES ?;
+
+deleteDevice:
+DELETE FROM p2_device WHERE device_id = ?;
+
+deleteAllDevices:
+DELETE FROM p2_device;
+
+renameDevice:
+UPDATE p2_device SET name = :name WHERE device_id = :id;
+
+deviceQueued:
+UPDATE p2_device SET sent_seq = :seq, everything = 0 WHERE device_id = :id;
+
+sendEverything:
+UPDATE p2_device SET sent_seq = 0, everything = 1 WHERE device_id = ?;
+
+deviceState:
+UPDATE p2_device SET state = :state WHERE device_id = :id;
+
+deviceReceived:
+UPDATE p2_device SET last_received_at = :at, state = 'active' WHERE device_id = :id;
+
+deviceSent:
+UPDATE p2_device SET last_sent_at = :at WHERE device_id = :id;
+
+syncRows:
+SELECT * FROM sync_row;
+
+putSyncRow:
+INSERT OR REPLACE INTO sync_row VALUES ?;
+
+-- True when rows came from another phone (or from this one under an earlier identity).
+rowsOfOthers:
+SELECT EXISTS (SELECT 1 FROM sync_row WHERE by_device != :self);
+
+wipeSyncRows:
+DELETE FROM sync_row;
+
+syncState:
+SELECT * FROM sync_state;
+
+initSyncState:
+INSERT OR IGNORE INTO sync_state (id) VALUES (1);
+
+setOwnName:
+UPDATE sync_state SET own_name = ?;
+
+setRemovedAt:
+UPDATE sync_state SET removed_at = ?;
+
+setPolledAt:
+UPDATE sync_state SET polled_at = ?;
+
+setAskAgain:
+UPDATE sync_state SET ask_again = ?;
+
+wipeSyncState:
+DELETE FROM sync_state;
+
+-- applying a row from another phone: rows that others point at are updated in place, never replaced ------------------
+
+updateFood:
+UPDATE food SET name_en = :name, brand = :brand, search_name = :searchName, state = :state, basis_unit = :basisUnit,
+    kcal_100g = :kcal, protein_100g = :protein, fat_100g = :fat, carbs_100g = :carbs, fiber_100g = :fiber,
+    sugars_100g = :sugars, sodium_mg_100g = :sodium, energy_dense = :energyDense, active = :active
+WHERE id = :id;
+
+deleteBarcodesOf:
+DELETE FROM food_barcode_user WHERE food_id = ?;
+
+deleteServingOf:
+DELETE FROM branded_serving WHERE food_id = ?;
+
+deletePortionsOf:
+DELETE FROM food_portion WHERE food_id = ?;
+
+deleteServingWeightOf:
+DELETE FROM serving_weight WHERE food_id = ?;
+
+updateCookware:
+UPDATE cookware SET name = :name, tare_g = :tare, deleted_at = :deletedAt WHERE id = :id;
+
+updateRecipe:
+UPDATE recipe SET name = :name, archived_at = :archivedAt WHERE id = :id;
+
+updateSavedMeal:
+UPDATE saved_meal SET name = :name WHERE id = :id;
+
+deleteSavedMeal:
+DELETE FROM saved_meal WHERE id = ?;
+
+deleteSavedMealItemsOf:
+DELETE FROM saved_meal_item WHERE saved_meal_id = ?;
+
+deleteYield:
+DELETE FROM user_yield WHERE id = ?;
+
+replaceYield:
+INSERT OR REPLACE INTO user_yield VALUES ?;
+
+deleteEntry:
+DELETE FROM diary_entry WHERE id = ?;
+
+replaceEntry:
+INSERT OR REPLACE INTO diary_entry VALUES ?;
+
+deleteGoal:
+DELETE FROM daily_goal;
+
+nextIds:
+SELECT (SELECT coalesce(max(id), 0) + 1 FROM diary_entry) AS entry,
+       (SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry) AS batch,
+       (SELECT coalesce(max(id), 0) + 1 FROM saved_meal) AS meal,
+       (SELECT coalesce(max(id), 0) + 1 FROM saved_meal_item) AS meal_item,
+       (SELECT coalesce(max(id), 0) + 1 FROM cookware) AS cookware,
+       (SELECT coalesce(max(id), 0) + 1 FROM recipe) AS recipe,
+       (SELECT coalesce(max(id), 0) + 1 FROM recipe_version) AS version,
+       (SELECT coalesce(max(id), 0) + 1 FROM recipe_ingredient) AS ingredient,
+       (SELECT coalesce(max(id), 0) + 1 FROM user_yield) AS factor;
+
+versionNumbers:
+SELECT version_no FROM recipe_version WHERE recipe_id = ?;
