@@ -575,6 +575,11 @@ change what the app sends or how long the server keeps something, change both te
 - An unknown barcode may be looked up at Open Food Facts by the server (rate-limited, cached): Open Food
   Facts sees the server and the barcode, never the app's user. The log says that such a lookup happened, not for
   which barcode (`BarcodeLookupLogTest`).
+- **When this server cannot be reached**, the app has two other places, and uses them only then (app stage 5,
+  S5-02): it downloads a pack the user asked for from the GitHub release `packs-latest`, and it looks a barcode or a
+  food name up at Open Food Facts itself, unless the user switched that off. GitHub or Open Food Facts then sees the
+  phone's IP address and that one thing; this server sees nothing of it. The policy says so in "When our server
+  can't be reached". In the app's offline-only mode neither happens.
 - `barcode_request` counts how often each barcode was asked for and when last, without who asked.
 
 ### Coach relay

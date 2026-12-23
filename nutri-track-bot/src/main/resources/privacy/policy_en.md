@@ -32,6 +32,22 @@ which products are missing. The list has no information about who asked.
 
 **In offline-only mode** (More → Food databases) the app sends nothing at all.
 
+## When our server can't be reached
+
+The app then has two other places to ask. It uses them only in that case, and never in offline-only mode.
+
+**GitHub.** If you choose to download a food database while our server can't be reached, the file comes from GitHub
+(github.com). GitHub then sees your IP address and which file is downloaded, as with any download from it. The app checks
+that the file is ours before it uses it.
+
+**Open Food Facts.** If you look up a barcode or a food name while our server can't be reached, the app asks Open Food
+Facts (openfoodfacts.org) itself. Open Food Facts then sees your IP address, the barcode or the text you looked up, and
+the name and version of the app. Nothing else is sent: no name, no account and no device identifier. The app tells you
+the first time this happens. You can turn it off in More → Privacy ("Look up Open Food Facts directly when our server is
+down"); such a lookup then ends with a message that the server couldn't be reached.
+
+What GitHub and Open Food Facts do with these requests is described in their own privacy policies.
+
 ## Coach features (off until you turn them on)
 
 A coach and a student can exchange meal plans and, if the student agrees, diary data. This is off until you turn on coach
@@ -81,7 +97,8 @@ The app can also save a copy to a place you choose, for example a folder or a cl
 
 ## How long our server keeps data, and how to delete it
 
-- **Food search and barcodes:** nothing that points to you is stored, so there is nothing to delete.
+- **Food search and barcodes:** nothing that points to you is stored, so there is nothing to delete. For a lookup that
+  went to Open Food Facts, or a download that came from GitHub, their own policies apply.
 - **Coach features:** "Turn off coach features" (for a coach) and "Stop and leave coach" (for a student) in More → Coach
   and sharing delete your ID from the server, with your keys, invites and the messages waiting for you. If your phone does
   not connect for 180 days, the server deletes them by itself. Messages you sent stay until the other phone picks them
@@ -104,7 +121,8 @@ The app can also save a copy to a place you choose, for example a folder or a cl
 ## Selling and sharing
 
 We do not sell data and do not give it to advertisers. The food data in the app comes from USDA FoodData Central and Open
-Food Facts; they get no data about you from the app.
+Food Facts. USDA gets no data from the app. Open Food Facts and GitHub get only what is described under "When our server
+can't be reached".
 
 ## Changes
 
