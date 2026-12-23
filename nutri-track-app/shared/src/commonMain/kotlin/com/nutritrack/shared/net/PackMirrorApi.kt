@@ -2,12 +2,10 @@ package com.nutritrack.shared.net
 
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.takeFrom
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
@@ -35,7 +33,7 @@ class PackMirrorApi(private val http: AppHttp, private val log: RequestLog? = nu
     suspend fun manifest(): SignedPackManifest = logged(RequestLog.Kind.MIRROR_PACK_LIST, MANIFEST) {
         get(MANIFEST, 0) { response ->
             if (response.status != HttpStatusCode.OK) throw rejected(response.status)
-            decodeAnswer(json, SignedPackManifest.serializer(), response.text(MANIFEST_MAX_BYTES))
+            decodeAnswer(json, SignedPackManifest.serializer(), response.textUpTo(MANIFEST_MAX_BYTES, "The pack list of the mirror"))
         }
     }
 
@@ -81,20 +79,6 @@ class PackMirrorApi(private val http: AppHttp, private val log: RequestLog? = nu
             address = next ?: break
         }
         return result?.getOrThrow() ?: throw RemoteException(RemoteException.Reason.INVALID, "The mirror redirects more than once")
-    }
-
-    /** The body as text, refused when it is longer than [limit] bytes: the list is small, whatever a host sends. */
-    private suspend fun HttpResponse.text(limit: Int): String {
-        val channel = bodyAsChannel()
-        val buffer = ByteArray(limit + 1)
-        var size = 0
-        while (size <= limit) {
-            val read = channel.readAvailable(buffer, size, buffer.size - size)
-            if (read < 0) break
-            size += read
-        }
-        if (size > limit) throw RemoteException(RemoteException.Reason.INVALID, "The pack list of the mirror is too long")
-        return buffer.decodeToString(0, size)
     }
 
     private suspend fun <T> logged(kind: RequestLog.Kind, detail: String, block: suspend () -> T): T {

@@ -20,7 +20,8 @@ In merge order. The app PRs are stacked: each one is based on the one before.
 | 1 | Server: signed pack lists, the weekly GitHub workflow, the release script | `master` (on top of #74) | https://github.com/balmasov/nutri-track-bot/pull/77 |
 | 2 | App, part 1: the basic pack inside the app | `mobile-app` | https://github.com/balmasov/nutri-track-bot/pull/78 |
 | 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | https://github.com/balmasov/nutri-track-bot/pull/79 |
-| 4 | App, part 3: the offer to download databases | `mobile-app` (on #79) | the pull request of branch `feat/app-pack-offer` |
+| 4 | App, part 3: the offer to download databases | `mobile-app` (on #79) | https://github.com/balmasov/nutri-track-bot/pull/80 |
+| 5 | App, part 4: Open Food Facts asked by the phone when our server is not there | `mobile-app` (on #80) | the pull request of branch `feat/app-direct-off-lookup` |
 
 ## Decisions
 
@@ -170,6 +171,81 @@ The app's side of part 2:
   there (it comes with the app). To change it, the server would have to put the brand list into the Packaged
   products pack as well. Say if you want that.
 
+### Part 4: Open Food Facts asked by the phone
+
+- **Decided: the direct lookup is taken whenever our server is not there and no sheet stands in the way,** not only
+  in the moment after "Not now". That is: after "Not now"; when the download cannot start; when the sheet does not
+  come up because it was up lately (the 14 days / 3 times of part 3); and when the databases are on the phone and do
+  not have the product. Because the stage is called "never a dead end": a user who said "Not now" last week would
+  otherwise stand at "couldn't reach the server" today. The strict reading of the prompt is "only right after 'Not
+  now' or a download that can't start". Confirm or change.
+- **Decided: after "Download" the same lookup runs again, and only if it ends the same way does it go on to Open
+  Food Facts.** If the user closes the sheet while the download runs, nothing more happens for that lookup: the card
+  with the line stays, the download goes on.
+- **Decided: in search Open Food Facts is also asked when the phone found something,** and its products are listed
+  below the phone's in a group of their own, "Open Food Facts (direct)". A brand name finds little on a phone
+  without the big databases, and no sheet comes up there (part 3), so without this the user would see two USDA rows
+  and nothing else. Confirm or change (the other way: only when the phone found nothing).
+- **Decided: the app keeps to about half of what Open Food Facts allows:** 8 product reads and 5 searches a minute
+  (they allow one address 15 and 10), one request at a time, and one minute of silence after they answer 429 or
+  503. A lookup over the budget is not sent, and the screen says "Too many lookups in a minute for Open Food Facts.
+  Try again in a minute." Because a ban hits the user's whole address, every other app that uses Open Food Facts
+  there included, and the user could do nothing about it. Confirm or change the numbers.
+- **Decided: the search uses their older address `/cgi/search.pl`,** because their v2 API has no search by text
+  (their documentation says so; I checked the answer shapes with three requests tonight). It is slow: 2 to 8
+  seconds tonight. The screen says "Searching Open Food Facts" meanwhile.
+- **Decided: a search goes out when the typing has rested for 700 ms, or at once with the keyboard's Search key.**
+  The prompt says 600 ms; 700 is the pause part 3 already uses before the sheet, and one pause for both keeps the
+  screen from changing twice. Never on each key; a search that is replaced is cancelled on the wire.
+- **Decided: the User-Agent is `NutriTrack/<version> (Android; +<project page>)`, and the page is empty until you
+  set it** (`PROJECT_URL`, a setting of the build), so today it is `NutriTrack/0.1 (Android)`. Open Food Facts asks
+  apps for `AppName/Version (ContactEmail)`; the prompt rules out an email, so it is a page. A release build refuses
+  a value with `@` in it.
+- **Decided: the product is mapped with the rules of our server** (`OffJson` follows the server's `OffProductParser`
+  field by field, with the same test cases). A product without energy, or with values no food can have, is not
+  used, as on the server; then the lookup ends in "Not found". "These values look wrong" applies as to any Open Food
+  Facts product.
+- **Decided: "Open Food Facts (direct)" is kept in a table of its own, `off_direct` (schema 16 → 17),** next to the
+  ordinary product row. I could not add a new kind of origin to the product table itself: its definition has to
+  equal the server's pack schema, and a test compares them. When our server or a database later brings the same
+  barcode, the product is an ordinary "Open Food Facts" one again. The mark is not in the backup.
+- **Decided: a product from a direct search is stored only when the user opens it,** like a food of our server.
+  A list of results is not stored. A barcode's product is stored at once, so the next scan finds it on the phone.
+- **Decided: the line about the first direct lookup is shown once per install, with that lookup.** In the scanner
+  it is a card, and it is also inside the product's sheet: on the emulator the sheet opened over the card and the
+  line could not be seen until the sheet was closed. It goes with the next product. In search it stands above the
+  results until the screen is left. That it was shown is in the backup, so a restored phone does not show it again.
+  Confirm or change.
+- **Decided: the Privacy switch is in the backup, and a backup from before it restores it as on** (its default).
+  In offline-only mode it is shown off and disabled, with "Off while the app works offline only"; what the user
+  chose is kept for when they go online again.
+- **Decided: the final state in search has no "Add from label" button of its own.** Search has no barcode, and the
+  label form belongs to one. It offers "Scan a barcode" (which leads to the label form), "Quick add" and "Try
+  again". In the scanner it is "Add from label", "Quick add", "Try again", as the prompt says. In a recipe's
+  ingredient picker there is no "Quick add": an ingredient has to be a food. Confirm or change.
+- **Decided: "Not found" from Open Food Facts is the ordinary "Not found",** with "Add from label". Our server is
+  not told, and the barcode is not remembered as unknown, because the server may know it when it is back.
+- **Decided: a release build accepts for `OFF_DIRECT_URL` only `https://world.openfoodfacts.org` or nothing** (then
+  the app never asks Open Food Facts and has no switch); a debug build takes any address.
+- **Decided: I added one line to the store listing draft** (EN and RU): "If our server is down, the lookup goes to
+  Open Food Facts instead, and the app tells you. You can turn that off." Because the line above it says the app
+  sends a food name "to our server. Nothing else". Confirm or change.
+- **Your call: the Data safety form.** A direct lookup sends what the user looks up, with the phone's IP address,
+  to a third party. I changed the suggested answer for "In-app search history" to **Shared: yes**
+  (`docs/release/play-console-forms.md` says why, and what would make "no" honest: build without `OFF_DIRECT_URL`,
+  or ask before the first direct lookup instead of telling at it).
+- **The privacy policy drafts** in `docs/release` have a new section, "When our server can't be reached" (GitHub
+  and Open Food Facts), in both languages. The text the server shows at `/privacy` gets the same section in a server
+  pull request (see the table above).
+- **Found on the way: the CI of #80 failed once in SQLDelight's migration check,** with "Comparison method violates
+  its general contract" inside the library that reads the database schema (`schemacrawler`, on a pool thread). Our
+  code is not in that stack, the same check passed here every time, and the re-run passed. **Decided: re-run, no
+  change to the build,** because the library's single-thread switch (`SC_SINGLE_THREADED`) does not reach the
+  separate process the check runs in (tried), and the only other fix is a retry in `app-ci.yml`. If it comes back
+  often, say so and I add the retry.
+- **Found on the way, not changed:** at 200 % font the title of the Privacy screen in Russian breaks inside the
+  word («Конфиденциальнос-ть»). It did before this stage.
+
 ## Checked by hand
 
 Emulator: Pixel 7, API 35. The phone was not visible over USB (see "What only you can do").
@@ -216,7 +292,44 @@ real key:
   adds and its size; "Wi-Fi only" is one item that can be switched. Not listened to with TalkBack itself.
 
 Not checked by hand in part 3: the ingredient picker of a recipe. It is the same screen code as the diary's search;
-I check it by hand with part 4.
+checked with part 4, below.
+
+**Part 4.** Same build and stand-in. The direct lookups went to the real `world.openfoodfacts.org` from the
+emulator, about a dozen requests in all. Barcodes were typed ("123"), not scanned.
+
+- Local server stopped, no barcode database, barcode of a jar of Nutella: the sheet "Our server can't be reached";
+  "Not now"; the product opened with the source "Open Food Facts (direct)" and the line "Our server is unavailable,
+  so this lookup went directly to Open Food Facts. They see your IP address and what you looked up." Logged.
+- The same barcode again: found at once, from the phone, without the line. Privacy → Requests lists one "Barcode,
+  to Open Food Facts: 3017620422003 · answered" for both lookups.
+- Search "kinder": the phone's one food, then the group "Open Food Facts (direct)" with ten products. The log has
+  one "Search, to Open Food Facts: kinder", not one per letter. A product opened from the group has the source
+  "Open Food Facts (direct)", and only that product was stored on the phone.
+- More shows "Food search: the NutriTrack server only / If it is down: food search asks Open Food Facts". Privacy
+  has the paragraph and the switch with its explanation.
+- Switch off: another barcode ended in "Couldn't reach the server" with the line; the log has "Barcode: … · no
+  answer" and nothing to Open Food Facts. The More row is one line again.
+- Offline-only mode, switch on: the barcode gives "The app works offline only", the search shows the phone's foods
+  only, Privacy says "Off while the app works offline only", and the log says "No requests since the app started".
+- Airplane mode (no network at all), online mode: the sheet, "Not now", then "We couldn't reach our server or Open
+  Food Facts." with "Add from label", "Quick add", "Try again" and the line. "Quick add" opens its sheet in the
+  scanner. "Try again" without network: the same card, no second sheet. Network back, "Try again": the product
+  opened from Open Food Facts.
+- Local server running, the same card, "Try again": the server answered, the product's source is plain "Open Food
+  Facts", and nothing was sent to Open Food Facts by the phone.
+- "Download" from the line, server stopped: the database came from the stand-in, the sheet closed by itself, the
+  same barcode was looked up again; it was not in the database, so the lookup went on to Open Food Facts and the
+  product opened.
+- A recipe's ingredient picker, server stopped: search shows "Offline — showing foods on this phone", the line, the
+  phone's foods and the group "Open Food Facts (direct)"; a product from it opens with the note that adding it
+  copies it to My products. Its scanner without network ends in "We couldn't reach our server or Open Food Facts.
+  You can add this product from its label, or try again." with "Add from label" and "Try again", no "Quick add".
+- Asking too often (several searches within a minute, by accident): "Too many lookups in a minute for Open Food
+  Facts. Try again in a minute." with "Try again"; a minute later the search worked.
+- Russian at 100 % and 200 % font, English at 200 %: the product sheet with the line, the final state, the search
+  group and the Privacy switch read in full. At 200 % in Russian the final state's buttons need a scroll; they are
+  reachable.
+- The update over the app of part 3 kept the diary (schema 16 → 17).
 
 Not checked: a download from the real `github.com`. No release exists until #77 is merged and the workflow has
 run once; until then the address answers 404 and the app says "couldn't reach the server".

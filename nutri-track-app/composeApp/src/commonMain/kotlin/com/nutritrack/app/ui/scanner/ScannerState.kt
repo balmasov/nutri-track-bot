@@ -99,13 +99,23 @@ sealed interface ScannerStep {
     /** The amount sheet is up over the scanner. */
     data class Result(val code: ScanCode, val product: Product) : ScannerStep
 
-    data class NotFound(val code: ScanCode, val gtin: String) : ScannerStep
+    /** @param offerLine as for [Unreachable]: Open Food Facts, asked directly, does not know it, a database may */
+    data class NotFound(val code: ScanCode, val gtin: String, val offerLine: Boolean = false) : ScannerStep
 
     /**
-     * @param offerLine "Download databases to search without internet" belongs under it: the server is not there
-     *                  and the phone has no database with barcodes
+     * @param offerLine  "Download databases to search without internet" belongs under it: the server is not there
+     *                   and the phone has no database with barcodes
+     * @param serverDown our server is not there, as opposed to a server that refused: only then may the lookup go
+     *                   on to Open Food Facts
      */
-    data class Unreachable(val code: ScanCode, val gtin: String, val offerLine: Boolean = false) : ScannerStep
+    data class Unreachable(val code: ScanCode, val gtin: String, val offerLine: Boolean = false, val serverDown: Boolean = false) : ScannerStep
+
+    /**
+     * Neither our server nor Open Food Facts answered: add from label, quick add, try again.
+     *
+     * @param tooOften Open Food Facts was not asked: too many lookups in the last minute
+     */
+    data class DirectFailed(val code: ScanCode, val gtin: String, val tooOften: Boolean = false, val offerLine: Boolean = false) : ScannerStep
 
     data class OfflineOnly(val code: ScanCode, val gtin: String) : ScannerStep
 
@@ -135,6 +145,18 @@ class ScannerState(access: CameraAccess) {
     /** The one-time notice about sending the barcode to our server, shown inline from the first network lookup on. */
     var notice by mutableStateOf(false)
         private set
+
+    /**
+     * The code whose lookup was the first that went to Open Food Facts directly: the one-time line about it is shown
+     * with that lookup, and goes when the user goes on to the next product ("this lookup went directly" is about this
+     * one, and under large fonts a card that stays pushes the buttons of the next result off the screen). The result
+     * sheet says the line too: it comes up by itself and covers the scanner's own.
+     */
+    var directNoticeFor: ScanCode? by mutableStateOf(null)
+        private set
+
+    /** The line about the first direct lookup is on the screen. */
+    val directNotice: Boolean get() = directNoticeFor != null
 
     /** The "123" dialog is open. */
     var typing by mutableStateOf(false)
@@ -214,10 +236,16 @@ class ScannerState(access: CameraAccess) {
         if (firstTime) notice = true
     }
 
+    /** Open Food Facts is being asked directly; [firstTime]: show the line about it. */
+    fun onDirect(firstTime: Boolean) {
+        if (firstTime) directNoticeFor = (step as? ScannerStep.Looking)?.code
+    }
+
     /**
      * The lookup of [code] answered. An answer for a code the user has left already is dropped.
      *
-     * @param packOffer how the databases are offered after this lookup (`PackOffers.afterScan`)
+     * @param packOffer how the databases are offered after this lookup (`LookupFallback.afterScan`); after a direct
+     *                  lookup, whether the line belongs under its result
      */
     fun onOutcome(code: ScanCode, outcome: ScanOutcome, packOffer: PackOfferKind = PackOfferKind.NONE) {
         if ((step as? ScannerStep.Looking)?.code != code) return
@@ -230,9 +258,11 @@ class ScannerState(access: CameraAccess) {
                 outcome.implausible -> ScannerStep.Implausible(code, outcome.gtin, outcome.product)
                 else -> ScannerStep.Result(code, outcome.product)
             }
-            is ScanOutcome.NotFound -> ScannerStep.NotFound(code, outcome.gtin)
+            is ScanOutcome.NotFound -> ScannerStep.NotFound(code, outcome.gtin, offerLine = packOffer == PackOfferKind.LINE)
             is ScanOutcome.Unreachable ->
-                ScannerStep.Unreachable(code, outcome.gtin, offerLine = serverDown && packOffer != PackOfferKind.NONE)
+                ScannerStep.Unreachable(code, outcome.gtin, offerLine = serverDown && packOffer != PackOfferKind.NONE, serverDown = serverDown)
+            is ScanOutcome.DirectFailed ->
+                ScannerStep.DirectFailed(code, outcome.gtin, outcome.tooOften, offerLine = packOffer != PackOfferKind.NONE)
             is ScanOutcome.OfflineOnly -> ScannerStep.OfflineOnly(code, outcome.gtin)
             is ScanOutcome.UpdateRequired -> ScannerStep.UpdateRequired(code, outcome.gtin)
         }
@@ -249,13 +279,30 @@ class ScannerState(access: CameraAccess) {
     }
 
     /**
-     * The databases were downloaded while the scanner waited with "couldn't reach the server": the same code is
-     * looked up again, now on the phone first.
+     * The same code is looked up again from the start, the phone first: the databases were downloaded while the
+     * scanner waited with "couldn't reach the server", or "Try again" was tapped.
      *
      * @return the code to look up, or null when the user has moved on
      */
     fun retry(): ScanCode? {
-        val current = step as? ScannerStep.Unreachable ?: return null
+        val code = when (val current = step) {
+            is ScannerStep.Unreachable -> current.code
+            is ScannerStep.DirectFailed -> current.code
+            else -> return null
+        }
+        step = ScannerStep.Looking(code)
+        return code
+    }
+
+    /**
+     * The offer of the databases ended without them ("Not now", or the download cannot start): the lookup that
+     * failed goes on to Open Food Facts. The sheet is taken down: the answer must not open under it.
+     *
+     * @return the code to ask Open Food Facts for, or null when the user has moved on or our server only refused
+     */
+    fun direct(): ScanCode? {
+        val current = (step as? ScannerStep.Unreachable)?.takeIf { it.serverDown } ?: return null
+        offerWaiting = null
         step = ScannerStep.Looking(current.code)
         return current.code
     }
@@ -271,6 +318,7 @@ class ScannerState(access: CameraAccess) {
         step = when (val current = step) {
             is ScannerStep.NotFound -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.Unreachable -> ScannerStep.Label(current.code, current.gtin, null)
+            is ScannerStep.DirectFailed -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.OfflineOnly -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.UpdateRequired -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.Implausible -> ScannerStep.Label(current.code, current.gtin, current.product)
@@ -289,12 +337,14 @@ class ScannerState(access: CameraAccess) {
      * (without the camera: back to "Camera is off" with "Type the barcode").
      */
     fun scanNext() {
+        directNoticeFor = null
         step = stepFor(access)
     }
 
     /** "Scan again": the same code may be read again at once. */
     fun scanAgain() {
         reads.forget()
+        directNoticeFor = null
         step = stepFor(access)
     }
 

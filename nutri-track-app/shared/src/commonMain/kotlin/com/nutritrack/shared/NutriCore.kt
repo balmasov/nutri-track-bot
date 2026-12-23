@@ -49,6 +49,9 @@ import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
 import com.nutritrack.shared.packs.PackOffers
+import com.nutritrack.shared.direct.DirectLookup
+import com.nutritrack.shared.direct.LookupFallback
+import com.nutritrack.shared.net.OpenFoodFactsApi
 import com.nutritrack.shared.packs.PackRemote
 import com.nutritrack.shared.packs.PackSignature
 import com.nutritrack.shared.packs.PackStorage
@@ -66,9 +69,10 @@ import kotlin.time.Clock
  * iOS) UI. Calls are synchronous database work except those that may ask our server (food search, opening a
  * food the server found, barcode lookup, packs); run them off the main thread.
  *
- * The network: our server is the only host the app talks to, through the one HTTP client of [AppHttp]. In
- * offline-only mode ([FoodMode.OFFLINE_ONLY]) that client refuses every request, so nothing here opens a
- * connection.
+ * The network: our server is the host the app talks to, through the one HTTP client of [AppHttp]. While it cannot be
+ * reached, two things may go elsewhere: a pack download (the mirror) and a lookup in Open Food Facts
+ * ([directLookup]). In offline-only mode ([FoodMode.OFFLINE_ONLY]) that client refuses every request, so nothing
+ * here opens a connection.
  *
  * @param server null: a build (or test) without a server; everything works on the phone's own data
  * @param packStorage the phone's folder for pack files, for the pack that comes inside the app; by default the
@@ -166,8 +170,14 @@ class NutriCore(
     val foodSearch = FoodSearchCoordinator(localFoods, remoteFoods, offlineOnly, serverFoods::onDevice)
     val barcodes = BarcodeLookupService(localFoods, remoteFoods, offProducts, clock, offlineOnly)
 
+    /**
+     * Open Food Facts asked by the phone itself, the last step of a lookup while our server is not there. Never in
+     * offline-only mode, never with Privacy's switch off.
+     */
+    val directLookup = DirectLookup(http?.let { OpenFoodFactsApi(it, requestLog, clock) }, appState, offProducts, offlineOnly)
+
     /** The scanner's lookup: [barcodes] with the scanner's states, the loaded product and the one-time notice. */
-    val scanLookup = ScanLookup(barcodes, catalog, appState)
+    val scanLookup = ScanLookup(barcodes, catalog, appState, directLookup)
     val packs = PackManager(
         database,
         if (server != null && api != null && http != null) {
@@ -188,6 +198,9 @@ class NutriCore(
         installed = packs::installed,
         published = packs::published,
     )
+
+    /** What follows a lookup our server did not answer: the offer of the databases, then Open Food Facts directly. */
+    val lookupFallback = LookupFallback(packOffers, directLookup)
 
     /**
      * Changes where foods are searched ([FoodMode]). Going offline-only also closes the connections to our server

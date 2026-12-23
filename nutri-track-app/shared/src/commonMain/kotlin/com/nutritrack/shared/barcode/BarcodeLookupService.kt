@@ -13,9 +13,10 @@ import kotlin.time.Duration.Companion.hours
 
 /**
  * Barcode lookup: the phone first (the user's own products added from the label → `food_barcode` of FDC Branded →
- * `off_product`), then our server (online mode only; its answer is stored on the phone), then not found. The app
- * never asks Open Food Facts or any other host: the server does that. A typed 8-digit code is tried as EAN-8 and
- * then as UPC-E expanded to UPC-A.
+ * `off_product`), then our server (online mode only; its answer is stored on the phone), then not found. This
+ * class asks no other host. When our server is not there, the caller may go on to Open Food Facts
+ * (`direct/DirectLookup`, through `ScanLookup.direct`). A typed 8-digit code is tried as EAN-8 and then as UPC-E
+ * expanded to UPC-A.
  *
  * @param remote       null: this build has no server
  * @param offlineOnly  the mode, read for every lookup

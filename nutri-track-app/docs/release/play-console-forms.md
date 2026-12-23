@@ -12,7 +12,7 @@ judgements where Google's text is not clear; the suggestion is the stricter or t
 | Question | Answer | Why |
 |---|---|---|
 | Does your app collect or share any of the required user data types? | **Yes** | The food search sends what the user types to our server. "Collected" means "sent off the device", even if it isn't stored |
-| Is all of the user data collected by your app encrypted in transit? | **Yes** | The release build accepts only an `https` server address, and plain HTTP is switched off in its network settings |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** | The release build accepts only an `https` server address, and plain HTTP is switched off in its network settings. The same holds for the two other hosts (S5-02): a release build takes only `https://github.com/…` for pack downloads and only `https://world.openfoodfacts.org` for direct lookups |
 | Which account creation methods does your app support? | **My app does not allow users to create an account** | No name, email or password anywhere. **Your call:** coach features make a random ID with keys on the phone. Google defines an account as an identity with a way to sign in "such as a password"; the page says nothing about keys. The user never sees or types it, so the suggestion is "no account" |
 | Do you provide a way for users to request that their data is deleted? | **Yes** | More → Coach and sharing → "Turn off coach features" or "Stop and leave coach" deletes the ID, keys, invites and waiting messages from the server at once; for linked phones it is More → Devices and sync → "Stop syncing this phone". Without any action the server deletes them after 180 days. Link: `https://<your domain>/privacy` |
 
@@ -20,7 +20,7 @@ judgements where Google's text is not clear; the suggestion is the stricter or t
 
 | Type | Collected | Shared | Processed ephemerally | Required or optional | Purposes |
 |---|---|---|---|---|---|
-| **App activity → In-app search history** | Yes | No | **No** | Optional | App functionality |
+| **App activity → In-app search history** | Yes | **Yes** (S5-02, see below) | **No** | Optional | App functionality |
 | **Device or other IDs → Device or other IDs** | Yes | No | No | Optional | App functionality; Fraud prevention, security, and compliance |
 
 **In-app search history** is the food names and barcodes the user looks up.
@@ -28,8 +28,16 @@ judgements where Google's text is not clear; the suggestion is the stricter or t
   without who asked. **Your call:** the form has one answer for both. "No" says more than needed about the search text and
   is the safe answer.
 - *Optional:* in offline-only mode (More → Food databases) nothing is sent.
-- *Not shared:* the server may ask Open Food Facts for a barcode it doesn't know. Open Food Facts sees our server and a
-  product number, nothing about a person, and Google exempts anonymous data.
+- *Shared: yes, since S5-02.* **Your call.** While our server cannot be reached, a barcode or a food name the user looks
+  up goes from the phone straight to Open Food Facts, which then sees the phone's IP address with it. That is a transfer
+  to a third party, and Google's exemptions fit it badly: the lookup is the user's own action, but the app says where it
+  went only at that moment (one line, the first time) and does not ask for consent first. The stricter answer is "Yes",
+  with the purpose "App functionality". To answer "No" honestly, either build the app with an empty `OFF_DIRECT_URL` (no
+  direct lookup at all) or show the notice and ask before the first one.
+- When our server itself asks Open Food Facts for a barcode it doesn't know, that is not sharing: Open Food Facts sees
+  our server and a product number, nothing about a person, and Google exempts anonymous data.
+- A food database downloaded from GitHub while our server cannot be reached (S5-02) is no data type of the form: GitHub
+  sees the IP address and the file's name, and the file is the same for everyone. The privacy policy says it.
 
 **Device or other IDs** is the random relay ID with two public keys and an installation number, made only when the user
 turns on coach features, accepts an invite or turns on the sync between their own phones.
@@ -45,7 +53,7 @@ turns on coach features, accepts an invite or turns on the sync between their ow
 | Messages, Name, Other user-generated content | What coach and student send each other (plans, diary days, names) is end-to-end encrypted, and only their two phones have the keys. Google exempts exactly this. The same holds for the diary that a person's own linked phones send each other |
 | Photos and videos | Camera frames are decoded on the phone and never saved or sent |
 | Crash logs, Diagnostics | A crash report stays on the phone until the user shares it with an app they choose |
-| Location | No permission. The server uses the IP address in memory to limit requests and doesn't derive a place from it |
+| Location | No permission. The server uses the IP address in memory to limit requests and doesn't derive a place from it. GitHub and Open Food Facts see the IP address of a request that goes to them (S5-02); the app sends them no location |
 | Files, Contacts, Calendar, Audio, Financial info, Web browsing | Never read. Backup and CSV files go only where the user puts them |
 
 Android's own backup to the user's Google account is made by the system and not by the app's developer. The privacy policy

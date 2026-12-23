@@ -20,6 +20,16 @@ val debugApiBaseUrl = "http://10.0.2.2:8080"
 // own folder with -PPACK_MIRROR_URL=<address> (and its own signing keys); empty switches the second place off.
 val packMirrorUrl = providers.gradleProperty("PACK_MIRROR_URL").orElse(providers.environmentVariable("PACK_MIRROR_URL"))
     .orElse("https://github.com/balmasov/nutri-track-bot/releases/download/packs-latest")
+// The last step of a lookup while our server cannot be reached: Open Food Facts asked by the phone itself, for one
+// product by its barcode or a search by name (shared/net/OpenFoodFactsApi). The user can switch it off in Privacy,
+// and offline-only mode never does it. Empty switches the step off for the build; a debug build can point it at a
+// stand-in with -POFF_DIRECT_URL=<address>.
+val offDirectUrl = providers.gradleProperty("OFF_DIRECT_URL").orElse(providers.environmentVariable("OFF_DIRECT_URL"))
+    .orElse("https://world.openfoodfacts.org")
+// The project's page, sent to Open Food Facts in the User-Agent of those lookups ("NutriTrack/1.0 (Android; +<page>)")
+// so that they can tell who asks. A placeholder: empty until the project has a page to name; then the User-Agent is
+// "NutriTrack/1.0 (Android)". Never an email address and never anything about the user.
+val projectUrl = providers.gradleProperty("PROJECT_URL").orElse(providers.environmentVariable("PROJECT_URL")).orElse("")
 // Lite mode, the same settings as the bot's (application.yml, .env.example): the energy-dense threshold in kcal per
 // 100 g, and when the one-time offer of lite mode is due. Configuration, not nutrition data; -P<NAME>=<value> or env.
 fun setting(name: String, default: String) =
@@ -76,6 +86,22 @@ fun releaseMirrorProblem(address: String): String? {
     return if (fits) null else "PACK_MIRROR_URL of a release build is https://github.com/<owner>/<repo>/releases/download/<tag> or empty, not $address"
 }
 
+/**
+ * Why these cannot be the direct lookup settings of a store build; null: they can. A store build asks Open Food
+ * Facts itself or nobody, and names a page, not a person.
+ */
+fun releaseDirectProblem(address: String, page: String): String? {
+    val uri = runCatching { URI(page) }.getOrNull()
+    return when {
+        address.isNotEmpty() && address.trimEnd('/') != "https://world.openfoodfacts.org" ->
+            "OFF_DIRECT_URL of a release build is https://world.openfoodfacts.org or empty, not $address"
+        page.isEmpty() -> null
+        uri == null || uri.scheme != "https" || uri.host == null || uri.userInfo != null || '@' in page || page.any { it.isWhitespace() } ->
+            "PROJECT_URL is the https address of the project's page (no email address), not $page"
+        else -> null
+    }
+}
+
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 // A thin shell: the activity, the manifest and the build's settings. All UI is in :composeApp (commonMain).
@@ -93,6 +119,8 @@ android {
         buildConfigField("String", "APP_API_BASE_URL", quoted(appApiBaseUrl.get().trim()))
         buildConfigField("String", "APP_API_KEY", quoted(appApiKey.get().trim()))
         buildConfigField("String", "PACK_MIRROR_URL", quoted(packMirrorUrl.get().trim()))
+        buildConfigField("String", "OFF_DIRECT_URL", quoted(offDirectUrl.get().trim()))
+        buildConfigField("String", "PROJECT_URL", quoted(projectUrl.get().trim()))
         buildConfigField("double", "LITE_ENERGY_DENSE_KCAL", liteEnergyDenseKcal.toString())
         buildConfigField("int", "LITE_OFFER_MIN_DAYS_OF_USE", liteOfferMinDaysOfUse.toString())
         buildConfigField("int", "LITE_OFFER_WINDOW_DAYS", liteOfferWindowDays.toString())
@@ -155,12 +183,15 @@ android {
 // build (res/xml/network_security_config.xml), so neither is built by accident.
 tasks.matching { it.name == "generateReleaseBuildConfig" }.configureEach {
     val problem = releaseAddressProblem(appApiBaseUrl.get().trim()) ?: releaseMirrorProblem(packMirrorUrl.get().trim())
+        ?: releaseDirectProblem(offDirectUrl.get().trim(), projectUrl.get().trim())
     doFirst { check(problem == null) { problem!! } }
 }
 tasks.matching { it.name == "generateRehearsalBuildConfig" }.configureEach {
     val address = appApiBaseUrl.get().trim()
     val mirror = packMirrorUrl.get().trim()
+    val direct = offDirectUrl.get().trim()
     doFirst {
+        check(direct.isEmpty() || direct.startsWith("https://")) { "OFF_DIRECT_URL of a rehearsal build must be an https address or empty, not '$direct'" }
         check(address.startsWith("https://")) { "APP_API_BASE_URL of a rehearsal build must be an https address, not '$address'" }
         check(mirror.isEmpty() || mirror.startsWith("https://")) { "PACK_MIRROR_URL of a rehearsal build must be an https address or empty, not '$mirror'" }
     }
@@ -189,7 +220,18 @@ tasks.register("checkReleaseAddressRule") {
         "$github/packs-latest?x=1" to false, "https://github.com/owner/../releases/download/packs-latest" to false,
         "https://mirror.example.com/owner/repo/releases/download/packs-latest" to false, "http://10.0.2.2:8090/packs-latest" to false,
     ).filter { (address, taken) -> (releaseMirrorProblem(address) == null) != taken }
+    val off = "https://world.openfoodfacts.org"
+    val wrongDirect = listOf(
+        ("" to "") to true, (off to "") to true, ("$off/" to "") to true, (off to "https://project.example.com/nutritrack") to true,
+        ("" to "https://project.example.com") to true,
+        ("http://world.openfoodfacts.org" to "") to false, ("https://world.openfoodfacts.net" to "") to false,
+        ("https://world.openfoodfacts.org.example.com" to "") to false, ("http://10.0.2.2:8091" to "") to false,
+        (off to "http://project.example.com") to false, (off to "someone@example.com") to false,
+        (off to "https://someone@example.com") to false, (off to "mailto:someone@example.com") to false,
+        (off to "https://project.example.com/?contact=someone@example.com") to false, (off to "not a page") to false,
+    ).filter { (settings, taken) -> (releaseDirectProblem(settings.first, settings.second) == null) != taken }
     doLast {
+        check(wrongDirect.isEmpty()) { "Wrong answer for the direct lookup: " + wrongDirect.joinToString { "${it.first.first.ifEmpty { "(empty)" }} with ${it.first.second.ifEmpty { "(empty)" }}" } }
         check(wrong.isEmpty()) { "Wrong answer for: " + wrong.joinToString { it.first.ifEmpty { "(empty)" } } }
         check(wrongMirrors.isEmpty()) { "Wrong answer for the pack mirror: " + wrongMirrors.joinToString { it.first.ifEmpty { "(empty)" } } }
     }

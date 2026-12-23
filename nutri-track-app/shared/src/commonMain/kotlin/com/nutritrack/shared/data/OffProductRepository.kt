@@ -20,7 +20,30 @@ class OffProductRepository(private val db: NutriDatabase, private val clock: Clo
             Nutrients(it.kcal_100g, it.protein_100g, it.fat_100g, it.carbs_100g, it.fiber_100g, it.sugars_100g,
                 it.sodium_mg_100g),
             it.serving_size, it.serving_quantity, it.countries_tags, it.last_modified_t, it.origin, it.package_quantity,
+            direct = db.offDirectQueries.isDirect(code).executeAsOne(),
         )
+    }
+
+    /**
+     * Stores a product the phone read from Open Food Facts itself (`DirectLookup`) and marks it as such.
+     *
+     * @return the product as it is on the phone now
+     */
+    fun storeDirect(product: OffProduct): OffProduct {
+        val kcal = requireNotNull(product.per100.kcal) { "An Open Food Facts product without energy is never stored" }
+        val now = clock.now().toEpochMilliseconds()
+        db.transaction {
+            q.upsertOffProduct(
+                Off_product(
+                    product.code, product.productName, product.brands, kcal, product.per100.protein, product.per100.fat,
+                    product.per100.carbs, product.per100.fiber, product.per100.sugars, product.per100.sodiumMg,
+                    product.servingSize, product.servingQuantity, product.countriesTags, product.lastModifiedT, product.origin,
+                    product.packageQuantity, now,
+                ),
+            )
+            db.offDirectQueries.markDirect(product.code, now)
+        }
+        return product.copy(direct = true)
     }
 
     fun upsert(products: List<OffProduct>) {

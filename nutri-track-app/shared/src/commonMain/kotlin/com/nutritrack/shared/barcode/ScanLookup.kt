@@ -2,6 +2,7 @@ package com.nutritrack.shared.barcode
 
 import com.nutritrack.shared.app.AppStateRepository
 import com.nutritrack.shared.barcode.BarcodeLookupService.NotFoundReason
+import com.nutritrack.shared.direct.DirectLookup
 import com.nutritrack.shared.food.model.Gtin
 import com.nutritrack.shared.food.product.ImplausibleValues
 import com.nutritrack.shared.food.product.Product
@@ -30,6 +31,14 @@ sealed interface ScanOutcome {
      */
     data class Unreachable(override val gtin: String, val serverDown: Boolean = false) : ScanOutcome
 
+    /**
+     * Not on the phone, our server is not there, and Open Food Facts, asked by the phone itself, gave no answer
+     * either: the end of the road (add it from the label, quick add, try again).
+     *
+     * @param tooOften nothing was asked: the lookups of the last minute used up what the app allows itself
+     */
+    data class DirectFailed(override val gtin: String, val tooOften: Boolean = false) : ScanOutcome
+
     /** Not on the phone, and the app is offline-only (or the build has no server): nothing was sent. */
     data class OfflineOnly(override val gtin: String) : ScanOutcome
 
@@ -39,7 +48,8 @@ sealed interface ScanOutcome {
 
 /**
  * The scanner's lookup: [BarcodeLookupService] (the phone, then our server in online mode) mapped to the states of
- * the scanner, with the product loaded for the amount sheet and checked for plausible values.
+ * the scanner, with the product loaded for the amount sheet and checked for plausible values. [direct] is the step
+ * after those two, for when our server is not there.
  *
  * The one-time notice about the network lookup ("the app sends the barcode number to the NutriTrack server"): the
  * `onNetwork` callback is told right before our server is asked, with `firstTime = true` only the first time ever
@@ -50,6 +60,7 @@ class ScanLookup(
     private val barcodes: BarcodeLookupService,
     private val catalog: ProductCatalog,
     private val appState: AppStateRepository,
+    private val direct: DirectLookup? = null,
 ) {
     /** A decoded symbol: [gtin] normalized, UPC-E already expanded (`Gtin.fromScan`). */
     suspend fun scanned(gtin: String, onNetwork: (firstTime: Boolean) -> Unit = {}): ScanOutcome {
@@ -61,6 +72,24 @@ class ScanLookup(
     suspend fun typed(code: TypedBarcode.Valid, onNetwork: (firstTime: Boolean) -> Unit = {}): ScanOutcome {
         val asked = AskedServer(onNetwork)
         return outcome(barcodes.lookup(code.digits, asked::before), asked.asked)
+    }
+
+    /**
+     * The last step, when our server is not there (`LookupFallback` says when): the same code asked of Open Food
+     * Facts by the phone itself. A product it knows is stored on the phone and opens like any other.
+     *
+     * @param gtin        the normalized code of the lookup that failed
+     * @param typedDigits the digits as typed with "123", when they were typed: 8 of them are tried as EAN-8, then as UPC-E
+     * @param onDirect    told right before Open Food Facts is asked, with `firstTime = true` only the first time ever
+     */
+    suspend fun direct(gtin: String, typedDigits: String? = null, onDirect: (firstTime: Boolean) -> Unit = {}): ScanOutcome {
+        val candidates = typedDigits?.let(Gtin::candidates)?.takeIf { it.isNotEmpty() } ?: listOf(gtin)
+        return when (val answer = direct?.barcode(candidates, onDirect) ?: DirectLookup.Barcode.NotAllowed) {
+            is DirectLookup.Barcode.Found -> found(answer.gtin, ProductRef.off(answer.product.code), askedServer = true)
+            DirectLookup.Barcode.NotFound -> ScanOutcome.NotFound(gtin)
+            is DirectLookup.Barcode.Failed -> ScanOutcome.DirectFailed(gtin, answer.tooOften)
+            DirectLookup.Barcode.NotAllowed -> ScanOutcome.Unreachable(gtin, serverDown = true)
+        }
     }
 
     private inner class AskedServer(private val onNetwork: (Boolean) -> Unit) {

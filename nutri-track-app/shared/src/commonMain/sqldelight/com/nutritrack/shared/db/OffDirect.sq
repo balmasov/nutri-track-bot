@@ -1,0 +1,16 @@
+-- Open Food Facts products the phone read from Open Food Facts itself, while our server could not be reached
+-- (S5-02): the food sheet names their source "Open Food Facts (direct)". A mark counts only while the row of
+-- off_product is the one that lookup stored (the same fetched_at): when our server or a database replaces the
+-- row, the mark no longer fits and the product is an ordinary one again. A cache: not in the backup.
+CREATE TABLE off_direct (
+    code       TEXT    PRIMARY KEY,
+    fetched_at INTEGER NOT NULL
+);
+
+markDirect:
+INSERT OR REPLACE INTO off_direct (code, fetched_at) VALUES (?, ?);
+
+isDirect:
+SELECT EXISTS (
+    SELECT 1 FROM off_direct d JOIN off_product p ON p.code = d.code AND p.fetched_at = d.fetched_at WHERE d.code = ?
+);

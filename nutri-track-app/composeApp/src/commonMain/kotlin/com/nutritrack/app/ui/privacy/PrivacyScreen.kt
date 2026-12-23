@@ -1,6 +1,9 @@
 package com.nutritrack.app.ui.privacy
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +59,13 @@ import com.nutritrack.app.resources.privacy_outcome_answered
 import com.nutritrack.app.resources.privacy_outcome_failed
 import com.nutritrack.app.resources.privacy_outcome_not_found
 import com.nutritrack.app.resources.privacy_pack_mirror
+import com.nutritrack.app.resources.more_privacy_direct
+import com.nutritrack.app.resources.privacy_direct_hint
+import com.nutritrack.app.resources.privacy_direct_now
+import com.nutritrack.app.resources.privacy_direct_offline
+import com.nutritrack.app.resources.privacy_direct_title
+import com.nutritrack.app.resources.privacy_kind_direct_barcode
+import com.nutritrack.app.resources.privacy_kind_direct_search
 import com.nutritrack.app.resources.privacy_promises
 import com.nutritrack.app.resources.privacy_request_line
 import com.nutritrack.app.resources.privacy_search_online
@@ -90,6 +100,8 @@ import kotlinx.datetime.toLocalDateTime
  * @param sync          the line of the sync between the user's phones (`privacySyncState`); null hides the row
  * @param phonesLinked  encrypted messages to the user's other phones go through our server
  * @param packMirror    the build downloads food databases from GitHub when our server cannot be reached
+ * @param directLookup  the switch "Look up Open Food Facts directly when our server is down"; null hides it (a build
+ *                      that never asks Open Food Facts)
  */
 data class PrivacyState(
     val sendsToServer: Boolean,
@@ -102,23 +114,35 @@ data class PrivacyState(
     val phonesLinked: Boolean = false,
     val policyUrl: String? = null,
     val packMirror: Boolean = false,
+    val directLookup: Boolean? = null,
 ) {
+    /** A lookup may go to Open Food Facts now: the switch is on and the app is not offline-only. */
+    val directNow: Boolean get() = sendsToServer && directLookup == true
+
     companion object {
         fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
     }
 }
 
-/** The More row's state line: what leaves the phone right now. */
+/**
+ * The More row's state line: what leaves the phone right now.
+ *
+ * @param direct a lookup goes to Open Food Facts while our server is down (`PrivacyState.directNow`)
+ */
 @Composable
-fun privacyRowState(sendsToServer: Boolean, relay: Boolean = false, sync: Boolean = false): String = stringResource(
-    when {
-        sendsToServer && relay && sync -> Res.string.more_privacy_relay_sync
-        sendsToServer && sync -> Res.string.more_privacy_sync
-        sendsToServer && relay -> Res.string.more_privacy_coach
-        sendsToServer -> Res.string.more_privacy_online
-        else -> Res.string.more_privacy_offline
-    },
-)
+fun privacyRowState(sendsToServer: Boolean, relay: Boolean = false, sync: Boolean = false, direct: Boolean = false): String {
+    val now = stringResource(
+        when {
+            sendsToServer && relay && sync -> Res.string.more_privacy_relay_sync
+            sendsToServer && sync -> Res.string.more_privacy_sync
+            sendsToServer && relay -> Res.string.more_privacy_coach
+            sendsToServer -> Res.string.more_privacy_online
+            else -> Res.string.more_privacy_offline
+        },
+    )
+    // "… the NutriTrack server only" has one exception, said right under it.
+    return if (sendsToServer && direct) now + "\n" + stringResource(Res.string.more_privacy_direct) else now
+}
 
 /**
  * Privacy (UX foundation 3.12, 6.2): what really leaves the phone right now, in plain sentences; the one switch that
@@ -135,6 +159,7 @@ fun PrivacyScreen(
     modifier: Modifier = Modifier,
     onCoach: () -> Unit = {},
     onDevices: () -> Unit = {},
+    onDirectLookup: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -158,6 +183,7 @@ fun PrivacyScreen(
             }
             // The one other host, said where "what leaves this phone" is said; nothing goes there in offline-only mode.
             if (state.sendsToServer && state.packMirror) item { Paragraph(stringResource(Res.string.privacy_pack_mirror)) }
+            if (state.directNow) item { Paragraph(stringResource(Res.string.privacy_direct_now)) }
             item { Paragraph(stringResource(if (state.phonesLinked) Res.string.privacy_diary_sync else Res.string.privacy_diary)) }
             item { Paragraph(stringResource(Res.string.privacy_promises)) }
             if (state.hasServer) {
@@ -169,6 +195,18 @@ fun PrivacyScreen(
                         ),
                         hint = stringResource(Res.string.privacy_search_online_hint),
                         onClick = onFoodDatabases,
+                    )
+                }
+            }
+            if (state.hasServer && state.directLookup != null) {
+                item {
+                    // Offline-only mode sends nothing anywhere: the switch shows off and waits for the online mode.
+                    SwitchRow(
+                        title = stringResource(Res.string.privacy_direct_title),
+                        hint = stringResource(if (state.sendsToServer) Res.string.privacy_direct_hint else Res.string.privacy_direct_offline),
+                        checked = state.directNow,
+                        enabled = state.sendsToServer,
+                        onChange = onDirectLookup,
                     )
                 }
             }
@@ -252,6 +290,17 @@ private fun LinkRow(title: String, state: String, onClick: () -> Unit, hint: Str
     )
 }
 
+/** A setting that is changed here: the whole row is the switch, for a finger and for a screen reader. */
+@Composable
+private fun SwitchRow(title: String, hint: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+    )
+}
+
 /** "Search: oatmeal" over "14:05 · answered", read as one item. */
 @Composable
 private fun RequestRow(request: RequestLog.Request) {
@@ -265,6 +314,8 @@ private fun RequestRow(request: RequestLog.Request) {
         RequestLog.Kind.PACK_FILE -> stringResource(Res.string.privacy_kind_pack_file, request.detail.substringAfterLast('/'))
         RequestLog.Kind.MIRROR_PACK_LIST -> stringResource(Res.string.privacy_kind_mirror_pack_list)
         RequestLog.Kind.MIRROR_PACK_FILE -> stringResource(Res.string.privacy_kind_mirror_pack_file, request.detail)
+        RequestLog.Kind.DIRECT_BARCODE -> stringResource(Res.string.privacy_kind_direct_barcode, request.detail)
+        RequestLog.Kind.DIRECT_SEARCH -> stringResource(Res.string.privacy_kind_direct_search, request.detail)
     }
     val outcome = stringResource(
         when (request.outcome) {

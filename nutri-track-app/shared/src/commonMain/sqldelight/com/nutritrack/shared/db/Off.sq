@@ -1,5 +1,6 @@
 -- Open Food Facts products (ODbL), kept apart from the FDC tables: rows of the off_us pack and products our server
--- answered a barcode lookup with. The app itself never calls Open Food Facts.
+-- answered a barcode lookup with. The app asks Open Food Facts itself only while our server
+-- is not there (S5-02): such a row is stored here like the server's, and marked in off_direct (OffDirect.sq).
 CREATE TABLE off_product (
     code             TEXT PRIMARY KEY,
     product_name     TEXT,

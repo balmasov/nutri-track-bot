@@ -48,6 +48,7 @@ import com.nutritrack.app.ui.components.NutriSheet
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.packs.PackKind
+import com.nutritrack.shared.packs.PackOfferEnd
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds

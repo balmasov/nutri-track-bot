@@ -42,6 +42,7 @@ QUICK TO LOG
 YOUR DIARY STAYS ON YOUR PHONE
 • No account, no ads, no analytics.
 • To find a food that is not on your phone, the app sends the food name or barcode to our server. Nothing else, and nothing that says who you are.
+• If our server is down, the lookup goes to Open Food Facts instead, and the app tells you. You can turn that off.
 • In offline-only mode it sends nothing at all. You can download the food databases first.
 • The Privacy screen lists the food searches and downloads the app has sent since you opened it.
 • Save a backup or export your diary as a CSV file at any time.
@@ -109,6 +110,7 @@ NutriTrack — дневник питания для тех, кто готови�
 ДНЕВНИК ОСТАЁТСЯ НА ТЕЛЕФОНЕ
 • Без аккаунта, рекламы и аналитики.
 • Если продукта нет на телефоне, приложение отправляет на наш сервер его название или штрихкод. Больше ничего — и ничего о том, кто вы.
+• Если наш сервер недоступен, запрос уходит в Open Food Facts, и приложение об этом сообщает. Это можно выключить.
 • В режиме «Только офлайн» не отправляется ничего. Базы продуктов можно скачать заранее.
 • На экране «Конфиденциальность» видно, что приложение искало и скачивало на сервере с момента запуска.
 • Сохраняйте резервную копию или выгружайте дневник в CSV в любое время.

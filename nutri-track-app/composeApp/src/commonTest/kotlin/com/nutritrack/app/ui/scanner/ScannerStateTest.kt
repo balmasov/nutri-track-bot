@@ -183,16 +183,16 @@ class ScannerStateTest {
         assertNull(state.offer)
         state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.SHEET)
         // The sheet shows the lookup that failed: the card is under it, with its line.
-        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true, serverDown = true), state.step)
         assertEquals(PackOfferReason.SERVER_DOWN, state.offer)
         // Nothing is read under the sheet.
         assertNull(state.read(other))
-        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true, serverDown = true), state.step)
 
         // "Not now": the card stays, and its line opens the sheet again.
         state.closeOffer()
         assertNull(state.offer)
-        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true, serverDown = true), state.step)
         state.openOffer()
         assertEquals(PackOfferReason.ASKED, state.offer)
     }
@@ -202,14 +202,14 @@ class ScannerStateTest {
         val state = ScannerState(CameraAccess.GRANTED)
         var code = assertNotNull(state.read(upcA))
         state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.LINE)
-        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true, serverDown = true), state.step)
         assertNull(state.offer)
 
         // The databases are on the phone (nothing to offer), or the server answered with a refusal.
         state.scanAgain()
         code = assertNotNull(state.read(upcA))
         state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.NONE)
-        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = false), state.step)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = false, serverDown = true), state.step)
         state.scanAgain()
         code = assertNotNull(state.read(upcA))
         state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = false), PackOfferKind.NONE)
@@ -234,6 +234,118 @@ class ScannerStateTest {
         state.scanNext()
         assertNull(state.retry())
         assertEquals(ScannerStep.Scanning, state.step)
+    }
+
+    // --- Open Food Facts asked directly, the step after the offer (S5-02 part 4) ---------------------------------
+
+    @Test
+    fun afterNotNowInTheSheetTheSameCodeGoesOnToOpenFoodFacts() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.SHEET)
+        assertEquals(PackOfferReason.SERVER_DOWN, state.offer)
+
+        // "Not now": the sheet is taken down and the scanner looks the code up again, now directly.
+        assertEquals(code, state.direct())
+        assertNull(state.offer)
+        assertEquals(ScannerStep.Looking(code), state.step)
+        assertFalse(state.directNotice)
+        assertNull(state.directNoticeFor)
+        state.onDirect(firstTime = true)
+        assertTrue(state.directNotice)
+        state.onDirect(firstTime = false)
+        assertTrue(state.directNotice, "the line stays while this lookup is on the screen")
+        state.onOutcome(code, ScanOutcome.Found("41143051603", oatBites, onPhone = false, implausible = false))
+        assertEquals(ScannerStep.Result(code, oatBites), state.step)
+        // The product's sheet opens by itself over the scanner's line, so the sheet of this lookup says it too.
+        assertEquals(code, state.directNoticeFor)
+
+        // The sheet does not come back when the product is dealt with.
+        state.scanNext()
+        assertNull(state.offer)
+        assertNull(state.direct(), "nothing to go on with: the user has moved on")
+
+        // The next product: the line was about the lookup before, and is gone from the scanner and from the sheet.
+        assertFalse(state.directNotice)
+        val again = assertNotNull(state.read(other))
+        state.onDirect(firstTime = false)
+        state.onOutcome(again, ScanOutcome.Found("4006381333931", oatBites, onPhone = true, implausible = false))
+        assertNull(state.directNoticeFor)
+        assertFalse(state.directNotice)
+    }
+
+    @Test
+    fun theLineAboutTheFirstDirectLookupStaysThroughTryAgainAndGoesWithScanAgain() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onDirect(firstTime = true)
+        state.onOutcome(code, ScanOutcome.DirectFailed("41143051603"))
+        assertTrue(state.directNotice)
+        assertEquals(code, state.retry())
+        assertTrue(state.directNotice, "the same lookup again")
+        state.onOutcome(code, ScanOutcome.NotFound("41143051603"))
+        assertTrue(state.directNotice)
+        state.scanAgain()
+        assertFalse(state.directNotice)
+    }
+
+    @Test
+    fun aServerThatOnlyRefusedIsNotAReasonToAskOpenFoodFacts() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        // Too many requests: our server is there. The offer of the first scan may still come up over it.
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = false), PackOfferKind.SHEET)
+        assertEquals(PackOfferReason.FIRST_SCAN, state.offer)
+        assertNull(state.direct())
+        assertEquals(ScannerStep.Unreachable(code, "41143051603"), state.step)
+        assertEquals(PackOfferReason.FIRST_SCAN, state.offer)
+    }
+
+    @Test
+    fun whenOpenFoodFactsGivesNoAnswerEitherTheFinalStateOffersTheLabelAndTryAgain() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.DirectFailed("41143051603"), PackOfferKind.LINE)
+        assertEquals(ScannerStep.DirectFailed(code, "41143051603", tooOften = false, offerLine = true), state.step)
+        assertNull(state.offer)
+        // Nothing is read meanwhile only under a sheet: the camera goes on, the card stays until the user acts.
+        assertTrue(state.cameraOn)
+
+        // "Try again": the whole lookup once more, the phone first.
+        assertEquals(code, state.retry())
+        assertEquals(ScannerStep.Looking(code), state.step)
+        state.onOutcome(code, ScanOutcome.DirectFailed("41143051603", tooOften = true))
+        assertEquals(ScannerStep.DirectFailed(code, "41143051603", tooOften = true, offerLine = false), state.step)
+
+        // "Add from label": the form for this barcode.
+        state.addFromLabel()
+        assertEquals(ScannerStep.Label(code, "41143051603", null), state.step)
+        state.onSaved(raisins)
+        assertEquals(ScannerStep.Result(code, raisins), state.step)
+
+        // The line under the final state opens the sheet like under "couldn't reach the server".
+        state.scanAgain()
+        val again = assertNotNull(state.read(upcA))
+        state.onOutcome(again, ScanOutcome.DirectFailed("41143051603"), PackOfferKind.LINE)
+        state.openOffer()
+        assertEquals(PackOfferReason.ASKED, state.offer)
+    }
+
+    @Test
+    fun aProductOpenFoodFactsDoesNotKnowIsNotFoundWithTheLineWhenADatabaseMayKnowIt() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.NotFound("41143051603"), PackOfferKind.LINE)
+        assertEquals(ScannerStep.NotFound(code, "41143051603", offerLine = true), state.step)
+        state.addFromLabel()
+        assertEquals(ScannerStep.Label(code, "41143051603", null), state.step)
+
+        // Our server said "not found": an answer, no line (and the offer of the first scan is a sheet, not a line).
+        state.scanAgain()
+        val again = assertNotNull(state.read(upcA))
+        state.onOutcome(again, ScanOutcome.NotFound("41143051603"), PackOfferKind.SHEET)
+        assertEquals(ScannerStep.NotFound(again, "41143051603"), state.step)
+        assertEquals(PackOfferReason.FIRST_SCAN, state.offer)
     }
 
     @Test

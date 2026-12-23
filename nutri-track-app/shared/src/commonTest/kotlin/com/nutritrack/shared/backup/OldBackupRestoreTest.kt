@@ -103,6 +103,41 @@ class OldBackupRestoreTest {
     }
 
     @Test
+    fun theSwitchForDirectLookupsComesBackWithABackupAndIsOnForAFileWithoutIt() {
+        // Off on the phone that wrote the backup: a restore must not turn a privacy setting back on.
+        val source = usedPhone()
+        source.core.appState.setDirectLookup(false)
+        source.core.appState.markDirectNoticeShown()
+        val json = source.backup.exportJson()
+        assertTrue(json.contains("\"direct_lookup\":0"))
+        val phone = Phone()
+        assertTrue(phone.core.appState.get().directLookup)
+        phone.backup.restore(phone.backup.read(json))
+        assertFalse(phone.core.appState.get().directLookup)
+        assertNotNull(phone.core.appState.get().directNoticeShownAt)
+
+        // A backup written before the switch existed: its default, on, and the notice not shown yet.
+        val root = Json.parseToJsonElement(json).jsonObject
+        val data = root.getValue("data").jsonObject
+        val states = data.getValue("app_states").jsonArray.map { state ->
+            val fields = state.jsonObject.toMutableMap()
+            assertNotNull(fields.remove("direct_lookup"))
+            assertNotNull(fields.remove("direct_notice_shown_at"))
+            JsonObject(fields)
+        }
+        val before = JsonObject(root + ("data" to JsonObject(data + ("app_states" to kotlinx.serialization.json.JsonArray(states))))).toString()
+        phone.backup.restore(phone.backup.read(before))
+        assertTrue(phone.core.appState.get().directLookup)
+        assertNull(phone.core.appState.get().directNoticeShownAt)
+
+        // On stays on.
+        source.core.appState.setDirectLookup(true)
+        phone.core.appState.setDirectLookup(false)
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        assertTrue(phone.core.appState.get().directLookup)
+    }
+
+    @Test
     fun aBackupFromANewerAppIsStillRefused() {
         val newer = usedPhone().backup.exportJson().replace("\"format_version\":${BackupFormat.VERSION}", "\"format_version\":${BackupFormat.VERSION + 1}")
         val error = assertFailsWith<BackupException> { Phone().backup.read(newer) }
