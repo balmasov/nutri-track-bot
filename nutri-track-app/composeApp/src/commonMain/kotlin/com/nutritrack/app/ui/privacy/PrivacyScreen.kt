@@ -23,20 +23,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.privacy_now_relay
-import com.nutritrack.app.resources.privacy_sync_off
+import com.nutritrack.app.resources.privacy_now_relay_sync
+import com.nutritrack.app.resources.privacy_now_sync
 import com.nutritrack.app.resources.privacy_sync
 import com.nutritrack.app.resources.privacy_coach
 import com.nutritrack.app.resources.more_privacy_coach
+import com.nutritrack.app.resources.more_privacy_relay_sync
+import com.nutritrack.app.resources.more_privacy_sync
+import com.nutritrack.app.resources.about_policy
+import com.nutritrack.app.resources.about_policy_state
 import com.nutritrack.app.resources.about_source
 import com.nutritrack.app.resources.more_privacy_offline
 import com.nutritrack.app.resources.more_privacy_online
 import com.nutritrack.app.resources.privacy_backup
 import com.nutritrack.app.resources.privacy_diary
+import com.nutritrack.app.resources.privacy_diary_sync
 import com.nutritrack.app.resources.privacy_kind_barcode
 import com.nutritrack.app.resources.privacy_kind_food
 import com.nutritrack.app.resources.privacy_kind_pack_file
 import com.nutritrack.app.resources.privacy_kind_pack_list
 import com.nutritrack.app.resources.privacy_kind_search
+import com.nutritrack.app.resources.privacy_kind_status
 import com.nutritrack.app.resources.privacy_log_clear
 import com.nutritrack.app.resources.privacy_log_empty
 import com.nutritrack.app.resources.privacy_log_hint
@@ -74,7 +81,11 @@ import kotlinx.datetime.toLocalDateTime
  * @param hasServer     the build has a server; without one the online search row is not shown
  * @param backupState   `backupRowState(...)`, e.g. "Automatic · this phone only"
  * @param requests      [RequestLog.requests], newest first
- * @param coach         coach features' line (`privacyCoachState`); null hides the coach rows (a build with no server)
+ * @param policyUrl     our server's page with the privacy policy; null in a build with no server
+ * @param coach         coach features' line (`privacyCoachState`); null hides the row (a build with no server)
+ * @param relay         encrypted messages to a coach or students go through our server
+ * @param sync          the line of the sync between the user's phones (`privacySyncState`); null hides the row
+ * @param phonesLinked  encrypted messages to the user's other phones go through our server
  */
 data class PrivacyState(
     val sendsToServer: Boolean,
@@ -83,6 +94,9 @@ data class PrivacyState(
     val requests: List<RequestLog.Request>,
     val coach: String? = null,
     val relay: Boolean = false,
+    val sync: String? = null,
+    val phonesLinked: Boolean = false,
+    val policyUrl: String? = null,
 ) {
     companion object {
         fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
@@ -91,8 +105,10 @@ data class PrivacyState(
 
 /** The More row's state line: what leaves the phone right now. */
 @Composable
-fun privacyRowState(sendsToServer: Boolean, relay: Boolean = false): String = stringResource(
+fun privacyRowState(sendsToServer: Boolean, relay: Boolean = false, sync: Boolean = false): String = stringResource(
     when {
+        sendsToServer && relay && sync -> Res.string.more_privacy_relay_sync
+        sendsToServer && sync -> Res.string.more_privacy_sync
         sendsToServer && relay -> Res.string.more_privacy_coach
         sendsToServer -> Res.string.more_privacy_online
         else -> Res.string.more_privacy_offline
@@ -113,6 +129,7 @@ fun PrivacyScreen(
     onClearLog: () -> Unit,
     modifier: Modifier = Modifier,
     onCoach: () -> Unit = {},
+    onDevices: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -124,7 +141,9 @@ fun PrivacyScreen(
                 Paragraph(
                     stringResource(
                         when {
-                            // Offline-only blocks the relay too, so "nothing leaves" stays true with coach features on.
+                            // Offline-only blocks the relay too, so "nothing leaves" stays true with coach features or sync on.
+                            state.sendsToServer && state.relay && state.phonesLinked -> Res.string.privacy_now_relay_sync
+                            state.sendsToServer && state.phonesLinked -> Res.string.privacy_now_sync
                             state.sendsToServer && state.relay -> Res.string.privacy_now_relay
                             state.sendsToServer -> Res.string.privacy_now_online
                             else -> Res.string.privacy_now_offline
@@ -132,7 +151,7 @@ fun PrivacyScreen(
                     ),
                 )
             }
-            item { Paragraph(stringResource(Res.string.privacy_diary)) }
+            item { Paragraph(stringResource(if (state.phonesLinked) Res.string.privacy_diary_sync else Res.string.privacy_diary)) }
             item { Paragraph(stringResource(Res.string.privacy_promises)) }
             if (state.hasServer) {
                 item {
@@ -148,17 +167,22 @@ fun PrivacyScreen(
             }
             if (state.coach != null) {
                 item { LinkRow(title = stringResource(Res.string.privacy_coach), state = state.coach, onClick = onCoach) }
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(Res.string.privacy_sync)) },
-                        supportingContent = {
-                            Text(stringResource(Res.string.privacy_sync_off), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        },
-                    )
-                }
+            }
+            if (state.sync != null) {
+                item { LinkRow(title = stringResource(Res.string.privacy_sync), state = state.sync, onClick = onDevices) }
             }
             item {
                 LinkRow(title = stringResource(Res.string.privacy_backup), state = state.backupState, onClick = onBackup)
+            }
+            if (state.policyUrl != null) {
+                item {
+                    val uriHandler = LocalUriHandler.current
+                    LinkRow(
+                        title = stringResource(Res.string.about_policy),
+                        state = stringResource(Res.string.about_policy_state),
+                        onClick = { uriHandler.openUri(state.policyUrl) },
+                    )
+                }
             }
             item {
                 val uriHandler = LocalUriHandler.current
@@ -230,6 +254,7 @@ private fun RequestRow(request: RequestLog.Request) {
         RequestLog.Kind.FOOD -> stringResource(Res.string.privacy_kind_food, request.detail)
         RequestLog.Kind.BARCODE -> stringResource(Res.string.privacy_kind_barcode, request.detail)
         RequestLog.Kind.PACK_LIST -> stringResource(Res.string.privacy_kind_pack_list)
+        RequestLog.Kind.STATUS -> stringResource(Res.string.privacy_kind_status)
         RequestLog.Kind.PACK_FILE -> stringResource(Res.string.privacy_kind_pack_file, request.detail.substringAfterLast('/'))
     }
     val outcome = stringResource(

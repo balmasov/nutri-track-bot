@@ -35,6 +35,8 @@ import com.nutritrack.shared.lite.EnergyDensity
 import com.nutritrack.shared.lite.LiteOffer
 import com.nutritrack.shared.lite.LiteOfferRule
 import com.nutritrack.shared.net.AppHttp
+import com.nutritrack.shared.net.AppStatusCheck
+import com.nutritrack.shared.net.AppStatusStore
 import com.nutritrack.shared.export.DiaryCsvExport
 import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.RequestLog
@@ -49,6 +51,9 @@ import com.nutritrack.shared.packs.PackRemote
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeSearchProvider
 import com.nutritrack.shared.recipe.RecipeService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
@@ -73,6 +78,8 @@ class NutriCore(
     val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
     liteOfferRule: LiteOfferRule = LiteOfferRule.DEFAULT,
     seedVault: SeedVault = MemorySeedVault(),
+    /** Where the version check runs beside the food calls ([AppStatusCheck]). */
+    backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     val foods = FoodRepository(database)
     val offProducts = OffProductRepository(database, clock)
@@ -113,10 +120,16 @@ class NutriCore(
     val referenceData = ReferenceDataWriter(database, energyDenseKcal)
 
     private val offlineOnly: () -> Boolean = { appState.get().offlineOnly }
-    private val http = server?.let { AppHttp(it.config, it.engine, it.closeConnections, offlineOnly) }
+
+    /** What the server said about this version of the app: update required, newer version, notice. */
+    val appStatus = AppStatusStore(database, server?.config?.appVersionCode, clock)
+    private val http = server?.let { AppHttp(it.config, it.engine, it.closeConnections, appStatus::updateRequired, offlineOnly) }
+
     /** Privacy's activity log: the requests sent to our server since the app started (memory only). */
     val requestLog = RequestLog(clock)
-    private val api = http?.let { FoodApi(it, requestLog) }
+    private val api = http?.let {
+        FoodApi(it, requestLog, AppStatusCheck(it, appStatus, requestLog, clock, offlineOnly, backgroundScope))
+    }
 
     /**
      * Coach and student (P2): keys, the relay, contacts. Loads libsodium only when used; with coach mode off and no
@@ -130,6 +143,9 @@ class NutriCore(
 
     /** True when this build has a server address: online search and packs exist. */
     val hasServer: Boolean = server != null
+
+    /** Our server's page with the privacy policy, for the browser; the app itself does not load it. */
+    val privacyPolicyUrl: String? = server?.let { it.config.root + "/privacy" }
 
     /** Rows from the server stored on the phone (cache-on-use). */
     val serverFoods = ServerFoodStore(database, energyDenseKcal)

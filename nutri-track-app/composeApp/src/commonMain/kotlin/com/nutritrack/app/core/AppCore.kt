@@ -1,5 +1,6 @@
 package com.nutritrack.app.core
 
+import com.nutritrack.app.licences.LibraryLicences
 import com.nutritrack.app.ui.theme.AppearanceSettings
 import com.nutritrack.app.ui.theme.ThemeMode
 import com.nutritrack.shared.app.ThemeSetting
@@ -45,6 +46,10 @@ class AppCore(
     val debugTools: DebugTools? = null,
     /** The periodic relay poll of coach features (Android: WorkManager). */
     val p2Polling: P2Polling = P2Polling.None,
+    /** `versionName` of the build, for More and About (version.properties). */
+    val appVersion: String = "",
+    /** The licence plugin's list of the libraries in this build, for About ([LibraryLicences]); null: none was made. */
+    val libraryLicences: () -> String? = { null },
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -72,19 +77,19 @@ class AppCore(
         _changes.update { it + 1 }
         refreshAppearance()
         firstRun.restored()
-        // The backup brings the identity but never its keys.
         scope.launch {
-            runCatching { withContext(Dispatchers.Default) { core.p2.checkKeys() } }
-            refreshP2()
-        }
-        // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,
-        // the pack downloads that run or wait included.
-        scope.launch {
+            // A backup made in offline-only mode brings the mode with it: nothing may use the network from now on,
+            // the pack downloads that run or wait included.
             val offlineOnly = io {
                 applyFoodMode()
                 appState.get().offlineOnly
             }
             if (offlineOnly) this@AppCore.packDownloads.cancelAll()
+            // The backup brings the identity but never its keys, and it is older than what coach and students sent
+            // since. After the mode, because the poll asks for that (and does nothing when offline).
+            runCatching { withContext(Dispatchers.Default) { core.p2.restored() } }
+            refreshP2()
+            pollRelay()
         }
     })
 
@@ -124,14 +129,17 @@ class AppCore(
         }
     }
 
+    /** The code that links this phone to another one of the same person, while its screen is open. */
+    val linkCode = LinkCodeController(NewPhoneLink.of(core.p2), scope, changed = ::changed)
+
     /**
-     * Asks the relay for new messages and sends what waits in the outbox, if coach features or a coach connection
-     * are on (otherwise nothing happens and no request is made). Called when the app opens and every 15 minutes on
-     * coach screens.
+     * Asks the relay for new messages and sends what waits in the outbox, if coach features, a coach connection or
+     * device sync are on (otherwise nothing happens and no request is made). Called when the app opens or is left, and
+     * every 15 minutes.
      */
     fun pollRelay() {
         scope.launch {
-            val report = withContext(Dispatchers.Default) { core.p2.sync.poll() }
+            val report = withContext(Dispatchers.Default) { core.p2.poll() }
             if (!report.skipped && (report.received > 0 || report.sent > 0)) changed() else refreshP2()
         }
     }
@@ -140,6 +148,8 @@ class AppCore(
         // Received plans and days change what the screens show.
         core.p2.sync.onChange = { scope.launch { changed() } }
         refreshAppearance()
+        // The server's last answer about app versions, for the update card.
+        scope.launch { runCatching { io { appStatus.refresh() } } }
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
             // Android's own backup can bring the database back without the Keystore key that wraps the seed.
@@ -147,6 +157,11 @@ class AppCore(
             firstRun.refresh()
             changed()
             pollRelay()
+            // The app was closed while a link code was on the screen: its identity goes again.
+            scope.launch {
+                runCatching { withContext(Dispatchers.Default) { core.p2.cleanUp() } }
+                refreshP2()
+            }
             // The installed packs and the remembered manifest, for the More row and the Food databases screen.
             runCatching { io { packs.refresh() } }
         }

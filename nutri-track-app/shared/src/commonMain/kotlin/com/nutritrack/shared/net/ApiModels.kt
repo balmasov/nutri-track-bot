@@ -127,6 +127,12 @@ data class ApiBarcodeResponse(
 @Serializable
 internal data class ApiError(val error: String = "", val reason: String? = null, val gtin: String? = null)
 
+/** `GET /status`: which app versions the server supports ([AppStatusCheck]). */
+@Serializable
+internal data class ApiStatus(val minSupportedVersionCode: Int, val latestVersionCode: Int, val noticeKey: String? = null) {
+    val valid: Boolean get() = minSupportedVersionCode >= 1 && latestVersionCode >= minSupportedVersionCode
+}
+
 /** `GET /packs/manifest`. */
 @Serializable
 data class PackManifest(val generatedAt: String? = null, val packs: List<PackEntry> = emptyList()) {

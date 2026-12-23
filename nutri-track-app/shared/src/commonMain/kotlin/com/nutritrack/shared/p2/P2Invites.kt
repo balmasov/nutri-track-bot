@@ -17,10 +17,22 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
 /** Why a relay step did not happen (offline-only mode, no connection, or the server refused). */
-enum class RelayProblem { OFFLINE_ONLY, UNREACHABLE, REFUSED }
+enum class RelayProblem { OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE, REFUSED }
+
+/** Why a poll did not get through (only for a report with a [PollReport.failure]). */
+internal fun PollReport.problem(): RelayProblem = when (failure) {
+    RemoteException.Reason.OFFLINE_ONLY.name -> RelayProblem.OFFLINE_ONLY
+    RemoteException.Reason.UPDATE_REQUIRED.name -> RelayProblem.UPDATE_REQUIRED
+    null -> RelayProblem.UNREACHABLE
+    else -> if (failure.first().isDigit()) RelayProblem.REFUSED else RelayProblem.UNREACHABLE
+}
 
 internal fun Exception.relayProblem(): RelayProblem = when (this) {
-    is RemoteException -> if (reason == RemoteException.Reason.OFFLINE_ONLY) RelayProblem.OFFLINE_ONLY else RelayProblem.UNREACHABLE
+    is RemoteException -> when (reason) {
+        RemoteException.Reason.OFFLINE_ONLY -> RelayProblem.OFFLINE_ONLY
+        RemoteException.Reason.UPDATE_REQUIRED -> RelayProblem.UPDATE_REQUIRED
+        else -> RelayProblem.UNREACHABLE
+    }
     else -> RelayProblem.REFUSED
 }
 
@@ -220,8 +232,10 @@ class P2Invites internal constructor(
         val coachKeys = PublicKeys(B64.decode(invite.payload.signKey), B64.decode(invite.payload.boxKey))
         val hadIdentity = identity.keys() != null
         // An identity whose keys cannot be used here is never replaced by a new one (P2-DESIGN.md §6).
-        val keys = identity.ensure(name.trim()) ?: return Accepted.Failed(RelayProblem.REFUSED)
-        if (identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
+        // One that only device sync uses stays that until the server took the invite.
+        val syncOnly = identity.state()?.syncOnly == true
+        val keys = identity.ensure(name.trim(), forSync = syncOnly) ?: return Accepted.Failed(RelayProblem.REFUSED)
+        if (!syncOnly && identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
         val now = clock.now().toEpochMilliseconds()
         val previous = q.contact(invite.payload.coach).executeAsOneOrNull()
         val replaced = if (invite.replacesCoach == null) null else q.contactsByRole(ContactRole.COACH.wire).executeAsList()
@@ -239,6 +253,10 @@ class P2Invites internal constructor(
                 sync.forgetSession()
             }
             return if (gone) Accepted.Gone else Accepted.Failed(e.relayProblem())
+        }
+        if (syncOnly) {
+            identity.useForCoaching()
+            identity.setDisplayName(name.trim())
         }
         // The old coach is told, in case its phone still works (the student was warned that it might).
         replaced?.toContact()?.takeIf { it.reachable }?.let { sync.enqueue(it, MessageType.LEAVE_COACH, JsonObject(emptyMap())) }

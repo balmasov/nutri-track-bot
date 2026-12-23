@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
  * sources and fails when
  * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
  * - a second HTTP client is built, or another way to open a connection is used,
- * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build.
+ * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build,
+ * - something is written to the system log.
  *
  * New link for the user to open in their browser? Add it to [ALLOWED] with its reason. New request? It goes to our
  * server through `AppHttp`; there is nothing to add here.
@@ -57,6 +58,14 @@ class NoOtherHostsTest {
     }
 
     @Test
+    fun theReservedNamesLetNoRealHostThrough() {
+        for (real in listOf("https://api.example.org", "https://myexample.com", "https://example.com.evil.com", "https://test.com",
+            "https://a.test.com/x.test", "https://11.0.0.1", "https://8.8.8.8", "https://localhost@evil.com", "https://world.openfoodfacts.org")) {
+            assertTrue(!RESERVED.matches(real), real)
+        }
+    }
+
+    @Test
     fun noUrlIsHardCodedExceptTheListedOnes() {
         val urls = find(URL)
         val strangers = urls.filter { found -> ALLOWED.none { it.file.containsMatchIn(found.file) && it.url.matches(found.text) } }
@@ -91,6 +100,14 @@ class NoOtherHostsTest {
      * coach is connected (`P2SyncTest.withCoachModeOffAndNoCoachTheRelayIsNeverCalled`); offline-only mode is
      * enforced by `AppHttp` like for every request (`P2SyncTest.offlineOnlyModeBlocksTheRelayToo`).
      */
+    @Test
+    fun nothingIsWrittenToTheLog() {
+        // The system log can be read by whoever has the phone on a cable, and it ends up in bug reports.
+        val log = Regex("""\b(println|printStackTrace|android\.util\.Log|Log\.[vdiwe]|System\.(out|err)|NSLog)\b""")
+        assertEquals(1, log.findAll("import android.util.Log").count())
+        assertEquals(emptyList(), find(log, files.filter { it.extension == "kt" }).map { it.toString() })
+    }
+
     @Test
     fun theRelayIsReachedOnlyThroughP2() {
         val kotlin = files.filter { it.extension == "kt" }
@@ -146,10 +163,19 @@ class NoOtherHostsTest {
 
         val URL = Regex("""https?://[^\s"'<>)\\`]+""")
 
+        /** example.com, *.localhost, *.test and *.local (reserved names) and private addresses; no real host. */
+        val RESERVED = Regex(
+            """https?://(\w+@)?((\w+\.)*(example\.com|localhost|test|local)|10(\.\d+){3}|192\.168(\.\d+){2}|\[::1])(:\d+)?(/\S*)?""",
+        )
+
         val ALLOWED = listOf(
             Allowed(
                 Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""http://10\.0\.2\.2:8080"""),
                 "debug default of APP_API_BASE_URL: the developer's machine as the emulator sees it, i.e. our server",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), RESERVED,
+                "examples of checkReleaseAddressRule: names and addresses that are nobody's on the internet",
             ),
             Allowed(Regex("""\.xml$"""), Regex("""http://schemas\.android\.com/\S+"""), "XML namespace, a name that is never requested"),
             Allowed(
@@ -159,6 +185,14 @@ class NoOtherHostsTest {
             Allowed(
                 Regex("""ui/goals/GoalsScreen\.kt$"""), Regex("""https://www\.nal\.usda\.gov/\S+"""),
                 "the USDA calculator link of the goal screen: handed to the browser when the user taps it",
+            ),
+            Allowed(
+                Regex("""ui/more/AppStatusCards\.kt$"""), Regex("""https://play\.google\.com/store/apps/details\?id=com\.nutritrack\.app"""),
+                "the app's store page, for a required or new version: handed to the system when the user taps it",
+            ),
+            Allowed(
+                Regex("""composeResources/files/licences/\S+\.txt$"""), Regex("""https?://\S+"""),
+                "addresses inside licence texts, which the app shows as plain text",
             ),
         )
     }

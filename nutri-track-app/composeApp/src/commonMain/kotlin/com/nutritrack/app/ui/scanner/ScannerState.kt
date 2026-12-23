@@ -103,6 +103,9 @@ sealed interface ScannerStep {
 
     data class OfflineOnly(val code: ScanCode, val gtin: String) : ScannerStep
 
+    /** Not on the phone, and the server needs a newer version of the app. */
+    data class UpdateRequired(val code: ScanCode, val gtin: String) : ScannerStep
+
     /** "These values look wrong": enter them from the label, or use them anyway. */
     data class Implausible(val code: ScanCode, val gtin: String, val product: Product) : ScannerStep
 
@@ -199,6 +202,7 @@ class ScannerState(access: CameraAccess) {
             is ScanOutcome.NotFound -> ScannerStep.NotFound(code, outcome.gtin)
             is ScanOutcome.Unreachable -> ScannerStep.Unreachable(code, outcome.gtin)
             is ScanOutcome.OfflineOnly -> ScannerStep.OfflineOnly(code, outcome.gtin)
+            is ScanOutcome.UpdateRequired -> ScannerStep.UpdateRequired(code, outcome.gtin)
         }
     }
 
@@ -214,6 +218,7 @@ class ScannerState(access: CameraAccess) {
             is ScannerStep.NotFound -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.Unreachable -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.OfflineOnly -> ScannerStep.Label(current.code, current.gtin, null)
+            is ScannerStep.UpdateRequired -> ScannerStep.Label(current.code, current.gtin, null)
             is ScannerStep.Implausible -> ScannerStep.Label(current.code, current.gtin, current.product)
             else -> return
         }

@@ -9,7 +9,7 @@ Three modules:
 |---|---|
 | `shared` | The bot's domain logic ported to Kotlin Multiplatform, with an offline-first local database. |
 | `composeApp` | The UI in Compose Multiplatform (Material 3), all in `commonMain`. For now the foundation: theme (light, dark, system; optional wallpaper colours), navigation shell with four placeholder destinations (five with coach mode), formatting, EN/RU strings, shared components (top bar, FAB, date navigation, week strip, goal bars, rows, amount field, Undo snackbar). |
-| `androidApp` | A thin Android application: `MainActivity`, the manifest and the build's server address (`APP_API_BASE_URL`). |
+| `androidApp` | A thin Android application: `MainActivity`, the manifest, the build's server address (`APP_API_BASE_URL`) and the release build (R8, signing). |
 
 Before building a screen read [`docs/UI-CONVENTIONS.md`](docs/UI-CONVENTIONS.md).
 
@@ -25,6 +25,7 @@ cd nutri-track-app
 ./gradlew :androidApp:assembleDebug                    # the Android app; needs the Android SDK
 ./gradlew :androidApp:assembleDebugAndroidTest         # the instrumented tests compile (they run on a device)
 ./gradlew :androidApp:installDebug                     # onto a running emulator or device
+./gradlew :androidApp:assembleRelease :androidApp:bundleRelease -PAPP_API_BASE_URL=https://…   # see "Release build"
 ./gradlew :shared:iosSimulatorArm64Test                # macOS with Xcode only
 ```
 
@@ -33,7 +34,8 @@ accepted. It compiles against API 37.2 (required by the current AndroidX librari
 The iOS targets of `shared` and `composeApp` are declared but build on macOS only; there is no iOS app yet.
 
 CI: [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) runs the first six commands on every pull
-request, whatever its base (stacked PRs too), that touches the app, the API contract or the pack schema. Its last step
+request, whatever its base (stacked PRs too), that touches the app, the API contract or the pack schema. It also
+builds an unsigned release (APK and app bundle, for a made-up address) and looks into the APK (see "Release build"). One step
 prints the number of tests and **fails when a test was skipped** (see "Tests against the server's files").
 
 `composeApp/src/androidHostTest/.../data/AndroidDriverFactoryTest` tests the Android `DriverFactory` of `shared`
@@ -41,6 +43,28 @@ with Android's own database helper and a real SQLite on the host JVM (Robolectri
 classes it runs on first use, about 150 MB): a pack file with a version number above the app's own is read and
 not refused as a downgrade, and the app's database answers queries while a long transaction writes. The tests of
 `shared` run on the desktop driver and cannot see that code, which is why this test lives in `composeApp`.
+
+### Accessibility tests
+
+`androidApp/src/androidTest/.../accessibility` runs Android's accessibility test framework on the emulator: labels for screen
+readers, touch targets of 48 dp, contrast of texts and icons, each in the light and the dark theme and at 200 % font size.
+
+- `AccessibilityTest` shows every function named `…Preview` in `composeApp` and the coach screens. A new screen with a
+  preview is checked without any extra code.
+- `AccessibilityWalkTest` taps through the running app with two weeks of made-up data (`assets/demo-en.json`). It uses a
+  database of its own, so the installed app's data stays as it is.
+- `AccessibilityActionsTest` reads the tree TalkBack reads: the actions of a diary and a product row, what is selected,
+  and that "Deleted", "Logged" and "Copied" are announced.
+- `LeavingTest`: a double tap on Back leaves one screen. Every screen is left with `navController.leave(entry)`
+  (`ui/navigation/Leaving.kt`), never with a bare `popBackStack()`.
+
+```sh
+./gradlew :androidApp:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.package=com.nutritrack.app.accessibility
+```
+
+The task removes the app from the device afterwards: use an emulator, never a phone with a diary on it. CI only compiles
+these tests, because it has no emulator. A debug build also reports slow work on the main thread in the log (`StrictMode`).
 
 ### The server address
 
@@ -50,14 +74,77 @@ code:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not an `https` address. | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
+| `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not the `https` address of a public host name (no IP address, `localhost`, `.test`, `.local`, no path). | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
 | `APP_API_KEY` | empty | Only when the server has `APP_API_KEY` set: sent as `X-App-Key`. It ships inside the app, so it is not a secret. |
 
-Plain HTTP is allowed in debug builds only (`androidApp/src/debug/AndroidManifest.xml`); a release build needs an
-`https` address. To try the app against a local server: start the server from the repository root (`docker compose
+Plain HTTP is allowed in debug builds only: `res/xml/network_security_config.xml` of `androidApp/src/debug` allows it and
+trusts certificate authorities the user installed (for a local HTTPS server); the one of `src/main` allows HTTPS with the
+system's authorities and nothing else. To try the app against a local server: start the server from the repository root (`docker compose
 up`, see the root README), fill it and build the packs with `docker compose run --rm importer --refresh-data`, then
 `./gradlew :androidApp:installDebug` on the emulator. For a phone on the same network pass your machine's address
 as `APP_API_BASE_URL`.
+
+### Release build
+
+```sh
+./gradlew :androidApp:bundleRelease   -PAPP_API_BASE_URL=https://<server>   # the app bundle for Google Play
+./gradlew :androidApp:assembleRelease -PAPP_API_BASE_URL=https://<server>   # an APK, to install by hand
+python3 tools/check_release.py androidApp/build/outputs/apk/release/androidApp-release.apk --url https://<server>
+```
+
+**Version.** `version.properties` is the only place of `versionCode` and `versionName`. Google Play takes every
+`versionCode` once, so raise it with each upload; the server compares it with its minimum ("App versions the server
+supports").
+
+**R8.** Code and resources are shrunk (`androidApp/proguard-rules.pro`): 10.4 MB instead of 32 MB for the APK. Names are
+kept (`-dontobfuscate`): the source is public, and the crash report a user shares can be read without a mapping file. Only
+the libsodium bindings and JNA need keep rules, since native code looks them up by name; the other libraries bring theirs.
+
+**What must not be in it.** `tools/check_release.py` reads the finished APK: application id and version, not debuggable, no
+plain HTTP, only the system's certificate authorities, no permission and no exported component that is not on its list, no
+"Pad texts", preview tools or test code, no debug address, the native libraries of 64-bit phones aligned to 16 KB pages.
+CI runs it on the unsigned release, and with `--must-fail` on the debug APK, to prove that it finds these things.
+A new permission or exported component, also one of a library, goes on the list in that file with its reason.
+
+**Signing.** The upload key is not in the repository. The build takes it from four settings, as Gradle properties (in
+`~/.gradle/gradle.properties`) or environment variables; without all four a release is built unsigned, as in CI.
+
+| Setting | Meaning |
+|---|---|
+| `NUTRITRACK_UPLOAD_STORE_FILE` | Path of the PKCS12 key store, outside the repository |
+| `NUTRITRACK_UPLOAD_STORE_PASSWORD`, `NUTRITRACK_UPLOAD_KEY_PASSWORD` | Its password (the same for both in a PKCS12 store) |
+| `NUTRITRACK_UPLOAD_KEY_ALIAS` | `nutritrack-upload` |
+
+Back up the key store **and** its password in a place that is not this computer, for example a password manager. With Play
+App Signing Google keeps the key that signs the app for the users, and this one only proves who uploads: a lost upload key
+can be reset in the Play Console, but that costs time in which no update can be published. An APK that was installed by hand
+is signed with the upload key itself, so without the key it cannot be updated, only removed and installed again.
+
+**Google Play's target API** (checked 2026-12-22,
+[target API level requirements](https://developer.android.com/google/play/requirements/target-sdk)): since August 31, 2026
+new apps and updates must target Android 16 (API 36). `targetSdk` is 36.
+
+**Rehearsal.** `:androidApp:assembleRehearsal -PAPP_API_BASE_URL=https://<any host>` is the release build for a test
+server: the same code after R8, but it takes any `https` address and trusts certificate authorities the user installed.
+It is signed with the debug key, is called "NutriTrack R" and has its own application id, so it installs beside the app
+and cannot go to the store. `-PREHEARSAL_SAME_ID` keeps the application id, to test an update over a debug build.
+
+### Name and icon
+
+The app is called **NutriTrack** in both languages: the label is a manifest placeholder (`androidApp/build.gradle.kts`), not
+a string resource, and is not translated. The icon is a cooking pot whose body is the dial of a kitchen scale, drawn for this
+app ([screenshot](docs/screenshots/stage5/09-icon-launcher-themed-notification.png)).
+
+| File | Used for |
+|---|---|
+| `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` | The drawing, a vector. Also the one-colour layer of themed icons (Android 13): the scale is cut out of the pot. |
+| `androidApp/src/main/res/values/colors.xml` | The background, `primary` of the light theme |
+| `androidApp/src/main/res/mipmap-anydpi/ic_launcher.xml` | The adaptive icon made of the two; `minSdk` 26 needs no bitmaps |
+| `composeApp/src/androidMain/res/drawable/ic_notification.xml` | The status bar and the meal reminders: the same paths at 24 dp |
+| `docs/release/graphics/icon-512.png` | The store's icon (512 x 512), drawn from the first two by `python3 tools/store_icon.py` (needs Pillow) |
+
+To replace the icon, change the first two files, copy the paths into the fourth and run the script. Keep the drawing inside
+the middle circle of 66 of 108: launchers cut off the rest.
 
 ### Long texts (debug builds)
 
@@ -67,8 +154,8 @@ with filler words to the length a translation can reach (`ui/text/PseudoLength`:
 a text on the screen without brackets does not come from the resources. Android's `en-XA` pseudolocale does not
 reach Compose Multiplatform resources. UI code therefore imports `stringResource`, `getString` and
 `pluralStringResource` from `com.nutritrack.app.ui.text`, never from the resource library (`LayoutConventionsTest`
-checks it). The setting lives in `DebugTools`, which `androidApp/src/debug` creates; the release source set passes
-null, so a release build has neither the row nor any way to switch it on.
+checks it). The setting lives in `PadTexts`, which only `androidApp/src/debug` uses; the release source set passes
+null, and R8 then removes the row, its texts and the padding from the build.
 
 ### Tests against the server's files
 
@@ -78,7 +165,7 @@ side of the repository: the examples and field names of `docs/api/app-food-api.y
 in every build. They are **skipped** only in a checkout without these files (a branch from before the server's
 app API was merged); `-Pnutritrack.server.checkout=<path>` points them at another checkout. CI does not accept a
 skipped test. `NoOtherHostsTest` fails on any URL, HTTP client or phone-home library in the app's code that is
-not on its short list.
+not on its short list, and on anything written to the system log.
 
 ## What is in `shared/`
 
@@ -93,7 +180,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy a day/meal/chosen entries to any date (snapshots kept), move and delete several entries with undo, saved meals (save from chosen entries, log on any date, rename, delete with undo), Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
 | `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
-| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
+| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode, nothing when the server needs a newer app), the client of the app food API (`FoodApi`) and the supported app versions (`AppStatusStore`, `AppStatusCheck`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
@@ -278,6 +365,8 @@ cannot be installed on iOS, and the iOS code of this stage has not been compiled
 - Online mode sends to our server what the user types into the food search, the barcodes they look up, and the
   names of the packs they download. Nothing identifies the user or the phone; the server does not log query text
   (root README "App API").
+- With the first food request after a start, and then at most every 6 hours, the app asks which app versions the
+  server supports (`GET /status`). That request carries nothing, not even the app's version.
 - Offline-only mode makes no network request of any kind. `OfflineOnlyModeTest` and `AppHttpTest` hold this for the
   domain, `PlatformHttpTest` for the open connections of the real engine; the app has no other network code
   (`NoOtherHostsTest`).
@@ -719,9 +808,11 @@ server).
   one refused in offline-only mode never left the phone and is not listed. Tests: `RequestLogTest`,
   `PrivacyStateTest`.
 
+- **Coach and sharing** and **Sync between my devices** show their real state and open their screens. While phones are
+  linked, the first section also names the encrypted messages between them.
+
 The UX foundation had moved the activity log to P3 (Revision 2); it is built here because stage 3 asked for it.
-The 3.12 sketch also links the privacy policy and the source code; those links are not on the screen, because
-there is no published address for either yet.
+The policy and the source code are linked from here and from About ([Licences and the privacy policy](#licences-and-the-privacy-policy)).
 
 ### Manual check (emulator, 2026-12-13)
 
@@ -734,6 +825,28 @@ name "Поиск в интернете", now "Поиск онлайн" as in Foo
    row "Выключен", the More row "Ничего не покидает телефон". Searching "milk" adds nothing to the log.
 3. Clear empties the log ("С момента запуска запросов не было.").
 4. EN at 200 %: an unknown barcode reads "Barcode: 4006381333948 · 9:19 PM · not found"; nothing is cut off.
+
+## Licences and the privacy policy
+
+More → About → **Open-source licences** lists the food data with the attribution each source asks for (USDA FoodData
+Central, Open Food Facts), the Inter font, and every library in the build. A tap shows the full licence.
+
+- The library list is made **in every Android build** from the libraries that are really in it, by the Gradle plugin
+  [AboutLibraries](https://github.com/mikepenz/AboutLibraries) (`res/raw/aboutlibraries.json`). None of the plugin's code
+  is in the app: `licences/LibraryLicences` reads the file, `ui/more/LicencesScreen` shows it.
+- **A new dependency under another licence than Apache-2.0, MIT, BSD or ISC stops the build** (`aboutLibraries` in
+  `androidApp/build.gradle.kts`). Read the licence, then add it to the list or choose another library. The full texts are
+  in `androidApp/licences/licenses/`; a library whose licence has its own copyright line (MIT, BSD) also gets a file in
+  `androidApp/licences/libraries/`.
+- What the plugin can't see is added by hand in `MoreNavigation` (`rememberLicensed`): the font and libsodium, which is
+  inside the crypto bindings as machine code. Their texts are in `composeResources/files/licences/`.
+
+**Privacy policy:** More → About and More → Privacy open our server's page `/privacy?lang=<the app's language>` in the
+browser; the app itself doesn't load it. The text lives on the server
+(`nutri-track-bot/src/main/resources/privacy/`), with copies for reading in [`docs/release/`](docs/release).
+
+**Store texts, forms and screenshots:** [`docs/release/`](docs/release/README.md). `ReleaseTextsTest` checks Google Play's
+length limits and that the policy copies equal the server's texts.
 
 ## Export CSV
 
@@ -965,3 +1078,62 @@ settings with the bot's names and defaults: `-PLITE_ENERGY_DENSE_KCAL=250`, `-PL
 `-PLITE_OFFER_WINDOW_DAYS=7`, `-PLITE_OFFER_MIN_MISSED_DAYS=3` (or environment variables). Tests: `LiteOfferTest`,
 `LiteTest`. Screenshots 95–99 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 
+## Coach and student (S4-01, S5-01)
+
+End-to-end encrypted plans and diary sharing between a coach's and a student's phone: design in
+[`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md), screens in [`docs/ux/UX-FOUNDATION.md`](docs/ux/UX-FOUNDATION.md)
+(3.8–3.11), code in `shared/p2` and `composeApp/ui/coach`, `ui/students`, `ui/plans`.
+
+- **Goal from the plan:** on a day with plan targets the diary measures against them and says so
+  (`DaySummary.goalFromPlan`); nothing asks for a goal on that day (`FirstRun.card`). The user's own goal applies to
+  every other day.
+- **Templates** are deleted at once; "Undo" puts the same template back (`P2Plans.deleteTemplate`, `restoreTemplate`).
+
+Tests: `P2PlansTest`, `FirstRunTest`, `PlanScreensTest`. Screenshots 01–04 in
+[`docs/screenshots/stage5`](docs/screenshots/stage5).
+
+## Devices and sync (S5-01)
+
+One diary on up to five phones of one person, end-to-end encrypted over the same relay as coach messages: design in
+[`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md) §7, screens in [`docs/ux/UX-FOUNDATION.md`](docs/ux/UX-FOUNDATION.md) (6.3,
+6.5), code in `shared/p2/P2Devices`, `OwnRows` and `composeApp/ui/devices`. Off until the user turns it on; the row in
+More shows only in a build with a server, or while something is linked.
+
+- **New phone:** More → Devices and sync → Show a code on this phone → what the server will see → Turn on → QR code. It
+  is good for 5 minutes and one phone, screenshots are blocked, and the phone asks every 3 seconds whether it was scanned.
+  `core/LinkCodeController` keeps the code over a rotation; leaving the screen ends it and deletes the identity made for it.
+- **Phone with the diary:** Link a phone → what the server will see (while no phone is linked) → Turn on → Android's own
+  screen lock → scanner → names of the phones, "Everything" or "Only from today" → result. `ui/devices/LinkPhoneRoute` is one
+  destination with its steps in memory, so nothing leads past the lock: it is asked again after a rotation, a restart and
+  after the app was left. A phone without a screen lock is told to set one.
+- **"Linked" is only said after the other phone has answered.** Without an answer in half a minute the screen says so.
+- **The list** shows when each phone was linked, its last update and whether it can still be reached; Rename (only here),
+  Remove (what the phone has stays on it) and "Stop syncing this phone". A removed phone says so until it is read.
+- **Coach features and the sync don't depend on each other** (`p2_identity.sync_only`, schema 14): either can be turned
+  off, the other goes on with the same ID.
+- Platform parts are in `ui/devices/DevicesPlatform` (screen lock, the phone's name, leaving a screen for good). On iOS there
+  is no lock yet, so the scanner stays shut there.
+
+Tests: `P2DevicesTest`, `P2DeviceLifecycleTest`, `LinkCodeControllerTest`, `P2StatusTest`, `LinkPhoneFlowTest` (with Android's
+lock screen as Robolectric plays it), `LinkCodeScreenTest`, `DevicesScreenTest`; `AccessibilityTest` has every state.
+
+## App versions the server supports (S5-01)
+
+`GET /api/app/v1/status` (contract: [`docs/api/app-food-api.yaml`](../docs/api/app-food-api.yaml)) answers with the
+oldest supported and the latest `versionCode` and an optional notice key. `AppStatusCheck` asks for it along with the
+food calls the app makes anyway: with the first one after a start, then at most every 6 hours, failed attempts
+included; never in offline-only mode, and a food call neither waits for it nor fails because of it. The last answer is
+in the database (`server_status`, schema 13, not in the backup) and is compared with this build's `versionCode` on the
+phone, so an update ends a block by itself.
+
+- **Below the minimum:** "Please update the app" with the store page (diary, More, Food databases, coach screens), and
+  a line in the search and the scanner. `AppHttp` refuses every food and relay request before it is sent
+  (`UpdateRequiredException`); everything on the phone keeps working. The status request itself goes on at the same
+  pace, and the search that is due for it waits for the answer, so the block can end without an update.
+- **Below the latest:** one line in More that opens the store page; closing it hides it until the next version.
+- **Notice:** one line in More for a key the app has a text for (`noticeText`, now `maintenance`), for at most a day
+  after the server last sent it. A new key needs a text in both languages; older apps ignore it.
+
+Tests: `AppStatusTest`, `AppStatusCardsTest`, `ApiContractTest`. Checked on the API 35 emulator against a local server
+with minimum 2 (no food or relay request after the first answer), then with minimum 1, latest 3 and the notice: the
+first search after a restart ended the block. Screenshots 05–08 in [`docs/screenshots/stage5`](docs/screenshots/stage5).

@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -16,12 +17,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.nutritrack.app.core.AppCore
+import com.nutritrack.app.core.DeviceSync
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.coach_ready
 import com.nutritrack.app.resources.coach_turn_off_offline
 import com.nutritrack.app.resources.coach_turn_off_unreachable
 import com.nutritrack.app.resources.coach_turned_off
+import com.nutritrack.app.resources.devices_problem_keys
 import com.nutritrack.app.resources.phrase_copied
 import com.nutritrack.app.resources.phrase_file_name
 import com.nutritrack.app.resources.phrase_file_text
@@ -32,6 +35,8 @@ import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.export.rememberFileSaver
 import com.nutritrack.app.ui.export.rememberSecretCopier
 import com.nutritrack.app.ui.format.LocalFormatters
+import com.nutritrack.app.ui.navigation.leave
+import com.nutritrack.app.ui.navigation.replaceWith
 import com.nutritrack.app.ui.text.getString
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.P2Service
@@ -73,9 +78,9 @@ data object RestorePhrase
  * only at the end, so a phrase that was never confirmed never leaves a coach without a way back (UX 6.5).
  */
 fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabases: () -> Unit) {
-    composable<CoachSettings> {
+    composable<CoachSettings> { entry ->
         CoachSettingsRoute(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leave(entry) },
             onTurnOn = { navController.navigate(TurnOnCoach) },
             onContinueSetup = { navController.navigate(RecoveryPhrase(setup = true)) },
             onName = { navController.navigate(CoachName(setup = false)) },
@@ -85,24 +90,25 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
             onEnterPhrase = { navController.navigate(RestorePhrase) },
         )
     }
-    composable<RestorePhrase> {
-        RestorePhraseRoute(onBack = { navController.popBackStack() }, onDone = { navController.popBackStack() })
+    composable<RestorePhrase> { entry ->
+        RestorePhraseRoute(onBack = { navController.leave(entry) }, onDone = { navController.leave(entry) })
     }
-    composable<ScanInvite> {
+    composable<ScanInvite> { entry ->
         ScanInviteScreen(
-            onBack = { navController.popBackStack() },
-            onInvite = { link -> navController.navigate(AcceptInvite(link)) { popUpTo<ScanInvite> { inclusive = true } } },
+            onBack = { navController.leave(entry) },
+            onInvite = { link -> navController.replaceWith(entry, AcceptInvite(link)) },
         )
     }
     composable<AcceptInvite> { entry ->
         AcceptInviteRoute(
             link = entry.toRoute<AcceptInvite>().link,
-            onClose = { navController.popBackStack() },
+            onClose = { navController.leave(entry) },
             onFoodDatabases = onFoodDatabases,
         )
     }
-    composable<TurnOnCoach> {
+    composable<TurnOnCoach> { entry ->
         val app = LocalAppCore.current
+        val host = LocalSnackbarHostState.current
         TurnOnCoachScreen(
             onTurnOn = {
                 app.scope.launch {
@@ -113,30 +119,32 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
                     }
                     app.changed()
                     if (confirmed == null) {
-                        navController.popBackStack()
+                        navController.leave(entry)
+                        // Only device sync used that identity, so Coach and sharing has no card about it.
+                        if (app.p2.value.sync.problem == DeviceSync.Problem.KEYS) host.showSnackbar(getString(Res.string.devices_problem_keys))
                         return@launch
                     }
                     val next: Any = if (confirmed) CoachName(setup = true) else RecoveryPhrase(setup = true)
-                    navController.navigate(next) { popUpTo<TurnOnCoach> { inclusive = true } }
+                    navController.replaceWith(entry, next)
                 }
             },
-            onNotNow = { navController.popBackStack() },
+            onNotNow = { navController.leave(entry) },
         )
     }
     composable<RecoveryPhrase> { entry ->
         val setup = entry.toRoute<RecoveryPhrase>().setup
         RecoveryPhraseRoute(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leave(entry) },
             onNext = if (setup) ({ navController.navigate(ConfirmPhrase(setup = true)) }) else null,
         )
     }
     composable<ConfirmPhrase> { entry ->
         val setup = entry.toRoute<ConfirmPhrase>().setup
         ConfirmPhraseRoute(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leave(entry) },
             onSeeAgain = { navController.navigate(RecoveryPhrase(setup = false)) },
             onConfirmed = {
-                if (setup) navController.navigate(CoachName(setup = true)) { popUpTo<CoachSettings>() } else navController.popBackStack()
+                if (setup) navController.navigate(CoachName(setup = true)) { popUpTo<CoachSettings>() } else navController.leave(entry)
             },
             recheck = !setup,
         )
@@ -148,7 +156,7 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
         val status by app.p2.collectAsState()
         CoachNameScreen(
             initial = status.identity?.displayName.orEmpty(),
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leave(entry) },
             onDone = { name ->
                 app.scope.launch {
                     app.io {
@@ -156,7 +164,7 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
                         if (setup) p2.identity.setCoachMode(true)
                     }
                     app.changed()
-                    navController.popBackStack()
+                    navController.leave(entry)
                     if (setup) host.showSnackbar(getString(Res.string.coach_ready))
                 }
             },
@@ -226,6 +234,7 @@ private fun CoachSettingsRoute(
             offlineOnly = status.offlineOnly,
             busy = busy,
             keysMissing = identity?.keysMissing == true,
+            phonesLinked = status.sync.on && status.movedAt == null,
         ),
         onBack = onBack,
         onTurnOn = onTurnOn,
@@ -252,7 +261,10 @@ private fun CoachSettingsRoute(
         onFoodDatabases = onFoodDatabases,
         studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases) },
         onEnterPhrase = onEnterPhrase,
-        banner = { MovedCardRoute(androidx.compose.ui.Modifier.padding(16.dp)) },
+        banner = {
+            UpdateRequiredBanner()
+            MovedCardRoute(androidx.compose.ui.Modifier.padding(16.dp))
+        },
         onWithoutPhrase = {
             busy = true
             app.scope.launch {

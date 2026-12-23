@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.diary
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,9 +27,10 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.ui.addfood.AddFoodScreen
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.navigation.DiaryGraph
+import com.nutritrack.app.ui.navigation.leave
+import com.nutritrack.app.ui.onboarding.FirstRun
 import com.nutritrack.app.ui.onboarding.FirstRunCard
 import com.nutritrack.app.ui.onboarding.LiteOfferCard
-import com.nutritrack.app.ui.onboarding.FirstRunStage
 import com.nutritrack.app.ui.recipes.CookingBanner
 import com.nutritrack.app.ui.scanner.ScannerScreen
 import com.nutritrack.app.ui.format.LocalFormatters
@@ -68,7 +71,7 @@ fun NavGraphBuilder.diaryGraph(
     onEnterCookedWeight: (() -> Unit)? = null,
 ) {
     navigation<DiaryGraph>(startDestination = DiaryHome) {
-        composable<DiaryHome> {
+        composable<DiaryHome> { entry ->
             val app = LocalAppCore.current
             var selection by rememberSaveable { mutableIntStateOf(DiaryDay.FOLLOW_TODAY) }
             val today by rememberToday()
@@ -105,7 +108,8 @@ fun NavGraphBuilder.diaryGraph(
                             onAddFood = { openAddFood(it, false) },
                             onSetGoal = onSetGoal,
                             onScan = openScanner,
-                            header = { mealNow ->
+                            header = { mealNow, goalFromPlan ->
+                                UpdateRequiredBanner(PaddingValues(horizontal = 16.dp, vertical = 4.dp))
                                 // A recipe that waits for its cooked weight: the way back to it, hours later.
                                 if (onEnterCookedWeight != null) {
                                     CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -120,8 +124,8 @@ fun NavGraphBuilder.diaryGraph(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                     )
                                 }
-                                val stage = app.firstRun.stage
-                                if (stage == FirstRunStage.FIRST_LOG || stage == FirstRunStage.GOAL_OFFER) {
+                                val stage = app.firstRun.stage?.let { FirstRun.card(it, goalFromPlan) }
+                                if (stage != null) {
                                     val last by androidx.compose.runtime.produceState<Pair<DiaryEntry, DisplayUnit>?>(null, stage, currentToday) {
                                         value = app.io { diary.day(currentToday).lastOrNull()?.let { it to profiles.get().displayUnit } }
                                     }
@@ -170,7 +174,7 @@ fun NavGraphBuilder.diaryGraph(
                 date = epochDayToDate(route.epochDay),
                 initialMeal = Meal.valueOf(route.meal),
                 openQuickAdd = route.quickAdd,
-                onDone = { navController.popBackStack() },
+                onDone = { navController.leave(entry) },
                 onScan = { meal -> navController.navigate(Scanner(route.epochDay, meal.name)) },
                 onOpenYield = { foodId -> navController.navigate(MyYieldOf(foodId)) },
             )
@@ -178,7 +182,7 @@ fun NavGraphBuilder.diaryGraph(
         composable<MyYieldOf> { entry ->
             MyYieldScreen(
                 foodId = entry.toRoute<MyYieldOf>().foodId,
-                onBack = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
+                onBack = { navController.leave(entry) },
             )
         }
         composable<Scanner> { entry ->
@@ -186,7 +190,7 @@ fun NavGraphBuilder.diaryGraph(
             ScannerScreen(
                 date = epochDayToDate(route.epochDay),
                 initialMeal = Meal.valueOf(route.meal),
-                onClose = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
+                onClose = { navController.leave(entry) },
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.students
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -65,6 +66,7 @@ import com.nutritrack.app.ui.coach.dateOf
 import com.nutritrack.app.ui.components.DateNavigationTitle
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
 import com.nutritrack.app.ui.components.NutriSnackbarHost
+import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.diary.DayPickerDialog
 import com.nutritrack.app.ui.diary.DiaryTexts
@@ -155,6 +157,7 @@ fun StudentDetailRoute(
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
+    val undo = rememberUndoSnackbar()
     val format = LocalFormatters.current
     val status by app.p2.collectAsState()
     val changes by app.changes.collectAsState()
@@ -211,7 +214,10 @@ fun StudentDetailRoute(
             onSaveTemplate = { saveTemplate = true },
             onWithdraw = { plan?.let { p -> app.scope.launch { app.withdrawPlan(p.planId, host) } } },
         ),
-        banner = { com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp)) },
+        banner = {
+            UpdateRequiredBanner()
+            com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp))
+        },
         onBack = onBack,
         onDateChange = { dateText = it.toString() },
         onRemove = {
@@ -223,6 +229,8 @@ fun StudentDetailRoute(
         },
         onInviteAgain = { onInviteAgain(deviceId) },
         onFoodDatabases = onFoodDatabases,
+        // The dialog shows the snackbar itself while it is open; the same one goes on here when it closes.
+        showSnackbars = !newPlan,
     )
     if (newPlan) {
         // A new plan starts the day after the current one ends, or today.
@@ -239,10 +247,14 @@ fun StudentDetailRoute(
                 }
             },
             onDeleteTemplate = { t ->
+                // At once, with Undo, like every other delete (UX 3.10). The snackbar shows inside the dialog.
                 app.scope.launch {
-                    withContext(Dispatchers.Default) { app.core.p2.plans.deleteTemplate(t.id) }
+                    val deleted = withContext(Dispatchers.Default) { app.core.p2.plans.deleteTemplate(t.id) }
                     app.changed()
-                    host.showSnackbar(getString(Res.string.plan_template_deleted))
+                    if (deleted != null && undo.show(getString(Res.string.plan_template_deleted))) {
+                        withContext(Dispatchers.Default) { app.core.p2.plans.restoreTemplate(deleted) }
+                        app.changed()
+                    }
                 }
             },
             onDismiss = { newPlan = false },
@@ -281,6 +293,7 @@ fun StudentDetailScreen(
     modifier: Modifier = Modifier,
     planActions: PlanActions = PlanActions(),
     banner: @Composable () -> Unit = {},
+    showSnackbars: Boolean = true,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -288,7 +301,7 @@ fun StudentDetailScreen(
     Scaffold(
         modifier = modifier,
         topBar = { NutriTopAppBar(state.name, onBack = onBack) },
-        snackbarHost = { NutriSnackbarHost() },
+        snackbarHost = { if (showSnackbars) NutriSnackbarHost() },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp) {

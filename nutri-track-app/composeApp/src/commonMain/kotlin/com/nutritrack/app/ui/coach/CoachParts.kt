@@ -88,31 +88,42 @@ private fun Bullet(text: String) {
     }
 }
 
-/** "Our server will see / cannot see" of UX 6.3: the same list on the Turn on screen, Privacy and the invite. */
+/**
+ * "Our server will see / cannot see" of UX 6.3: the same list on the Turn on screens and the invite. Device sync says in
+ * its own words what the installation's ID is for ([install]) and what is hidden ([cannot]).
+ */
 @Composable
-internal fun ServerSeesList(modifier: Modifier = Modifier) {
+internal fun ServerSeesList(
+    modifier: Modifier = Modifier,
+    install: String = stringResource(Res.string.server_sees_install),
+    cannot: String = stringResource(Res.string.server_cannot_what),
+) {
     Column(modifier) {
         CoachHeading(stringResource(Res.string.server_sees_title))
         Bullet(stringResource(Res.string.server_sees_id))
-        Bullet(stringResource(Res.string.server_sees_install))
+        Bullet(install)
         Bullet(stringResource(Res.string.server_sees_meta))
         Bullet(stringResource(Res.string.server_sees_ip))
         CoachHeading(stringResource(Res.string.server_cannot_title))
-        Bullet(stringResource(Res.string.server_cannot_what))
+        Bullet(cannot)
     }
 }
 
 /** "Details": the full text of what the server keeps and for how long. */
 @Composable
-internal fun ServerDetailsDialog(onDismiss: () -> Unit) {
+internal fun ServerDetailsDialog(
+    onDismiss: () -> Unit,
+    text: String = stringResource(Res.string.server_details),
+    list: @Composable () -> Unit = { ServerSeesList() },
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.server_details_title)) },
         text = {
             // Scrolls: at large font sizes the list and the paragraph are taller than the dialog.
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ServerSeesList()
-                Body(stringResource(Res.string.server_details), Modifier.padding(top = 8.dp))
+                list()
+                Body(text, Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.coach_close)) } },
@@ -197,15 +208,19 @@ internal fun MovedCardRoute(modifier: Modifier = Modifier) {
     }, modifier)
 }
 
-/** Offline-only mode blocks the relay: coach screens say so, with the way out (UX 5.3). */
+/** Offline-only mode blocks the relay: coach screens and device sync ([text]) say so, with the way out (UX 5.3). */
 @Composable
-internal fun OfflineBanner(onFoodDatabases: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OfflineBanner(
+    onFoodDatabases: () -> Unit,
+    modifier: Modifier = Modifier,
+    text: String = stringResource(Res.string.coach_offline_banner),
+) {
     Card(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Body(stringResource(Res.string.coach_offline_banner))
+            Body(text)
             TextButton(onClick = onFoodDatabases) { Text(stringResource(Res.string.coach_offline_open)) }
         }
     }

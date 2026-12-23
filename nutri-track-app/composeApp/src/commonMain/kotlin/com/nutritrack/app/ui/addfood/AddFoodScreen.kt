@@ -62,6 +62,7 @@ import com.nutritrack.app.resources.add_food_meal_chip
 import com.nutritrack.app.resources.add_food_no_results
 import com.nutritrack.app.resources.add_food_no_results_hint
 import com.nutritrack.app.resources.add_food_offline_line
+import com.nutritrack.app.resources.update_search_line
 import com.nutritrack.app.resources.add_food_per_100
 import com.nutritrack.app.resources.add_food_quick_add
 import com.nutritrack.app.resources.add_food_recent_empty
@@ -174,7 +175,7 @@ internal fun NutriCore.loadAddFood(forPicker: Boolean = false): AddFoodData {
 
 /** A clean install: online search, nothing logged yet and no database on the phone. */
 internal fun NutriCore.showServerHint(nothingLogged: Boolean): Boolean =
-    nothingLogged && hasServer && !appState.get().offlineOnly && PackKind.entries.none { packs.installed(it) }
+    nothingLogged && hasServer && !appState.get().offlineOnly && !appStatus.updateRequired() && PackKind.entries.none { packs.installed(it) }
 
 /** Search results in the groups of UX foundation 3.2: the user's own, then foods, then packaged products. */
 internal data class ResultGroups(
@@ -217,10 +218,16 @@ internal fun resultSupporting(state: String?, fromServer: String?): String? =
     listOfNotNull(state, fromServer).joinToString(" · ").ifEmpty { null }
 
 /**
- * What the search shows around the result groups: the quiet line when our server cannot be reached, the line
+ * What the search shows around the result groups: the quiet line when our server cannot be reached or needs a newer
+ * version of the app, the line
  * while its answer is on the way, and "Nothing found" only when nobody can add anything any more.
  */
-internal data class SearchNotes(val offline: Boolean, val searchingServer: Boolean, val nothingFound: Boolean) {
+internal data class SearchNotes(
+    val offline: Boolean,
+    val searchingServer: Boolean,
+    val nothingFound: Boolean,
+    val updateRequired: Boolean = false,
+) {
     companion object {
         fun of(state: FoodSearchState): SearchNotes {
             val waiting = state.server == FoodSearchState.Server.LOADING
@@ -228,6 +235,7 @@ internal data class SearchNotes(val offline: Boolean, val searchingServer: Boole
                 offline = state.server == FoodSearchState.Server.UNREACHABLE,
                 searchingServer = waiting,
                 nothingFound = state.results.isEmpty() && !waiting,
+                updateRequired = state.server == FoodSearchState.Server.UPDATE_REQUIRED,
             )
         }
     }
@@ -619,6 +627,7 @@ private fun FoodSearchScreen(
                         val groups = ResultGroups.of(found.results)
                         // Never a dialog: without the server the phone's own foods are still here.
                         if (notes.offline) item(key = "offline") { SearchNote(stringResource(Res.string.add_food_offline_line)) }
+                        if (notes.updateRequired) item(key = "update") { SearchNote(stringResource(Res.string.update_search_line)) }
                         if (notes.nothingFound) {
                             item {
                                 Column(Modifier.padding(16.dp)) {

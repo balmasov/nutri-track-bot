@@ -29,6 +29,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
     override fun onCreate() {
         super.onCreate()
         crashLog.install()
+        watchForSlowWork()
     }
 
     override val appCore: AppCore by lazy {
@@ -53,6 +54,8 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             // Only a debug build has them (src/debug); the release source set returns null.
             buildDebugTools(this),
             WorkManagerP2Polling(this),
+            BuildConfig.VERSION_NAME,
+            { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
         )
     }
 
@@ -64,7 +67,9 @@ class NutriTrackApplication : Application(), AppCoreOwner {
         val baseUrl = BuildConfig.APP_API_BASE_URL.takeIf { it.isNotBlank() } ?: return null
         val http = platformHttp()
         return ServerAccess(
-            config = ServerConfig(baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }),
+            config = ServerConfig(
+                baseUrl, BuildConfig.VERSION_NAME, BuildConfig.APP_API_KEY.takeIf { it.isNotBlank() }, BuildConfig.VERSION_CODE,
+            ),
             engine = http.engine,
             // Downloaded pack files are here only until they are imported; the folder is not in Android's backup.
             packDirectory = File(filesDir, PACKS_DIR).path,

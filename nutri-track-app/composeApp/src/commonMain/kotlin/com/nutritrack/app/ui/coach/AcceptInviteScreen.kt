@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.ui.more.UpdateRequiredCard
+import com.nutritrack.app.ui.more.rememberOpenStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -87,7 +90,7 @@ sealed interface AcceptUi {
         val replacesCoach: String? = null,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
-        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UNREACHABLE }
+        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE }
     }
 }
 
@@ -132,6 +135,7 @@ fun AcceptInviteScreen(
 private fun ProblemContent(state: AcceptUi.Problem, onBack: () -> Unit, onRetry: () -> Unit, onFoodDatabases: () -> Unit) {
     when (state.kind) {
         AcceptUi.Problem.Kind.OFFLINE_ONLY -> OfflineBanner(onFoodDatabases)
+        AcceptUi.Problem.Kind.UPDATE_REQUIRED -> UpdateRequiredCard(rememberOpenStore())
         AcceptUi.Problem.Kind.UNREACHABLE -> {
             Body(stringResource(Res.string.invite_failed))
             Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(Res.string.invite_retry)) }
@@ -193,7 +197,8 @@ private fun ConsentContent(
         LevelOption(stringResource(Res.string.accept_full), state.level == AccessLevel.FULL) { onLevel(AccessLevel.FULL) }
     }
     Row(
-        Modifier.fillMaxWidth().toggleable(value = state.recipes, role = Role.Checkbox, onValueChange = onRecipes).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().toggleable(value = state.recipes, role = Role.Checkbox, onValueChange = onRecipes)
+            .heightIn(min = 48.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = state.recipes, onCheckedChange = null)
@@ -222,7 +227,8 @@ private fun ConsentContent(
 @Composable
 private fun LevelOption(text: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .heightIn(min = 48.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)

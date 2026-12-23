@@ -42,6 +42,7 @@ import com.nutritrack.app.resources.coach_title
 import com.nutritrack.app.resources.coach_turn_off
 import com.nutritrack.app.resources.coach_turn_off_confirm
 import com.nutritrack.app.resources.coach_turn_off_text
+import com.nutritrack.app.resources.coach_turn_off_text_sync
 import com.nutritrack.app.resources.coach_turn_off_title
 import com.nutritrack.app.resources.coach_turn_on
 import com.nutritrack.app.resources.restore_keys_enter
@@ -72,6 +73,8 @@ data class CoachSettingsState(
     val busy: Boolean = false,
     /** Restored from a backup without the keys: enter the phrase or go on without it (UX 6.5). */
     val keysMissing: Boolean = false,
+    /** Phones are linked too: turning coach features off leaves them, and with them this phone's ID (P2-DESIGN.md §7.5). */
+    val phonesLinked: Boolean = false,
 )
 
 /**
@@ -186,7 +189,12 @@ fun CoachSettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text(stringResource(Res.string.coach_turn_off_title)) },
-            text = { Text(stringResource(Res.string.coach_turn_off_text), Modifier.verticalScroll(rememberScrollState())) },
+            text = {
+                Text(
+                    stringResource(if (state.phonesLinked) Res.string.coach_turn_off_text_sync else Res.string.coach_turn_off_text),
+                    Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOff = false

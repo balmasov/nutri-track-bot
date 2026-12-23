@@ -11,6 +11,8 @@ import com.nutritrack.shared.net.ApiFoodPortion
 import com.nutritrack.shared.net.ApiOffProduct
 import com.nutritrack.shared.net.ApiRawCookedPair
 import com.nutritrack.shared.net.ApiSearchResponse
+import com.nutritrack.shared.net.ApiStatus
+import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.PackEntry
 import com.nutritrack.shared.net.PackManifest
@@ -110,6 +112,7 @@ class ApiContractTest {
         assertSame("BARCODE_OFF", ApiExamples.BARCODE_OFF, example("/barcodes/{gtin}", "200", "off"))
         assertSame("BARCODE_NOT_FOUND", ApiExamples.BARCODE_NOT_FOUND, example("/barcodes/{gtin}", "404"))
         assertSame("MANIFEST", ApiExamples.MANIFEST, example("/packs/manifest", "200"))
+        assertSame("STATUS", ApiExamples.STATUS, example("/status", "200"))
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -148,6 +151,7 @@ class ApiContractTest {
         assertFields(ApiFoodBarcode.serializer(), row(fdc, "food", "food_barcode"))
         assertFields(ApiOffProduct.serializer(), row(off, "off_product"))
         assertFields(ApiError.serializer(), row(example("/barcodes/{gtin}", "404")))
+        assertFields(ApiStatus.serializer(), row(example("/status", "200")))
         assertFields(PackManifest.serializer(), row(manifest))
         assertFields(PackEntry.serializer(), row(manifest, "packs"))
     }
@@ -161,6 +165,7 @@ class ApiContractTest {
     fun thePathsAndLimitsOfTheClientAreTheContracts() {
         // FoodApi builds exactly these paths.
         for (path in listOf("/foods/search", "/foods/{id}", "/barcodes/{gtin}", "/packs/manifest", "/packs/{name}/{version}.sqlite.gz")) get(path)
+        assertEquals(FoodApi.BASE + "/status", AppHttp.STATUS_PATH)
         assertEquals(FoodApi.MIN_QUERY_LENGTH, parameter("/foods/search", "q")["minLength"])
         assertEquals(FoodApi.MAX_QUERY_LENGTH, parameter("/foods/search", "q")["maxLength"])
         assertEquals(FoodApi.MAX_LIMIT, parameter("/foods/search", "limit")["maximum"])

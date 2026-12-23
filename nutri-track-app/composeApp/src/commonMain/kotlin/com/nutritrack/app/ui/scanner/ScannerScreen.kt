@@ -85,6 +85,7 @@ import com.nutritrack.app.resources.scanner_torch_on
 import com.nutritrack.app.resources.scanner_type
 import com.nutritrack.app.resources.scanner_type_button
 import com.nutritrack.app.resources.scanner_unreachable
+import com.nutritrack.app.resources.scanner_update_required
 import com.nutritrack.app.resources.scanner_use_anyway
 import com.nutritrack.app.ui.addfood.AmountSheet
 import com.nutritrack.app.ui.addfood.AmountTarget
@@ -298,6 +299,10 @@ private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraP
             Text(stringResource(Res.string.scanner_offline_only), style = MaterialTheme.typography.bodyLarge)
             LabelActions(state)
         }
+        is ScannerStep.UpdateRequired -> ScannerCard(live = true) {
+            Text(stringResource(Res.string.scanner_update_required), style = MaterialTheme.typography.bodyLarge)
+            LabelActions(state)
+        }
         is ScannerStep.Implausible -> ScannerCard(live = true) {
             Text(stringResource(Res.string.scanner_implausible), style = MaterialTheme.typography.titleMedium)
             Text(step.product.diaryName(), style = MaterialTheme.typography.bodyLarge)
@@ -409,6 +414,7 @@ private fun ScannerCardsPreview() = PreviewSurface {
         StepCard(ScannerStep.NotFound(code, code.gtin), state, permission)
         StepCard(ScannerStep.Unreachable(code, code.gtin), state, permission)
         StepCard(ScannerStep.OfflineOnly(code, code.gtin), state, permission)
+        StepCard(ScannerStep.UpdateRequired(code, code.gtin), state, permission)
         StepCard(ScannerStep.Implausible(code, code.gtin, wrong), state, permission)
     }
 }

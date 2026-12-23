@@ -18,6 +18,8 @@ zxing-cpp = "3.2.2"
 # Tests only: reads back the QR codes the app draws (QrCodeTest).
 zxing-core = "3.5.3"
 libsodium-bindings = "0.9.6"
+# Build only: lists the libraries of the Android build with their licences (About). None of its code is in the app.
+aboutlibraries = "15.3.0"
 snakeyaml = "2.7"
 # JVM tests only: RealRelayTest builds the relay server and Postgres in Docker (same version as the server).
 testcontainers = "1.21.4"
@@ -52,6 +54,8 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "compose-multiplatform" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version = "1.13.1" }
 # The decoder test of :androidApp (androidTest): runs on a device or emulator, not in the CI command.
+# Android's accessibility test framework for Compose, on a device: labels, touch targets, contrast (AccessibilityTest).
+compose-ui-test-accessibility = { module = "androidx.compose.ui:ui-test-junit4-accessibility", version.ref = "androidx-compose-ui-tooling" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 # Compose Multiplatform (UI lives in composeApp/commonMain)
@@ -89,5 +93,6 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

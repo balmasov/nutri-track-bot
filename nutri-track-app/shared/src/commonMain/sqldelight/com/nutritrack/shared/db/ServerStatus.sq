@@ -1,0 +1,23 @@
+-- The server's last answer about app versions (GET /api/app/v1/status, net/AppStatus.kt). Not user data: it is not
+-- in the backup, and the next check replaces it. The app compares the numbers with its own versionCode every time,
+-- so an update of the app ends a block without a new answer.
+-- dismissed_latest: the newest version whose "new version" line the user closed.
+CREATE TABLE server_status (
+    id               INTEGER PRIMARY KEY CHECK (id = 1),
+    min_supported    INTEGER NOT NULL,
+    latest           INTEGER NOT NULL,
+    notice_key       TEXT,
+    checked_at       INTEGER NOT NULL,
+    dismissed_latest INTEGER
+);
+
+serverStatus:
+SELECT * FROM server_status WHERE id = 1;
+
+-- Keeps dismissed_latest (no upsert in the SQLite of Android 8).
+saveServerStatus:
+INSERT OR REPLACE INTO server_status (id, min_supported, latest, notice_key, checked_at, dismissed_latest)
+VALUES (1, :min_supported, :latest, :notice_key, :checked_at, (SELECT dismissed_latest FROM server_status WHERE id = 1));
+
+dismissLatestVersion:
+UPDATE server_status SET dismissed_latest = latest WHERE id = 1;

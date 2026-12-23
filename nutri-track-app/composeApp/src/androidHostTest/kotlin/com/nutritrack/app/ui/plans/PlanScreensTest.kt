@@ -2,7 +2,9 @@ package com.nutritrack.app.ui.plans
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -13,10 +15,17 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.diary.PlannedBlock
+import com.nutritrack.app.ui.diary.SummaryCard
+import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.goals.DailyGoals
+import com.nutritrack.shared.goals.DaySummary
+import com.nutritrack.shared.goals.GoalSetter
 import com.nutritrack.shared.p2.P2Plans
 import com.nutritrack.shared.p2.PlanEdits
 import com.nutritrack.shared.p2.PlanEdits.addDish
@@ -24,7 +33,9 @@ import com.nutritrack.shared.p2.PlanEdits.setMealTargets
 import com.nutritrack.shared.p2.PlanEdits.withDayTargets
 import com.nutritrack.shared.p2.envelope.Macros
 import com.nutritrack.shared.p2.envelope.PlanBody
+import com.nutritrack.shared.p2.envelope.PlanDay
 import com.nutritrack.shared.p2.envelope.PlanDish
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -114,6 +125,62 @@ class PlanScreensTest {
         status = P2Plans.Status.Sent(SENT_AT, received = true, receivedAt = SENT_AT, changes = true)
         compose.onNodeWithText("Changes not sent yet", substring = true).assertExists()
         compose.onNodeWithText("Send").assertIsEnabled()
+    }
+
+    @Test
+    fun aTemplateIsDeletedAtOnceAndUndoShowsInsideTheDialog() {
+        val body = PlanBody(planId = "", version = 1, name = "Cutting week", startDate = start.toString(), days = listOf(PlanDay(1), PlanDay(2)))
+        val template = P2Plans.Template("t", "Cutting week", body)
+        var templates by mutableStateOf(listOf(template))
+        var created: PlanBody? = null
+        compose.setContent {
+            NutriTheme {
+                val undo = rememberUndoSnackbar()
+                val scope = rememberCoroutineScope()
+                NewPlanDialog(
+                    defaultStart = start,
+                    templates = templates,
+                    onCreate = { _, _, _, from -> created = from },
+                    onDeleteTemplate = {
+                        templates = emptyList()
+                        scope.launch { if (undo.show("Template deleted")) templates = listOf(template) }
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Cutting week").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Delete template Cutting week").performScrollTo().performClick()
+        compose.onNodeWithText("Cutting week").assertDoesNotExist()
+        compose.onNodeWithText("Template deleted").assertIsDisplayed()
+        // The deleted template is no longer what the new plan starts from.
+        compose.onNodeWithText("Create").performClick()
+        assertEquals(null, created)
+
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("Cutting week").performScrollTo().performClick()
+        compose.onNodeWithText("Create").performClick()
+        assertEquals(body, created)
+    }
+
+    @Test
+    fun aGoalFromTheCoachsPlanIsSaidAndNothingAsksForOne() {
+        var goals by mutableStateOf<DailyGoals?>(DailyGoals(1800.0, typedProtein = 130.0, setBy = GoalSetter.COACH))
+        compose.setContent {
+            NutriTheme {
+                SummaryCard(DaySummary.of(start, emptyList(), goals, lite = false), LocalFormatters.current, onSetGoal = {})
+            }
+        }
+        compose.onNodeWithText("Goal from your coach’s plan").assertExists()
+        compose.onNodeWithText("Set a goal").assertDoesNotExist()
+
+        goals = DailyGoals(2200.0)
+        compose.onNodeWithText("Goal from your coach’s plan").assertDoesNotExist()
+        compose.onNodeWithText("Set a goal").assertDoesNotExist()
+
+        goals = null
+        compose.onNodeWithText("Goal from your coach’s plan").assertDoesNotExist()
+        compose.onNodeWithText("Set a goal").assertExists()
     }
 
     @Test

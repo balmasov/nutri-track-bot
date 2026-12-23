@@ -36,6 +36,14 @@ object MessageType {
     const val PLAN_RECEIVED = "plan_received"
     const val PLAN_WITHDRAW = "plan_withdraw"
     const val PLANS_REQUEST = "plans_request"
+
+    // Between one person's phones (§7.3).
+    const val LINK_OFFER = "link_offer"
+    const val LINK_DONE = "link_done"
+    const val DEVICE_ADDED = "device_added"
+    const val DEVICE_REMOVED = "device_removed"
+    const val ROWS_REQUEST = "rows_request"
+    const val OWN_ROWS = "own_rows"
 }
 
 /** Why an envelope was refused; the message is acked and dropped either way. */

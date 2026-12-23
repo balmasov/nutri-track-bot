@@ -24,10 +24,12 @@ data class IdentityState(
     val phraseRecheckOn: Boolean,
     /** Restored without the phrase: there are no keys; every connection is broken. */
     val keysMissing: Boolean,
-    /** Epoch ms when the identity was made (coach features turned on, or the first invite accepted). */
+    /** Epoch ms when the identity was made (coach features turned on, the first invite accepted, a phone linked). */
     val createdAt: Long = 0,
     /** Epoch ms when the phrase was last confirmed; null: never. */
     val phraseConfirmedAt: Long? = null,
+    /** Only device sync (§7) uses it: for coach features this phone has no identity yet. */
+    val syncOnly: Boolean = false,
 )
 
 internal fun P2_identity.toState() = IdentityState(
@@ -41,6 +43,7 @@ internal fun P2_identity.toState() = IdentityState(
     keysMissing = keys_missing == 1L,
     createdAt = created_at,
     phraseConfirmedAt = phrase_confirmed_at,
+    syncOnly = sync_only == 1L,
 )
 
 /**
@@ -81,30 +84,63 @@ class P2Identity(private val db: NutriDatabase, private val vault: SeedVault, pr
      *
      * @throws IdentityExistsException when there is one
      */
-    suspend fun create(displayName: String?, coachMode: Boolean): P2Keys = lock.withLock {
+    suspend fun create(displayName: String?, coachMode: Boolean, forSync: Boolean = false): P2Keys = lock.withLock {
         if (q.identity().executeAsOneOrNull() != null || vault.exists()) throw IdentityExistsException()
         Sodium.ready()
         val keys = KeyDerivation.fromSeed(KeyDerivation.newSeed())
         vault.save(keys.seed)
-        q.insertIdentity(keys.deviceId, keys.signPublic, keys.boxPublic, clock.now().toEpochMilliseconds(),
-            if (coachMode) 1L else 0L, displayName)
-        cached = keys
+        insert(keys, displayName, coachMode, forSync)
         keys
+    }
+
+    private fun insert(keys: P2Keys, displayName: String?, coachMode: Boolean, forSync: Boolean) {
+        db.transaction {
+            q.insertIdentity(keys.deviceId, keys.signPublic, keys.boxPublic, clock.now().toEpochMilliseconds(), if (coachMode) 1L else 0L, displayName)
+            if (forSync) q.keepForSync()
+        }
+        cached = keys
     }
 
     /**
      * The identity's keys, made first when there is none at all (a student accepting an invite). Null when there is
      * an identity whose keys cannot be used here (missing or unreadable seed): it is never replaced silently.
+     *
+     * A seed without a row (an older backup was restored, from before the identity was made) is this phone's identity
+     * still: it is used again, not replaced.
+     *
+     * @param forSync for device sync: a new identity is marked as made for it only ([IdentityState.syncOnly]). False:
+     * for coach features or a coach; one that only device sync used is theirs too from now on
      */
-    suspend fun ensure(displayName: String?): P2Keys? {
-        keys()?.let { return it }
-        if (state() != null || vault.exists()) return null
+    suspend fun ensure(displayName: String?, forSync: Boolean = false): P2Keys? {
+        keys()?.let {
+            if (!forSync) useForCoaching()
+            return it
+        }
+        if (state() != null) return null
+        if (vault.exists()) return adoptStoredSeed(displayName, forSync)
         return try {
-            create(displayName, coachMode = false)
+            create(displayName, coachMode = false, forSync)
         } catch (e: IdentityExistsException) {
             null
         }
     }
+
+    private suspend fun adoptStoredSeed(displayName: String?, forSync: Boolean): P2Keys? = lock.withLock {
+        if (q.identity().executeAsOneOrNull() != null) return@withLock null
+        Sodium.ready()
+        val seed = try {
+            vault.load()
+        } catch (e: SeedUnreadableException) {
+            null
+        } ?: return@withLock null
+        KeyDerivation.fromSeed(seed).also { insert(it, displayName, coachMode = false, forSync) }
+    }
+
+    /** An identity that only device sync used is the coach features' (or the coach connection's) as well from now on. */
+    internal fun useForCoaching() = q.useForCoaching(clock.now().toEpochMilliseconds())
+
+    /** Coach features and the coach are gone; device sync goes on with the same identity. */
+    internal fun keepForSync() = q.keepForSync()
 
     /** [create] while an identity exists. */
     class IdentityExistsException : IllegalStateException("an identity exists on this installation")

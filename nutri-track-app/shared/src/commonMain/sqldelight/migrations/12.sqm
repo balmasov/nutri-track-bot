@@ -1,0 +1,10 @@
+-- Schema 12 → 13 (S5-01): the server's last answer about app versions, the same DDL as ServerStatus.sq. Not in the
+-- backup.
+CREATE TABLE server_status (
+    id               INTEGER PRIMARY KEY CHECK (id = 1),
+    min_supported    INTEGER NOT NULL,
+    latest           INTEGER NOT NULL,
+    notice_key       TEXT,
+    checked_at       INTEGER NOT NULL,
+    dismissed_latest INTEGER
+);

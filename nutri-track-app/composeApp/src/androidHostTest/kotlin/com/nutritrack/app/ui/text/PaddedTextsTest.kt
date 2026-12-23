@@ -25,7 +25,7 @@ class PaddedTextsTest {
 
     @After
     fun off() {
-        PseudoLength.enabled = false
+        textPadding = null
     }
 
     @Test
@@ -37,7 +37,7 @@ class PaddedTextsTest {
         compose.onNodeWithText("About").assertExists()
         compose.onNodeWithText("Logged: Rice").assertExists()
 
-        PseudoLength.enabled = true
+        textPadding = PseudoLength
         compose.waitForIdle()
         compose.onNodeWithText("[About щщ]").assertExists()
         compose.onNodeWithText("[Logged: Rice щщщщщ]").assertExists()
@@ -46,7 +46,7 @@ class PaddedTextsTest {
     /** The language tag is data: padded, it turned a Russian screen's dates and numbers English. */
     @Test
     fun theLanguageTagIsNeverPadded() {
-        PseudoLength.enabled = true
+        textPadding = PseudoLength
         compose.setContent { Text("tag=" + stringResource(Res.string.locale_tag)) }
         compose.onNodeWithText("tag=en").assertExists()
     }

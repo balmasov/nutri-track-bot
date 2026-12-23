@@ -10,6 +10,7 @@ import io.ktor.client.request.header
 import io.ktor.http.DEFAULT_PORT
 import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
+import io.ktor.http.encodedPath
 
 /**
  * Build-time settings of the connection to our server, the only host the app talks to.
@@ -17,9 +18,16 @@ import io.ktor.http.Url
  * @param baseUrl    `APP_API_BASE_URL` of the build: scheme, host and, if needed, port of our server, no path
  * @param appVersion goes into `User-Agent: NutriTrack/<version>`; it identifies the app, never the user
  * @param appKey     `X-App-Key`, only when the server operator set one; not a secret and not authentication
+ * @param appVersionCode the build's `versionCode`, compared on the phone with the versions the server supports
+ *                   ([AppStatusStore]) and never sent; null: the build does not ask (tests)
  */
-data class ServerConfig(val baseUrl: String, val appVersion: String, val appKey: String? = null) {
-    val userAgent: String get() = "NutriTrack/$appVersion"
+data class ServerConfig(
+    val baseUrl: String,
+    val appVersion: String,
+    val appKey: String? = null,
+    val appVersionCode: Int? = null,
+) {
+    val userAgent: String get() = "${AppHttp.APP_NAME}/$appVersion"
 
     /** The address without a trailing slash; request paths start with `/`. */
     val root: String get() = baseUrl.trim().trimEnd('/')
@@ -64,21 +72,25 @@ class ForeignHostException(host: String) : IllegalStateException("Not our server
  * The app's only way to the network. Every HTTP client of the app is [client]; nothing else may create one
  * (`NoOtherHostsTest` checks the sources).
  *
- * Two rules are enforced here, before a request reaches the engine, so no code path can get around them:
+ * Three rules are enforced here, before a request reaches the engine, so no code path can get around them:
  * - **offline-only mode**: every request fails at once with [OfflineOnlyException]; no connection is opened, and
  *   connections that are still open from the online mode are closed ([disconnect]);
  * - **one host**: a request to anything but [ServerConfig.baseUrl] fails with [ForeignHostException], and
- *   redirects are not followed.
+ *   redirects are not followed;
+ * - **update required**: when the server no longer supports this version of the app, every request but the one for
+ *   [STATUS_PATH] fails with [UpdateRequiredException].
  *
  * Requests carry no cookie, no user id and no device id: only `User-Agent: NutriTrack/<version>` and, when the
- * build has one, the static `X-App-Key`.
+ * build has one, the static `X-App-Key`. The status request has neither the version nor the key.
  *
  * @param closeConnections [PlatformHttp.closeConnections]
+ * @param updateRequired   [AppStatusStore.updateRequired]
  */
 class AppHttp(
     val config: ServerConfig,
     engine: HttpClientEngine,
     private val closeConnections: () -> Unit = {},
+    private val updateRequired: () -> Boolean = { false },
     private val offlineOnly: () -> Boolean,
 ) {
     private val server = Url(config.root)
@@ -95,6 +107,12 @@ class AppHttp(
             val port = if (url.port == DEFAULT_PORT) url.protocol.defaultPort else url.port
             if (url.host != server.host || port != server.port || url.protocol != server.protocol) {
                 throw ForeignHostException(url.host)
+            }
+            if (url.encodedPath == STATUS_PATH) {
+                request.headers.remove(APP_KEY_HEADER)
+                request.headers[HttpHeaders.UserAgent] = APP_NAME
+            } else if (updateRequired()) {
+                throw UpdateRequiredException()
             }
         }
     }
@@ -125,7 +143,11 @@ class AppHttp(
     fun disconnect() = closeConnections()
 
     companion object {
+        const val APP_NAME = "NutriTrack"
         const val APP_KEY_HEADER = "X-App-Key"
+
+        /** Which app versions the server supports ([AppStatusCheck]). */
+        const val STATUS_PATH = "/api/app/v1/status"
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val REQUEST_TIMEOUT_MS = 15_000L
         const val SOCKET_TIMEOUT_MS = 15_000L

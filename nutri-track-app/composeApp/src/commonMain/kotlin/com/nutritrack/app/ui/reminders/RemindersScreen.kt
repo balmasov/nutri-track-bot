@@ -108,7 +108,8 @@ fun RemindersScreen(
                 ListItem(
                     headlineContent = { Text(name) },
                     supportingContent = {
-                        Text(around, color = if (reminder.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline)
+                        // The same colour when it is off: a paler one is too faint to read (contrast below 4.5); the switch says "off".
+                        Text(around, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                     trailingContent = {
                         Switch(checked = reminder.enabled, onCheckedChange = null)

@@ -470,6 +470,9 @@ Wireframes are schematic. Numbers in them are examples. Unless tagged, the layou
   [MacroFactor dashboard](https://macrofactor.com/dashboard-revamp/) Section 4 covers why bars and how over-goal
   looks.
 - **No goal set:** the summary shows totals only and one line, "Set a goal", linking to Goals.
+- **A coach's plan sets the goal of the day (S5-01):** the summary measures against the plan's targets and says "Goal
+  from your coach's plan". It is read-only, and nothing asks for a goal on that day (neither "Set a goal" nor the
+  first-run goal card). On a day without plan targets the user's own goal, or the question, is back.
 - **Incomplete totals:** when `Totals.incomplete` is true, show "at least 1,450 kcal" with an info icon that lists the
   entries with unknown values.
 - **Lite mode:** the summary shows kcal and protein only.
@@ -1005,6 +1008,8 @@ Scale, cross-student copy and the tablet grid below are P3.
   plans. After editing a template, offer "Send this version to 12 students who have the old one". This keeps
   per-student adjustments safe, which the product document requires. It is one answer to an open product question
   (section 9).
+- **Deleting a template** happens at once with "Template deleted · Undo", like every other delete (S5-01). No question
+  first: the plans made from it are copies and stay.
 - **Assign:** pick students, groups or both; pick a start date; the confirmation names the count: "Send to 20
   students".
 - **Later (P3): the coach's recipes** used in a plan travel with it; the student sees them as "From your coach". MVP
@@ -1475,6 +1480,7 @@ network. Show connectivity only where it matters.
 |---|---|
 | Barcode lookup with no network | "Couldn't reach the server. You can add this product from its label now, or try again later." |
 | Offline-only mode | "The app is offline-only. Add this product from its label, or switch to online search in Food databases." |
+| The server needs a newer app (S5-01) | A card "Please update the app" with "Open the store page", also on the diary: unlike a missing connection it does not pass by itself. The search says "Please update the app to search online — showing foods on this phone" |
 | Plan sent while offline | "Will be sent when you're online." on the plan; it sends without further action |
 | Student's data is old | "Last update received Dec 4, 21:10." |
 | Invite link opened without network | "Connect to the internet to accept this invite. Nothing has been shared yet." |
@@ -1732,6 +1738,9 @@ disclosure in short form with a link to the full one, so the student consents on
   terms. **[R]** [RCW 19.373](https://app.leg.wa.gov/RCW/default.aspx?cite=19.373&full=true)
 - **What comes after turning on depends on the role (6.5).** Coach mode goes straight to the recovery phrase, and
   coach features stay off until it is confirmed. Accepting an invite and device sync do not ask for it then.
+- **Device sync has its own words in the same screen (S5-01):** "Turn on sync", what the installation ID is for between a
+  person's own phones, and that stopping deletes the ID unless coach features still need it. It is shown on either phone as
+  long as no phone is linked.
 
 ### 6.4 Sharing with a coach
 

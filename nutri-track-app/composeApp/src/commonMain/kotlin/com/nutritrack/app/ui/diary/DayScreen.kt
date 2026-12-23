@@ -77,6 +77,7 @@ import com.nutritrack.app.resources.diary_at_least
 import com.nutritrack.app.resources.diary_day_menu
 import com.nutritrack.app.resources.diary_incomplete_note
 import com.nutritrack.app.resources.diary_meal_menu
+import com.nutritrack.app.resources.diary_plan_goal
 import com.nutritrack.app.resources.diary_set_goal
 import com.nutritrack.app.resources.diary_total_kcal
 import com.nutritrack.app.resources.go_to_date
@@ -196,7 +197,8 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * @param onAddFood opens Add food for a meal (the FAB passes the meal for the time of day)
  * @param onSetGoal opens the Goals screen; null hides the "Set a goal" line
  * @param onScan opens the scanner for a meal (UX foundation 2.2: a barcode goes straight to the scanner); null: none
- * @param header first-run cards above the summary (onboarding), given the meal for the time of day
+ * @param header first-run cards above the summary (onboarding), given the meal for the time of day and whether a
+ *   coach's plan sets the goal of this day (then nothing asks for one)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -207,7 +209,7 @@ fun DayScreen(
     onAddFood: (Meal) -> Unit,
     onSetGoal: (() -> Unit)? = null,
     onScan: ((Meal) -> Unit)? = null,
-    header: @Composable (mealNow: Meal) -> Unit = {},
+    header: @Composable (mealNow: Meal, goalFromPlan: Boolean) -> Unit = { _, _ -> },
 ) {
     val app = LocalAppCore.current
     val version by rememberDataVersion()
@@ -305,7 +307,7 @@ fun DayScreen(
                 )
             }
             if (day != null) {
-                item(key = "header") { header(day.defaultMeal) }
+                item(key = "header") { header(day.defaultMeal, day.summary.goalFromPlan) }
                 item(key = "summary") { SummaryCard(day.summary, format, onSetGoal, day.kcalDisplay) }
                 Meal.entries.forEach { meal ->
                     item(key = "meal-${meal.name}") {
@@ -527,8 +529,9 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
     }
 }
 
+/** The day against its goal: the user's own, or the coach's plan's for this day (said, and not editable here). */
 @Composable
-private fun SummaryCard(
+internal fun SummaryCard(
     summary: DaySummary,
     format: Formatters,
     onSetGoal: (() -> Unit)?,
@@ -618,6 +621,13 @@ private fun SummaryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            if (summary.goalFromPlan) {
+                Text(
+                    stringResource(Res.string.diary_plan_goal),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (summary.goals == null && onSetGoal != null) {
                 TextButton(onClick = onSetGoal, contentPadding = PaddingValues(0.dp)) {

@@ -33,6 +33,14 @@ class FirstRunTest {
     }
 
     @Test
+    fun nothingAsksForAGoalOnADayWhereTheCoachsPlanSetsOne() {
+        assertNull(FirstRun.card(FirstRunStage.GOAL_OFFER, goalFromPlan = true))
+        assertEquals(FirstRunStage.GOAL_OFFER, FirstRun.card(FirstRunStage.GOAL_OFFER, goalFromPlan = false))
+        assertEquals(FirstRunStage.FIRST_LOG, FirstRun.card(FirstRunStage.FIRST_LOG, goalFromPlan = true))
+        assertNull(FirstRun.card(FirstRunStage.DONE, goalFromPlan = false))
+    }
+
+    @Test
     fun aRestoredDiarySkipsWelcome() {
         assertEquals(FirstRunStage.DONE, stage(onboarded = false, entries = true))
     }

@@ -123,7 +123,7 @@ class PackManager(
             manifest(server)
             true
         } catch (e: RemoteException) {
-            _state.update { it.copy(checkFailed = e.reason != RemoteException.Reason.OFFLINE_ONLY) }
+            _state.update { it.copy(checkFailed = e.sent) }
             false
         } finally {
             _state.update { it.copy(checking = false) }
@@ -211,6 +211,8 @@ class PackManager(
                     requeued.update { it - kind }
                     activity(kind, PackActivity.Idle)
                     PackOutcome.OFFLINE_ONLY
+                } else if (e.reason == RemoteException.Reason.UPDATE_REQUIRED) {
+                    fail(kind, PackFailure.NEEDS_NEWER_APP)
                 } else {
                     activity(kind, PackActivity.Failed(PackFailure.UNREACHABLE))
                     PackOutcome.UNREACHABLE

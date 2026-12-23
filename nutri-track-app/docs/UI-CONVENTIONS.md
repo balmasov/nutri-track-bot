@@ -228,7 +228,8 @@ of the word at 200 % font size (`LayoutConventionsTest`).
 
 ## Accessibility
 
-- Touch targets are at least 48 × 48 dp, also where the icon is 24 dp (`IconButton` does this).
+- Touch targets are at least 48 × 48 dp, also where the icon is 24 dp (`IconButton` does this). A row of a list or dialog
+  that can be tapped has `heightIn(min = 48.dp)`; padding alone is not enough. `AccessibilityTest` checks both.
 - Colour is never the only signal. A number or a word always carries the value.
 - A hand-drawn element has no semantics until you add them. Describe it in full words with units spelled out.
 - A row is one item for a screen reader: `NutriListRow` merges its texts; do the same for custom rows.

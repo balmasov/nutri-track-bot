@@ -146,11 +146,12 @@ class ScannerStateTest {
     }
 
     @Test
-    fun notFoundUnreachableAndOfflineOnlyLeadToTheLabel() {
+    fun everyWayOfNotFindingItLeadsToTheLabel() {
         for (outcome in listOf(
             ScanOutcome.NotFound("41143051603"),
             ScanOutcome.Unreachable("41143051603"),
             ScanOutcome.OfflineOnly("41143051603"),
+            ScanOutcome.UpdateRequired("41143051603"),
         )) {
             val state = ScannerState(CameraAccess.GRANTED)
             val code = assertNotNull(state.read(upcA))
@@ -159,6 +160,7 @@ class ScannerStateTest {
                 is ScanOutcome.NotFound -> assertEquals(ScannerStep.NotFound(code, "41143051603"), state.step)
                 is ScanOutcome.Unreachable -> assertEquals(ScannerStep.Unreachable(code, "41143051603"), state.step)
                 is ScanOutcome.OfflineOnly -> assertEquals(ScannerStep.OfflineOnly(code, "41143051603"), state.step)
+                is ScanOutcome.UpdateRequired -> assertEquals(ScannerStep.UpdateRequired(code, "41143051603"), state.step)
                 else -> error("not used")
             }
             state.addFromLabel()
