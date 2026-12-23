@@ -1044,4 +1044,6 @@
     <string name="plan_withdrawn_by_coach">Отозван тренером %1$s</string>
     <!-- Coach features (P2): the installation id the server sees -->
     <string name="server_sees_install">случайный ID этой установки приложения, чтобы заметить, если связь с тренером восстановят на другом телефоне</string>
+    <!-- Diary: the goal of a day that a coach's plan sets -->
+    <string name="diary_plan_goal">Цель из плана тренера</string>
 </resources>

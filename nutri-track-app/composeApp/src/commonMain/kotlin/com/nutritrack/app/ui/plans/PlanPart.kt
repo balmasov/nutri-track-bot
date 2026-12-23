@@ -70,6 +70,7 @@ import com.nutritrack.app.resources.plan_withdraw_title
 import com.nutritrack.app.resources.preview_carbs
 import com.nutritrack.app.resources.preview_fat
 import com.nutritrack.app.resources.preview_protein
+import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.diary.DayPickerDialog
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
@@ -177,7 +178,8 @@ fun PlanPart(
 }
 
 /**
- * "New plan" (UX 3.10 "Start from", MVP: an empty plan or a template): name, start date and number of days.
+ * "New plan" (UX 3.10 "Start from", MVP: an empty plan or a template): name, start date and number of days. A
+ * template is deleted at once; its "Undo" snackbar shows in the dialog, because one behind it could not be tapped.
  */
 @Composable
 fun NewPlanDialog(
@@ -200,34 +202,40 @@ fun NewPlanDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.plan_new)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { typedName = it.take(PlanEdits.MAX_NAME) },
-                    label = { Text(stringResource(Res.string.plan_name)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(onClick = { calendar = true }) {
-                    Text(stringResource(Res.string.plan_start, format.dates.longDate(start)))
-                }
-                DaysStepper(days, onChange = { days = it })
-                Text(stringResource(Res.string.plan_start_from), style = MaterialTheme.typography.titleSmall)
-                Column(Modifier.selectableGroup()) {
-                    Choice(stringResource(Res.string.plan_from_empty), selected = templateId == null) { templateId = null }
-                    templates.forEach { t ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Choice(t.name, selected = templateId == t.id, modifier = Modifier.weight(1f)) {
-                                templateId = t.id
-                                days = t.body.days.size
-                            }
-                            IconButton(onClick = { if (templateId == t.id) templateId = null; onDeleteTemplate(t) }) {
-                                Icon(painterResource(Res.drawable.ic_delete), stringResource(Res.string.plan_template_delete, t.name))
+            Column {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { typedName = it.take(PlanEdits.MAX_NAME) },
+                        label = { Text(stringResource(Res.string.plan_name)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { calendar = true }) {
+                        Text(stringResource(Res.string.plan_start, format.dates.longDate(start)))
+                    }
+                    DaysStepper(days, onChange = { days = it })
+                    Text(stringResource(Res.string.plan_start_from), style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.selectableGroup()) {
+                        Choice(stringResource(Res.string.plan_from_empty), selected = templateId == null) { templateId = null }
+                        templates.forEach { t ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Choice(t.name, selected = templateId == t.id, modifier = Modifier.weight(1f)) {
+                                    templateId = t.id
+                                    days = t.body.days.size
+                                }
+                                IconButton(onClick = { if (templateId == t.id) templateId = null; onDeleteTemplate(t) }) {
+                                    Icon(painterResource(Res.drawable.ic_delete), stringResource(Res.string.plan_template_delete, t.name))
+                                }
                             }
                         }
                     }
                 }
+                NutriSnackbarHost()
             }
         },
         confirmButton = {

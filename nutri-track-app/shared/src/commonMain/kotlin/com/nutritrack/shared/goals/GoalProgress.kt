@@ -57,6 +57,9 @@ data class DaySummary(
     val carbs: GoalProgress?,
     val lite: Boolean,
 ) {
+    /** The goal of this day comes from the coach's plan: read-only here, and nothing asks the student for one. */
+    val goalFromPlan: Boolean get() = goals?.setBy == GoalSetter.COACH
+
     /** Some entries lack a value: totals are "at least". */
     val incomplete: Boolean get() = listOfNotNull(kcal, protein, fat, carbs).any { it.atLeast }
 

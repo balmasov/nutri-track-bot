@@ -965,3 +965,16 @@ settings with the bot's names and defaults: `-PLITE_ENERGY_DENSE_KCAL=250`, `-PL
 `-PLITE_OFFER_WINDOW_DAYS=7`, `-PLITE_OFFER_MIN_MISSED_DAYS=3` (or environment variables). Tests: `LiteOfferTest`,
 `LiteTest`. Screenshots 95–99 in [`docs/screenshots/stage3`](docs/screenshots/stage3).
 
+## Coach and student (S4-01, S5-01)
+
+End-to-end encrypted plans and diary sharing between a coach's and a student's phone: design in
+[`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md), screens in [`docs/ux/UX-FOUNDATION.md`](docs/ux/UX-FOUNDATION.md)
+(3.8–3.11), code in `shared/p2` and `composeApp/ui/coach`, `ui/students`, `ui/plans`.
+
+- **Goal from the plan:** on a day with plan targets the diary measures against them and says so
+  (`DaySummary.goalFromPlan`); nothing asks for a goal on that day (`FirstRun.card`). The user's own goal applies to
+  every other day.
+- **Templates** are deleted at once; "Undo" puts the same template back (`P2Plans.deleteTemplate`, `restoreTemplate`).
+
+Tests: `P2PlansTest`, `FirstRunTest`, `PlanScreensTest`. Screenshots 01–04 in
+[`docs/screenshots/stage5`](docs/screenshots/stage5).

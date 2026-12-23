@@ -30,6 +30,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -199,6 +200,42 @@ class P2PlansTest {
 
         coach.p2.plans.deleteTemplate(template.id)
         assertTrue(coach.p2.plans.templates().isEmpty())
+    }
+
+    @Test
+    fun undoBringsADeletedTemplateBackAsItWas() = runTest {
+        val (coach, _, anna) = connected()
+        val plan = coach.p2.plans.newPlan(anna, "December", today, days = 2)
+        coach.p2.plans.edit(plan.planId) { it.addDish(1, Meal.BREAKFAST, oats) }
+        val template = coach.p2.plans.saveTemplate("Cutting week", coach.p2.plans.currentPlan(anna)!!.body)
+        val other = coach.p2.plans.saveTemplate("Maintenance", coach.p2.plans.currentPlan(anna)!!.body)
+
+        val deleted = assertNotNull(coach.p2.plans.deleteTemplate(template.id))
+        assertEquals(listOf(other), coach.p2.plans.templates())
+        assertNull(coach.p2.plans.deleteTemplate(template.id), "already gone: nothing to undo")
+
+        coach.p2.plans.restoreTemplate(deleted)
+        coach.p2.plans.restoreTemplate(deleted)
+        assertEquals(listOf(template, other), coach.p2.plans.templates())
+    }
+
+    @Test
+    fun theDiaryKnowsWhenTheGoalOfADayComesFromThePlan() = runTest {
+        val (coach, student, anna) = connected()
+        val plan = coach.p2.plans.newPlan(anna, "December", today, days = 2)
+        // Protein only: still the coach's goal, so nothing asks for one.
+        coach.p2.plans.edit(plan.planId) { it.withDayTargets(1, Macros(null, 130.0, null, null)) }
+        coach.p2.plans.send(plan.planId)
+        exchange(coach, student)
+        val tomorrow = today.plus(DatePeriod(days = 1))
+
+        assertTrue(student.goals.daySummary(today).goalFromPlan)
+        assertFalse(student.goals.daySummary(tomorrow).goalFromPlan)
+        assertNull(student.goals.daySummary(tomorrow).goals)
+        student.goals.setKcal(2200.0)
+        assertTrue(student.goals.daySummary(today).goalFromPlan)
+        assertFalse(student.goals.daySummary(tomorrow).goalFromPlan)
+        assertEquals(2200.0, student.goals.daySummary(tomorrow).goals?.kcal)
     }
 
     @Test

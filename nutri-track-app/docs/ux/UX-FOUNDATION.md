@@ -470,6 +470,9 @@ Wireframes are schematic. Numbers in them are examples. Unless tagged, the layou
   [MacroFactor dashboard](https://macrofactor.com/dashboard-revamp/) Section 4 covers why bars and how over-goal
   looks.
 - **No goal set:** the summary shows totals only and one line, "Set a goal", linking to Goals.
+- **A coach's plan sets the goal of the day (S5-01):** the summary measures against the plan's targets and says "Goal
+  from your coach's plan". It is read-only, and nothing asks for a goal on that day (neither "Set a goal" nor the
+  first-run goal card). On a day without plan targets the user's own goal, or the question, is back.
 - **Incomplete totals:** when `Totals.incomplete` is true, show "at least 1,450 kcal" with an info icon that lists the
   entries with unknown values.
 - **Lite mode:** the summary shows kcal and protein only.
@@ -1005,6 +1008,8 @@ Scale, cross-student copy and the tablet grid below are P3.
   plans. After editing a template, offer "Send this version to 12 students who have the old one". This keeps
   per-student adjustments safe, which the product document requires. It is one answer to an open product question
   (section 9).
+- **Deleting a template** happens at once with "Template deleted · Undo", like every other delete (S5-01). No question
+  first: the plans made from it are copies and stay.
 - **Assign:** pick students, groups or both; pick a start date; the confirmation names the count: "Send to 20
   students".
 - **Later (P3): the coach's recipes** used in a plan travel with it; the student sees them as "From your coach". MVP
