@@ -22,6 +22,8 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +47,14 @@ public class PackStore {
     private static final Logger logger = LoggerFactory.getLogger(PackStore.class);
     private static final String MANIFEST = "manifest.json";
     private static final String TEMP = ".tmp";
+    private static final ObjectMapper SIGNED_JSON = JsonMapper.builder()
+            .addModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .build();
 
     private final Path dir;
     private final int keepVersions;
+    private final PackSigner signer;
     private final ObjectMapper json = JsonMapper.builder()
             .addModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -55,13 +62,19 @@ public class PackStore {
             .build();
 
     @Autowired
-    public PackStore(AppApiProperties properties) {
-        this(Path.of(properties.packs().dir()), properties.packs().keepVersions());
+    public PackStore(AppApiProperties properties, PackSigner signer) {
+        this(Path.of(properties.packs().dir()), properties.packs().keepVersions(), signer);
     }
 
+    /** A store that signs nothing. */
     public PackStore(Path dir, int keepVersions) {
+        this(dir, keepVersions, PackSigner.none());
+    }
+
+    public PackStore(Path dir, int keepVersions, PackSigner signer) {
         this.dir = dir;
         this.keepVersions = Math.max(1, keepVersions);
+        this.signer = signer;
     }
 
     public Path dir() {
@@ -132,7 +145,7 @@ public class PackStore {
             PackManifest next = next(old, built, fingerprints, now);
             write(next);
             prune(next);
-            return next;
+            return manifest();
         } catch (IOException | RuntimeException e) {
             for (Path file : moved) {
                 deleteQuietly(file);
@@ -140,6 +153,45 @@ public class PackStore {
             throw e instanceof RuntimeException runtime ? runtime
                     : new UncheckedIOException("Publishing packs failed", (IOException) e);
         }
+    }
+
+    /**
+     * Signs the published manifest again when its signature is missing or not valid for the keys the app accepts
+     * (the signing key was set after the packs were built, or it was replaced). The packs keep their versions:
+     * the apps download nothing because of it.
+     *
+     * @return true when the manifest was written again
+     */
+    public boolean signIfNeeded() {
+        PackManifest manifest = manifest();
+        if (!signer.enabled() || manifest.packs().isEmpty() || signatureIsValid(manifest)) {
+            return false;
+        }
+        try {
+            write(manifest);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Signing the pack manifest failed", e);
+        }
+        logger.info("Pack manifest signed again");
+        return true;
+    }
+
+    /** True when the manifest carries a signature of exactly its packs that the app accepts. */
+    boolean signatureIsValid(PackManifest manifest) {
+        PackManifest.Signed signed = manifest.signed();
+        if (signed == null || signed.manifest() == null) {
+            return false;
+        }
+        byte[] content;
+        try {
+            content = Base64.getUrlDecoder().decode(signed.manifest());
+            if (!Arrays.equals(content, SIGNED_JSON.writeValueAsBytes(manifest.toSigned()))) {
+                return false;
+            }
+        } catch (IllegalArgumentException | IOException e) {
+            return false;
+        }
+        return signer.verifies(content, signed.signature());
     }
 
     /** Removes what an interrupted build left in {@code .tmp}. */
@@ -177,7 +229,9 @@ public class PackStore {
         return new PackManifest(now, packs, retained);
     }
 
-    private void write(PackManifest manifest) throws IOException {
+    /** Writes the manifest with a signature of its packs, or without one when this process has no key. */
+    private void write(PackManifest unsigned) throws IOException {
+        PackManifest manifest = unsigned.withSigned(sign(unsigned));
         Files.createDirectories(dir);
         Path temp = dir.resolve(MANIFEST + ".tmp");
         Files.write(temp, json.writeValueAsBytes(manifest));
@@ -185,6 +239,19 @@ public class PackStore {
             channel.force(true);
         }
         move(temp, dir.resolve(MANIFEST));
+    }
+
+    private PackManifest.Signed sign(PackManifest manifest) throws IOException {
+        if (!signer.enabled()) {
+            if (!manifest.packs().isEmpty()) {
+                logger.warn("The pack manifest is not signed (APP_PACKS_SIGNING_KEY is not set):"
+                        + " apps that check the signature take no pack from this server");
+            }
+            return null;
+        }
+        // Compact and in the order of the record: these exact bytes are what the app verifies and reads.
+        byte[] content = SIGNED_JSON.writeValueAsBytes(manifest.toSigned());
+        return new PackManifest.Signed(Base64.getUrlEncoder().withoutPadding().encodeToString(content), signer.sign(content));
     }
 
     /** Deletes pack files that the manifest no longer names (older than the kept versions, or never published). */

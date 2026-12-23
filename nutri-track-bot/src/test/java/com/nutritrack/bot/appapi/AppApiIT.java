@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nutritrack.bot.appapi.packs.PackBuilder;
 import com.nutritrack.bot.appapi.packs.PackService;
+import com.nutritrack.bot.appapi.packs.PackSigner;
+import com.nutritrack.bot.appapi.packs.TestPackSigning;
 import com.nutritrack.bot.food.fdc.FdcImporter;
 import com.nutritrack.bot.support.FdcFixtures;
 import com.nutritrack.bot.support.TestTelegramConfig;
@@ -44,6 +46,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +69,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "bot.mode=none", "off.live.enabled=false",
-        "app-api.rate-limit.per-minute=6", "app-api.rate-limit.burst=25"})
-@Import(TestTelegramConfig.class)
+        "app-api.rate-limit.per-minute=6", "app-api.rate-limit.burst=25",
+        "app-api.status.min-supported-version-code=2", "app-api.status.latest-version-code=5"})
+@Import({TestTelegramConfig.class, TestPackSigning.Config.class})
 class AppApiIT {
 
     private static final String API = "/api/app/v1";
@@ -389,6 +393,18 @@ class AppApiIT {
         assertThat(response.getHeaders()).doesNotContainKey(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
     }
 
+    // ---- status -------------------------------------------------------------------------------------
+
+    @Test
+    void statusTellsTheSupportedVersionsAndHandsOutNothingElse() throws Exception {
+        ResponseEntity<String> response = get("/status");
+
+        assertThat(JSON.readTree(response.getBody())).isEqualTo(JSON.readTree(
+                "{\"minSupportedVersionCode\": 2, \"latestVersionCode\": 5, \"noticeKey\": null}"));
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=300, public");
+        assertThat(response.getHeaders()).doesNotContainKeys(HttpHeaders.SET_COOKIE, HttpHeaders.WWW_AUTHENTICATE);
+    }
+
     // ---- packs --------------------------------------------------------------------------------------
 
     @Test
@@ -396,7 +412,7 @@ class AppApiIT {
         ResponseEntity<String> response = get("/packs/manifest");
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode manifest = JSON.readTree(response.getBody());
-        assertThat(fieldNames(manifest)).containsExactly("generatedAt", "packs");
+        assertThat(fieldNames(manifest)).containsExactly("generatedAt", "packs", "signed");
         List<String> names = new ArrayList<>();
         manifest.get("packs").forEach(pack -> names.add(pack.get("name").asText()));
         assertThat(names).containsExactly("generic", "branded", "off_us");
@@ -453,6 +469,42 @@ class AppApiIT {
      * the fields the server sends (which are the app's columns), and every documented path must be served.
      */
     @Test
+    void manifestIsSignedAndTheSignedCopyNamesTheSameFiles() throws Exception {
+        JsonNode manifest = json(get("/packs/manifest"));
+        JsonNode signed = manifest.get("signed");
+        assertThat(fieldNames(signed)).containsExactly("manifest", "signature");
+
+        byte[] content = Base64.getUrlDecoder().decode(signed.get("manifest").asText());
+        PackSigner signer = TestPackSigning.signer();
+        assertThat(signer.verifies(content, signed.get("signature").asText())).isTrue();
+        byte[] changed = content.clone();
+        changed[changed.length / 2] ^= 1;
+        assertThat(signer.verifies(changed, signed.get("signature").asText())).isFalse();
+
+        JsonNode inside = JSON.readTree(content);
+        assertThat(fieldNames(inside)).containsExactly("format", "generatedAt", "packs");
+        assertThat(inside.get("generatedAt")).isEqualTo(manifest.get("generatedAt"));
+        assertThat(inside.get("packs")).hasSize(3);
+        for (int i = 0; i < 3; i++) {
+            JsonNode outer = manifest.get("packs").get(i);
+            JsonNode pack = inside.get("packs").get(i);
+            // Everything of the entry but the address, which belongs to the host and not to the pack.
+            List<String> expected = new ArrayList<>(fieldNames(outer));
+            expected.remove("path");
+            assertThat(fieldNames(pack)).containsExactlyElementsOf(expected);
+            for (String field : expected) {
+                assertThat(pack.get(field)).as(field).isEqualTo(outer.get(field));
+            }
+            // The file that is served is the one the signed copy promises.
+            ResponseEntity<byte[]> file = http.exchange(outer.get("path").asText(), HttpMethod.GET,
+                    new HttpEntity<>(clientHeaders()), byte[].class);
+            assertThat(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBody())))
+                    .isEqualTo(pack.get("sha256").asText());
+            assertThat((long) file.getBody().length).isEqualTo(pack.get("size").asLong());
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void openApiContractAgreesWithTheResponses() throws Exception {
         Map<String, Object> openApi;
@@ -475,13 +527,18 @@ class AppApiIT {
         JsonNode manifest = json(get("/packs/manifest"));
         assertThat(properties(schemas, "PackManifest")).containsExactlyElementsOf(fieldNames(manifest));
         assertThat(properties(schemas, "PackEntry")).containsExactlyElementsOf(fieldNames(manifest.get("packs").get(0)));
+        assertThat(properties(schemas, "SignedPackManifest")).containsExactlyElementsOf(fieldNames(manifest.get("signed")));
+        JsonNode signedContent = JSON.readTree(Base64.getUrlDecoder().decode(manifest.get("signed").get("manifest").asText()));
+        assertThat(properties(schemas, "SignedPackManifestContent")).containsExactlyElementsOf(fieldNames(signedContent));
         assertThat(properties(schemas, "Error")).containsAll(
                 fieldNames(JSON.readTree(get("/barcodes/012345678905").getBody())));
+
+        assertThat(properties(schemas, "Status")).containsExactlyElementsOf(fieldNames(json(get("/status"))));
 
         String version = manifest.get("packs").get(0).get("version").asText();
         Map<String, Object> paths = (Map<String, Object>) openApi.get("paths");
         assertThat(paths).containsOnlyKeys(API + "/foods/search", API + "/foods/{id}", API + "/barcodes/{gtin}",
-                API + "/packs/manifest", API + "/packs/{name}/{version}.sqlite.gz");
+                API + "/packs/manifest", API + "/packs/{name}/{version}.sqlite.gz", API + "/status");
         for (String path : paths.keySet()) {
             String concrete = path.substring(API.length())
                     .replace("{id}", String.valueOf(dryBuckwheat)).replace("{gtin}", "041143051603")

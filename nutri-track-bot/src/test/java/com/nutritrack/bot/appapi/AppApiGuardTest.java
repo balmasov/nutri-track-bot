@@ -112,6 +112,18 @@ class AppApiGuardTest {
     }
 
     @Test
+    void theStatusAnswersWithoutTheAppKeySoAnOldAppLearnsToUpdate() throws Exception {
+        AppApiGuard keyed = guard("app-2026", 1);
+        MockHttpServletRequest status = get("/api/app/v1/status", "/api/app/v1/status");
+        assertThat(keyed.preHandle(status, new MockHttpServletResponse(), HANDLER)).isTrue();
+
+        // it still counts against the client's request budget
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        assertThat(keyed.preHandle(status, limited, HANDLER)).isFalse();
+        assertThat(limited.getStatus()).isEqualTo(429);
+    }
+
+    @Test
     void overTheLimitTheAnswerIs429WithRetryAfter() throws Exception {
         AppApiGuard guard = guard("", 2);
         assertThat(guard.preHandle(search(), new MockHttpServletResponse(), HANDLER)).isTrue();

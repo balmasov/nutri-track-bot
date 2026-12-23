@@ -5,7 +5,7 @@ The public food API the NutriTrack mobile app talks to (app stage 2, S2-01). The
 against that file, and `AppApiIT` fails when the server's responses and the file disagree.
 
 - Base URL: the server's public HTTPS address, which the app is built with as `APP_API_BASE_URL`
-  (e.g. `https://bot.example.com`: the `MINIAPP_DOMAIN` behind the Caddy proxy). All paths start with
+  (e.g. `https://bot.example.com`: the `PUBLIC_DOMAIN` behind the Caddy proxy). All paths start with
   `/api/app/v1`. The manifest gives pack files as paths relative to the base URL.
 - Version 1 only changes additively (new optional fields, endpoints, enum values). A breaking change means
   `/api/app/v2`. Clients ignore fields they do not know.
@@ -16,8 +16,9 @@ against that file, and `AppApiIT` fails when the server's responses and the file
 | `GET /api/app/v1/foods/search?q=&lang=en\|ru&limit=` | `{ "foods": [food, …] }`, the bot's ranking; `q` 2–100 characters, `limit` 1–50 (default 20) |
 | `GET /api/app/v1/foods/{id}` | `{ food, food_portion[], branded_serving, food_alias[], food_barcode[], raw_cooked_pair[], pair_foods[] }` |
 | `GET /api/app/v1/barcodes/{gtin}` | `{ gtin, source, food \| off_product, licence, licenceUrl, attribution }`; `404` with `reason` |
-| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence |
+| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence. `signed` is the same list without `path`, with an Ed25519 signature; an app that checks signatures reads the packs from there ([pack-signing.md](../deploy/pack-signing.md)) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | The pack file (`Range`, `ETag`, immutable) |
+| `GET /api/app/v1/status` | `{ minSupportedVersionCode, latestVersionCode, noticeKey }`: which app versions the server supports. No app key needed; the request says nothing about the app |
 
 Errors are `{ "error": "<code>" }` (plus `reason` and `gtin` on a barcode `404`): `bad_query`, `bad_lang`,
 `bad_limit`, `bad_barcode`, `bad_request` (400), `app_key` (401), `not_found` (404), `body_not_allowed`
