@@ -808,6 +808,7 @@
     <string name="privacy_coach">Coach features</string>
     <string name="privacy_coach_off">Off</string>
     <string name="privacy_coach_on">On: encrypted messages with your students pass through our server</string>
+    <string name="privacy_coach_paused">Paused: offline-only mode is on</string>
     <string name="privacy_coach_student">On: encrypted messages with your coach pass through our server</string>
     <string name="privacy_sync">Sync between my devices</string>
     <string name="privacy_sync_off">Off (not available yet)</string>

@@ -74,6 +74,7 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.navigation.StudentsGraph
+import com.nutritrack.app.ui.navigation.leave
 import com.nutritrack.app.ui.text.pluralStringResource
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.Contact
@@ -132,7 +133,7 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
         composable<StudentDetail> { entry ->
             StudentDetailRoute(
                 deviceId = entry.toRoute<StudentDetail>().deviceId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onInviteAgain = { navController.navigate(Invite(replaces = it)) },
                 onFoodDatabases = onFoodDatabases,
                 onOpenPlan = { navController.navigate(PlanEditor(it)) },
@@ -142,31 +143,31 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
             val planId = entry.toRoute<PlanEditor>().planId
             PlanEditorRoute(
                 planId = planId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onAddFood = { day, meal -> navController.navigate(PlanAddFood(planId, day, meal.dbValue)) },
             )
         }
         composable<PlanAddFood> { entry ->
-            PlanAddFoodRoute(entry.toRoute<PlanAddFood>(), onDone = { navController.popBackStack() })
+            PlanAddFoodRoute(entry.toRoute<PlanAddFood>(), onDone = { navController.leave(entry) })
         }
         composable<Invite> { entry ->
             val route = entry.toRoute<Invite>()
             InviteRoute(
                 inviteId = route.inviteId,
                 replaces = route.replaces,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onFoodDatabases = onFoodDatabases,
             )
         }
-        composable<StudentsRecheck> {
+        composable<StudentsRecheck> { entry ->
             ConfirmPhraseRoute(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.leave(entry) },
                 onSeeAgain = { navController.navigate(StudentsPhrase) },
-                onConfirmed = { navController.popBackStack() },
+                onConfirmed = { navController.leave(entry) },
                 recheck = true,
             )
         }
-        composable<StudentsPhrase> { RecoveryPhraseRoute(onBack = { navController.popBackStack() }, onNext = null) }
+        composable<StudentsPhrase> { entry -> RecoveryPhraseRoute(onBack = { navController.leave(entry) }, onNext = null) }
     }
 }
 

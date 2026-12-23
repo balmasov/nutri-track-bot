@@ -44,6 +44,28 @@ classes it runs on first use, about 150 MB): a pack file with a version number a
 not refused as a downgrade, and the app's database answers queries while a long transaction writes. The tests of
 `shared` run on the desktop driver and cannot see that code, which is why this test lives in `composeApp`.
 
+### Accessibility tests
+
+`androidApp/src/androidTest/.../accessibility` runs Android's accessibility test framework on the emulator: labels for screen
+readers, touch targets of 48 dp, contrast of texts and icons, each in the light and the dark theme and at 200 % font size.
+
+- `AccessibilityTest` shows every function named `…Preview` in `composeApp` and the coach screens. A new screen with a
+  preview is checked without any extra code.
+- `AccessibilityWalkTest` taps through the running app with two weeks of made-up data (`assets/demo-en.json`). It uses a
+  database of its own, so the installed app's data stays as it is.
+- `AccessibilityActionsTest` reads the tree TalkBack reads: the actions of a diary and a product row, what is selected,
+  and that "Deleted", "Logged" and "Copied" are announced.
+- `LeavingTest`: a double tap on Back leaves one screen. Every screen is left with `navController.leave(entry)`
+  (`ui/navigation/Leaving.kt`), never with a bare `popBackStack()`.
+
+```sh
+./gradlew :androidApp:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.package=com.nutritrack.app.accessibility
+```
+
+The task removes the app from the device afterwards: use an emulator, never a phone with a diary on it. CI only compiles
+these tests, because it has no emulator. A debug build also reports slow work on the main thread in the log (`StrictMode`).
+
 ### The server address
 
 The app talks to one host, our server with the app food API (`/api/app/v1`, contract:

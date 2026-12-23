@@ -571,7 +571,7 @@ private fun CopyDayDialog(body: PlanBody, from: Int, onCopy: (Set<Int>) -> Unit,
                     Row(
                         Modifier.fillMaxWidth()
                             .toggleable(value = on, role = Role.Checkbox) { chosen = if (on) chosen - d.day else chosen + d.day }
-                            .padding(vertical = 8.dp),
+                            .heightIn(min = 48.dp).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = on, onCheckedChange = null)

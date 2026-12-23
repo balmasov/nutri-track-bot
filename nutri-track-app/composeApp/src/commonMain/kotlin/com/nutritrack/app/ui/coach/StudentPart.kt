@@ -3,6 +3,7 @@ package com.nutritrack.app.ui.coach
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -217,7 +218,8 @@ private fun ChangeAccessDialog(coach: String, current: AccessLevel, onDismiss: (
                     AccessLevel.FULL to Res.string.accept_full,
                 )) {
                     Row(
-                        Modifier.fillMaxWidth().selectable(level == value, role = Role.RadioButton) { level = value }.padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().selectable(level == value, role = Role.RadioButton) { level = value }
+                            .heightIn(min = 48.dp).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = level == value, onClick = null)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -392,7 +393,14 @@ private fun PackCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(Res.string.fooddb_wifi_only), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            val wifiOnly = stringResource(Res.string.fooddb_wifi_only)
+            // There is one such switch per database: a screen reader says for which.
+            val spoken = "$wifiOnly, ${stringResource(packName(pack.kind))}"
+            Text(
+                wifiOnly,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).semantics { contentDescription = spoken },
+            )
             Switch(checked = pack.wifiOnly, onCheckedChange = null)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
