@@ -19,7 +19,8 @@ In merge order. The app PRs are stacked: each one is based on the one before.
 |---|------|------|------|
 | 1 | Server: signed pack lists, the weekly GitHub workflow, the release script | `master` (on top of #74) | https://github.com/balmasov/nutri-track-bot/pull/77 |
 | 2 | App, part 1: the basic pack inside the app | `mobile-app` | https://github.com/balmasov/nutri-track-bot/pull/78 |
-| 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | the pull request of branch `feat/app-signed-packs-mirror` |
+| 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | https://github.com/balmasov/nutri-track-bot/pull/79 |
+| 4 | App, part 3: the offer to download databases | `mobile-app` (on #79) | the pull request of branch `feat/app-pack-offer` |
 
 ## Decisions
 
@@ -131,6 +132,44 @@ The app's side of part 2:
   the API contract, so that the app's tests compare against them instead of being skipped. They are identical to
   #77's, so the later merge of `master` into `mobile-app` has nothing to resolve.
 
+### Part 3: the offer to download databases
+
+- **Decided: the sheet comes up by itself at most 3 times in all, counting every time, the one of the first scan
+  included,** and not within 14 days of the last time. "Never more than 3 times in all" could also be read as
+  "comes back 3 times" (4 in all); I took the smaller number. What the user tapped in the sheet does not matter
+  for the count: a sheet that came up is a sheet that came up. Confirm or change.
+- **Decided: in search the sheet comes up by itself only when the phone found nothing for the text,** and only
+  after the typing has rested for 700 ms. When the phone found something (everyday foods are on every phone now),
+  the list shows with the line "Download databases to search without internet" above it. A sheet that jumps over a
+  list the user is about to tap is the kind of interruption "no nagging" rules out, and with results on the screen
+  the user is not at a dead end. In the scanner there is never a result under it, so there it always comes up
+  (within the 14 days / 3 times rule). Confirm or change.
+- **Decided: the line is shown under every lookup that failed because the server is not there, from the first time
+  on,** not only after the three sheets are used up. Otherwise a user who closed the sheet by accident would have no
+  way back to it for 14 days.
+- **Decided: the first-scan offer waits until the scanned product is dealt with.** The sheet appears when the amount
+  sheet (or the label form) is closed, not over it. If the first scan finds nothing, it appears at once.
+  "The first scan" is the first barcode lookup, scanned or typed, after this version is installed, while neither
+  database with barcodes is on the phone.
+- **Decided: which databases count for which lookup.** A barcode: Packaged products and More barcodes. A search by
+  name: Basic foods and Packaged products (search by name does not look into the Open Food Facts table). The sheet
+  lists the databases of that lookup that are not on the phone.
+- **Decided: a database the last pack list did not have is not offered,** because the download would end in "The
+  server doesn't have this database yet". A phone that has never seen a list is offered all of them, with the
+  sizes that came with the app ("about 2.2 MB", "about 61 MB", "about 34 MB": the first build on GitHub).
+- **Decided: "the download can't start" means: 6 seconds after "Download" nothing runs** (it waits for Wi-Fi or for
+  any network), or it failed. The sheet then stays open and says which; the download stays queued. Part 4 hooks
+  the direct lookup onto this.
+- **Decided: "Not now" and "Download" are the same tonal button twice.** "Download" is greyed until a database is
+  ticked, because nothing is ticked beforehand. At 150 % font and more the two go under each other.
+- **Decided: the memory is a table of its own (`pack_offer`, schema 16) and is not in the backup,** like everything
+  else about packs: a restored phone has no packs, so it starts its offers afresh.
+- **Found on the way, not changed:** Packaged products are found by name only while Basic foods is on the phone,
+  because the list of brand names is part of the basic pack. A phone whose basic pack was deleted and that
+  downloads only Packaged products finds them by barcode, not by name. On a normal phone the basic pack is always
+  there (it comes with the app). To change it, the server would have to put the brand list into the Packaged
+  products pack as well. Say if you want that.
+
 ## Checked by hand
 
 Emulator: Pixel 7, API 35. The phone was not visible over USB (see "What only you can do").
@@ -155,6 +194,29 @@ real key:
 - Local server running again, "Try again": the pack came from our server, the stand-in was not asked at all.
 - Offline-only mode: the rows offer no download, and the stand-in saw no request.
 - Russian at 200 % font: the failure text, the Privacy paragraph about GitHub and the request log read in full.
+
+**Part 3.** Same build and stand-in, local server stopped unless said otherwise.
+
+- No pack on the phone, search "oreo": after a moment the sheet "Our server can't be reached" with Basic foods
+  (2.2 MB) and Packaged products (61 MB), nothing ticked, "Wi-Fi only" on. "Not now": the sheet stays away; the
+  line "Download databases to search without internet" is above "Nothing found".
+- The line opens the sheet again. Packaged products ticked, "Download": progress in the sheet ("Downloading · 31 %",
+  "Installing · 51 %"), fetched from the stand-in; the sheet closed by itself. Then Basic foods the same way: the
+  sheet closed and the list filled with Oreo products by itself, still without the server.
+- Scanner, server running, no barcode pack, first barcode typed: the product opened from the server; when its
+  amount sheet was closed, "Scan without internet?" came up. "Not now".
+- Server stopped, another barcode: "Couldn't reach the server" with "Add from label", "Scan again" and the line;
+  no sheet (it had just been up).
+- With the memory emptied, in Russian at 200 % font: the same barcode brought up «Наш сервер недоступен» with the
+  barcode in the text; all of it readable, the two buttons under each other. «Скачать»: progress, the sheet
+  closed, the same barcode was looked up again and its product opened, with no server.
+- Offline-only mode: "The app works offline only", no line, no sheet, no request to the stand-in, nothing counted.
+- An update over the app of part 2 kept the diary entry (schema 15 → 16).
+- For TalkBack, by the accessibility tree: each database is one item that can be ticked, holding its name, what it
+  adds and its size; "Wi-Fi only" is one item that can be switched. Not listened to with TalkBack itself.
+
+Not checked by hand in part 3: the ingredient picker of a recipe. It is the same screen code as the diary's search;
+I check it by hand with part 4.
 
 Not checked: a download from the real `github.com`. No release exists until #77 is merged and the workflow has
 run once; until then the address answers 404 and the app says "couldn't reach the server".

@@ -130,10 +130,17 @@ import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.food.search.FoodSearchResult
 import com.nutritrack.shared.food.source.FoodSearchState
+import com.nutritrack.app.ui.fooddb.PackOfferLine
+import com.nutritrack.app.ui.fooddb.PackOfferReason
+import com.nutritrack.app.ui.fooddb.PackOfferSheet
 import com.nutritrack.shared.packs.PackKind
+import com.nutritrack.shared.packs.PackOfferFor
+import com.nutritrack.shared.packs.PackOfferKind
 import com.nutritrack.shared.recipe.ListedRecipe
 import com.nutritrack.shared.recipe.RecipeService
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
@@ -215,6 +222,9 @@ internal fun RepeatCandidate.target(): AmountTarget? {
 }
 
 private const val SEARCH_LIMIT = 40
+
+/** How long the search must have rested on "the server is not there" before the offer sheet comes up by itself. */
+private val OFFER_PAUSE = 700.milliseconds
 
 /** The second line of a result row: the state ("Raw"), and "Online" for a food that is not on the phone yet. */
 internal fun resultSupporting(state: String?, fromServer: String?): String? =
@@ -418,6 +428,23 @@ private fun FoodSearchScreen(
             value = null
         } else {
             app.core.foodSearch.search(searchText, language, SEARCH_LIMIT).collect { value = it }
+        }
+    }
+
+    // Our server is not there (S5-02): the databases that could have answered are offered, as a line under the
+    // result and, when the phone found nothing at all, in a sheet that comes up by itself once the typing has stopped.
+    var offer by remember { mutableStateOf<PackOfferReason?>(null) }
+    var offerLine by remember { mutableStateOf(false) }
+    val serverDown = search?.serverDown == true
+    // What the screen shows of the results: an ingredient picker leaves some out.
+    val deadEnd = serverDown && search?.results?.let { if (picker != null) pickableResults(it) else it }.isNullOrEmpty()
+    LaunchedEffect(searchText, serverDown, deadEnd, version) {
+        offerLine = serverDown && app.io { packOffers.canOffer(PackOfferFor.SEARCH) }
+        if (!serverDown) return@LaunchedEffect
+        delay(OFFER_PAUSE)
+        if (offer == null && app.io { packOffers.whenServerDown(PackOfferFor.SEARCH, deadEnd) } == PackOfferKind.SHEET) {
+            keyboard?.hide()
+            offer = PackOfferReason.SERVER_DOWN
         }
     }
 
@@ -630,6 +657,11 @@ private fun FoodSearchScreen(
                         val groups = ResultGroups.of(found.results)
                         // Never a dialog: without the server the phone's own foods are still here.
                         if (notes.offline) item(key = "offline") { SearchNote(stringResource(Res.string.add_food_offline_line)) }
+                        if (notes.offline && offerLine) {
+                            item(key = "pack-offer") {
+                                PackOfferLine(onClick = { keyboard?.hide(); offer = PackOfferReason.ASKED }, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                        }
                         if (notes.updateRequired) item(key = "update") { SearchNote(stringResource(Res.string.update_search_line)) }
                         if (notes.nothingFound) {
                             item {
@@ -705,6 +737,10 @@ private fun FoodSearchScreen(
                 },
             )
         }
+    }
+    offer?.let { reason ->
+        // A database that arrives changes the data version, so the search above runs again by itself.
+        PackOfferSheet(reason = reason, lookedUp = searchText.ifEmpty { null }, onEnd = {}, onClose = { offer = null })
     }
     if (quickAdd && date != null) {
         QuickAddSheet(

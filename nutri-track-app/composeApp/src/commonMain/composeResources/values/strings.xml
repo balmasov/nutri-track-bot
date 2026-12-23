@@ -293,6 +293,16 @@
     <string name="fooddb_action_delete">Delete</string>
     <string name="fooddb_action_cancel">Cancel</string>
     <string name="fooddb_wifi_only">Wi-Fi only</string>
+    <!-- The sheet that offers the databases when our server cannot be reached, and once on the first scan -->
+    <string name="pack_offer_down_title">Our server can’t be reached</string>
+    <string name="pack_offer_down_body">“%1$s” isn’t on this phone. Download a database, and it is looked up here again, without the server and without internet.</string>
+    <string name="pack_offer_scan_title">Scan without internet?</string>
+    <string name="pack_offer_scan_body">With a product database on this phone, barcodes are found without a connection, and the barcode isn’t sent anywhere.</string>
+    <string name="pack_offer_size_about">about %1$s</string>
+    <string name="pack_offer_not_now">Not now</string>
+    <string name="pack_offer_close">Close</string>
+    <string name="pack_offer_background">The download goes on in the background if you close this.</string>
+    <string name="pack_offer_line">Download databases to search without internet</string>
     <string name="fooddb_check">Check for updates</string>
     <string name="fooddb_checking">Checking</string>
     <string name="fooddb_checked_at">Last checked %1$s</string>

@@ -17,7 +17,17 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What the search screen shows for a query at one moment. */
-data class FoodSearchState(val query: String, val results: List<FoodSearchResult>, val server: Server) {
+data class FoodSearchState(
+    val query: String,
+    val results: List<FoodSearchResult>,
+    val server: Server,
+    /**
+     * With [Server.UNREACHABLE]: our server is not there (no connection to it, a timeout, a 5xx answer), as opposed
+     * to a server that answered with a refusal (too many requests, a wrong app key). Only then are the databases
+     * offered for download.
+     */
+    val serverDown: Boolean = false,
+) {
     /** What the server contributed to [results]. */
     enum class Server {
         /** The server is not asked: offline-only mode, or the query is too short for it. */
@@ -98,7 +108,7 @@ class FoodSearchCoordinator(
                 RemoteException.Reason.UPDATE_REQUIRED -> FoodSearchState.Server.UPDATE_REQUIRED
                 else -> FoodSearchState.Server.UNREACHABLE
             }
-            emit(FoodSearchState(text, onPhone, state))
+            emit(FoodSearchState(text, onPhone, state, serverDown = state == FoodSearchState.Server.UNREACHABLE && e.serverDown))
             return@flow
         }
         emit(FoodSearchState(text, merge(onPhone, fromServer), FoodSearchState.Server.ANSWERED))

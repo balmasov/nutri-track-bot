@@ -203,7 +203,13 @@ class FoodSearchCoordinatorTest {
             val states = coordinator(local, remote).search("chicken", "en", 40).toList() // no exception reaches the screen
             assertEquals(listOf(Server.LOADING, Server.UNREACHABLE), states.map { it.server }, reason.name)
             assertEquals(listOf("Chicken, raw"), states.last().results.map { it.name })
+            // Only a server that is not there leads to the offer of the databases (S5-02).
+            assertEquals(reason == RemoteException.Reason.UNREACHABLE, states.last().serverDown, reason.name)
         }
+        remote.failure = RemoteException(RemoteException.Reason.REJECTED, "broken", status = 503)
+        assertTrue(coordinator(local, remote).search("chicken", "en", 40).toList().last().serverDown)
+        remote.failure = RemoteException(RemoteException.Reason.REJECTED, "slow down", status = 429)
+        assertFalse(coordinator(local, remote).search("chicken", "en", 40).toList().last().serverDown)
     }
 
     @Test

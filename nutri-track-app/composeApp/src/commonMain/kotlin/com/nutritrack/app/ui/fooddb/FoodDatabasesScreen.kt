@@ -286,7 +286,7 @@ internal fun packName(kind: PackKind): StringResource = when (kind) {
     PackKind.OFF_US -> Res.string.fooddb_pack_off_us
 }
 
-private fun packAbout(kind: PackKind): StringResource = when (kind) {
+internal fun packAbout(kind: PackKind): StringResource = when (kind) {
     PackKind.GENERIC -> Res.string.fooddb_pack_generic_about
     PackKind.BRANDED -> Res.string.fooddb_pack_branded_about
     PackKind.OFF_US -> Res.string.fooddb_pack_off_us_about
@@ -418,25 +418,30 @@ private fun packDetails(pack: PackRow): String? {
             count.toInt(), format.numbers.whole(count.toDouble()),
         )
     }
-    val size = pack.sizeBytes?.let { bytes ->
-        val size = PackSize.of(bytes)
-        val unit = stringResource(
-            when (size.unit) {
-                PackSize.SizeUnit.KB -> Res.string.unit_kb
-                PackSize.SizeUnit.MB -> Res.string.unit_mb
-                PackSize.SizeUnit.GB -> Res.string.unit_gb
-            },
-        )
-        format.withUnit(format.numbers.decimal(size.value, size.fractionDigits), unit)
-    }
+    val size = pack.sizeBytes?.let { packSizeText(it) }
     return when {
         items != null && size != null -> stringResource(Res.string.fooddb_pack_details, items, size)
         else -> items ?: size
     }
 }
 
+/** "4.1 MB": a size in the units of the language. */
 @Composable
-private fun statusText(status: PackStatus): String {
+internal fun packSizeText(bytes: Long): String {
+    val format = LocalFormatters.current
+    val size = PackSize.of(bytes)
+    val unit = stringResource(
+        when (size.unit) {
+            PackSize.SizeUnit.KB -> Res.string.unit_kb
+            PackSize.SizeUnit.MB -> Res.string.unit_mb
+            PackSize.SizeUnit.GB -> Res.string.unit_gb
+        },
+    )
+    return format.withUnit(format.numbers.decimal(size.value, size.fractionDigits), unit)
+}
+
+@Composable
+internal fun statusText(status: PackStatus): String {
     val format = LocalFormatters.current
 
     @Composable

@@ -129,6 +129,16 @@ class PackManager(
     /** True when the pack is on the phone (blocking database read). */
     fun installed(kind: PackKind): Boolean = q.installedPack(kind.id).executeAsOneOrNull() != null
 
+    /**
+     * False when the last pack list this phone saw does not have the pack, so it cannot be downloaded; true while no
+     * list was ever seen (blocking database read).
+     */
+    fun published(kind: PackKind): Boolean {
+        val stored = q.packManifest().executeAsOneOrNull() ?: return true
+        val manifest = runCatching { json.decodeFromString(PackManifest.serializer(), stored.json) }.getOrNull() ?: return true
+        return manifest.find(kind.id) != null
+    }
+
     fun setWifiOnly(kind: PackKind, wifiOnly: Boolean) {
         q.savePackSetting(kind.id, wifiOnly.toLong())
         _state.update { s -> s.copy(packs = s.packs.map { if (it.kind == kind) it.copy(wifiOnly = wifiOnly) else it }) }

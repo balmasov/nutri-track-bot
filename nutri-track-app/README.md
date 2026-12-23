@@ -416,6 +416,41 @@ The tool refuses a file that does not fit its manifest entry or is larger than 4
 installs the committed file with this version of the app and searches it in English and in Russian, so a pack this
 app cannot read fails in CI, not on a phone.
 
+### The offer to download databases
+
+When a lookup fails because our server is not there (no connection to it, a timeout, a 5xx answer; not "not found",
+and not a refusal such as 429) and a database that could have answered is not on the phone, the app offers the
+databases right there, in search, in the scanner and in a recipe's ingredient picker (`ui/fooddb/PackOfferSheet`):
+
+- **The sheet.** One checkbox per database that is not on the phone, with what it adds and its size, a "Wi-Fi only"
+  switch (on), and "Not now" and "Download" as the same button twice. Nothing is ticked beforehand. The size is the
+  one of the last pack list the phone saw; a phone that never saw one shows the sizes that came with the app as
+  "about 61 MB" (`PackOffers.APPROXIMATE_SIZE`). A pack the last list does not have is not offered.
+- **"Download"** queues the chosen databases with `AppCore.packDownloads`, the same WorkManager job, notification
+  and banner as on the Food databases screen, so it goes on when the sheet, the screen or the app is left. The sheet
+  shows the progress and closes by itself when everything chosen is on the phone; the scanner then looks the same
+  barcode up again, and the search list is filled again by itself.
+- **Which databases count.** A barcode: Packaged products and More barcodes. A search by name: Basic foods and
+  Packaged products (`PackOfferFor`). When these are on the phone, nothing is offered.
+- **In search the sheet comes up by itself only when the phone found nothing** for the text, and only after the
+  typing has rested for 700 ms. With results on the screen there is only the line.
+- **"Not now" is remembered** (`PackOffers`, table `pack_offer`, schema 16, not in the backup): the sheet comes up
+  by itself at most once in 14 days and at most 3 times in all, whatever was tapped in it. After that, and under
+  every such failed lookup, the line "Download databases to search without internet" opens the same sheet; that is
+  never counted.
+- **The first scan.** The first barcode lookup while no database with barcodes is on the phone brings the sheet up
+  once, also when the server answered. It waits until the product is dealt with: it never covers the amount sheet,
+  the label form or the "123" dialog. It counts as one of the three times.
+- **Never** in offline-only mode, in a build without a server, or when the server needs a newer app: nothing could
+  be downloaded then.
+
+A known limit: Packaged products are found by name only while Basic foods is on the phone too, because the list of
+brand names that tells search a brand from a food is part of the basic pack. A phone whose basic pack was deleted
+finds packaged products by barcode only. The sheet offers both.
+
+Tests: `PackOffersTest` (the memory), `LookupOrderTest` (the order of a lookup in every combination of databases,
+server, mode and earlier offers), `PackOfferMigrationTest`, `PackOfferStateTest`, `ScannerStateTest`.
+
 What is kept and what is not:
 
 - An install that is **stopped** (the user cancels, the system ends the background work, the app is closed) keeps

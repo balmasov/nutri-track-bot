@@ -4,10 +4,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nutritrack.app.ui.fooddb.PackOfferReason
 import com.nutritrack.shared.barcode.ScanOutcome
 import com.nutritrack.shared.barcode.TypedBarcode
 import com.nutritrack.shared.food.model.Gtin
 import com.nutritrack.shared.food.product.Product
+import com.nutritrack.shared.packs.PackOfferKind
 
 /**
  * A barcode the scanner works on: [digits] as read or typed (for "We couldn't find 0 12345 67890 5."), and how to
@@ -99,7 +101,11 @@ sealed interface ScannerStep {
 
     data class NotFound(val code: ScanCode, val gtin: String) : ScannerStep
 
-    data class Unreachable(val code: ScanCode, val gtin: String) : ScannerStep
+    /**
+     * @param offerLine "Download databases to search without internet" belongs under it: the server is not there
+     *                  and the phone has no database with barcodes
+     */
+    data class Unreachable(val code: ScanCode, val gtin: String, val offerLine: Boolean = false) : ScannerStep
 
     data class OfflineOnly(val code: ScanCode, val gtin: String) : ScannerStep
 
@@ -134,6 +140,22 @@ class ScannerState(access: CameraAccess) {
     var typing by mutableStateOf(false)
         private set
 
+    /** The offer sheet that waits for its turn or is up; see [offer]. */
+    private var offerWaiting: PackOfferReason? by mutableStateOf(null)
+
+    /**
+     * The sheet that offers the databases, when it is up. It never covers a lookup, the amount sheet, the label form
+     * or the "123" dialog: an offer that falls due with a product on the screen comes up when the product is dealt
+     * with.
+     */
+    val offer: PackOfferReason?
+        get() = offerWaiting?.takeIf {
+            !typing && when (step) {
+                is ScannerStep.Looking, is ScannerStep.Result, is ScannerStep.Label, is ScannerStep.Implausible -> false
+                else -> true
+            }
+        }
+
     private val reads = StableRead()
 
     /**
@@ -164,7 +186,8 @@ class ScannerState(access: CameraAccess) {
      * @return the code to look up now, or null
      */
     fun onFrame(symbol: ScannedSymbol?): ScanCode? {
-        val confirmed = reads.offer(symbol, accepting = step == ScannerStep.Scanning) ?: return null
+        // Nothing is read under the offer sheet: the next product would open over it.
+        val confirmed = reads.offer(symbol, accepting = step == ScannerStep.Scanning && offer == null) ?: return null
         val code = ScanCode.of(confirmed) ?: return null
         step = ScannerStep.Looking(code)
         return code
@@ -191,19 +214,50 @@ class ScannerState(access: CameraAccess) {
         if (firstTime) notice = true
     }
 
-    /** The lookup of [code] answered. An answer for a code the user has left already is dropped. */
-    fun onOutcome(code: ScanCode, outcome: ScanOutcome) {
+    /**
+     * The lookup of [code] answered. An answer for a code the user has left already is dropped.
+     *
+     * @param packOffer how the databases are offered after this lookup (`PackOffers.afterScan`)
+     */
+    fun onOutcome(code: ScanCode, outcome: ScanOutcome, packOffer: PackOfferKind = PackOfferKind.NONE) {
         if ((step as? ScannerStep.Looking)?.code != code) return
+        val serverDown = (outcome as? ScanOutcome.Unreachable)?.serverDown == true
+        if (packOffer == PackOfferKind.SHEET) {
+            offerWaiting = if (serverDown) PackOfferReason.SERVER_DOWN else PackOfferReason.FIRST_SCAN
+        }
         step = when (outcome) {
             is ScanOutcome.Found -> when {
                 outcome.implausible -> ScannerStep.Implausible(code, outcome.gtin, outcome.product)
                 else -> ScannerStep.Result(code, outcome.product)
             }
             is ScanOutcome.NotFound -> ScannerStep.NotFound(code, outcome.gtin)
-            is ScanOutcome.Unreachable -> ScannerStep.Unreachable(code, outcome.gtin)
+            is ScanOutcome.Unreachable ->
+                ScannerStep.Unreachable(code, outcome.gtin, offerLine = serverDown && packOffer != PackOfferKind.NONE)
             is ScanOutcome.OfflineOnly -> ScannerStep.OfflineOnly(code, outcome.gtin)
             is ScanOutcome.UpdateRequired -> ScannerStep.UpdateRequired(code, outcome.gtin)
         }
+    }
+
+    /** The line under "couldn't reach the server" was tapped: the sheet opens. */
+    fun openOffer() {
+        offerWaiting = PackOfferReason.ASKED
+    }
+
+    /** The offer sheet was closed, whatever the user chose in it. */
+    fun closeOffer() {
+        offerWaiting = null
+    }
+
+    /**
+     * The databases were downloaded while the scanner waited with "couldn't reach the server": the same code is
+     * looked up again, now on the phone first.
+     *
+     * @return the code to look up, or null when the user has moved on
+     */
+    fun retry(): ScanCode? {
+        val current = step as? ScannerStep.Unreachable ?: return null
+        step = ScannerStep.Looking(current.code)
+        return current.code
     }
 
     /** "Use anyway": the values that looked wrong go to the amount sheet as they are. */

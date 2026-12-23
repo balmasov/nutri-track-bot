@@ -37,6 +37,15 @@ CREATE TABLE bundled_pack (
     handled_at INTEGER NOT NULL
 );
 
+-- The offer to download databases when our server cannot be reached (S5-02): how often the sheet came up by itself,
+-- when it last did, and when the one offer of the first scan was made. One row, made when the sheet first comes up.
+CREATE TABLE pack_offer (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    times         INTEGER NOT NULL DEFAULT 0,
+    last_at       INTEGER,
+    first_scan_at INTEGER
+);
+
 -- Reference foods stored as a bare row: the other food of a raw/cooked pair that came with a food from the server.
 -- Their portions, aliases and own pairs are fetched when they are opened (ServerFoodStore).
 CREATE TABLE food_stub (
@@ -66,6 +75,18 @@ SELECT * FROM bundled_pack WHERE name = ?;
 
 saveBundledPack:
 INSERT OR REPLACE INTO bundled_pack (name, version, handled_at) VALUES (?, ?, ?);
+
+packOffer:
+SELECT * FROM pack_offer WHERE id = 1;
+
+ensurePackOffer:
+INSERT OR IGNORE INTO pack_offer (id) VALUES (1);
+
+packOfferShown:
+UPDATE pack_offer SET times = times + 1, last_at = ? WHERE id = 1;
+
+packOfferFirstScan:
+UPDATE pack_offer SET first_scan_at = ? WHERE id = 1;
 
 isStub:
 SELECT EXISTS (SELECT 1 FROM food_stub WHERE food_id = ?);
