@@ -1076,4 +1076,14 @@
     <string name="server_sees_install">a random ID for this installation of the app, so it notices when your coach connection is restored on another phone</string>
     <!-- Diary: the goal of a day that a coach's plan sets -->
     <string name="diary_plan_goal">Goal from your coach’s plan</string>
+    <!-- App versions the server supports (S5-01) -->
+    <string name="update_required_title">Please update the app</string>
+    <string name="update_required_text">This version no longer works with the NutriTrack server. Online food search, food database downloads and sharing with a coach or students are paused. Everything on this phone keeps working.</string>
+    <string name="update_open_store">Open the store page</string>
+    <string name="update_search_line">Please update the app to search online — showing foods on this phone</string>
+    <string name="scanner_update_required">Please update the app to look up barcodes online. You can add this product from its label now.</string>
+    <string name="update_available">A new version of the app is available</string>
+    <string name="update_dismiss">Hide this line</string>
+    <string name="notice_maintenance">Maintenance on the NutriTrack server: online search and sharing may not work for a while. Everything on this phone keeps working.</string>
+    <string name="privacy_kind_status">Which app versions the server supports</string>
 </resources>

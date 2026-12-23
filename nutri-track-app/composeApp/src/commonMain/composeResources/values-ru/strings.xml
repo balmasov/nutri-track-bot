@@ -1046,4 +1046,14 @@
     <string name="server_sees_install">случайный ID этой установки приложения, чтобы заметить, если связь с тренером восстановят на другом телефоне</string>
     <!-- Diary: the goal of a day that a coach's plan sets -->
     <string name="diary_plan_goal">Цель из плана тренера</string>
+    <!-- App versions the server supports (S5-01) -->
+    <string name="update_required_title">Обновите приложение</string>
+    <string name="update_required_text">Эта версия больше не работает с сервером NutriTrack. Онлайн-поиск, загрузка баз продуктов и обмен с тренером или учениками приостановлены. Всё, что есть на этом телефоне, работает как раньше.</string>
+    <string name="update_open_store">Открыть страницу в магазине</string>
+    <string name="update_search_line">Обновите приложение, чтобы искать онлайн — показаны продукты с этого телефона</string>
+    <string name="scanner_update_required">Обновите приложение, чтобы искать штрихкоды онлайн. А пока продукт можно добавить с этикетки.</string>
+    <string name="update_available">Вышла новая версия приложения</string>
+    <string name="update_dismiss">Скрыть эту строку</string>
+    <string name="notice_maintenance">На сервере NutriTrack идут технические работы: онлайн-поиск и обмен могут временно не работать. Всё, что есть на этом телефоне, работает как раньше.</string>
+    <string name="privacy_kind_status">Какие версии приложения поддерживает сервер</string>
 </resources>

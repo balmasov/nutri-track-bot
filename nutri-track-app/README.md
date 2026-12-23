@@ -93,7 +93,7 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy a day/meal/chosen entries to any date (snapshots kept), move and delete several entries with undo, saved meals (save from chosen entries, log on any date, rename, delete with undo), Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
 | `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
-| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode) and the client of the app food API (`FoodApi`) |
+| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode, nothing when the server needs a newer app), the client of the app food API (`FoodApi`) and the supported app versions (`AppStatusStore`, `AppStatusCheck`) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
@@ -278,6 +278,8 @@ cannot be installed on iOS, and the iOS code of this stage has not been compiled
 - Online mode sends to our server what the user types into the food search, the barcodes they look up, and the
   names of the packs they download. Nothing identifies the user or the phone; the server does not log query text
   (root README "App API").
+- With the first food request after a start, and then at most every 6 hours, the app asks which app versions the
+  server supports (`GET /status`). That request carries nothing, not even the app's version.
 - Offline-only mode makes no network request of any kind. `OfflineOnlyModeTest` and `AppHttpTest` hold this for the
   domain, `PlatformHttpTest` for the open connections of the real engine; the app has no other network code
   (`NoOtherHostsTest`).
@@ -978,3 +980,24 @@ End-to-end encrypted plans and diary sharing between a coach's and a student's p
 
 Tests: `P2PlansTest`, `FirstRunTest`, `PlanScreensTest`. Screenshots 01–04 in
 [`docs/screenshots/stage5`](docs/screenshots/stage5).
+
+## App versions the server supports (S5-01)
+
+`GET /api/app/v1/status` (contract: [`docs/api/app-food-api.yaml`](../docs/api/app-food-api.yaml)) answers with the
+oldest supported and the latest `versionCode` and an optional notice key. `AppStatusCheck` asks for it along with the
+food calls the app makes anyway: with the first one after a start, then at most every 6 hours, failed attempts
+included; never in offline-only mode, and a food call neither waits for it nor fails because of it. The last answer is
+in the database (`server_status`, schema 13, not in the backup) and is compared with this build's `versionCode` on the
+phone, so an update ends a block by itself.
+
+- **Below the minimum:** "Please update the app" with the store page (diary, More, Food databases, coach screens), and
+  a line in the search and the scanner. `AppHttp` refuses every food and relay request before it is sent
+  (`UpdateRequiredException`); everything on the phone keeps working. The status request itself goes on at the same
+  pace, and the search that is due for it waits for the answer, so the block can end without an update.
+- **Below the latest:** one line in More that opens the store page; closing it hides it until the next version.
+- **Notice:** one line in More for a key the app has a text for (`noticeText`, now `maintenance`), for at most a day
+  after the server last sent it. A new key needs a text in both languages; older apps ignore it.
+
+Tests: `AppStatusTest`, `AppStatusCardsTest`, `ApiContractTest`. Checked on the API 35 emulator against a local server
+with minimum 2 (no food or relay request after the first answer), then with minimum 1, latest 3 and the notice: the
+first search after a restart ended the block. Screenshots 05–08 in [`docs/screenshots/stage5`](docs/screenshots/stage5).

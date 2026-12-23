@@ -1480,6 +1480,7 @@ network. Show connectivity only where it matters.
 |---|---|
 | Barcode lookup with no network | "Couldn't reach the server. You can add this product from its label now, or try again later." |
 | Offline-only mode | "The app is offline-only. Add this product from its label, or switch to online search in Food databases." |
+| The server needs a newer app (S5-01) | A card "Please update the app" with "Open the store page", also on the diary: unlike a missing connection it does not pass by itself. The search says "Please update the app to search online — showing foods on this phone" |
 | Plan sent while offline | "Will be sent when you're online." on the plan; it sends without further action |
 | Student's data is old | "Last update received Dec 4, 21:10." |
 | Invite link opened without network | "Connect to the internet to accept this invite. Nothing has been shared yet." |

@@ -1,5 +1,8 @@
 package com.nutritrack.app.ui.more
 
+import com.nutritrack.shared.net.AppStatus
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +47,8 @@ data class MoreRowsState(
     val reminders: String = "",
     /** "Coach and sharing" state line; null hides the row (a build with no server). */
     val coach: String? = null,
+    /** What the server said about this version: an update it needs or offers, and its notice. */
+    val appStatus: AppStatus = AppStatus(),
 )
 
 /**
@@ -63,6 +68,8 @@ fun MoreScreen(
     onPrivacy: () -> Unit = {},
     onReminders: () -> Unit = {},
     onCoach: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
 ) {
     val format = LocalFormatters.current
     Scaffold(
@@ -71,6 +78,15 @@ fun MoreScreen(
         snackbarHost = { NutriSnackbarHost() },
     ) { innerPadding ->
         LazyColumn(contentPadding = innerPadding) {
+            if (state.appStatus.updateRequired) {
+                item { UpdateRequiredCard(onOpenStore, Modifier.padding(16.dp)) }
+            }
+            noticeText(state.appStatus.noticeKey)?.let { notice ->
+                item { ListItem(headlineContent = { Text(stringResource(notice), style = MaterialTheme.typography.bodyMedium) }) }
+            }
+            if (state.appStatus.updateAvailable) {
+                item { UpdateAvailableRow(onOpenStore, onDismissUpdate) }
+            }
             item {
                 MoreRow(
                     title = stringResource(Res.string.more_goals),

@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.diary
 
+import com.nutritrack.app.ui.more.UpdateRequiredBanner
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,6 +108,7 @@ fun NavGraphBuilder.diaryGraph(
                             onSetGoal = onSetGoal,
                             onScan = openScanner,
                             header = { mealNow, goalFromPlan ->
+                                UpdateRequiredBanner(PaddingValues(horizontal = 16.dp, vertical = 4.dp))
                                 // A recipe that waits for its cooked weight: the way back to it, hours later.
                                 if (onEnterCookedWeight != null) {
                                     CookingBanner(onEnterCookedWeight, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))

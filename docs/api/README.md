@@ -18,6 +18,7 @@ against that file, and `AppApiIT` fails when the server's responses and the file
 | `GET /api/app/v1/barcodes/{gtin}` | `{ gtin, source, food \| off_product, licence, licenceUrl, attribution }`; `404` with `reason` |
 | `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | The pack file (`Range`, `ETag`, immutable) |
+| `GET /api/app/v1/status` | `{ minSupportedVersionCode, latestVersionCode, noticeKey }`: which app versions the server supports. No app key needed; the request says nothing about the app |
 
 Errors are `{ "error": "<code>" }` (plus `reason` and `gtin` on a barcode `404`): `bad_query`, `bad_lang`,
 `bad_limit`, `bad_barcode`, `bad_request` (400), `app_key` (401), `not_found` (404), `body_not_allowed`

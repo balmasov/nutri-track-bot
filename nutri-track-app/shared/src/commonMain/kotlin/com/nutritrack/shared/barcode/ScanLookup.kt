@@ -27,6 +27,9 @@ sealed interface ScanOutcome {
 
     /** Not on the phone, and the app is offline-only (or the build has no server): nothing was sent. */
     data class OfflineOnly(override val gtin: String) : ScanOutcome
+
+    /** Not on the phone; the server is asked again when the app is updated. */
+    data class UpdateRequired(override val gtin: String) : ScanOutcome
 }
 
 /**
@@ -72,6 +75,7 @@ class ScanLookup(
             NotFoundReason.NOT_FOUND -> ScanOutcome.NotFound(result.gtin)
             NotFoundReason.UNREACHABLE -> ScanOutcome.Unreachable(result.gtin)
             NotFoundReason.OFFLINE_ONLY -> ScanOutcome.OfflineOnly(result.gtin)
+            NotFoundReason.UPDATE_REQUIRED -> ScanOutcome.UpdateRequired(result.gtin)
         }
         is BarcodeLookupService.FoundFood -> found(result.gtin, ProductRef.food(result.food.id), askedServer)
         is BarcodeLookupService.FoundUserProduct -> found(result.gtin, ProductRef.food(result.food.id), askedServer)

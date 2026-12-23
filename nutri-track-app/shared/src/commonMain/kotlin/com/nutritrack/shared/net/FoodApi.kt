@@ -25,6 +25,9 @@ import kotlin.time.Duration
  * shown to the user as an error dialog.
  */
 class RemoteException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** False: the app refused the request itself, nothing left the phone. */
+    val sent: Boolean get() = reason != Reason.OFFLINE_ONLY && reason != Reason.UPDATE_REQUIRED
+
     enum class Reason {
         /** The app is in offline-only mode: nothing was sent. */
         OFFLINE_ONLY,
@@ -37,6 +40,9 @@ class RemoteException(val reason: Reason, message: String, cause: Throwable? = n
 
         /** The answer is not what the contract says. */
         INVALID,
+
+        /** The server no longer supports this version of the app: nothing was sent. */
+        UPDATE_REQUIRED,
     }
 }
 
@@ -55,8 +61,14 @@ sealed interface BarcodeReply {
  * The app food API of our server (`docs/api/app-food-api.yaml`): search, one food, barcode, the pack manifest and
  * pack files. Requests carry the query or the barcode and nothing about the user. Every failure is a
  * [RemoteException].
+ *
+ * @param status asked along with the calls which app versions the server supports; null: never
  */
-class FoodApi(private val http: AppHttp, private val log: RequestLog? = null) {
+class FoodApi(
+    private val http: AppHttp,
+    private val log: RequestLog? = null,
+    private val status: AppStatusCheck? = null,
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** @param lang `en` or `ru`: the language of the app's interface */
@@ -161,8 +173,8 @@ class FoodApi(private val http: AppHttp, private val log: RequestLog? = null) {
     }
 
     /**
-     * [guarded], and the request goes into the [log] with its outcome. A request refused in offline-only mode never
-     * left the phone and is not logged; a cancelled one (a newer search) is logged as failed if it got that far.
+     * [guarded], and the request goes into the [log] with its outcome. A request that was refused (offline-only mode,
+     * update required) never left the phone and is not logged; a cancelled one (a newer search) is logged as failed if it got that far.
      */
     private suspend fun <T> logged(
         kind: RequestLog.Kind,
@@ -170,10 +182,11 @@ class FoodApi(private val http: AppHttp, private val log: RequestLog? = null) {
         outcome: (T) -> RequestLog.Outcome,
         block: suspend () -> T,
     ): T {
+        status?.beforeCall()
         val result = try {
             guarded(block)
         } catch (e: RemoteException) {
-            if (e.reason != RemoteException.Reason.OFFLINE_ONLY) log?.record(kind, detail, RequestLog.Outcome.FAILED)
+            if (e.sent) log?.record(kind, detail, RequestLog.Outcome.FAILED)
             throw e
         } catch (e: CancellationException) {
             log?.record(kind, detail, RequestLog.Outcome.FAILED)
@@ -198,6 +211,8 @@ class FoodApi(private val http: AppHttp, private val log: RequestLog? = null) {
         throw e
     } catch (e: OfflineOnlyException) {
         throw RemoteException(RemoteException.Reason.OFFLINE_ONLY, "Offline-only mode", e)
+    } catch (e: UpdateRequiredException) {
+        throw RemoteException(RemoteException.Reason.UPDATE_REQUIRED, "The app needs an update", e)
     } catch (e: CancellationException) {
         // The caller was cancelled (a newer search, the screen was left): pass it on. Anything else that arrives
         // as a cancellation is a request that did not finish.

@@ -1,5 +1,8 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.ui.more.UpdateRequiredCard
+import com.nutritrack.app.ui.more.rememberOpenStore
+import com.nutritrack.shared.p2.RelayProblem
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +58,7 @@ import com.nutritrack.shared.util.QrCode
 sealed interface InviteUi {
     data object Making : InviteUi
     data class Ready(val link: String, val validUntil: String, val busy: Boolean = false) : InviteUi
-    data class Failed(val offlineOnly: Boolean) : InviteUi
+    data class Failed(val problem: RelayProblem) : InviteUi
 }
 
 /**
@@ -89,11 +92,13 @@ fun InviteScreen(
                     Body(stringResource(Res.string.invite_making))
                 }
                 is InviteUi.Failed -> {
-                    if (state.offlineOnly) {
-                        OfflineBanner(onFoodDatabases)
-                    } else {
-                        Body(stringResource(Res.string.invite_failed), Modifier.fillMaxWidth())
-                        Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(Res.string.invite_retry)) }
+                    when (state.problem) {
+                        RelayProblem.OFFLINE_ONLY -> OfflineBanner(onFoodDatabases)
+                        RelayProblem.UPDATE_REQUIRED -> UpdateRequiredCard(rememberOpenStore())
+                        RelayProblem.UNREACHABLE, RelayProblem.REFUSED -> {
+                            Body(stringResource(Res.string.invite_failed), Modifier.fillMaxWidth())
+                            Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(Res.string.invite_retry)) }
+                        }
                     }
                 }
                 is InviteUi.Ready -> {

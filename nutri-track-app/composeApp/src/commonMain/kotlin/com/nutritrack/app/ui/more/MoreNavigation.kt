@@ -173,6 +173,9 @@ private fun MoreHomeRoute(
     }
     val foodMode by produceState(FoodMode.ONLINE, dataVersion) { value = app.io { appState.get().foodMode } }
     val packState by app.core.packs.state.collectAsState()
+    // Read again: a notice is only shown for a day.
+    LaunchedEffect(Unit) { app.io { appStatus.refresh() } }
+    val appStatus by app.core.appStatus.state.collectAsState()
     LaunchedEffect(Unit) { app.backup.refresh() }
     val backupState = app.backup.state
     MoreScreen(
@@ -186,6 +189,7 @@ private fun MoreHomeRoute(
             privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coachActive || status.coach != null),
             reminders = remindersRowState(reminderSettings),
             coach = if (app.core.hasServer || status.identity != null) coachRowState(status) else null,
+            appStatus = appStatus,
         ),
         onGoals = onGoals,
         onBackup = onBackup,
@@ -195,6 +199,8 @@ private fun MoreHomeRoute(
         onPrivacy = onPrivacy,
         onReminders = onReminders,
         onCoach = onCoach,
+        onOpenStore = rememberOpenStore(),
+        onDismissUpdate = { app.scope.launch { app.io { this.appStatus.dismissUpdate() } } },
     )
 }
 
@@ -295,6 +301,7 @@ private fun FoodDatabasesRoute(onBack: () -> Unit) {
             }
         },
         onCheck = { scope.launch { app.core.packs.checkForUpdates() } },
+        banner = { UpdateRequiredBanner() },
     )
 }
 

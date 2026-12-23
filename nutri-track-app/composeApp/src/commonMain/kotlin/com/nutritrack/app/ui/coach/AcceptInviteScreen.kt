@@ -1,5 +1,7 @@
 package com.nutritrack.app.ui.coach
 
+import com.nutritrack.app.ui.more.UpdateRequiredCard
+import com.nutritrack.app.ui.more.rememberOpenStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,7 +89,7 @@ sealed interface AcceptUi {
         val replacesCoach: String? = null,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
-        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UNREACHABLE }
+        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE }
     }
 }
 
@@ -132,6 +134,7 @@ fun AcceptInviteScreen(
 private fun ProblemContent(state: AcceptUi.Problem, onBack: () -> Unit, onRetry: () -> Unit, onFoodDatabases: () -> Unit) {
     when (state.kind) {
         AcceptUi.Problem.Kind.OFFLINE_ONLY -> OfflineBanner(onFoodDatabases)
+        AcceptUi.Problem.Kind.UPDATE_REQUIRED -> UpdateRequiredCard(rememberOpenStore())
         AcceptUi.Problem.Kind.UNREACHABLE -> {
             Body(stringResource(Res.string.invite_failed))
             Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(Res.string.invite_retry)) }

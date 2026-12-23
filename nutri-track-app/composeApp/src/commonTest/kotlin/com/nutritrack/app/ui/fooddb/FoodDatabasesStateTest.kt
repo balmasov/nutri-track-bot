@@ -283,6 +283,11 @@ class FoodDatabasesStateTest {
         assertEquals(SearchNotes(offline = false, searchingServer = true, nothingFound = false), notes(FoodSearchState.Server.LOADING))
         assertEquals(SearchNotes(offline = false, searchingServer = false, nothingFound = true), notes(FoodSearchState.Server.ANSWERED))
         assertEquals(SearchNotes(offline = true, searchingServer = false, nothingFound = true), notes(FoodSearchState.Server.UNREACHABLE))
+        // The server needs a newer app: said as that, not as a missing connection.
+        assertEquals(
+            SearchNotes(offline = false, searchingServer = false, nothingFound = true, updateRequired = true),
+            notes(FoodSearchState.Server.UPDATE_REQUIRED),
+        )
         // Offline-only mode: no line about the server at all.
         assertEquals(SearchNotes(offline = false, searchingServer = false, nothingFound = true), notes(FoodSearchState.Server.NOT_ASKED))
     }

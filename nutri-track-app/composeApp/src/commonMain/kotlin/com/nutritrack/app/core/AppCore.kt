@@ -140,6 +140,8 @@ class AppCore(
         // Received plans and days change what the screens show.
         core.p2.sync.onChange = { scope.launch { changed() } }
         refreshAppearance()
+        // The server's last answer about app versions, for the update card.
+        scope.launch { runCatching { io { appStatus.refresh() } } }
         scope.launch {
             runCatching { backup.restoreSystemCopyIfEmpty() }
             // Android's own backup can bring the database back without the Keystore key that wraps the seed.

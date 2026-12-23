@@ -160,6 +160,10 @@ class NoOtherHostsTest {
                 Regex("""ui/goals/GoalsScreen\.kt$"""), Regex("""https://www\.nal\.usda\.gov/\S+"""),
                 "the USDA calculator link of the goal screen: handed to the browser when the user taps it",
             ),
+            Allowed(
+                Regex("""ui/more/AppStatusCards\.kt$"""), Regex("""https://play\.google\.com/store/apps/details\?id=com\.nutritrack\.app"""),
+                "the app's store page, for a required or new version: handed to the system when the user taps it",
+            ),
         )
     }
 }
