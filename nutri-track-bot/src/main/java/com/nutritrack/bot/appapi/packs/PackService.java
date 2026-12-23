@@ -89,6 +89,8 @@ public class PackService {
                 }
             }
             if (built.isEmpty() && !fingerprintChanged) {
+                // Nothing to publish, but a signing key that is new here still has to reach the manifest.
+                store.signIfNeeded();
                 return List.of();
             }
             store.publish(built, fingerprints, now);

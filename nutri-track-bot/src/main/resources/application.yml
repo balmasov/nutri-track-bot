@@ -139,6 +139,9 @@ app-api:
     keep-versions: ${APP_PACKS_KEEP_VERSIONS:2}
     # Rows per database round trip while a pack is built.
     fetch-size: ${APP_PACKS_FETCH_SIZE:2000}
+    # Ed25519 private key (PKCS#8 PEM) the manifest is signed with; the app takes a pack only with a valid signature.
+    # Empty: unsigned. See docs/deploy/pack-signing.md.
+    signing-key: ${APP_PACKS_SIGNING_KEY:}
   # GET /api/app/v1/status: which app versions this server supports (Android versionCode).
   status:
     # Older apps show "Please update the app" and stop their food and relay calls.

@@ -16,7 +16,7 @@ against that file, and `AppApiIT` fails when the server's responses and the file
 | `GET /api/app/v1/foods/search?q=&lang=en\|ru&limit=` | `{ "foods": [food, …] }`, the bot's ranking; `q` 2–100 characters, `limit` 1–50 (default 20) |
 | `GET /api/app/v1/foods/{id}` | `{ food, food_portion[], branded_serving, food_alias[], food_barcode[], raw_cooked_pair[], pair_foods[] }` |
 | `GET /api/app/v1/barcodes/{gtin}` | `{ gtin, source, food \| off_product, licence, licenceUrl, attribution }`; `404` with `reason` |
-| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence |
+| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence. `signed` is the same list without `path`, with an Ed25519 signature; an app that checks signatures reads the packs from there ([pack-signing.md](../deploy/pack-signing.md)) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | The pack file (`Range`, `ETag`, immutable) |
 | `GET /api/app/v1/status` | `{ minSupportedVersionCode, latestVersionCode, noticeKey }`: which app versions the server supports. No app key needed; the request says nothing about the app |
 

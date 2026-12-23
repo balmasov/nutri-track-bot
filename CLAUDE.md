@@ -130,7 +130,12 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   app's `Food.sq`/`Off.sq` (`PackSchemaTest`; a change the app cannot read bumps `PackSchema.MIN_APP_SCHEMA_VERSION`).
   `PackBuilder` (read-only repeatable-read snapshot, fetch size, content digest) → `PackVerifier` → `PackStore`
   (files in `APP_PACKS_DIR`, manifest switched atomically, last 2 versions kept); `PackService.rebuild` publishes a
-  new version only when the content changed.
+  new version only when the content changed. The manifest carries `signed`: the pack list without addresses as the exact
+  bytes that were signed, and an Ed25519 signature (`PackSigner`, key `APP_PACKS_SIGNING_KEY`, written by `PackStore` with
+  every manifest; `--sign-packs` or the next refresh signs an unsigned one). The public keys the app accepts are in
+  `resources/packs/signing-keys.txt` (the app pins the same two); the signer refuses any other key. **No private key in
+  the repository, in a log or in an error message.** `.github/workflows/packs.yml` + `deploy/packs-release.sh` build the
+  same packs weekly and publish them in the GitHub release `packs-latest` (`docs/deploy/pack-signing.md`).
 - `food/refresh/` (S2-01): `DataRefreshService` = FDC release discovery (`FdcReleaseDiscovery`, fallback
   `FDC_IMPORT_SOURCES`) → change detection (`SourceProbe`/`SourceState`) → `FdcImporter` → `OffDumpImporter` → packs;
   each run is a row in `data_refresh_run` (+ `data_refresh_dataset`), shown on `/actuator/datarefresh`. Runs weekly

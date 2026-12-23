@@ -42,6 +42,7 @@ class DataRefreshJobTest {
         assertThat(ImportCommand.isImport(new String[]{"--refresh-data"})).isTrue();
         assertThat(ImportCommand.isImport(new String[]{"--import-fdc=/data/x.zip"})).isTrue();
         assertThat(ImportCommand.isImport(new String[]{"--import-off"})).isTrue();
+        assertThat(ImportCommand.isImport(new String[]{"--sign-packs"})).isTrue();
         assertThat(ImportCommand.isImport(new String[]{"--refresh-database", "--server.port=8081"})).isFalse();
     }
 }

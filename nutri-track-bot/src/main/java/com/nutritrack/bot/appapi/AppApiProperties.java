@@ -17,7 +17,7 @@ public record AppApiProperties(String key, RateLimit rateLimit, Packs packs) {
     public AppApiProperties {
         key = key == null ? "" : key.strip();
         rateLimit = rateLimit == null ? new RateLimit(0, 0, 0) : rateLimit;
-        packs = packs == null ? new Packs(null, 0, 0) : packs;
+        packs = packs == null ? new Packs(null, 0, 0, null) : packs;
     }
 
     /**
@@ -39,12 +39,21 @@ public record AppApiProperties(String key, RateLimit rateLimit, Packs packs) {
      * @param dir          directory of the pack files and their manifest (APP_PACKS_DIR)
      * @param keepVersions versions of a pack kept on disk, so a download in flight can finish
      * @param fetchSize    rows per database round trip while a pack is built
+     * @param signingKey   Ed25519 private key the manifest is signed with (APP_PACKS_SIGNING_KEY); empty: unsigned
      */
-    public record Packs(String dir, int keepVersions, int fetchSize) {
+    public record Packs(String dir, int keepVersions, int fetchSize, String signingKey) {
         public Packs {
             dir = dir == null || dir.isBlank() ? System.getProperty("java.io.tmpdir") + "/nutri-packs" : dir;
             keepVersions = keepVersions <= 0 ? 2 : keepVersions;
             fetchSize = fetchSize <= 0 ? 2000 : fetchSize;
+            signingKey = signingKey == null ? "" : signingKey.strip();
+        }
+
+        /** Without the key: this text may end up in a log. */
+        @Override
+        public String toString() {
+            return "Packs[dir=" + dir + ", keepVersions=" + keepVersions + ", fetchSize=" + fetchSize
+                    + ", signingKey=" + (signingKey.isEmpty() ? "none" : "set") + "]";
         }
     }
 }

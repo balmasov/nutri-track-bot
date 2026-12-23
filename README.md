@@ -462,7 +462,7 @@ accounts and no user data** behind this API. Contract: [docs/api/app-food-api.ya
 | `GET /api/app/v1/foods/search?q=&lang=en\|ru&limit=` | Foods ranked as in the bot (`q` 2–100 characters, `limit` up to 50) |
 | `GET /api/app/v1/foods/{id}` | One food with portions, label serving, aliases, barcodes and raw ↔ cooked pairs (with the other food of each pair) |
 | `GET /api/app/v1/barcodes/{gtin}` | FDC Branded → Open Food Facts dump → live Open Food Facts lookup; says which source answered; Open Food Facts results carry the ODbL attribution; `404` with a JSON reason |
-| `GET /api/app/v1/packs/manifest` | The published packs (version, size, sha256, row counts, source releases, licence) |
+| `GET /api/app/v1/packs/manifest` | The published packs (version, size, sha256, row counts, source releases, licence), and the same list signed (`signed`) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | A pack file (`Range`, `ETag`, cacheable forever) |
 | `GET /api/app/v1/status` | The oldest supported and the newest app version (`versionCode`) and an optional notice key, from `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE` and `APP_NOTICE_KEY`. No app key, no identity |
 
@@ -475,6 +475,16 @@ curl  http://localhost:8080/api/app/v1/packs/manifest
 (The query text is UTF-8, percent-encoded, as every HTTP client library sends it. A Windows console may turn
 the Cyrillic letters into `?` before `curl` sees them; there use `q=%D0%B3%D1%80%D0%B5%D1%87%D0%BA%D0%B0`.)
 
+- **Signed packs, and a second place to download them.** The manifest carries a signed copy of the pack list
+  (Ed25519, `APP_PACKS_SIGNING_KEY`; `appapi/packs/PackSigner`). The app takes a pack only when that signature is
+  valid for one of the two public keys built into it (`src/main/resources/packs/signing-keys.txt`) and the file has
+  the SHA-256 the signed list names. That makes a pack trustworthy whichever host hands it out, so the workflow
+  [`.github/workflows/packs.yml`](.github/workflows/packs.yml) builds the same packs every Sunday with this
+  server's refresh and publishes them as assets of the GitHub release `packs-latest` (and `packs-YYYY-MM-DD`, kept
+  four weeks; [`deploy/packs-release.sh`](deploy/packs-release.sh)): the app asks there when this server cannot
+  be reached. Setting the key, and replacing it when it leaked: [docs/deploy/pack-signing.md](docs/deploy/pack-signing.md).
+  A server without the key answers `"signed": null`; `docker compose run --rm importer --sign-packs` signs the
+  manifest that is there once the key is set.
 - Values are per 100 g (or ml); `null` means unknown, never 0. Rows have the shape of the app's local tables,
   and food ids are the server's `food.id` (always below 1 000 000 000 000, checked at startup: the app numbers
   the user's own products from there). Products that bot users typed in from a label are never served.
@@ -536,7 +546,7 @@ docker compose run --rm importer --refresh-data   # the same run on demand (exit
 curl http://localhost:8080/actuator/datarefresh   # last run, its datasets, the published packs
 ```
 
-The importer (`--import-fdc`, `--import-off`, `--refresh-data`) always runs with `--bot.mode=none
+The importer (`--import-fdc`, `--import-off`, `--refresh-data`, `--sign-packs`) always runs with `--bot.mode=none
 --off.import-job.enabled=false --scheduler.enabled=false`. Giving one of these again is harmless (it counts once);
 another value for them is ignored with a warning.
 

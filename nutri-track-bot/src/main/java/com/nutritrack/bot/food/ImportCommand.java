@@ -27,10 +27,12 @@ public final class ImportCommand {
     public static final String IMPORT_OFF = "import-off";
     /** The weekly data refresh on demand: new FDC releases, the Open Food Facts dump, the packs. */
     public static final String REFRESH_DATA = "refresh-data";
+    /** Signs the manifest of the packs that are there (a signing key that is new or was replaced); builds nothing. */
+    public static final String SIGN_PACKS = "sign-packs";
 
     private static final Logger logger = LoggerFactory.getLogger(ImportCommand.class);
 
-    private static final List<String> OPTIONS = List.of(IMPORT_FDC, IMPORT_OFF, REFRESH_DATA);
+    private static final List<String> OPTIONS = List.of(IMPORT_FDC, IMPORT_OFF, REFRESH_DATA, SIGN_PACKS);
 
     private ImportCommand() {
     }

@@ -136,6 +136,7 @@ backup on a new server, but not open this database again.
 | `POSTGRES_MEMORY`, `APP_MEMORY`, `IMPORTER_MEMORY` | `1g`, `1g`, `3g` | The most each service may take ([section 1](#1-sizing)) |
 | `APP_MIN_SUPPORTED_VERSION_CODE`, `APP_LATEST_VERSION_CODE`, `APP_NOTICE_KEY` | `1`, `1`, empty | [Section 10](#10-app-versions) |
 | `PRIVACY_CONTACT_EMAIL`, `PRIVACY_POLICY_DATE` | **fill in after your review** | [Section 11](#11-privacy-policy) |
+| `APP_PACKS_SIGNING_KEY` | **the pack signing key**, one line | The app installs a food database only when its list is signed with this key. How to set it: [pack-signing.md](pack-signing.md). A secret, like the database password |
 
 Useful but not needed:
 
@@ -192,6 +193,12 @@ tries again by itself), and about 10 minutes for Open Food Facts alone. Download
 minutes on a server with a fast connection, 7 to 11 hours on the home connection where this was tested.
 
 Search and relay work while it runs. If it fails, nothing is published and the apps keep what they have; run it again.
+
+The refresh signs the list of packs with `APP_PACKS_SIGNING_KEY` ([section 5](#5-the-files-and-the-settings)). Check it
+after the first run: `curl -s http://localhost:8080/api/app/v1/packs/manifest | grep -c '"signature"'` prints `1`.
+With `0` the key is missing, and the apps download no food database from this server. The same packs are also built
+every Sunday on GitHub and kept in the release `packs-latest` of the repository, where the apps get them when this
+server is down ([pack-signing.md](pack-signing.md)); that needs nothing on the server.
 
 **Every week by itself:** `crontab -e`, and add (server time is UTC on a fresh Ubuntu; check with `date`):
 
