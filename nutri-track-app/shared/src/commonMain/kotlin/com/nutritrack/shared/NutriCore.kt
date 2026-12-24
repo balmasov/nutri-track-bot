@@ -11,6 +11,7 @@ import com.nutritrack.shared.barcode.BarcodeLookupService
 import com.nutritrack.shared.barcode.ScanLookup
 import com.nutritrack.shared.barcode.UserProductSearchProvider
 import com.nutritrack.shared.barcode.UserProductService
+import com.nutritrack.shared.data.Diagnostics
 import com.nutritrack.shared.data.FoodRepository
 import com.nutritrack.shared.data.OffProductRepository
 import com.nutritrack.shared.data.ReferenceDataWriter
@@ -92,6 +93,8 @@ class NutriCore(
     /** Where the version check runs beside the food calls ([AppStatusCheck]). */
     backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     packStorage: PackStorage? = server?.let { PackStorage(PackFiles(it.packDirectory), it.openPack) },
+    /** Takes what the app handled by itself and did not show ([Diagnostics]); kept on the phone by the platform. */
+    diagnostics: Diagnostics = Diagnostics.None,
 ) {
     val foods = FoodRepository(database)
     val offProducts = OffProductRepository(database, clock)
@@ -164,7 +167,7 @@ class NutriCore(
     val privacyPolicyUrl: String? = server?.let { it.config.root + "/privacy" }
 
     /** Rows from the server stored on the phone (cache-on-use). */
-    val serverFoods = ServerFoodStore(database, energyDenseKcal)
+    val serverFoods = ServerFoodStore(database, energyDenseKcal, diagnostics)
     val localFoods = LocalFoodSource(search, foods, offProducts)
     val remoteFoods: RemoteFoodSource? = api?.let { RemoteFoodSource(it, serverFoods, foods, offProducts) }
 
@@ -190,7 +193,7 @@ class NutriCore(
         } else {
             null
         },
-        clock, offlineOnly, energyDenseKcal, local = packStorage,
+        clock, offlineOnly, energyDenseKcal, local = packStorage, diagnostics = diagnostics,
     )
 
     /** The offer to download databases where a lookup fails because our server cannot be reached. */

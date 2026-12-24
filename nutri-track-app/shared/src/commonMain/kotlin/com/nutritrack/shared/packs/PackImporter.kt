@@ -3,6 +3,8 @@ package com.nutritrack.shared.packs
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import com.nutritrack.shared.barcode.UserProductService
+import com.nutritrack.shared.data.Diagnostics
+import com.nutritrack.shared.data.FoodIdMover
 import com.nutritrack.shared.data.toLong
 import com.nutritrack.shared.db.Installed_pack
 import com.nutritrack.shared.db.NutriDatabase
@@ -36,8 +38,14 @@ internal data class PackMeta(
  * the transaction runs on, and SQLite before 3.21, Android 8, cannot attach inside a transaction.)
  *
  * A food pack (`generic`, `branded`) is a snapshot of its sources:
+ * - a food the phone has under another id than the pack (the same `source` and `source_ref`: it came from a
+ *   database that numbered it differently) is moved to the pack's id first, with everything that points at it
+ *   ([FoodIdMover]). Nothing is asked and nothing is shown;
  * - a food is updated in place by id, or inserted; it is never replaced, so diary entries, recipes and saved
  *   meals that point at it are untouched;
+ * - when the pack's id of a food is another food's here, and that food has no id of its own in the pack to move
+ *   to, both stay as they are: the phone keeps its food, that one food of the pack is left out, the rest of the
+ *   pack is installed, and a line goes to [Diagnostics];
  * - local foods of the pack's sources that the pack does not have are switched off (`active = 0`), not deleted;
  * - portions, aliases, label servings, barcodes and raw/cooked pairs of those sources are written anew (they have
  *   no stable ids);
@@ -50,6 +58,7 @@ internal class PackImporter(
     private val clock: Clock,
     private val energyDenseKcal: Double,
     private val schemaVersion: Long,
+    private val diagnostics: Diagnostics = Diagnostics.None,
 ) {
     private val q get() = db.foodQueries
 
@@ -78,15 +87,18 @@ internal class PackImporter(
         val counts = rowCounts(meta.rowCounts)
         val progress = Progress(tablesOf(kind).sumOf { counts[it] ?: 0L }, onProgress, cancelled)
         val rows = NutriDatabase(pack)
-        db.transaction {
-            if (kind == PackKind.OFF_US) importOff(rows, progress) else importFoods(kind, rows, progress)
+        val fit = db.transactionWithResult {
+            val fit = if (kind == PackKind.OFF_US) Fit.EXACT.also { importOff(rows, progress) } else importFoods(kind, rows, progress)
             db.packQueries.saveInstalledPack(
                 Installed_pack(
                     kind.id, meta.version, meta.builtAt, clock.now().toEpochMilliseconds(), size, meta.rowCounts,
                     meta.sourceReleases, meta.licence, meta.licenceUrl, meta.licenceNotice, meta.attribution,
                 ),
             )
+            fit
         }
+        // After the commit: a note about an import that was rolled back would describe what did not happen.
+        fit.note(kind, meta.version)?.let(diagnostics::note)
     }
 
     /**
@@ -120,11 +132,80 @@ internal class PackImporter(
         return -(low + 1)
     }
 
-    private fun importFoods(kind: PackKind, pack: NutriDatabase, progress: Progress) {
+    /**
+     * Moves the phone's foods of [sources] that the pack has under another id to the pack's id.
+     *
+     * An id that is wanted can be taken:
+     * - by a food that is waiting to move itself. Then they move in the order that works. A ring (A wants the id
+     *   of B, B the id of A) is opened by one of them stepping aside to an id below zero for a moment;
+     * - by a food that stays (the pack does not have it, or it is of another source). Then the food that wanted
+     *   the id stays where it is too, and so does every food that was waiting for that one's id.
+     *
+     * @return the number of foods moved, and the ids of the foods that stay although the pack has them
+     */
+    private fun renumber(sources: Collection<String>, pack: NutriDatabase): Pair<Int, List<Long>> {
+        val pending = LinkedHashMap<Long, Long>() // the phone's id → the pack's id
+        for (source in sources) {
+            var after = Long.MIN_VALUE
+            while (true) {
+                val here = db.foodMoveQueries.foodRefsOfSource(source, after, CHUNK.toLong()).executeAsList()
+                if (here.isEmpty()) break
+                val theirs = pack.foodMoveQueries.packIdsOfRefs(source, here.map { it.source_ref }).executeAsList()
+                    .associate { it.source_ref to it.id }
+                for (food in here) {
+                    val id = theirs[food.source_ref]
+                    if (id != null && id != food.id) pending[food.id] = id
+                }
+                after = here.last().id
+            }
+        }
+        if (pending.isEmpty()) return 0 to emptyList()
+
+        val mover = FoodIdMover(db)
+        val staying = ArrayList<Long>()
+        var moved = 0
+        var aside = 0L
+        while (pending.isNotEmpty()) {
+            var progressed = false
+            val each = pending.entries.iterator()
+            while (each.hasNext()) {
+                val (from, to) = each.next()
+                if (q.foodIdentity(to).executeAsOneOrNull() == null) {
+                    mover.move(from, to)
+                    each.remove()
+                    if (from > 0) moved++ // a food that had stepped aside was counted then
+                    progressed = true
+                }
+            }
+            if (progressed) continue
+            // Every id that is wanted is taken. Follow the first food's wish: back to itself is a ring, an end
+            // at a food that is not waiting means that food stays, and so this one cannot move.
+            val (from, to) = pending.entries.first()
+            var holder = to
+            while (holder != from && holder in pending) holder = pending.getValue(holder)
+            pending.remove(from)
+            if (holder == from) {
+                do aside-- while (q.foodIdentity(aside).executeAsOneOrNull() != null)
+                mover.move(from, aside)
+                pending[aside] = to
+                moved++
+            } else {
+                staying.add(from)
+            }
+        }
+        return moved to staying
+    }
+
+    private fun importFoods(kind: PackKind, pack: NutriDatabase, progress: Progress): Fit {
         val sources = kind.sources
         val p = pack.packQueries
+        val (moved, staying) = renumber(sources, pack)
         val existing = q.foodIdsOfSources(sources).executeAsList().toLongArray() // ordered by id
         val inPack = BooleanArray(existing.size)
+        // The pack has them, under an id that is taken here: they are not "foods the pack dropped".
+        for (id in staying) indexOf(existing, id).let { if (it >= 0) inPack[it] = true }
+        // Foods of the pack that are not written, because another food has their id on this phone and keeps it.
+        val leftOut = HashSet<Long>()
 
         q.deletePortionsOfSources(sources)
         q.deleteAliasesOfSources(sources)
@@ -143,8 +224,7 @@ internal class PackImporter(
             val known = page.filter { indexOf(existing, it.id) >= 0 }.map { it.id }
             val identities = known.chunked(CHUNK).flatMap { q.foodIdentities(it).executeAsList() }.associateBy { it.id }
             val unknown = page.filter { indexOf(existing, it.id) < 0 }.map { it.id }
-            val taken = unknown.chunked(CHUNK).flatMap { q.existingFoodIds(it).executeAsList() }
-            if (taken.isNotEmpty()) throw conflict("food ${taken[0]} is of another source on this phone")
+            val taken = unknown.chunked(CHUNK).flatMapTo(HashSet()) { q.existingFoodIds(it).executeAsList() }
             for (food in page) {
                 if (food.source !in sources) throw PackException(PackFailure.DAMAGED, "A ${food.source} food in pack ${kind.id}")
                 if (food.id <= 0 || food.id >= UserProductService.USER_ID_BASE) {
@@ -155,7 +235,8 @@ internal class PackImporter(
                 if (index >= 0) {
                     val here = identities.getValue(food.id)
                     if (here.source != food.source || here.source_ref != food.source_ref) {
-                        throw conflict("food ${food.id} is ${here.source} ${here.source_ref} here, ${food.source} ${food.source_ref} in the pack")
+                        leftOut.add(food.id)
+                        continue
                     }
                     q.updateServerFood(
                         name_en = food.name_en, brand = food.brand, search_name = food.search_name, state = food.state,
@@ -167,6 +248,9 @@ internal class PackImporter(
                         active = food.active, id = food.id,
                     )
                     inPack[index] = true
+                } else if (food.id in taken) {
+                    leftOut.add(food.id) // a food of another source has this id
+                    continue
                 } else {
                     q.insertFood(food.copy(energy_dense = dense, superseded_by = null))
                 }
@@ -180,24 +264,37 @@ internal class PackImporter(
         }
 
         existing.filterIndexed { i, _ -> !inPack[i] }.chunked(CHUNK).forEach { q.deactivateFoods(it) }
-        for (i in superseded.indices step 2) q.setSupersededBy(superseded[i + 1], superseded[i])
+        // What belongs to a food that was left out must not land on the food that has its id here.
+        val written: (Long) -> Boolean = if (leftOut.isEmpty()) { _ -> true } else { id -> id !in leftOut }
+        for (i in superseded.indices step 2) {
+            if (written(superseded[i]) && written(superseded[i + 1])) q.setSupersededBy(superseded[i + 1], superseded[i])
+        }
 
         pages({ p.packPortions(it, PAGE).executeAsList() }, { it.id }, progress) {
-            q.insertPortion(it.food_id, it.description, it.gram_weight, it.is_default, it.seq)
+            if (written(it.food_id)) q.insertPortion(it.food_id, it.description, it.gram_weight, it.is_default, it.seq)
         }
-        pages({ p.packAliases(it, PAGE).executeAsList() }, { it.id }, progress) { q.insertAlias(it.food_id, it.lang, it.alias) }
+        pages({ p.packAliases(it, PAGE).executeAsList() }, { it.id }, progress) {
+            if (written(it.food_id)) q.insertAlias(it.food_id, it.lang, it.alias)
+        }
         pages({ p.packBrandedServings(it, PAGE).executeAsList() }, { it.food_id }, progress) {
-            q.insertBrandedServing(it.food_id, it.serving_size, it.serving_unit, it.household_text, it.kcal, it.protein,
-                it.fat, it.carbs, it.package_size)
+            if (written(it.food_id)) {
+                q.insertBrandedServing(it.food_id, it.serving_size, it.serving_unit, it.household_text, it.kcal, it.protein,
+                    it.fat, it.carbs, it.package_size)
+            }
         }
         pages({ p.packPairs(it, PAGE).executeAsList() }, { it.id }, progress) {
-            q.insertPairIfFoodsExist(it.raw_food_id, it.cooked_food_id, it.method, it.yield_factor, it.source)
+            if (written(it.raw_food_id) && written(it.cooked_food_id)) {
+                q.insertPairIfFoodsExist(it.raw_food_id, it.cooked_food_id, it.method, it.yield_factor, it.source)
+            }
         }
-        textPages({ p.packBarcodes(it, PAGE).executeAsList() }, { it.gtin }, progress) { q.insertBarcode(it.gtin, it.food_id) }
+        textPages({ p.packBarcodes(it, PAGE).executeAsList() }, { it.gtin }, progress) {
+            if (written(it.food_id)) q.insertBarcode(it.gtin, it.food_id)
+        }
         if (kind == PackKind.GENERIC) {
             q.deleteBrandWords()
             textPages({ p.packBrandWords(it, PAGE).executeAsList() }, { it }, progress) { q.insertBrandWord(it) }
         }
+        return Fit(moved, staying, leftOut.sorted())
     }
 
     private fun importOff(pack: NutriDatabase, progress: Progress) {
@@ -230,8 +327,39 @@ internal class PackImporter(
         }
     }
 
-    private fun conflict(what: String) =
-        PackException(PackFailure.STORAGE, "The pack does not fit the foods on this phone: $what")
+    /**
+     * How a pack met the foods that were on the phone.
+     *
+     * @param moved   foods of the phone that went to the pack's id
+     * @param staying ids of foods of the phone that the pack has, under an id another food keeps here
+     * @param leftOut ids of foods of the pack that were not written, because another food keeps the id here
+     */
+    private class Fit(val moved: Int, val staying: List<Long>, val leftOut: List<Long>) {
+        /** The line for [Diagnostics]; null when there is nothing to say. Ids and counts only, never a name. */
+        fun note(kind: PackKind, version: String): String? {
+            if (moved == 0 && staying.isEmpty() && leftOut.isEmpty()) return null
+            return buildString {
+                append("Pack ${kind.id} $version: ")
+                append("$moved food(s) on this phone moved to the id the pack gives them")
+                if (leftOut.isNotEmpty()) {
+                    append("; ${leftOut.size} food(s) of the pack were left out, because another food keeps their id here: ")
+                    append(some(leftOut))
+                }
+                if (staying.isNotEmpty()) {
+                    append("; ${staying.size} food(s) keep their own id, because the pack's id for them is taken: ")
+                    append(some(staying))
+                }
+                append('.')
+            }
+        }
+
+        private fun some(ids: List<Long>) = ids.take(NOTED).joinToString(", ") + if (ids.size > NOTED) ", …" else ""
+
+        companion object {
+            val EXACT = Fit(0, emptyList(), emptyList())
+            const val NOTED = 20
+        }
+    }
 
     private class Progress(private val total: Long, private val report: (Long, Long) -> Unit, private val cancelled: () -> Boolean) {
         private var done = 0L

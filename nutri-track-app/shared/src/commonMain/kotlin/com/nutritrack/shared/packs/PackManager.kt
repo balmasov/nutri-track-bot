@@ -1,6 +1,7 @@
 package com.nutritrack.shared.packs
 
 import app.cash.sqldelight.db.SqlDriver
+import com.nutritrack.shared.data.Diagnostics
 import com.nutritrack.shared.data.toLong
 import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.net.FoodApi
@@ -71,6 +72,7 @@ class PackRemote(
  * @param offlineOnly   the mode; also checked while a download runs, which stops it
  * @param schemaVersion version of the app's database schema, for the pack's `minAppSchemaVersion`
  * @param dispatcher    where the file and database work runs
+ * @param diagnostics   takes the real reason of an install that broke on this phone, and what [PackImporter] notes
  */
 class PackManager(
     private val db: NutriDatabase,
@@ -81,9 +83,10 @@ class PackManager(
     private val schemaVersion: Long = NutriDatabase.Schema.version,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val local: PackStorage? = remote?.let { PackStorage(it.files, it.openPack) },
+    private val diagnostics: Diagnostics = Diagnostics.None,
 ) {
     private val q get() = db.packQueries
-    private val importer = PackImporter(db, clock, energyDenseKcal, schemaVersion)
+    private val importer = PackImporter(db, clock, energyDenseKcal, schemaVersion, diagnostics)
     private val working = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     private val _state = MutableStateFlow(PacksState.EMPTY)
@@ -203,6 +206,8 @@ class PackManager(
         }
         if (working.isLocked) markWaiting(kind, forWifi = false)
         working.withLock {
+            // Bytes the running step has still to write, for the reason of a failure ([onThisPhone]).
+            var writing: () -> Long = { 0L }
             try {
                 requeued.update { it - kind } // this is the queued install, and it starts
                 activity(kind, PackActivity.Downloading(0, 0))
@@ -230,12 +235,15 @@ class PackManager(
                 // Left-overs of other versions of this pack are of no use any more.
                 server.files.list().filter { it.startsWith("${kind.id}-") && it != archive }.forEach(server.files::delete)
 
+                writing = { entry.size - server.files.size(archive) }
                 download(server, listing.source, kind, entry, archive)
                 activity(kind, PackActivity.Verifying)
                 verify(server.files, entry.size, entry.sha256, archive)
                 var stopped = false
                 try {
+                    writing = { entry.uncompressedSize.takeIf { it > 0 } ?: (entry.size * UNPACKED_TIMES) }
                     unpack(server.files, entry, archive, unpacked)
+                    writing = { 0L } // the database grows by an amount the pack does not tell
                     import(PackStorage(server.files, server.openPack), kind, entry.size, entry.version, unpacked)
                 } catch (e: CancellationException) {
                     stopped = true
@@ -268,7 +276,7 @@ class PackManager(
                     PackOutcome.UNREACHABLE
                 }
             } catch (e: Exception) {
-                fail(kind, PackFailure.STORAGE)
+                fail(kind, onThisPhone(kind, server.files, e, writing()))
             }
         }
     }
@@ -305,12 +313,16 @@ class PackManager(
             // Names no download uses ("<pack>-<version>…"), so neither clears the other's files.
             val archive = "$BUNDLED${kind.id}$ARCHIVE"
             val unpacked = "$BUNDLED${kind.id}$UNPACKED"
+            var writing = 0L
             try {
                 activity(kind, PackActivity.Verifying)
                 val bytes = pack.read()
+                writing = pack.size
                 storage { files.sink(archive, append = false).use { it.write(bytes) } }
                 verify(files, pack.size, pack.sha256, archive)
+                writing = pack.size * UNPACKED_TIMES
                 storage { files.unpack(archive, unpacked) }
+                writing = 0
                 import(place, kind, pack.size, pack.version, unpacked)
                 q.saveBundledPack(kind.id, pack.version, clock.now().toEpochMilliseconds())
                 refresh()
@@ -323,7 +335,7 @@ class PackManager(
                 fail(kind, e.reason)
                 false
             } catch (e: Exception) {
-                fail(kind, PackFailure.STORAGE)
+                fail(kind, onThisPhone(kind, files, e, writing))
                 false
             } finally {
                 runCatching { files.list().filter { it.startsWith("$BUNDLED${kind.id}") }.forEach(files::delete) }
@@ -489,6 +501,33 @@ class PackManager(
         _state.update { s -> s.copy(packs = s.packs.map { if (it.kind == kind) it.copy(activity = activity) else it }) }
     }
 
+    /**
+     * Why an install broke on this phone (not on the network, and not on what the file is). The free space is
+     * named as the reason only when it is one: the system refused a write as "full", or less is free than the
+     * step that failed had still to write, or next to nothing is free. Otherwise the screen says which of the two
+     * kinds of work failed, the file's or the database's. The error itself goes to [diagnostics].
+     *
+     * @param writing bytes the failed step had still to write; 0 when that is not known (the import)
+     */
+    private fun onThisPhone(kind: PackKind, files: PackFiles, e: Exception, writing: Long): PackFailure {
+        val free = runCatching { files.freeBytes() }.getOrNull()
+        val reason = when {
+            saysFull(e) || (free != null && free < maxOf(writing, LOW_SPACE)) -> PackFailure.NO_SPACE
+            e is StorageException -> PackFailure.STORAGE
+            else -> PackFailure.NOT_SAVED
+        }
+        val chain = generateSequence<Throwable>(e) { it.cause }.take(CAUSES)
+            .joinToString(" <- ") { "${it::class.simpleName}: ${it.message.orEmpty().take(MESSAGE_CHARS)}" }
+        diagnostics.note("Pack ${kind.id} was not installed ($reason; free bytes: ${free ?: "not known"}): $chain")
+        return reason
+    }
+
+    /** True when the system's own words for the error are "no space" (a file write) or "full" (SQLite). */
+    private fun saysFull(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(CAUSES).any { error ->
+        val text = error.message.orEmpty()
+        FULL.any { text.contains(it, ignoreCase = true) } || error::class.simpleName.orEmpty().contains("SQLiteFull")
+    }
+
     /** File work: a failure is the phone's storage, not the network. */
     private inline fun <T> storage(block: () -> T): T = try {
         block()
@@ -502,6 +541,17 @@ class PackManager(
         const val ARCHIVE = ".sqlite.gz"
         const val UNPACKED = ".sqlite"
         const val BUNDLED = "bundled-"
+
+        /** An unpacked pack is about this many times its gzipped file, when the list does not say its size. */
+        const val UNPACKED_TIMES = 5L
+
+        /** With less than this free, a failed write is put down to the space whatever the error said. */
+        const val LOW_SPACE = 16L * 1024 * 1024
+
+        /** How the system names a full disk: Linux and Android file writes, then SQLite. */
+        val FULL = listOf("ENOSPC", "No space left", "SQLITE_FULL", "disk is full", "database is full")
+        const val CAUSES = 4
+        const val MESSAGE_CHARS = 200
 
         /** What a version and a checksum of the signed list may look like before they become part of an address or a file name. */
         val VERSION = Regex("[0-9A-Za-z][0-9A-Za-z._-]{0,40}")

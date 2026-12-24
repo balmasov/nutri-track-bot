@@ -2,7 +2,8 @@
 -- user's own foods and the reference foods that user data points at, so a restore works on a fresh install.
 
 -- A row here lets a restore delete and re-insert the ingredients of ready recipe versions (the immutability
--- triggers in Recipe.sq skip while it exists). Only BackupService writes it, inside its restore transaction.
+-- triggers in Recipe.sq skip while it exists). BackupService writes it inside its restore transaction; the sync of
+-- the user's own phones (OwnRows) and a food's move to another id (FoodIdMover) do the same inside theirs.
 CREATE TABLE restore_lock (
     id INTEGER PRIMARY KEY CHECK (id = 1)
 );
@@ -12,6 +13,9 @@ INSERT OR IGNORE INTO restore_lock (id) VALUES (1);
 
 unlockRestore:
 DELETE FROM restore_lock;
+
+restoreLocked:
+SELECT EXISTS (SELECT 1 FROM restore_lock);
 
 -- export -----------------------------------------------------------------------------------------------
 

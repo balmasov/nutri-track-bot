@@ -564,8 +564,39 @@ Two deliberate differences from the prompt of this stage:
   the SQLite of older Android versions, and the Android driver gives no way to attach on the connection that holds
   the transaction. The guarantees are the same: one transaction, all or nothing.
 - **A pack never changes what a food is.** If a pack's food id is already used on the phone by a food of another
-  source or source reference, the import stops (`PackFailure.STORAGE`, "couldn't be saved on this phone") instead
-  of overwriting it.
+  source or source reference, that one food of the pack (with its portions, aliases, barcodes and pairs) is left
+  out and the rest of the pack is installed; the phone's food stays as it is.
+
+**Foods under old ids.** The server gives a food the same id everywhere (10 000 000 000 + the FDC id for USDA
+foods). A phone can hold the same food under another id, from a database that numbered them differently. The same
+food means the same `source` and `source_ref`, never the same name. When a pack or a server answer brings such a
+food, the app moves the phone's food to the new id by itself, without a question:
+
+- `PackImporter.renumber` runs first, inside the import's transaction: every reference follows the food
+  (`FoodIdMover` with `FoodMove.sq`: diary entries, saved meals, recipe ingredients, day templates, the user's
+  yields, weigh preferences, serving weights, the user's barcodes, the sync row of a serving weight, the "before"
+  of a coach's change, and the reference rows). `FoodIdMoverTest` asks the schema which columns point at a food,
+  so a table added later cannot be forgotten. Ingredients of a ready recipe version, which a trigger keeps from
+  being updated, are deleted and inserted again with their own ids under `restore_lock`.
+- Foods that hold each other's ids move in the order that works; a ring is opened by one food stepping aside to
+  an id below zero for a moment.
+- A food whose new id is taken by a food that stays keeps its old id, and is not switched off as "dropped by the
+  source". The pack still installs.
+- A failure anywhere rolls the whole import back, the moves included (`OldFoodIdsTest`).
+- `ServerFoodStore.upsert` does the same for one food of a server answer. An answer whose id belongs to another
+  food here is still refused, as before.
+
+**Why an install failed.** `PackManager.onThisPhone` names the phone's free space (`PackFailure.NO_SPACE`) only
+when that is the reason: the system refused a write as "full" (`ENOSPC`, `SQLITE_FULL`), or the folder for pack
+files (`PackFiles.freeBytes`, the file system's own count) had less room than the failed step had still to write,
+or less than 16 MiB. Otherwise a file that could not be written or unpacked is `STORAGE`, and foods that could not
+be saved in the app's database are `NOT_SAVED` (the import was rolled back). `PackFailureReasonTest` covers each.
+
+**Diagnostics notes.** What the app handles by itself and what a failed install really was is written as one line
+to `files/crash/notes.txt` (`Diagnostics`, on Android `AndroidCrashLog`): the time, the app version, ids and counts,
+the error's class and message. Never a food's name, a query, a barcode or anything else the user ate, typed or
+scanned. The file stays below about 64 KB, is on the phone only (not in Auto Backup, sent nowhere) and is not shown
+by itself; its newest 8 KB are added to the next crash report, which the user reads before sharing it.
 
 On Android the installs run in WorkManager (`composeApp/androidMain/.../packs/PackDownloadWorker`): the work needs
 a network (an unmetered one with "Wi-Fi only"), survives leaving the screen and the app, and is retried with a

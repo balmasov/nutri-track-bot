@@ -1,0 +1,111 @@
+-- A reference food moves to another id (FoodIdMover): the same food, with everything that points at it.
+--
+-- Why: the server numbers a food of a source the same in every database now (FoodIdRange on the server), but a
+-- phone can hold foods it took earlier under another number. A pack or a server answer that names such a food by
+-- its new id moves the phone's row there. No table here has ON UPDATE CASCADE and the driver checks foreign keys
+-- at once, so the row is copied under the new id, every reference is pointed at the copy, and the old row goes.
+-- UNIQUE (source, source_ref) holds through it: the copy carries a marked source_ref until the old row is gone.
+--
+-- A new table or column that points at food.id needs a statement here (FoodIdMoverTest checks the list against
+-- the schema).
+
+copyFoodTo:
+INSERT INTO food (id, source, source_ref, name_en, brand, search_name, state, cooking_method, basis_unit,
+    kcal_100g, protein_100g, fat_100g, carbs_100g, fiber_100g, sugars_100g, sodium_mg_100g, water_100g,
+    energy_nutrient_id, confidence, is_generic, energy_dense, superseded_by, active)
+SELECT :to, source, :marker || source_ref, name_en, brand, search_name, state, cooking_method, basis_unit,
+    kcal_100g, protein_100g, fat_100g, carbs_100g, fiber_100g, sugars_100g, sodium_mg_100g, water_100g,
+    energy_nutrient_id, confidence, is_generic, energy_dense, superseded_by, active
+FROM food WHERE id = :from;
+
+-- what the user made --------------------------------------------------------------------------------------
+
+moveDiaryEntries:
+UPDATE diary_entry SET food_id = :to WHERE food_id = :from;
+
+moveSavedMealItems:
+UPDATE saved_meal_item SET food_id = :to WHERE food_id = :from;
+
+-- The ingredients of a ready recipe version cannot be updated (trg_recipe_ingredient_update in Recipe.sq), but
+-- under the restore lock they can be deleted and inserted (Backup.sq). So the mover takes the rows out and puts
+-- them back with the same ids and the new food.
+ingredientsNaming:
+SELECT id, recipe_version_id, food_id, raw_grams FROM recipe_ingredient WHERE food_id = :from ORDER BY id;
+
+deleteIngredientsNaming:
+DELETE FROM recipe_ingredient WHERE food_id = :from;
+
+insertIngredientAs:
+INSERT INTO recipe_ingredient (id, recipe_version_id, food_id, raw_grams) VALUES (?, ?, ?, ?);
+
+moveTemplateItems:
+UPDATE day_template_item SET food_id = :to WHERE food_id = :from;
+
+moveUserYields:
+UPDATE user_yield SET food_id = :to WHERE food_id = :from;
+
+moveWeighPref:
+UPDATE OR REPLACE food_weigh_pref SET food_id = :to WHERE food_id = :from;
+
+-- serving_weight has no foreign key: a row left by a food that is gone may sit on the new id.
+moveServingWeight:
+UPDATE OR REPLACE serving_weight SET food_id = :to WHERE food_id = :from;
+
+moveUserBarcodes:
+UPDATE food_barcode_user SET food_id = :to WHERE food_id = :from;
+
+-- The name of a serving weight for the user's other phones is kept by the food's id (OwnRows, kind 'weight').
+moveSyncedWeight:
+UPDATE sync_row SET local_id = :to WHERE kind = 'weight' AND local_id = :from;
+
+-- An entry as it was before a coach changed it, kept as JSON for "Undo" (P2Edits.Before): the rows that may
+-- name the food. The mover reads the JSON and writes it back with the new id.
+editsBeforeNaming:
+SELECT id, before FROM p2_edit_applied WHERE before LIKE :pattern;
+
+setEditBefore:
+UPDATE p2_edit_applied SET before = :before WHERE id = :id;
+
+-- what came with the food ---------------------------------------------------------------------------------
+
+moveStub:
+UPDATE OR REPLACE food_stub SET food_id = :to WHERE food_id = :from;
+
+moveSupersededBy:
+UPDATE food SET superseded_by = :to WHERE superseded_by = :from;
+
+movePortions:
+UPDATE food_portion SET food_id = :to WHERE food_id = :from;
+
+moveBarcodes:
+UPDATE food_barcode SET food_id = :to WHERE food_id = :from;
+
+moveBrandedServing:
+UPDATE OR REPLACE branded_serving SET food_id = :to WHERE food_id = :from;
+
+moveAliases:
+UPDATE OR REPLACE food_alias SET food_id = :to WHERE food_id = :from;
+
+movePairsRaw:
+UPDATE OR REPLACE raw_cooked_pair SET raw_food_id = :to WHERE raw_food_id = :from;
+
+movePairsCooked:
+UPDATE OR REPLACE raw_cooked_pair SET cooked_food_id = :to WHERE cooked_food_id = :from;
+
+-- the old row goes, the copy takes its name ---------------------------------------------------------------
+
+deleteMovedFood:
+DELETE FROM food WHERE id = :from;
+
+unmarkMovedFood:
+UPDATE food SET source_ref = :sourceRef WHERE id = :to;
+
+-- finding the foods to move -------------------------------------------------------------------------------
+
+-- The phone's foods of one source, in pages by id.
+foodRefsOfSource:
+SELECT id, source_ref FROM food WHERE source = :source AND id > :after ORDER BY id LIMIT :limit;
+
+-- In a pack file: the ids it gives to these foods of one source.
+packIdsOfRefs:
+SELECT id, source_ref FROM food WHERE source = :source AND source_ref IN :refs;

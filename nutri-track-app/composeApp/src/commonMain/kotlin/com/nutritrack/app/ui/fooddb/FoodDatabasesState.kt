@@ -198,8 +198,14 @@ data class FoodDatabasesState(
             }
         }
 
-        /** Trying again can help: the network, a damaged download, a full phone. Not: a pack the app cannot read. */
-        private val RETRYABLE = setOf(PackFailure.UNREACHABLE, PackFailure.DAMAGED, PackFailure.STORAGE, PackFailure.NOT_VERIFIED)
+        /**
+         * Trying again can help: the network, a damaged download, a full phone, a write that failed. Not: a pack
+         * the app cannot read.
+         */
+        private val RETRYABLE = setOf(
+            PackFailure.UNREACHABLE, PackFailure.DAMAGED, PackFailure.NO_SPACE, PackFailure.STORAGE, PackFailure.NOT_SAVED,
+            PackFailure.NOT_VERIFIED,
+        )
 
         /** Whole percent of [done] in [total], null while the total is not known. */
         internal fun percent(done: Long, total: Long): Int? =

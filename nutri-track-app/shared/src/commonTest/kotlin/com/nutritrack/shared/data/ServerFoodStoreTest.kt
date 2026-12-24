@@ -180,8 +180,63 @@ class ServerFoodStoreTest {
         val userRange = FakeServer.food(1_000_000_000_000, "Not a reference food", 100.0)
         assertFailsWith<ServerDataException> { clean.serverFoods.storeStub(userRange) }
         assertFailsWith<ServerDataException> { clean.serverFoods.storeStub(FakeServer.food(7, "Typed in by a bot user", 100.0, source = "user")) }
-        clean.serverFoods.storeStub(FakeServer.food(7, "Rice", 130.0, sourceRef = "A"))
-        assertFailsWith<ServerDataException> { clean.serverFoods.storeStub(FakeServer.food(8, "Rice again", 130.0, sourceRef = "A")) }
+    }
+
+    /**
+     * A phone whose foods came from a database that numbered them differently: the food is the same food (the same
+     * source record), so it takes the server's id and everything that pointed at it follows. Nobody is asked.
+     */
+    @Test
+    fun aFoodThatIsHereUnderAnotherIdMovesToTheServersId() {
+        val notes = mutableListOf<String>()
+        val store = ServerFoodStore(core.database, 400.0, Diagnostics { notes += it })
+        // The server's example calls dry buckwheat (source record 170685) food 3 and cooked buckwheat food 4.
+        store.storeStub(FakeServer.food(5677, "Buckwheat (as the old database had it)", 340.0, sourceRef = "170685"))
+        store.storeStub(FakeServer.food(5678, "Buckwheat, cooked (old)", 90.0, sourceRef = "170686"))
+        val today = core.diary.today()
+        core.diary.logFood(5677, 70.0, Meal.DINNER)
+        core.diary.logFood(5678, 200.0, Meal.DINNER)
+        core.servingWeights.save(5677, 45.0)
+        val day = core.diary.day(today).map { it.copy(foodId = null) }
+        val totals = core.diary.dayTotals(today, today)
+
+        assertEquals(3, store.store(detail()))
+
+        assertNull(row(core, 5677))
+        assertNull(row(core, 5678))
+        assertEquals("Buckwheat groats, roasted, dry", row(core, 3)?.name_en) // the server's row now
+        assertEquals("170685", row(core, 3)?.source_ref)
+        assertEquals(ServerFoodStore.Local.COMPLETE, store.local(3))
+        assertEquals(ServerFoodStore.Local.STUB, store.local(4)) // the other food of the pair moved as what it was
+        assertEquals(day, core.diary.day(today).map { it.copy(foodId = null) }) // what was eaten stays as it was logged
+        assertEquals(listOf(3L, 4L), core.diary.day(today).map { it.foodId })
+        assertEquals(totals, core.diary.dayTotals(today, today))
+        assertEquals(45.0, core.servingWeights.of(3)?.grams)
+        assertEquals(1, core.foods.pairsOfFood(3).size)
+        assertEquals(emptyList(), notes) // a move that worked is nothing to report
+
+        // The answer comes again: nothing moves twice.
+        assertEquals(3, store.store(detail()))
+        assertEquals(listOf(3L, 4L), core.diary.day(today).map { it.foodId })
+    }
+
+    @Test
+    fun aFoodWhoseIdIsAnotherFoodsHereIsNotStoredAndThatIsNotedOnce() {
+        val notes = mutableListOf<String>()
+        val store = ServerFoodStore(core.database, 400.0, Diagnostics { notes += it })
+        Fixtures.seed(core) // food 3 here is another source record than the server's example
+        core.diary.logFood(3, 70.0, Meal.DINNER)
+
+        repeat(2) { assertFailsWith<ServerDataException> { store.store(detail()) } }
+
+        assertEquals("3", core.foods.findById(3)?.sourceRef)
+        assertEquals(3L, core.diary.day(core.diary.today()).single().foodId)
+        // The cooked food of the pair is read first and stops the whole answer: one note, however often it comes.
+        assertEquals(
+            listOf("A server answer names food 4, which is another food on this phone (fdc_sr_legacy 4 here, " +
+                "fdc_sr_legacy 170686 there). Both stay as they are; the answer was not stored."),
+            notes,
+        ) // ids of the records, never a name
     }
 
     @Test

@@ -191,7 +191,9 @@ class FoodDatabasesStateTest {
             row(pack(available = available, installed = installed, activity = PackActivity.Failed(reason))).actions
         assertEquals(listOf(PackAction.RETRY), failed(PackFailure.UNREACHABLE))
         assertEquals(listOf(PackAction.RETRY), failed(PackFailure.DAMAGED))
+        assertEquals(listOf(PackAction.RETRY), failed(PackFailure.NO_SPACE))
         assertEquals(listOf(PackAction.RETRY), failed(PackFailure.STORAGE))
+        assertEquals(listOf(PackAction.RETRY), failed(PackFailure.NOT_SAVED))
         assertEquals(emptyList(), failed(PackFailure.NEEDS_NEWER_APP)) // the same pack would fail the same way
         assertEquals(emptyList(), failed(PackFailure.NOT_PUBLISHED))
         // A failed update leaves the installed version, which can still be deleted.

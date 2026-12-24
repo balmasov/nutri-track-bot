@@ -295,7 +295,9 @@
     <string name="fooddb_failed_not_published">The server doesn’t have this database yet.</string>
     <string name="fooddb_failed_damaged">The downloaded file was damaged. Try again.</string>
     <string name="fooddb_failed_newer_app">This database needs a newer version of the app.</string>
-    <string name="fooddb_failed_storage">Couldn’t save the database. Check the free space on this phone.</string>
+    <string name="fooddb_failed_no_space">There isn’t enough free space on this phone. Free some space and try again.</string>
+    <string name="fooddb_failed_storage">Couldn’t write the database file on this phone. Try again.</string>
+    <string name="fooddb_failed_not_saved">Couldn’t add the foods to the app’s database. Nothing was changed. Try again.</string>
     <string name="fooddb_failed_not_verified">This download couldn’t be confirmed as coming from NutriTrack, so it wasn’t used. Try again later.</string>
     <string name="fooddb_action_download">Download</string>
     <string name="fooddb_action_update">Update</string>

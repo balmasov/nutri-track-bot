@@ -51,6 +51,8 @@ import com.nutritrack.app.resources.fooddb_failed_damaged
 import com.nutritrack.app.resources.fooddb_failed_newer_app
 import com.nutritrack.app.resources.fooddb_failed_not_published
 import com.nutritrack.app.resources.fooddb_failed_not_verified
+import com.nutritrack.app.resources.fooddb_failed_no_space
+import com.nutritrack.app.resources.fooddb_failed_not_saved
 import com.nutritrack.app.resources.fooddb_failed_storage
 import com.nutritrack.app.resources.fooddb_failed_unreachable
 import com.nutritrack.app.resources.fooddb_foods
@@ -470,7 +472,9 @@ internal fun statusText(status: PackStatus): String {
                 PackFailure.NOT_PUBLISHED -> Res.string.fooddb_failed_not_published
                 PackFailure.DAMAGED -> Res.string.fooddb_failed_damaged
                 PackFailure.NEEDS_NEWER_APP -> Res.string.fooddb_failed_newer_app
+                PackFailure.NO_SPACE -> Res.string.fooddb_failed_no_space
                 PackFailure.STORAGE -> Res.string.fooddb_failed_storage
+                PackFailure.NOT_SAVED -> Res.string.fooddb_failed_not_saved
                 PackFailure.NOT_VERIFIED -> Res.string.fooddb_failed_not_verified
             },
         )

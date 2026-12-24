@@ -26,4 +26,24 @@ class CrashReportTextTest {
         assertEquals(CrashReportText.MAX_CHARS + "\n[cut]".length, text.length)
         assertTrue(text.endsWith("[cut]"))
     }
+
+    @Test
+    fun theNotesTheAppMadeComeAfterTheTraceTheNewestOnly() {
+        val error = IllegalStateException("broken")
+        val plain = CrashReportText.of(error, "main", at, "0.1", "test")
+        assertEquals(plain, CrashReportText.of(error, "main", at, "0.1", "test", notes = " \n"))
+
+        val few = CrashReportText.of(error, "main", at, "0.1", "test", notes = "first note\nsecond note\n")
+        assertEquals(plain.trimEnd() + "\n\n" + CrashReportText.NOTES_TITLE + "\nfirst note\nsecond note", few)
+
+        // Many notes: the newest ones are kept, whole lines only, and a huge trace does not push them out.
+        val many = (1..2000).joinToString("\n") { "note number $it" }
+        val text = CrashReportText.of(IllegalStateException("x".repeat(100_000)), "main", at, "0.1", "test", notes = many)
+        val kept = text.substringAfter(CrashReportText.NOTES_TITLE + "\n").lines()
+        assertEquals("note number 2000", kept.last())
+        assertTrue(kept.all { Regex("note number \\d+").matches(it) }, kept.first())
+        assertTrue(kept.size in 300..2000, kept.size.toString())
+        assertTrue(kept.joinToString("\n").length <= CrashReportText.MAX_NOTES_CHARS)
+        assertTrue("[cut]\n\n" + CrashReportText.NOTES_TITLE in text)
+    }
 }

@@ -24,6 +24,10 @@ class ServerDataException(message: String, cause: Throwable? = null) : Exception
  *
  * - Server ids are used as they are; they are below [UserProductService.USER_ID_BASE], where the user's own
  *   products start.
+ * - A food the phone has under another id than the server names it by (the same `source` and `source_ref`, taken
+ *   earlier from a database that numbered it differently) moves to the server's id, with everything that points
+ *   at it ([FoodIdMover]); nothing is asked and nothing is shown. When that id is another food's here, nothing
+ *   moves: the answer is not stored, and a line goes to [Diagnostics].
  * - A food row is updated in place or inserted, never replaced, so nothing that refers to it is touched.
  * - Child rows have no stable ids: the food's child rows are deleted and written again.
  * - `energy_dense` is computed here with the app's threshold; the server's flag uses the server's own.
@@ -31,8 +35,15 @@ class ServerDataException(message: String, cause: Throwable? = null) : Exception
  * - Every failure to store is a [ServerDataException] and leaves the tables as they were: an answer the phone
  *   cannot keep is "not loaded" for the screens, never a crash.
  */
-class ServerFoodStore(private val db: NutriDatabase, private val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL) {
+class ServerFoodStore(
+    private val db: NutriDatabase,
+    private val energyDenseKcal: Double = EnergyDensity.DEFAULT_KCAL,
+    private val diagnostics: Diagnostics = Diagnostics.None,
+) {
     private val q get() = db.foodQueries
+
+    /** Ids a note was written about since the app started: one line per food, however often it is asked for. */
+    private val noted = HashSet<Long>()
 
     /** What the phone has of a reference food. */
     enum class Local {
@@ -145,7 +156,8 @@ class ServerFoodStore(private val db: NutriDatabase, private val energyDenseKcal
     }
 
     /**
-     * Updates the local row with this id, or inserts the food. `superseded_by` is not written here.
+     * Updates the local row with this id, or inserts the food; a food that is here under another id moves to this
+     * one first. `superseded_by` is not written here. Call inside a transaction.
      *
      * @return true when the food was not on the phone before
      */
@@ -153,13 +165,21 @@ class ServerFoodStore(private val db: NutriDatabase, private val energyDenseKcal
         check(food)
         val existing = q.foodIdentity(food.id).executeAsOneOrNull()
         if (existing == null) {
-            q.foodIdBySourceRef(food.source, food.source_ref).executeAsOneOrNull()?.let {
-                throw ServerDataException("${food.source} ${food.source_ref} is food $it here, the server says ${food.id}")
+            val elsewhere = q.foodIdBySourceRef(food.source, food.source_ref).executeAsOneOrNull()
+            if (elsewhere == null) {
+                q.insertFood(row(food, energyDenseKcal))
+                return true
             }
-            q.insertFood(row(food, energyDenseKcal))
-            return true
+            FoodIdMover(db).move(elsewhere, food.id)
+            update(q, food, energyDenseKcal)
+            return false
         }
         if (existing.source != food.source || existing.source_ref != food.source_ref) {
+            if (noted.add(food.id)) {
+                diagnostics.note("A server answer names food ${food.id}, which is another food on this phone " +
+                    "(${existing.source} ${existing.source_ref} here, ${food.source} ${food.source_ref} there). " +
+                    "Both stay as they are; the answer was not stored.")
+            }
             throw ServerDataException("Food ${food.id} is ${existing.source} ${existing.source_ref} here, " +
                 "the server says ${food.source} ${food.source_ref}")
         }
