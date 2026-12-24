@@ -265,6 +265,15 @@ DELETE FROM p2_processed;
 wipeP2_failing:
 DELETE FROM p2_failing;
 
+wipeP2_edit_sent:
+DELETE FROM p2_edit_sent;
+
+wipeP2_edit_group:
+DELETE FROM p2_edit_group;
+
+wipeP2_edit_applied:
+DELETE FROM p2_edit_applied;
+
 wipeP2_plans_answer:
 DELETE FROM p2_plans_answer;
 

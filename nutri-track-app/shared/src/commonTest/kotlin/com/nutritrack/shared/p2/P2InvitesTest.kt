@@ -169,7 +169,7 @@ class P2InvitesTest {
         val anna = coach.p2.sync.contacts().single().deviceId
         val q = coach.database.p2Queries
         q.upsertStudentDay(anna, "student", "2026-12-15", 1500.0, 90.0, 50.0, 160.0, 0, 3, 1, 0, 0)
-        q.insertStudentItem(anna, "student", "2026-12-15", 0, "breakfast", "Oatmeal", 60.0, 228.0, 8.0, 4.0, 40.0, 0)
+        q.insertStudentItem(anna, "student", "2026-12-15", 0, "breakfast", "Oatmeal", 60.0, 228.0, 8.0, 4.0, 40.0, 0, null)
 
         clock.advance(1.days)
         student.p2.sharing.changeAccess(AccessLevel.TOTALS, recipes = false)

@@ -56,6 +56,8 @@ internal data class P2ContactRow(
     /** Since format 5 (S5-03): what the coach of the connection shares of its own diary. */
     val coach_level: String = "plans_only",
     val coach_level_sent: Long = 0,
+    /** Since format 6 (S5-03 part 4): "Can edit my diary", as the student gave it. */
+    val can_edit: Long = 0,
 )
 
 @Serializable
@@ -162,7 +164,7 @@ internal object P2Backup {
             contacts = q.allP2Contacts().executeAsList().map {
                 P2ContactRow(it.device_id, it.role, it.name, B64.encode(it.sign_key), B64.encode(it.box_key), it.level, it.recipes,
                     it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id,
-                    it.coach_level, it.coach_level_sent)
+                    it.coach_level, it.coach_level_sent, it.can_edit)
             },
             invites = q.allP2Invites().executeAsList().map {
                 P2InviteRow(it.invite_id, "", it.created_at, it.expires_at, it.state, it.state_at, it.student_id, it.replaces, it.uploaded)
@@ -197,7 +199,7 @@ internal object P2Backup {
         d.contacts.forEach {
             q.restoreP2Contact(P2_contact(it.device_id, it.role, it.name, B64.decode(it.sign_key), B64.decode(it.box_key), it.level,
                 it.recipes, it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id,
-                it.coach_level, it.coach_level_sent))
+                it.coach_level, it.coach_level_sent, if (it.can_edit == 1L && it.level == "full") 1L else 0L))
         }
         // Without its token an open invite cannot check an accept: it comes back expired, and P2Invites.cancelRestored
         // cancels it on the server at the next poll (pending with an empty token marks it).
@@ -252,6 +254,9 @@ internal object P2Backup {
         q.wipeP2_outbox()
         q.wipeP2_processed()
         q.wipeP2_failing()
+        q.wipeP2_edit_sent()
+        q.wipeP2_edit_group()
+        q.wipeP2_edit_applied()
         q.wipeP2_plans_answer()
         q.wipeP2_invite()
         q.wipeP2_contact()

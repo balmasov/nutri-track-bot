@@ -30,6 +30,9 @@ CREATE TABLE p2_identity (
 -- coach_level: what the coach of this connection shares of the coach's own diary with the student (S5-03); off is
 -- 'plans_only'. On the coach's phone it is the coach's choice, on the student's phone what the coach said.
 -- coach_level_sent: the student's phone: the `sent` time of the last such message applied.
+-- can_edit: "Can edit my diary" (S5-03 part 4), which only the student gives. On the student's phone (the coach's
+-- row) it is the permission; on the coach's phone (the student's row) what the student said. It counts only with
+-- level 'full' while the connection is active.
 CREATE TABLE p2_contact (
     device_id        TEXT    NOT NULL,
     role             TEXT    NOT NULL CHECK (role IN ('student', 'coach')),
@@ -47,6 +50,7 @@ CREATE TABLE p2_contact (
     invite_id        TEXT,
     coach_level      TEXT    NOT NULL DEFAULT 'plans_only' CHECK (coach_level IN ('plans_only', 'totals', 'full')),
     coach_level_sent INTEGER NOT NULL DEFAULT 0,
+    can_edit         INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (device_id, role)
 );
 
@@ -137,9 +141,86 @@ CREATE TABLE p2_student_item (
     fat        REAL,
     carbs      REAL,
     logged_at  INTEGER,
+    -- The entry's name in the student's diary (S5-03 part 4); only a coach who may edit gets it.
+    entry_uid  TEXT,
     PRIMARY KEY (device_id, role, local_date, seq),
     FOREIGN KEY (device_id, role, local_date) REFERENCES p2_student_day (device_id, role, local_date) ON DELETE CASCADE
 );
+
+-- The coach's phone (S5-03 part 4): what the coach changed in a student's diary (`diary_edit`) and what became of
+-- it. One row for each operation. state: staged (made here, not handed to the outbox yet: the Undo on the coach's
+-- phone still takes it back) · sending (on its way; the student's phone has not answered) · applied (it answered;
+-- the row goes when the student's day arrives again) · skipped (not applied; reason says why). part and idx: where
+-- the operation went in the batch's envelopes, to match the answer. op: the operation as it is sent (JSON).
+-- meal … carbs: the entry as the coach expects it afterwards, shown on the student's day until that day arrives.
+-- group_id: the same for every student of one "copy to students".
+CREATE TABLE p2_edit_sent (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id TEXT    NOT NULL,
+    role       TEXT    NOT NULL DEFAULT 'student' CHECK (role = 'student'),
+    batch_id   TEXT    NOT NULL,
+    seq        INTEGER NOT NULL,
+    part       INTEGER NOT NULL DEFAULT 0,
+    idx        INTEGER NOT NULL DEFAULT 0,
+    kind       TEXT    NOT NULL CHECK (kind IN ('add', 'change', 'delete')),
+    entry_uid  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    op         TEXT    NOT NULL,
+    meal       TEXT,
+    name       TEXT,
+    grams      REAL,
+    kcal       REAL,
+    protein    REAL,
+    fat        REAL,
+    carbs      REAL,
+    state      TEXT    NOT NULL DEFAULT 'staged' CHECK (state IN ('staged', 'sending', 'applied', 'skipped')),
+    reason     TEXT,
+    created_at INTEGER NOT NULL,
+    state_at   INTEGER NOT NULL,
+    group_id   TEXT,
+    FOREIGN KEY (student_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_p2_edit_sent_day ON p2_edit_sent (student_id, local_date);
+CREATE INDEX idx_p2_edit_sent_batch ON p2_edit_sent (batch_id);
+
+-- The coach's phone: one row for each student of a copy or a template sent to students, for "Copied to 3 students ·
+-- 1 waiting for Anna's phone". ops: how many operations went; answered and skipped: how many of them the student's
+-- phone answered, and how many of those it did not apply. name: the student's name when it was sent.
+CREATE TABLE p2_edit_group (
+    group_id     TEXT    NOT NULL,
+    student_id   TEXT    NOT NULL,
+    batch_id     TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    ops          INTEGER NOT NULL,
+    answered     INTEGER NOT NULL DEFAULT 0,
+    skipped      INTEGER NOT NULL DEFAULT 0,
+    days         INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL,
+    released_at  INTEGER,
+    dismissed_at INTEGER,
+    PRIMARY KEY (group_id, student_id)
+);
+
+-- The student's phone (S5-03 part 4): what a coach's `diary_edit` did to the diary, one row for each operation that
+-- was applied: for "Maria changed 3 entries" on the day and for "Undo Maria's changes". before: the entry as it was
+-- (JSON), for a change or a delete. undone_at: the student took the batch back; seen_at: the student closed the
+-- banner. Not in the backup and not sent to the user's other phones.
+CREATE TABLE p2_edit_applied (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    coach_id   TEXT    NOT NULL,
+    batch_id   TEXT    NOT NULL,
+    kind       TEXT    NOT NULL CHECK (kind IN ('add', 'change', 'delete')),
+    entry_uid  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    before     TEXT,
+    applied_at INTEGER NOT NULL,
+    undone_at  INTEGER,
+    seen_at    INTEGER
+);
+
+CREATE INDEX idx_p2_edit_applied_day ON p2_edit_applied (local_date);
+CREATE INDEX idx_p2_edit_applied_batch ON p2_edit_applied (coach_id, batch_id);
 
 -- What this phone last sent a contact for each day of its own diary: a digest of the day as sent. A day goes again
 -- when its digest changes; no rows for the contact means the next sync is a complete one. role is the contact's:
@@ -291,6 +372,9 @@ UPDATE p2_contact SET state = 'gone', state_at = ? WHERE device_id = ?;
 
 setCoachLevel:
 UPDATE p2_contact SET coach_level = ?, coach_level_sent = ? WHERE device_id = ? AND role = ?;
+
+setCanEdit:
+UPDATE p2_contact SET can_edit = ? WHERE device_id = ? AND role = ?;
 
 setContactName:
 UPDATE p2_contact SET name = ? WHERE device_id = ?;
@@ -444,8 +528,9 @@ studentItems:
 SELECT * FROM p2_student_item WHERE device_id = ? AND role = ? AND local_date = ? ORDER BY seq;
 
 insertStudentItem:
-INSERT INTO p2_student_item (device_id, role, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO p2_student_item (device_id, role, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at,
+    entry_uid)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteStudentItemsOfDay:
 DELETE FROM p2_student_item WHERE device_id = ? AND role = ? AND local_date = ?;
@@ -461,6 +546,13 @@ UPDATE p2_student_day SET has_items = 0 WHERE device_id = ? AND role = ?;
 
 deleteStudentDay:
 DELETE FROM p2_student_day WHERE device_id = ? AND role = ? AND local_date = ?;
+
+-- The days ahead a student sent while its coach could edit them (S5-03 part 4); they go when that ends.
+deleteStudentItemsAfter:
+DELETE FROM p2_student_item WHERE device_id = ? AND role = ? AND local_date > ?;
+
+deleteStudentDaysAfter:
+DELETE FROM p2_student_day WHERE device_id = ? AND role = ? AND local_date > ?;
 
 lastStudentUpdate:
 SELECT max(received_at) AS last_update FROM p2_student_day WHERE device_id = ? AND role = ?;
@@ -487,8 +579,126 @@ WHERE NOT EXISTS (SELECT 1 FROM p2_contact c WHERE c.device_id = p2_day_sent.dev
 clearAllDaysSent:
 DELETE FROM p2_day_sent;
 
+-- Up to a date: a coach who may edit also holds the student's days ahead, which are not "the last day logged".
 lastStudentDayWithEntries:
-SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND role = ? AND entries > 0;
+SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND role = ? AND entries > 0 AND local_date <= ?;
+
+-- the coach's changes to a student's diary (S5-03 part 4) -----------------------------------------------------
+
+insertEditSent:
+INSERT INTO p2_edit_sent (student_id, batch_id, seq, kind, entry_uid, local_date, op, meal, name, grams, kcal, protein,
+    fat, carbs, state, created_at, state_at, group_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'staged', ?, ?, ?);
+
+editsSentOfDay:
+SELECT * FROM p2_edit_sent WHERE student_id = ? AND local_date = ? ORDER BY id;
+
+editsSentOfBatch:
+SELECT * FROM p2_edit_sent WHERE batch_id = ? ORDER BY seq, id;
+
+editsSentOf:
+SELECT * FROM p2_edit_sent WHERE student_id = ? ORDER BY id;
+
+-- Days with something of the coach's that the student's day does not show yet, or that was not applied.
+editDaysOf:
+SELECT local_date, count(*) AS ops FROM p2_edit_sent WHERE student_id = ? GROUP BY local_date;
+
+stagedBatchesBefore:
+SELECT DISTINCT batch_id FROM p2_edit_sent WHERE state = 'staged' AND created_at <= ?;
+
+setEditSentPlace:
+UPDATE p2_edit_sent SET state = 'sending', part = ?, idx = ?, state_at = ? WHERE id = ?;
+
+setEditSentResult:
+UPDATE p2_edit_sent SET state = ?, reason = ?, state_at = ?
+WHERE student_id = ? AND batch_id = ? AND part = ? AND idx = ? AND state = 'sending';
+
+deleteEditsSentOfBatch:
+DELETE FROM p2_edit_sent WHERE batch_id = ? AND state = 'staged';
+
+deleteEditSent:
+DELETE FROM p2_edit_sent WHERE id = ?;
+
+-- The student's day arrived: it shows what was applied.
+deleteEditsAppliedOfDay:
+DELETE FROM p2_edit_sent WHERE student_id = ? AND local_date = ? AND state = 'applied';
+
+deleteEditsApplied:
+DELETE FROM p2_edit_sent WHERE student_id = ? AND state = 'applied';
+
+deleteEditsSkippedOfDay:
+DELETE FROM p2_edit_sent WHERE student_id = ? AND local_date = ? AND state = 'skipped';
+
+-- The answer came after the day it is about: that day, sent after the answer, shows the change already.
+deleteEditsAppliedShown:
+DELETE FROM p2_edit_sent
+WHERE student_id = :student AND batch_id = :batch AND state = 'applied'
+  AND EXISTS (
+      SELECT 1 FROM p2_student_day d
+      WHERE d.device_id = p2_edit_sent.student_id AND d.role = 'student' AND d.local_date = p2_edit_sent.local_date
+        AND d.sent_at >= :sent
+  );
+
+pruneEditsSent:
+DELETE FROM p2_edit_sent
+WHERE (state = 'skipped' AND state_at < :skippedBefore)
+   OR (state = 'applied' AND state_at < :appliedBefore)
+   OR (state <> 'staged' AND state_at < :anyBefore);
+
+clearEditsSent:
+DELETE FROM p2_edit_sent;
+
+insertEditGroup:
+INSERT OR REPLACE INTO p2_edit_group (group_id, student_id, batch_id, name, ops, days, created_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+editGroups:
+SELECT * FROM p2_edit_group WHERE dismissed_at IS NULL AND released_at IS NOT NULL ORDER BY created_at DESC, name COLLATE NOCASE;
+
+editGroupOfBatch:
+SELECT * FROM p2_edit_group WHERE batch_id = ?;
+
+releaseEditGroup:
+UPDATE p2_edit_group SET released_at = ? WHERE batch_id = ?;
+
+addEditGroupAnswer:
+UPDATE p2_edit_group SET answered = answered + ?, skipped = skipped + ? WHERE student_id = ? AND batch_id = ?;
+
+dismissEditGroup:
+UPDATE p2_edit_group SET dismissed_at = ? WHERE group_id = ?;
+
+deleteEditGroupOfBatch:
+DELETE FROM p2_edit_group WHERE batch_id = ?;
+
+pruneEditGroups:
+DELETE FROM p2_edit_group WHERE created_at < ?;
+
+clearEditGroups:
+DELETE FROM p2_edit_group;
+
+-- a coach's changes to this diary (the student's phone) ---------------------------------------------------------
+
+insertEditApplied:
+INSERT INTO p2_edit_applied (coach_id, batch_id, kind, entry_uid, local_date, before, applied_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- What is on a day's banner: applied, not taken back, not closed.
+editsAppliedOfDay:
+SELECT * FROM p2_edit_applied WHERE local_date = ? AND undone_at IS NULL AND seen_at IS NULL ORDER BY id;
+
+-- Everything of one batch that can still be taken back, newest first.
+editsAppliedOfBatch:
+SELECT * FROM p2_edit_applied WHERE coach_id = ? AND batch_id = ? AND undone_at IS NULL ORDER BY id DESC;
+
+setEditsUndone:
+UPDATE p2_edit_applied SET undone_at = ? WHERE coach_id = ? AND batch_id = ? AND undone_at IS NULL;
+
+setEditsSeen:
+UPDATE p2_edit_applied SET seen_at = ? WHERE coach_id = ? AND batch_id = ? AND seen_at IS NULL;
+
+pruneEditsApplied:
+DELETE FROM p2_edit_applied WHERE applied_at < ?;
+
+clearEditsApplied:
+DELETE FROM p2_edit_applied;
 
 -- plans ------------------------------------------------------------------------------------------------------
 

@@ -31,9 +31,10 @@ class P2Service(
     val identity = P2Identity(db, vault, clock)
     val sync = P2Sync(db, identity, http?.let(::RelayApi), clock)
     val invites = P2Invites(db, identity, sync, clock)
-    val sharing = P2Sharing(db, sync, clock)
+    val sharing = P2Sharing(db, sync, clock, diary::today)
     val days = P2Days(db, sync, diary, clock)
     val copies = P2Copy(days, diary)
+    val edits = P2Edits(db, sync, days, diary, clock)
     val plans = P2Plans(db, sync, diary, clock)
     val devices = P2Devices(db, identity, sync, clock)
     val hasServer: Boolean = http != null
@@ -42,6 +43,7 @@ class P2Service(
         sync.register(MessageType.INVITE_ACCEPT) { invites.onAccept(it) }
         sharing.register()
         days.register()
+        edits.register()
         plans.register()
         sync.devices = devices
         devices.register()
@@ -53,6 +55,7 @@ class P2Service(
         sync.beforeFlush = {
             invites.cancelRestored()
             plans.answerWaitingRequests()
+            edits.releaseForgotten()
             days.queueChanged()
             devices.queueChanged()
         }
@@ -123,6 +126,9 @@ class P2Service(
             sync.contacts().forEach { q.deleteOutboxFor(it.deviceId) }
             q.deleteAllInvites()
             q.deleteAllContacts()
+            q.clearEditsSent()
+            q.clearEditGroups()
+            q.clearEditsApplied()
             q.clearAllDaysSent()
             identity.keepForSync()
         }
@@ -350,6 +356,9 @@ class P2Service(
             q.clearProcessed()
             q.deleteAllInvites()
             q.deleteAllContacts()
+            q.clearEditsSent()
+            q.clearEditGroups()
+            q.clearEditsApplied()
             q.clearAllDaysSent()
         }
         devices.forgetAll()
