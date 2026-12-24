@@ -206,10 +206,12 @@ App stage 2 (S2-01) keeps the data current without a manual step and hands it to
   inside the merge. Without it the statistics know of no food of the new source while 430 000 Branded foods have
   just been written, and the planner expects one row. For the joins of the staged Branded rows with `food` it then
   prices a hash join and a nested loop the same (measured on PostgreSQL 16: 11 162 and 11 166) and takes the
-  nested loop, which reads all 440 000 staged rows once for each of the 430 000 foods. Whether that happened used
-  to depend on autovacuum: when it had analyzed the staging table before these statements were planned, the hash
-  join won. The build on GitHub for pull request #77 stopped making progress in exactly this step and was
-  cancelled after five hours; the same import took 90 seconds on a computer where autovacuum came in time.
+  nested loop, which reads all 440 000 staged rows once for each of the 430 000 foods. With statistics on the
+  staging table alone it already takes the hash join, so whether an import crawled depended on the moment
+  autovacuum happened to analyze that table. The build on GitHub for pull request #77 made no progress after
+  "BRANDED: staged" and was cancelled after five hours; the same import took 90 seconds on a computer where
+  autovacuum analyzed the staging table twice during the run. The plan of the run on GitHub itself was not
+  recorded: that it was this one is concluded from the two facts above.
 
 ## Caveats
 
