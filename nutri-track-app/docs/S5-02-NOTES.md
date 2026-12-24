@@ -12,13 +12,19 @@ S5-02 on its own.
   ingredient picker offer the databases, and after "Not now" the lookup goes to Open Food Facts with one line that
   says so. Offline-only mode sends nothing anywhere.
 - **Tests:** the app's CI steps locally 1036 tests, the server's `mvn clean verify` 433 + 138 tests, 0 failed and
-  0 skipped in both.
-- **Checked by hand:** on the emulator only, in Russian and English, at 100 % and 200 % font. The list is under
-  "Checked by hand".
+  0 skipped in both, before the pause. For what was added after it (the food numbering below) see that section:
+  Docker no longer started, so the server's integration tests ran only in CI.
+- **Checked by hand:** on the emulator in Russian and English, at 100 % and 200 % font, and late in the night on
+  the phone. The lists are under "Checked by hand".
+- **Found on the phone, and the most important thing to read here: food ids.** The basic pack did not install on
+  your phone. The cause was not the phone: a food's id depended on the database it came from, and the app's three
+  sources of foods (the pack inside the app, the server, the packs built on GitHub) each had their own numbers.
+  Fixed on the server (#77) and in the pack inside the app (#78). What is left for you to decide is in "Found on
+  the phone: one numbering for foods".
 - **Not done:**
-  - **The phone:** it was not visible over USB at any time. What to check is under "What only you can do".
   - **A download from the real github.com:** there is no release until #77 is merged, the secret is set and the
     workflow has run. Checked against a stand-in on this computer, with packs signed with the real key.
+  - **A real barcode scan** with the server unreachable: the camera needs you.
 - **Needs you:** the signing secret, the merges into `master`, the first run of the workflow, the Data safety
   answer. Details under "What only you can do".
 
@@ -27,7 +33,8 @@ S5-02 on its own.
 - 2026-12-23 12:55. Free space on C: **562.0 GB**.
 - Base: `mobile-app` at `49af7ff`. Server work on top of #74 (`docs/server-runbook`, `32ebcbf`), because #66 changed
   the refresh code this work touches.
-- Phone: not visible over USB at the start (`adb devices` empty). Checked again before every phone step.
+- Phone: not visible over USB at the start (`adb devices` empty). Checked again before every phone step; it
+  showed up at 23:20, after all four parts were written.
 
 ## Pull requests
 
@@ -36,7 +43,7 @@ go into `master`; 6 contains 1.
 
 | # | What | Into | Link |
 |---|------|------|------|
-| 1 | Server: signed pack lists, the weekly GitHub workflow, the release script | `master` (on top of #74) | https://github.com/balmasov/nutri-track-bot/pull/77 |
+| 1 | Server: signed pack lists, the weekly GitHub workflow, the release script; since 24 December also the food numbering and the import fix | `master` (on top of #74) | https://github.com/balmasov/nutri-track-bot/pull/77 |
 | 2 | App, part 1: the basic pack inside the app | `mobile-app` | https://github.com/balmasov/nutri-track-bot/pull/78 |
 | 3 | App, part 2: signature check and the second download place | `mobile-app` (on #78) | https://github.com/balmasov/nutri-track-bot/pull/79 |
 | 4 | App, part 3: the offer to download databases | `mobile-app` (on #79) | https://github.com/balmasov/nutri-track-bot/pull/80 |
@@ -53,8 +60,9 @@ go into `master`; 6 contains 1.
   2.2 MB. **Decided: bundle it as it is,** because the brand list is part of how search ranks results and a pack
   without it would behave differently from the one the server publishes. Confirm or change (the other way is a
   smaller pack without the brand list, built only for bundling).
-- **Decided: the file inside the app is the one my local server built tonight** (version `2026-12-23.1`, from the
-  USDA releases of 2018-04, 2024-10-31 and 2026-10-29), because no server has published a pack yet. When the first
+- **Decided: the file inside the app is the one my local server built tonight** (version `2026-12-24.1`, from the
+  USDA releases of 2018-04, 2024-10-31 and 2026-10-29, with the food numbering of #77; the first file, `2026-12-23.1`,
+  had one database's own numbers and was replaced), because no server has published a pack yet. When the first
   real release exists, its basic pack will have a later version and the same content, so every phone will be offered
   one 2.2 MB "Update" that changes nothing. To avoid it, run `tools/update_bundled_pack.py` with the published
   manifest before the store release.
@@ -266,9 +274,90 @@ The app's side of part 2:
 - **Found on the way, not changed:** at 200 % font the title of the Privacy screen in Russian breaks inside the
   word («Конфиденциальнос-ть»). It did before this stage.
 
+## Found on the phone: one numbering for foods
+
+**What happened.** After the update your phone showed, in Food databases: "Basic foods … Couldn't save the database.
+Check the free space on this phone." The phone has 4.6 GB free. The real cause: it holds 12 foods it once got from
+your development server, with that server's numbers. Food 5677, for example, is a USDA Branded product there; in the
+pack 5677 was an SR Legacy food. The app refuses a pack whose numbers mean other foods than the ones it has, and
+it is right to: diary entries and recipes point at foods by number.
+
+**Why this was not only about your phone.** A food's id was the row counter of the server's database
+(`BIGSERIAL`). So it depended on when and in what order a database was filled. This stage made three sources of
+foods for one phone: the pack inside the app (built from a database on this computer), the server's answers (its
+own database), and the weekly packs from GitHub (a new empty database every Sunday). No two of them agreed. A phone
+with the pack from inside the app would have refused the first pack from GitHub and the first answer of a real
+server. And one week's GitHub packs would have stopped fitting the week before as soon as USDA added a food.
+
+- **Decided: a USDA food's id is 10 000 000 000 + its FDC id, in every database** (`FoodIdRange.FDC_ID_BASE`, server
+  PR #77), because the FDC id is USDA's own number for the food: it is the same everywhere and unique across
+  Foundation, SR Legacy, FNDDS and Branded. The base keeps these ids away from the numbers a database's counter
+  gives (446 509 at most today; the bot's users' own products still get those) and below 1 000 000 000 000, where
+  the app numbers the user's own products. The highest FDC id today is about 2.8 million. **Confirm or change
+  before the first release: once a pack is on a phone, the base cannot change.**
+- **Decided: a food that is already in a database keeps the id it has,** because diaries of the bot's users point
+  at it. So **a database filled before 24 December keeps its own numbers**, your development database included,
+  and its answers and packs do not fit the packs from GitHub. A database that starts empty gets the common numbers
+  by itself. **Decided: no renumbering migration tonight,** because it would rewrite every table that points at a
+  food, in a database whose content I do not know. Confirm or change (say if you want that migration; with no
+  production server yet, starting the VPS from an empty database needs none).
+- **Decided: the pack inside the app was rebuilt with the common numbers** (version `2026-12-24.1`: the same 13 653
+  foods with the same values; PR #78, merged forward through the stack with merge commits). When the first real
+  release exists, `tools/update_bundled_pack.py` replaces it as before.
+- **Decided: the app does not renumber foods it already has.** That is what your phone would need: its 12 foods
+  with old numbers keep Basic foods from installing, with either pack. The app could "adopt" the new id when the
+  same food (same source and FDC id) is on the phone under another one, and re-point diary entries, recipes and
+  templates. I did not build it: it rewrites references in a real diary, and no released phone can have old
+  numbers. **Your phone stays without Basic foods until you decide:** ask for that step, or accept it for this one
+  test phone. Confirm or change.
+- **Decided: the text stays "Couldn't save the database. Check the free space on this phone."** for this case too.
+  It is wrong here, and it pointed the search for the cause the wrong way at first. Stage 2 put "no space" and "does not fit the foods here" under one
+  failure (`PackFailure.STORAGE`). A separate failure with its own sentence and without "Try again" is a small
+  change; I left it because it adds a text to translate and check, and with one numbering a released phone cannot
+  get there. Confirm or change.
+
+**The pack build on GitHub that never finished.** The run "Build the packs" of #77 (label `build-packs`) logged
+"BRANDED: staged 443279 foods" and then nothing for five hours, until it was cancelled. The same import takes 90
+seconds on this computer. In an empty database the planner has no statistics for the 430 000 Branded foods the
+import has just written and expects one row; for the joins that follow it then picks a plan that reads the whole
+staging table once per food. On this computer autovacuum analyzed the staging table in time, and with those
+statistics the planner picks the right plan (both plans shown with `EXPLAIN` on a copy). The plan of the run on
+GitHub itself is not on record, so the cause is concluded, not seen.
+
+- **Decided: the import runs `ANALYZE` on its staging tables and on `food` inside the merge** (#77, the same
+  commit), so the plan no longer depends on autovacuum's timing. Confirm or change.
+
+**Checked.**
+
+- The changed import, all four USDA files into an empty database: 82 seconds; 446 509 foods, every id = base + FDC
+  id; compared with the database the unchanged code filled: the same foods with the same names, calories and
+  states (0 differ), and the same row counts in the six tables that hang on them.
+- A food put in by hand with an old number (4242) kept it through an import, and got its name, portion and
+  nutrient sources from the import.
+- Server tests: 442 unit tests locally, 0 failed, 0 skipped. Integration tests only in #77's CI (Docker did not
+  start here): 140, 0 failed, with two new ones for the id rule. One existing test compared a food id as a 32-bit
+  number and failed on the first push; it is fixed. I searched the server, its Mini App and the app for other
+  places that take a food id for a 32-bit number and found none; the bot's buttons stay within Telegram's 64 bytes.
+- Emulator, a clean install of the build with the new pack: 13 653 foods, all with the common numbers. Then,
+  against a local server on the database with the common numbers: a search for "sun-maid raisins" showed the
+  server's products ("Онлайн"); one was logged (stored under the server's id); "Packaged products" (51 MB) was
+  downloaded from that server and installed beside it: 446 509 foods, `integrity_check` and `foreign_key_check`
+  clean, the entry still points at its food. This is the step that failed on the phone.
+- Emulator that still had last night's pack with one database's numbers: the new pack is refused with the "free
+  space" text and the old pack stays, as designed. Only tonight's unmerged builds ever had that pack.
+- App tests with the new pack: `BundledPackFileTest` and the pack and contract tests pass; the full local run and
+  the CI of all eight app PRs ran with it.
+- **The run "Build the packs" on GitHub with both changes passed in 16 minutes** (the refresh step 14 minutes; before
+  it did not finish in five hours). It built all three packs from an empty database: 13 653 basic foods, 432 856
+  packaged products, 537 517 Open Food Facts products. I downloaded them and compared: **every one of the 13 653
+  basic foods has the same id as in the pack inside the app, and every one of the 432 856 packaged products the
+  same id as in the pack built on this computer.** That run signs nothing (a pull request has no key) and publishes
+  nothing.
+
 ## Checked by hand
 
-Emulator: Pixel 7, API 35. The phone was not visible over USB (see "What only you can do").
+Emulator: Pixel 7, API 35. The phone (Pixel 10, Android 17) became visible at 23:20; what was checked on it is at the
+end of this section.
 
 **Part 1 (#78).** New install in English: "rice" and "chicken breast" find foods with the network off; Food
 databases shows "Basic foods · 13,653 foods · 2.2 MB · On this phone". Deleting the pack and restarting the app
@@ -354,6 +443,21 @@ emulator, about a dozen requests in all. Barcodes were typed ("123"), not scanne
 Not checked: a download from the real `github.com`. No release exists until #77 is merged and the workflow has
 run once; until then the address answers 404 and the app says "couldn't reach the server".
 
+**On the phone** (the build of the last branch of the night, installed over your `0.1-rehearsal` with
+`adb install -r`, after an in-app backup made with the old build):
+
+- The update kept the diary: every entry as before (compared row by row), schema 14 → 21.
+- Basic foods did **not** install: see "Found on the phone: one numbering for foods". So search on the phone found
+  only the foods it already had.
+- English at 200 % font, server unreachable: a search for "banana" brought the sheet ("Our server can't be reached
+  … “banana” isn't on this phone…", Basic foods 2.2 MB, Packaged products 61 MB, "Wi-Fi only", "Not now",
+  "Download"); after "Not now" the search said "Offline — showing foods on this phone", showed the line "Our server
+  is unavailable, so this lookup went directly to Open Food Facts. They see your IP address and what you looked
+  up." and the group "OPEN FOOD FACTS (DIRECT)". **That one lookup ("banana") really went from your phone to Open
+  Food Facts.** All of it read in full.
+- Not done on the phone: a download of a pack (none fits it, see above), the Privacy switch, offline-only mode, a
+  real scan with the camera. They were checked on the emulator, with typed barcodes.
+
 ## The server build inside the app stack
 
 `mvn verify` run **inside an app branch of this stack** (#79 and everything after it) fails in one test:
@@ -374,6 +478,9 @@ sign. The server code that does is in #77, which goes into `master`.
 
 Most important first. Each one is a "Decided" above; this is the order in which to look at them.
 
+0. **The food numbering** ("Found on the phone: one numbering for foods"): the base 10 000 000 000 + FDC id, to
+   confirm before the first release; what to do with databases that have old numbers; whether the app should adopt
+   new numbers for foods it already has (your phone); the "free space" text.
 1. **The order of release** (part 2). An app with this stage installs packs only from a signed list. So the server
    needs #77 and `APP_PACKS_SIGNING_KEY` before such an app reaches a phone. Is that order fine, or should the app
    accept unsigned lists from our own server for a while?
@@ -411,10 +518,6 @@ Most important first. Each one is a "Decided" above; this is the order in which 
 - **For the release build:** `PACK_MIRROR_URL` (the release folder on github.com) and `PROJECT_URL` (the project's
   page, for the User-Agent). Tell Open Food Facts about the app; they ask apps to.
 - **The Data safety form** in the Play Console (question 2 above).
-- **Everything on the phone.** No part of this stage was checked on the phone: it did not show up over USB at any
-  time tonight (`adb devices` listed only the emulator; I looked before every part). To check there, in Russian and
-  in English at 200 % font:
-  - after the update the diary is as before, and Basic foods is on the phone;
-  - with the server unreachable: a search and a scan bring up the sheet; "Not now" leads to Open Food Facts with the
-    line; the Privacy switch turns that off; offline-only mode sends nothing.
+- **On the phone:** what was checked is under "Checked by hand". Still to do there: a download of a pack once the
+  phone can take one, the Privacy switch, offline-only mode.
 - **The camera.** On the emulator every barcode was typed. A real scan with the server unreachable is still to do.
