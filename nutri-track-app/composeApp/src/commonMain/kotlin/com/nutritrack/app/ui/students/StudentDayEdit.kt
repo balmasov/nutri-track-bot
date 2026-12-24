@@ -52,6 +52,8 @@ import com.nutritrack.app.resources.diary_quick_add_name
 import com.nutritrack.app.resources.entries_count
 import com.nutritrack.app.resources.ic_add
 import com.nutritrack.app.resources.ic_close
+import com.nutritrack.app.resources.entry_delete_named
+import com.nutritrack.app.resources.ic_delete
 import com.nutritrack.app.resources.ic_more_vert
 import com.nutritrack.app.resources.not_applied_add
 import com.nutritrack.app.resources.not_applied_change
@@ -77,11 +79,11 @@ import com.nutritrack.app.resources.student_template_pick
 import com.nutritrack.app.resources.student_templates_none
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.components.NutriListRow
+import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.TopBarAction
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.diary.EntrySheetActions
-import com.nutritrack.app.ui.diary.SwipeToDelete
 import com.nutritrack.app.ui.diary.entryName
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.Formatters
@@ -178,9 +180,9 @@ internal class StudentEditActions(
 
 /**
  * A student's day for a coach who may edit it: the day's totals, what the student's phone did not apply, and the
- * four meals as a day template shows them. A tap opens the edit sheet, a swipe to the left deletes (with Undo),
- * every meal can be added to and cleared. An entry that is still on its way says "Sending…". "Copy to my diary"
- * stays: in each meal's menu, and on a long press of an entry.
+ * four meals as a day template shows them. A tap opens the edit sheet, the bin button of a row deletes (at once,
+ * with Undo), every meal can be added to and cleared. An entry that is still on its way says "Sending…". "Copy to
+ * my diary" stays: in each meal's menu, and on a long press of an entry.
  *
  * @param day null: the day has nothing yet
  */
@@ -370,32 +372,39 @@ private fun StudentMealCard(
         }
         lines.forEach { line ->
             val entry = line.entry
-            // Keyed by the entry's name in the student's diary: the place a row was swiped to belongs to that entry.
-            key(entry.uid.ifEmpty { "row-${entry.id}" }) {
-                // An entry that came without its name cannot be changed until the day arrives again.
-                val editable = entry.uid.isNotEmpty()
-                val index = line.index
-                val name = entryName(entry)
-                val copyLabel = stringResource(Res.string.copy_named, name)
-                SwipeToDelete(enabled = editable, onDelete = { onDelete(entry) }) {
-                    NutriListRow(
-                        headline = name,
-                        supporting = sending.takeIf { line.sending },
-                        value = format.kcalWithUnit(entry.kcal),
-                        valueSupporting = entry.grams?.let { loggedAmount(it, entry.servings, entry.amountUnit, unit) },
-                        onClick = if (editable) ({ onOpen(entry) }) else null,
-                        onLongClick = if (editable && index != null) ({ onCopy(P2Copy.What.Entry(date, index)) }) else null,
-                        onLongClickLabel = copyLabel,
-                        modifier = Modifier.semantics {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction(editLabel) { onOpen(entry); true }.takeIf { editable },
-                                CustomAccessibilityAction(deleteLabel) { onDelete(entry); true }.takeIf { editable },
-                                index?.let { i -> CustomAccessibilityAction(copyLabel) { onCopy(P2Copy.What.Entry(date, i)); true } },
-                            )
-                        },
+            // An entry that came without its name cannot be changed until the day arrives again.
+            val editable = entry.uid.isNotEmpty()
+            val index = line.index
+            val name = entryName(entry)
+            val copyLabel = stringResource(Res.string.copy_named, name)
+            NutriListRow(
+                headline = name,
+                supporting = sending.takeIf { line.sending },
+                value = format.kcalWithUnit(entry.kcal),
+                valueSupporting = entry.grams?.let { loggedAmount(it, entry.servings, entry.amountUnit, unit) },
+                // The bin: one tap deletes, the snackbar has the Undo; nothing is sent until the Undo is gone.
+                trailingAction = if (!editable) {
+                    null
+                } else {
+                    {
+                        RowActionButton(
+                            painterResource(Res.drawable.ic_delete),
+                            stringResource(Res.string.entry_delete_named, name),
+                            onClick = { onDelete(entry) },
+                        )
+                    }
+                },
+                onClick = if (editable) ({ onOpen(entry) }) else null,
+                onLongClick = if (editable && index != null) ({ onCopy(P2Copy.What.Entry(date, index)) }) else null,
+                onLongClickLabel = copyLabel,
+                modifier = Modifier.semantics {
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction(editLabel) { onOpen(entry); true }.takeIf { editable },
+                        CustomAccessibilityAction(deleteLabel) { onDelete(entry); true }.takeIf { editable },
+                        index?.let { i -> CustomAccessibilityAction(copyLabel) { onCopy(P2Copy.What.Entry(date, i)); true } },
                     )
-                }
-            }
+                },
+            )
         }
         if (lines.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         TextButton(onClick = onAddFood, modifier = Modifier.padding(horizontal = 8.dp)) {

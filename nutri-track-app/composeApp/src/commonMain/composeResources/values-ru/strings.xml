@@ -546,6 +546,11 @@
     <string name="snackbar_moved">Перенесено: %1$d · %2$s</string>
     <string name="snackbar_deleted_many">Удалено: %1$d</string>
     <string name="selection_count">Выбрано: %1$d</string>
+    <string name="selection_none">Выберите записи</string>
+    <!-- %1$s: entries_count, «3 записи» -->
+    <string name="selection_delete">Удалить %1$s</string>
+    <string name="entry_delete_named">Удалить: %1$s</string>
+    <string name="move_to">Перенести в…</string>
     <string name="action_select">Выбрать</string>
     <string name="action_deselect">Снять выбор</string>
     <string name="action_copy">Скопировать</string>
@@ -1233,9 +1238,11 @@
     <!-- S5-03 part 2: day templates -->
     <string name="recipes_tab_templates">Шаблоны</string>
     <string name="template_save_day">Сохранить день как шаблон</string>
+    <string name="template_save_selection">Сохранить как шаблон</string>
     <string name="template_description_label">Описание</string>
     <string name="template_description_optional">Необязательно</string>
     <string name="template_save_nothing">В этом дне нет записей, сохранять нечего.</string>
+    <string name="template_save_selection_nothing">Этих записей уже нет, сохранять нечего.</string>
     <string name="snackbar_template_saved">Шаблон сохранён: %1$s</string>
     <string name="snackbar_added">Добавлено: %1$s</string>
     <string name="templates_empty">Шаблон — это целый день еды, который можно снова записать в дневник: на один день или сразу на много. Откройте день в дневнике и выберите в его меню «Сохранить день как шаблон».</string>
@@ -1351,7 +1358,7 @@
     <string name="coach_undo_confirm">Отменить все</string>
     <string name="coach_undone_snack">Отменено: %1$s</string>
     <string name="coach_undone_none">Ничего не отменено: вы уже изменили эти записи сами.</string>
-    <string name="student_edit_hint">%1$s разрешает вам изменять этот дневник. Нажмите на запись, чтобы изменить её; смахните влево, чтобы удалить. %1$s видит каждое изменение и может его отменить.</string>
+    <string name="student_edit_hint">%1$s разрешает вам изменять этот дневник. Нажмите на запись, чтобы изменить её, или на корзину рядом с ней, чтобы удалить. %1$s видит каждое изменение и может его отменить.</string>
     <string name="student_edit_sending">Отправляется…</string>
     <string name="student_edit_refused">Не сохранено: %1$s больше не разрешает изменения.</string>
     <string name="student_not_applied_title">Не применено на телефоне (%1$s)</string>

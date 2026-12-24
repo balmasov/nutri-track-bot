@@ -2,8 +2,10 @@ package com.nutritrack.app.ui.templates
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -32,7 +35,7 @@ import kotlin.time.Instant
 
 /**
  * A day template in the list and in its editor (S5-03 part 2): what is shown, what each control is called for a
- * screen reader, and that a row is edited as a diary row is (tap, swipe to the left, the row's own actions).
+ * screen reader, and that a row is edited as a diary row is (tap, its bin button, the row's own actions; no swipe).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -116,16 +119,22 @@ class TemplateScreensTest {
     }
 
     @Test
-    fun aRowOpensOnATapAndIsDeletedByASwipeOrItsOwnAction() {
+    fun aRowOpensOnATapAndIsDeletedByItsBinButtonOrItsOwnAction() {
         val taps = showEditor(state())
         compose.onNodeWithText("Oatmeal, dry").performClick()
         assertEquals(listOf(1L), taps.opened)
 
+        // As on a day, a row has no swipe of its own: nothing is deleted by one. The bin button of the row deletes,
+        // at one tap.
         compose.onNodeWithText("Rice, cooked").performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f, durationMillis = 300) }
         compose.waitForIdle()
+        assertEquals(emptyList<Long>(), taps.deleted)
+        compose.onNodeWithContentDescription("Delete Rice, cooked")
+            .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
         assertEquals(listOf(2L), taps.deleted)
 
-        // Nobody needs the gesture: the row has "Edit" and "Delete" of its own.
+        // A screen reader has "Edit" and "Delete" on the row itself as well.
         val actions = compose.onNodeWithText("Oatmeal, dry").fetchSemanticsNode().config
             .getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf("Edit", "Delete"), actions.map { it.label })

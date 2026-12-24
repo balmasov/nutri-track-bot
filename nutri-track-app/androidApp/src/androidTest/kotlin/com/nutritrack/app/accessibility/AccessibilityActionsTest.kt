@@ -51,10 +51,13 @@ class AccessibilityActionsTest {
         val row = await("a diary row") { it.hasAll("Edit", "Repeat", "Delete", "Select") }
         val name = row.spoken().substringBefore(",").trim()
         row.act("Select")
-        await("the count") { "Selected: 1" in it.spoken() }
+        await("the count") { "1 selected" in it.spoken() }
         assertEquals("Selected", await("the selected row") { it.labels() == listOf("Deselect") }.stateDescription)
         assertEquals("Not selected", await("another row") { it.labels() == listOf("Select") }.stateDescription)
         await("the selected row") { it.labels() == listOf("Deselect") }.act("Deselect")
+        // Selecting goes on with nothing selected, until it is closed.
+        await("the bar without a count") { "Select entries" in it.spoken() }
+        await("Cancel selection") { it.isClickable && it.spoken() == "Cancel selection" }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
         val before = app.core.diary.day(app.core.diary.today()).size
         await("the row again") { it.hasAll("Edit", "Repeat", "Delete", "Select") && name in it.spoken() }.act("Delete")

@@ -113,6 +113,31 @@ class TemplateServiceTest {
     }
 
     @Test
+    fun savingSomeEntriesOfADayKeepsOnlyThose() {
+        val day = aDay()
+        val chosen = day.filter { it.meal == Meal.LUNCH }
+        assertEquals(2, chosen.size)
+        val saved = assertNotNull(templates.saveEntries(today, chosen.map { it.id }, "Lunch as I like it", null))
+        assertEquals("Lunch as I like it", saved.name)
+        // As a whole day is kept: the weighed state and the values typed by hand included.
+        assertEquals(eaten(chosen), eaten(saved.items))
+        assertEquals(listOf(saved), templates.list())
+        // The diary is as it was.
+        assertEquals(day, diary.day(today))
+
+        // An entry of another day, or one that was deleted meanwhile, is not part of it; with none left, nothing is saved.
+        val other = aDay(LocalDate(2026, 12, 1)).first()
+        val banana = day.first { it.meal == Meal.BREAKFAST }
+        val mixed = assertNotNull(templates.saveEntries(today, listOf(banana.id, other.id), "Mixed", null))
+        assertEquals(eaten(listOf(banana)), eaten(mixed.items))
+        diary.delete(banana.id)
+        assertNull(templates.saveEntries(today, listOf(banana.id, other.id), "Gone", null))
+        assertNull(templates.saveEntries(today, emptyList(), "Nothing", null))
+        assertNull(templates.saveEntries(today, chosen.map { it.id }, "  ", null))
+        assertEquals(2, templates.list().size)
+    }
+
+    @Test
     fun aTemplateIsASnapshotOfTheDay() {
         val saved = template()
         val day = diary.day(today)
@@ -231,7 +256,7 @@ class TemplateServiceTest {
         assertEquals(all, templates.get(saved.id)?.items)
         assertNull(templates.addItem(999, oil.asNew()))
 
-        // Swipe to delete, and Undo.
+        // Delete one (the bin button of its row), and Undo.
         val one = templates.deleteItems(listOf(saved.items[1].id))
         assertEquals(1, one.size)
         assertEquals(4, templates.get(saved.id)?.items?.size)

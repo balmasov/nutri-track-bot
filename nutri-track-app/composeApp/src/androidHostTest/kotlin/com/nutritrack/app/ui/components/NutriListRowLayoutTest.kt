@@ -4,14 +4,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -68,6 +75,46 @@ class NutriListRowLayoutTest {
     }
 
     @Test
+    fun theBinButtonKeeps48DpAndStaysOnTheScreenAt200PercentInRussian() {
+        show(fontScale = 2f) {
+            NutriListRow(
+                headline = RU_NAME,
+                supporting = "изменено",
+                value = "1 250 ккал",
+                valueSupporting = "2 порции (300 г)",
+                trailingAction = { RowActionButton(ColorPainter(Color.Black), "Удалить: $RU_NAME", onClick = {}) },
+                onClick = {},
+            )
+        }
+        assertWrapsBetweenWords(RU_NAME)
+        val bin = compose.onNodeWithContentDescription("Удалить: $RU_NAME").assertHasClickAction()
+            .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+        val bounds = bin.fetchSemanticsNode().touchBoundsInRoot
+        val width = with(compose.density) { 411.dp.toPx() }
+        assertTrue(bounds.left >= 0f && bounds.right <= width, "the bin button is inside the row: $bounds of $width")
+        // The name and the values are all there, beside or under each other, and none under the button.
+        listOf(RU_NAME, "1 250 ккал", "2 порции (300 г)").forEach { text ->
+            val textBounds = compose.onNodeWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(textBounds.right <= bounds.left, "\"$text\" ends before the bin button: $textBounds, $bounds")
+        }
+    }
+
+    @Test
+    fun aRowBeingSelectedKeepsItsNameWholeAt200Percent() {
+        show(fontScale = 2f) {
+            NutriListRow(
+                headline = RU_NAME,
+                value = "1 250 ккал",
+                valueSupporting = "2 порции (300 г)",
+                leading = { Checkbox(checked = true, onCheckedChange = null) },
+                onClick = {},
+            )
+        }
+        assertWrapsBetweenWords(RU_NAME)
+        compose.onNodeWithText("1 250 ккал", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun atNormalSizeTheNameTakesOneLineBesideTheAmount() {
         show(fontScale = 1f) {
             NutriListRow(headline = "Oatmeal, dry", value = "228 kcal", valueSupporting = "60 g", onClick = {})
@@ -103,5 +150,6 @@ class NutriListRowLayoutTest {
 
     private companion object {
         const val NAME = "ADIRONDACK PURE MAPLE SYRUP"
+        const val RU_NAME = "Макаронные изделия отварные с сыром"
     }
 }
