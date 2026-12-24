@@ -40,6 +40,8 @@ import com.nutritrack.app.resources.privacy_diary
 import com.nutritrack.app.resources.privacy_diary_sync
 import com.nutritrack.app.resources.privacy_kind_barcode
 import com.nutritrack.app.resources.privacy_kind_food
+import com.nutritrack.app.resources.privacy_kind_mirror_pack_file
+import com.nutritrack.app.resources.privacy_kind_mirror_pack_list
 import com.nutritrack.app.resources.privacy_kind_pack_file
 import com.nutritrack.app.resources.privacy_kind_pack_list
 import com.nutritrack.app.resources.privacy_kind_search
@@ -53,6 +55,7 @@ import com.nutritrack.app.resources.privacy_now_online
 import com.nutritrack.app.resources.privacy_outcome_answered
 import com.nutritrack.app.resources.privacy_outcome_failed
 import com.nutritrack.app.resources.privacy_outcome_not_found
+import com.nutritrack.app.resources.privacy_pack_mirror
 import com.nutritrack.app.resources.privacy_promises
 import com.nutritrack.app.resources.privacy_request_line
 import com.nutritrack.app.resources.privacy_search_online
@@ -86,6 +89,7 @@ import kotlinx.datetime.toLocalDateTime
  * @param relay         encrypted messages to a coach or students go through our server
  * @param sync          the line of the sync between the user's phones (`privacySyncState`); null hides the row
  * @param phonesLinked  encrypted messages to the user's other phones go through our server
+ * @param packMirror    the build downloads food databases from GitHub when our server cannot be reached
  */
 data class PrivacyState(
     val sendsToServer: Boolean,
@@ -97,6 +101,7 @@ data class PrivacyState(
     val sync: String? = null,
     val phonesLinked: Boolean = false,
     val policyUrl: String? = null,
+    val packMirror: Boolean = false,
 ) {
     companion object {
         fun sendsToServer(mode: FoodMode, hasServer: Boolean): Boolean = hasServer && mode == FoodMode.ONLINE
@@ -151,6 +156,8 @@ fun PrivacyScreen(
                     ),
                 )
             }
+            // The one other host, said where "what leaves this phone" is said; nothing goes there in offline-only mode.
+            if (state.sendsToServer && state.packMirror) item { Paragraph(stringResource(Res.string.privacy_pack_mirror)) }
             item { Paragraph(stringResource(if (state.phonesLinked) Res.string.privacy_diary_sync else Res.string.privacy_diary)) }
             item { Paragraph(stringResource(Res.string.privacy_promises)) }
             if (state.hasServer) {
@@ -256,6 +263,8 @@ private fun RequestRow(request: RequestLog.Request) {
         RequestLog.Kind.PACK_LIST -> stringResource(Res.string.privacy_kind_pack_list)
         RequestLog.Kind.STATUS -> stringResource(Res.string.privacy_kind_status)
         RequestLog.Kind.PACK_FILE -> stringResource(Res.string.privacy_kind_pack_file, request.detail.substringAfterLast('/'))
+        RequestLog.Kind.MIRROR_PACK_LIST -> stringResource(Res.string.privacy_kind_mirror_pack_list)
+        RequestLog.Kind.MIRROR_PACK_FILE -> stringResource(Res.string.privacy_kind_mirror_pack_file, request.detail)
     }
     val outcome = stringResource(
         when (request.outcome) {

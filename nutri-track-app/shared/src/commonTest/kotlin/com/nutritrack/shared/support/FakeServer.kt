@@ -2,8 +2,10 @@ package com.nutritrack.shared.support
 
 import app.cash.sqldelight.db.SqlDriver
 import com.nutritrack.shared.net.ApiFood
+import com.nutritrack.shared.net.PackMirror
 import com.nutritrack.shared.net.ServerAccess
 import com.nutritrack.shared.net.ServerConfig
+import com.nutritrack.shared.packs.PackSigningKeys
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -18,13 +20,47 @@ import kotlinx.serialization.json.Json
 
 /**
  * Our server for tests: a Ktor [MockEngine] that answers the app food API from what the test put into it and
- * remembers every request it saw.
+ * remembers every request it saw. The same engine plays the pack mirror ([mirror]): requests to any other host
+ * than the server's go there, and are not in [seen].
  */
 class FakeServer {
-    /** One request as the server saw it. */
-    data class Seen(val method: String, val path: String, val query: String, val headers: Map<String, String>) {
+    /** One request as a host saw it. */
+    data class Seen(val method: String, val path: String, val query: String, val headers: Map<String, String>, val host: String = "") {
         val target: String get() = if (query.isEmpty()) path else "$path?$query"
     }
+
+    /**
+     * The second place for packs: a host that answers a download with a redirect to a file host, as GitHub does.
+     * Every request to a host that is not our server lands in [seen], whether a host of the mirror or not.
+     */
+    class Mirror {
+        val seen = mutableListOf<Seen>()
+
+        /** `manifest.signed.json`; null: 404. */
+        var manifest: String? = null
+
+        /** Pack files by asset name (`generic-2026-12-13.1.sqlite.gz`). */
+        val files = mutableMapOf<String, ByteArray>()
+
+        /** True: no connection to either host. */
+        var down = false
+
+        /** Not null: the first host answers every request with this status. */
+        var failWith: HttpStatusCode? = null
+
+        /** Not null: where the first host redirects to, in place of the file host. */
+        var redirectTo: String? = null
+
+        /** True: the file host redirects once more. */
+        var redirectTwice = false
+
+        /** Not null: a download sends only this many bytes and then the connection breaks. */
+        var cutDownloadsAfter: Int? = null
+
+        val hosts: List<String> get() = seen.map { it.host }
+    }
+
+    val mirror = Mirror()
 
     val seen = mutableListOf<Seen>()
 
@@ -64,6 +100,7 @@ class FakeServer {
     val onRequest = mutableMapOf<String, suspend () -> Unit>()
 
     val engine = MockEngine { request ->
+        if (request.url.host != SERVER_HOST) return@MockEngine mirrorAnswer(request)
         onRequest[request.url.encodedPath]?.invoke()
         if (answerAfterMs > 0) delay(answerAfterMs)
         answer(request)
@@ -71,22 +108,55 @@ class FakeServer {
 
     val paths: List<String> get() = seen.map { it.path }
 
+    /**
+     * @param withMirror the build knows the pack mirror ([mirror])
+     * @param packKeys   the keys pack lists are checked against; null: the ones built into the app
+     */
     fun access(
         packDirectory: String = "no-packs-in-this-test",
         openPack: (String) -> SqlDriver = { error("This test installs no packs") },
         appKey: String? = null,
         versionCode: Int? = null,
         closeConnections: () -> Unit = {},
-    ) = ServerAccess(ServerConfig(BASE_URL, "0.1-test", appKey, versionCode), engine, packDirectory, openPack, closeConnections)
+        withMirror: Boolean = false,
+        packKeys: List<String>? = null,
+    ) = ServerAccess(
+        ServerConfig(BASE_URL, "0.1-test", appKey, versionCode, if (withMirror) PackMirror(MIRROR_URL, setOf(MIRROR_FILE_HOST)) else null),
+        engine, packDirectory, openPack, closeConnections, packKeys ?: PackSigningKeys.PINNED,
+    )
+
+    private fun seen(request: HttpRequestData) = Seen(
+        request.method.value, request.url.encodedPath, request.url.encodedQuery,
+        request.headers.entries().associate { it.key to it.value.joinToString(",") }, request.url.host,
+    )
+
+    private fun MockRequestHandleScope.mirrorAnswer(request: HttpRequestData): HttpResponseData {
+        mirror.seen.add(seen(request))
+        if (mirror.down) throw IllegalStateException("no network")
+        val path = request.url.encodedPath
+        val file = path.substringAfterLast('/')
+        return when (request.url.host) {
+            MIRROR_HOST -> {
+                mirror.failWith?.let { return json("""{"message":"mirror"}""", it) }
+                if (!path.startsWith("$MIRROR_PATH/")) return notFound()
+                if (file != MIRROR_MANIFEST && file !in mirror.files || file == MIRROR_MANIFEST && mirror.manifest == null) return notFound()
+                // As GitHub: a short-lived address of the file store, with a token nobody else may see.
+                redirect(mirror.redirectTo ?: "https://$MIRROR_FILE_HOST/store/$file?token=$MIRROR_TOKEN")
+            }
+            MIRROR_FILE_HOST -> when {
+                mirror.redirectTwice -> redirect("https://$MIRROR_FILE_HOST/again/$file")
+                file == MIRROR_MANIFEST -> mirror.manifest?.let { json(it) } ?: notFound()
+                else -> mirror.files[file]?.let { file(request, it, mirror.cutDownloadsAfter) } ?: notFound()
+            }
+            else -> throw IllegalStateException("A request to ${request.url.host} left the app")
+        }
+    }
+
+    private fun MockRequestHandleScope.redirect(to: String) = respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, to))
 
     private fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
         val path = request.url.encodedPath
-        seen.add(
-            Seen(
-                request.method.value, path, request.url.encodedQuery,
-                request.headers.entries().associate { it.key to it.value.joinToString(",") },
-            ),
-        )
+        seen.add(seen(request))
         if (down) throw IllegalStateException("no network")
         failWith?.let { return json("""{"error":"server"}""", it) }
         return when {
@@ -104,19 +174,19 @@ class FakeServer {
             }
             path == "$API/status" -> status?.let { json(it) } ?: notFound()
             path == "$API/packs/manifest" -> manifest?.let { json(it) } ?: json("""{"packs":[]}""")
-            else -> files[path]?.let { file(request, it) } ?: notFound()
+            else -> files[path]?.let { file(request, it, cutDownloadsAfter) } ?: notFound()
         }
     }
 
     /** A file with `Range: bytes=N-` support, like the real server and the proxy in front of it. */
-    private fun MockRequestHandleScope.file(request: HttpRequestData, bytes: ByteArray): HttpResponseData {
+    private fun MockRequestHandleScope.file(request: HttpRequestData, bytes: ByteArray, cutAfter: Int?): HttpResponseData {
         val from = request.headers[HttpHeaders.Range]?.takeUnless { ignoreRange }
             ?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull()
         if (from != null && from >= bytes.size) {
             return respond(ByteArray(0), HttpStatusCode.RequestedRangeNotSatisfiable, headersOf(HttpHeaders.ContentRange, "bytes */${bytes.size}"))
         }
         val start = from ?: 0
-        val end = cutDownloadsAfter?.let { minOf(bytes.size, start + it) } ?: bytes.size
+        val end = cutAfter?.let { minOf(bytes.size, start + it) } ?: bytes.size
         val body = bytes.copyOfRange(start, end)
         return if (from == null) {
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/gzip"))
@@ -136,6 +206,14 @@ class FakeServer {
     companion object {
         const val BASE_URL = "https://server.test"
         const val API = "/api/app/v1"
+        private const val SERVER_HOST = "server.test"
+
+        const val MIRROR_HOST = "mirror.test"
+        const val MIRROR_FILE_HOST = "files.mirror.test"
+        const val MIRROR_PATH = "/owner/app/releases/download/packs-latest"
+        const val MIRROR_URL = "https://$MIRROR_HOST$MIRROR_PATH"
+        const val MIRROR_MANIFEST = "manifest.signed.json"
+        const val MIRROR_TOKEN = "secret-of-this-download"
 
         private val json = Json { encodeDefaults = true }
 

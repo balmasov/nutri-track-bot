@@ -14,6 +14,12 @@ val appApiBaseUrl = providers.gradleProperty("APP_API_BASE_URL").orElse(provider
 // Only when the server operator set APP_API_KEY on the server. It is not a secret: it ships inside the app.
 val appApiKey = providers.gradleProperty("APP_API_KEY").orElse(providers.environmentVariable("APP_API_KEY")).orElse("")
 val debugApiBaseUrl = "http://10.0.2.2:8080"
+// The second place the food packs can be downloaded from, used only when our server cannot be reached and only for
+// pack files (shared/net/PackMirror): the folder of the GitHub release that .github/workflows/packs.yml publishes.
+// Every pack from there is checked against the signature of the pack list like one from our server. A fork gives its
+// own folder with -PPACK_MIRROR_URL=<address> (and its own signing keys); empty switches the second place off.
+val packMirrorUrl = providers.gradleProperty("PACK_MIRROR_URL").orElse(providers.environmentVariable("PACK_MIRROR_URL"))
+    .orElse("https://github.com/balmasov/nutri-track-bot/releases/download/packs-latest")
 // Lite mode, the same settings as the bot's (application.yml, .env.example): the energy-dense threshold in kcal per
 // 100 g, and when the one-time offer of lite mode is due. Configuration, not nutrition data; -P<NAME>=<value> or env.
 fun setting(name: String, default: String) =
@@ -57,6 +63,19 @@ fun releaseAddressProblem(address: String): String? {
     }
 }
 
+/**
+ * Why [address] cannot be the pack mirror of a store build; null: it can. A store build downloads packs from our
+ * server or from a release folder on GitHub over HTTPS, and from nowhere else.
+ */
+fun releaseMirrorProblem(address: String): String? {
+    if (address.isEmpty()) return null
+    val uri = runCatching { URI(address) }.getOrNull()
+    val folder = Regex("/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/[A-Za-z0-9._-]+/?")
+    val fits = uri != null && uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
+        uri.query == null && uri.fragment == null && folder.matches(uri.path.orEmpty()) && ".." !in uri.path
+    return if (fits) null else "PACK_MIRROR_URL of a release build is https://github.com/<owner>/<repo>/releases/download/<tag> or empty, not $address"
+}
+
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 // A thin shell: the activity, the manifest and the build's settings. All UI is in :composeApp (commonMain).
@@ -73,6 +92,7 @@ android {
         manifestPlaceholders["appLabel"] = "NutriTrack"
         buildConfigField("String", "APP_API_BASE_URL", quoted(appApiBaseUrl.get().trim()))
         buildConfigField("String", "APP_API_KEY", quoted(appApiKey.get().trim()))
+        buildConfigField("String", "PACK_MIRROR_URL", quoted(packMirrorUrl.get().trim()))
         buildConfigField("double", "LITE_ENERGY_DENSE_KCAL", liteEnergyDenseKcal.toString())
         buildConfigField("int", "LITE_OFFER_MIN_DAYS_OF_USE", liteOfferMinDaysOfUse.toString())
         buildConfigField("int", "LITE_OFFER_WINDOW_DAYS", liteOfferWindowDays.toString())
@@ -134,12 +154,16 @@ android {
 // A release without a server finds no foods on a clean install, and Android refuses plain HTTP in a release
 // build (res/xml/network_security_config.xml), so neither is built by accident.
 tasks.matching { it.name == "generateReleaseBuildConfig" }.configureEach {
-    val problem = releaseAddressProblem(appApiBaseUrl.get().trim())
+    val problem = releaseAddressProblem(appApiBaseUrl.get().trim()) ?: releaseMirrorProblem(packMirrorUrl.get().trim())
     doFirst { check(problem == null) { problem!! } }
 }
 tasks.matching { it.name == "generateRehearsalBuildConfig" }.configureEach {
     val address = appApiBaseUrl.get().trim()
-    doFirst { check(address.startsWith("https://")) { "APP_API_BASE_URL of a rehearsal build must be an https address, not '$address'" } }
+    val mirror = packMirrorUrl.get().trim()
+    doFirst {
+        check(address.startsWith("https://")) { "APP_API_BASE_URL of a rehearsal build must be an https address, not '$address'" }
+        check(mirror.isEmpty() || mirror.startsWith("https://")) { "PACK_MIRROR_URL of a rehearsal build must be an https address or empty, not '$mirror'" }
+    }
 }
 
 // The rule above, tried on addresses it must take and refuse.
@@ -154,7 +178,21 @@ tasks.register("checkReleaseAddressRule") {
         "https://api.nutritrack.test" to false, "https://nas.local" to false,
         "https://api.example.com/api/app/v1" to false, "https://user@api.example.com" to false,
     ).filter { (address, taken) -> (releaseAddressProblem(address) == null) != taken }
-    doLast { check(wrong.isEmpty()) { "Wrong answer for: " + wrong.joinToString { it.first.ifEmpty { "(empty)" } } } }
+    val github = "https://github.com/owner/repo/releases/download"
+    val wrongMirrors = listOf(
+        "" to true, "$github/packs-latest" to true, "$github/packs-latest/" to true, "$github/packs-2026-12-27" to true,
+        "http://github.com/owner/repo/releases/download/packs-latest" to false, "$github/packs-latest/more" to false,
+        "$github/" to false, "https://github.com/owner/repo" to false, "https://github.com" to false,
+        "https://github.com:8443/owner/repo/releases/download/packs-latest" to false,
+        "https://github.com.example.com/owner/repo/releases/download/packs-latest" to false,
+        "https://user@github.com/owner/repo/releases/download/packs-latest" to false,
+        "$github/packs-latest?x=1" to false, "https://github.com/owner/../releases/download/packs-latest" to false,
+        "https://mirror.example.com/owner/repo/releases/download/packs-latest" to false, "http://10.0.2.2:8090/packs-latest" to false,
+    ).filter { (address, taken) -> (releaseMirrorProblem(address) == null) != taken }
+    doLast {
+        check(wrong.isEmpty()) { "Wrong answer for: " + wrong.joinToString { it.first.ifEmpty { "(empty)" } } }
+        check(wrongMirrors.isEmpty()) { "Wrong answer for the pack mirror: " + wrongMirrors.joinToString { it.first.ifEmpty { "(empty)" } } }
+    }
 }
 
 kotlin {

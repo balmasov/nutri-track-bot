@@ -7,6 +7,7 @@ import com.nutritrack.shared.net.FoodApi
 import com.nutritrack.shared.net.OfflineOnlyException
 import com.nutritrack.shared.net.PackEntry
 import com.nutritrack.shared.net.PackManifest
+import com.nutritrack.shared.net.PackMirrorApi
 import com.nutritrack.shared.net.RemoteException
 import com.nutritrack.shared.net.StorageException
 import kotlinx.coroutines.CancellationException
@@ -27,8 +28,19 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** What the pack manager needs of the platform and the server; absent in a build without a server. */
-class PackRemote(val api: FoodApi, val files: PackFiles, val openPack: (String) -> SqlDriver)
+/**
+ * What the pack manager needs of the platform and the server; absent in a build without a server.
+ *
+ * @param mirror    the second place to download packs from, asked when the server cannot be reached; null: none
+ * @param signature checks the signature of a pack list, from either place
+ */
+class PackRemote(
+    val api: FoodApi,
+    val files: PackFiles,
+    val openPack: (String) -> SqlDriver,
+    val mirror: PackMirrorApi? = null,
+    val signature: PackSignature = PackSignature(),
+)
 
 /**
  * Offline packs: the food databases (`generic`, `branded`, `off_us`) that can be downloaded from our server and
@@ -41,6 +53,15 @@ class PackRemote(val api: FoodApi, val files: PackFiles, val openPack: (String) 
  *   An install that is stopped (cancelled, or the system ends the background work) keeps what was downloaded,
  *   the complete file included, so the next call does not download it again.
  * - [remove] deletes a pack's foods that nothing refers to and switches the rest off.
+ *
+ * **Signed lists only.** The pack list is taken from the bytes the server signed ([PackSignature]), never from the
+ * fields beside them, and a file is installed only with the SHA-256 of that list. A list without a valid signature
+ * installs nothing ([PackFailure.NOT_VERIFIED]).
+ *
+ * **Two places.** When our server is not there (no connection to it, a timeout, a 5xx answer) [install] asks the
+ * mirror ([PackMirrorApi]) for its signed list and downloads the file from there. The mirror has its own builds of
+ * the packs, so list and file always come from the same place, and a part of a file from one place is never
+ * continued from the other. [checkForUpdates] asks our server only: the mirror is for a download the user started.
  *
  * [state] is what the Food databases screen shows. One pack is worked on at a time. In offline-only mode nothing
  * here reaches the network: every request is refused by the HTTP client before it is sent.
@@ -114,18 +135,21 @@ class PackManager(
     }
 
     /**
-     * Fetches the manifest. Online only: in offline-only mode nothing is sent and the answer is false.
+     * Fetches the manifest of our server. Online only: in offline-only mode nothing is sent and the answer is false.
      *
-     * @return false when the server gave no answer
+     * @return false when the server gave no answer, or one that is not signed with a key this app accepts
      */
     suspend fun checkForUpdates(): Boolean = withContext(dispatcher) {
         val server = remote ?: return@withContext false
         _state.update { it.copy(checking = true, checkFailed = false) }
         try {
-            manifest(server)
+            listing(server, mirrorToo = false)
             true
         } catch (e: RemoteException) {
             _state.update { it.copy(checkFailed = e.sent) }
+            false
+        } catch (e: PackException) {
+            _state.update { it.copy(checkFailed = true) }
             false
         } finally {
             _state.update { it.copy(checking = false) }
@@ -172,17 +196,31 @@ class PackManager(
             try {
                 requeued.update { it - kind } // this is the queued install, and it starts
                 activity(kind, PackActivity.Downloading(0, 0))
-                val entry = manifest(server).find(kind.id)
-                    ?: throw PackException(PackFailure.NOT_PUBLISHED, "The server has no ${kind.id} pack")
+                val listing = listing(server, mirrorToo = true)
+                val entry = listing.manifest.find(kind.id)
+                    ?: throw PackException(PackFailure.NOT_PUBLISHED, "There is no ${kind.id} pack")
                 if (entry.minAppSchemaVersion > schemaVersion) {
                     throw PackException(PackFailure.NEEDS_NEWER_APP, "The pack needs schema ${entry.minAppSchemaVersion}")
                 }
-                val archive = "${kind.id}-${entry.version}$ARCHIVE"
-                val unpacked = "${kind.id}-${entry.version}$UNPACKED"
+                if (!VERSION.matches(entry.version) || !SHA256.matches(entry.sha256)) {
+                    throw PackException(PackFailure.DAMAGED, "The pack list names ${kind.id} in a way this app does not take")
+                }
+                // An older pack is never installed over a newer one. A host that hands out a list that was signed
+                // once ([PackSignature]) changes nothing with it, and neither does the mirror while it is behind
+                // our server.
+                val here = q.installedPack(kind.id).executeAsOneOrNull()
+                if (here != null && here.version != entry.version && !PackVersion.isNewer(entry.version, here.version)) {
+                    activity(kind, rest(kind))
+                    return@withLock PackOutcome.INSTALLED
+                }
+                // The file's own checksum is in the name: the server and the mirror build their own files, which
+                // can carry the same version, and a part of one must never be continued with the other.
+                val archive = "${kind.id}-${entry.version}-${entry.sha256.take(12).lowercase()}$ARCHIVE"
+                val unpacked = archive.removeSuffix(ARCHIVE) + UNPACKED
                 // Left-overs of other versions of this pack are of no use any more.
                 server.files.list().filter { it.startsWith("${kind.id}-") && it != archive }.forEach(server.files::delete)
 
-                download(server, kind, entry, archive)
+                download(server, listing.source, kind, entry, archive)
                 activity(kind, PackActivity.Verifying)
                 verify(server.files, entry.size, entry.sha256, archive)
                 var stopped = false
@@ -297,15 +335,43 @@ class PackManager(
         }
     }
 
-    private suspend fun manifest(server: PackRemote): PackManifest {
-        val manifest = server.api.manifest()
+    /** Where a pack list came from, and so where its files are. */
+    private enum class Source { SERVER, MIRROR }
+
+    private class Listing(val manifest: PackManifest, val source: Source)
+
+    /**
+     * The pack list of our server, checked against its signature and remembered for the screen. With [mirrorToo],
+     * the list of the mirror when the server is not there ([RemoteException.serverDown]): any other answer of the
+     * server, an unsigned list included, is its answer and the mirror is not asked.
+     *
+     * @throws RemoteException no list could be fetched
+     * @throws PackException   the list is not signed with a key this app accepts, or is of a later format
+     */
+    private suspend fun listing(server: PackRemote, mirrorToo: Boolean): Listing {
+        var source = Source.SERVER
+        val signed = try {
+            val answer = server.api.manifest()
+            // A server that has built no pack yet has nothing to sign: nothing is published, and what the phone
+            // knows from an earlier list stays as it is.
+            if (answer.signed == null && answer.packs.isEmpty()) return Listing(PackManifest(answer.generatedAt, emptyList()), source)
+            answer.signed ?: throw PackException(PackFailure.NOT_VERIFIED, "The server's pack list is not signed")
+        } catch (e: RemoteException) {
+            val mirror = server.mirror?.takeIf { mirrorToo && it.available && e.serverDown } ?: throw e
+            source = Source.MIRROR
+            mirror.manifest()
+        }
+        val list = server.signature.open(signed)
+        // The signed list has no addresses. On our server a file's address follows from its name and version.
+        val packs = list.packs.map { it.copy(path = if (source == Source.SERVER) "${FoodApi.BASE}/packs/${it.name}/${it.version}$ARCHIVE" else "") }
+        val manifest = PackManifest(list.generatedAt, packs)
         q.savePackManifest(json.encodeToString(PackManifest.serializer(), manifest), clock.now().toEpochMilliseconds())
         refresh()
-        return manifest
+        return Listing(manifest, source)
     }
 
     /** Fetches the archive, going on from the bytes that are already in the folder. */
-    private suspend fun download(server: PackRemote, kind: PackKind, entry: PackEntry, archive: String) {
+    private suspend fun download(server: PackRemote, source: Source, kind: PackKind, entry: PackEntry, archive: String) {
         val files = server.files
         var have = files.size(archive)
         if (have > entry.size) {
@@ -313,41 +379,54 @@ class PackManager(
             have = 0
         }
         if (have == entry.size) return
-        if (!fetch(server, kind, entry, archive, have)) {
+        if (!fetch(server, source, kind, entry, archive, have)) {
             // The server cannot continue this file (it is not the one that was started): from the beginning.
             files.delete(archive)
-            if (!fetch(server, kind, entry, archive, 0) || files.size(archive) < entry.size) {
-                // Asked for whole, the server's file is still not the manifest's: waiting will not help.
+            if (!fetch(server, source, kind, entry, archive, 0) || files.size(archive) < entry.size) {
+                // Asked for whole, the file is still not the manifest's: waiting will not help.
                 files.delete(archive)
-                throw PackException(PackFailure.DAMAGED, "The server does not send the whole of ${entry.path}")
+                throw PackException(PackFailure.DAMAGED, "The whole of ${kind.id} ${entry.version} is not sent")
             }
         }
         // A connection that goes away can look like the end of the file. What arrived is kept for the next try.
         if (files.size(archive) < entry.size) {
-            throw RemoteException(RemoteException.Reason.UNREACHABLE, "The download of ${entry.path} stopped early")
+            throw RemoteException(RemoteException.Reason.UNREACHABLE, "The download of ${kind.id} ${entry.version} stopped early")
         }
     }
 
-    private suspend fun fetch(server: PackRemote, kind: PackKind, entry: PackEntry, archive: String, offset: Long): Boolean {
+    private suspend fun fetch(
+        server: PackRemote, source: Source, kind: PackKind, entry: PackEntry, archive: String, offset: Long,
+    ): Boolean {
         var sink: Sink? = null
         var received = offset
+        var tooLong = false
+        val onStart: suspend (Long) -> Unit = { start ->
+            if (start == 0L) server.files.delete(archive) // the whole file comes: what is here is dropped
+            received = start
+            sink = storage { server.files.sink(archive, append = start > 0) }
+            activity(kind, PackActivity.Downloading(received, entry.size))
+        }
+        val onBytes: suspend (ByteArray, Int) -> Unit = { bytes, count ->
+            if (offlineOnly()) throw OfflineOnlyException()
+            // More than the list promised is not this file: stop, whatever the host goes on sending.
+            if (received + count > entry.size) {
+                tooLong = true
+                throw StorageException("${kind.id} ${entry.version} is longer than its list says")
+            }
+            storage { sink!!.write(bytes, 0, count) }
+            received += count
+            activity(kind, PackActivity.Downloading(received, entry.size))
+        }
         try {
-            return server.api.download(
-                entry.path,
-                offset,
-                onStart = { start ->
-                    if (start == 0L) server.files.delete(archive) // the whole file comes: what is here is dropped
-                    received = start
-                    sink = storage { server.files.sink(archive, append = start > 0) }
-                    activity(kind, PackActivity.Downloading(received, entry.size))
-                },
-                onBytes = { bytes, count ->
-                    if (offlineOnly()) throw OfflineOnlyException()
-                    storage { sink!!.write(bytes, 0, count) }
-                    received += count
-                    activity(kind, PackActivity.Downloading(received, entry.size))
-                },
-            )
+            return when (source) {
+                Source.SERVER -> server.api.download(entry.path, offset, onStart, onBytes)
+                Source.MIRROR -> checkNotNull(server.mirror).download(PackMirrorApi.fileName(entry.name, entry.version), offset, onStart, onBytes)
+            }
+        } catch (e: StorageException) {
+            if (!tooLong) throw e
+            runCatching { sink?.close() }
+            server.files.delete(archive)
+            throw PackException(PackFailure.DAMAGED, e.message ?: "The file is longer than its list says")
         } finally {
             runCatching { sink?.close() }
         }
@@ -413,5 +492,9 @@ class PackManager(
         const val ARCHIVE = ".sqlite.gz"
         const val UNPACKED = ".sqlite"
         const val BUNDLED = "bundled-"
+
+        /** What a version and a checksum of the signed list may look like before they become part of an address or a file name. */
+        val VERSION = Regex("[0-9A-Za-z][0-9A-Za-z._-]{0,40}")
+        val SHA256 = Regex("[0-9a-fA-F]{64}")
     }
 }

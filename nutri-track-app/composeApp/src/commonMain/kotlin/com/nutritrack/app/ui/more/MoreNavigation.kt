@@ -275,6 +275,7 @@ private fun PrivacyRoute(
         state = PrivacyState(
             sendsToServer = PrivacyState.sendsToServer(shownMode, app.core.hasServer),
             hasServer = app.core.hasServer,
+            packMirror = app.core.hasPackMirror,
             backupState = backupRowState(app.backup.state),
             requests = requests,
             coach = if (app.core.hasServer) privacyCoachState(status) else null,

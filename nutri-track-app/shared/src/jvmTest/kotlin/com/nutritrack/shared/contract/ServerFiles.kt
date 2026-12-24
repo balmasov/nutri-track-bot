@@ -21,6 +21,9 @@ internal object ServerFiles {
     /** The one copy of the pack schema, on the server side. */
     fun packSchema(): File = required("nutri-track-bot/src/main/resources/packs/pack-schema.sql")
 
+    /** The public keys the server signs pack lists with (current and next). */
+    fun signingKeys(): File = required("nutri-track-bot/src/main/resources/packs/signing-keys.txt")
+
     private fun required(path: String): File {
         val file = checkout?.resolve(path)
         Assume.assumeTrue(

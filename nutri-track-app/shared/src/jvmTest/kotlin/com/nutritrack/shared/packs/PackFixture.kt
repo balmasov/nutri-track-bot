@@ -92,7 +92,15 @@ class PackFixture(
 
         private val json = Json { encodeDefaults = true }
 
-        fun manifest(vararg packs: PackEntry): String =
-            json.encodeToString(PackManifest.serializer(), PackManifest("2026-12-13T03:11:42Z", packs.toList()))
+        const val GENERATED_AT = "2026-12-13T03:11:42Z"
+
+        /** The server's answer: the list as apps from before the signature read it, and the signed list. */
+        fun manifest(vararg packs: PackEntry, keys: TestPackKeys = TestPackKeys.server): String = json.encodeToString(
+            PackManifest.serializer(), PackManifest(GENERATED_AT, packs.toList(), keys.sign(GENERATED_AT, packs.toList())),
+        )
+
+        /** `manifest.signed.json` of the mirror for these packs. */
+        fun mirrorManifest(vararg packs: PackEntry, keys: TestPackKeys = TestPackKeys.server): String =
+            TestPackKeys.toJson(keys.sign(GENERATED_AT, packs.toList()))
     }
 }

@@ -7,8 +7,10 @@ import kotlin.test.assertTrue
 
 /**
  * The app talks to one host, the `APP_API_BASE_URL` of its build, and through one HTTP client
- * (`shared/net/AppHttp`, which also refuses every request in offline-only mode). This test reads the app's own
- * sources and fails when
+ * (`shared/net/AppHttp`, which also refuses every request in offline-only mode). The one exception is a pack
+ * download while that host cannot be reached: it may go to the release folder on GitHub (`PACK_MIRROR_URL`) and
+ * to the file hosts GitHub redirects to, and nothing but a pack download may ([thePackMirrorIsOnlyForPackDownloads]).
+ * This test reads the app's own sources and fails when
  * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
  * - a second HTTP client is built, or another way to open a connection is used,
  * - a library that phones home (analytics, crash reports, remote images, Google's ML Kit) is added to the build,
@@ -95,6 +97,31 @@ class NoOtherHostsTest {
     }
 
     /**
+     * Other hosts than our server are reachable for one thing, a pack download from the mirror, and only by a
+     * request that carries the mark `AppHttp.PACK_MIRROR`. The mark is set in one class, the one that fetches the
+     * signed pack list and a pack file; that class is built in one place and used by the pack manager alone. The
+     * host names GitHub redirects to are written down once, next to the rule that allows them.
+     */
+    @Test
+    fun thePackMirrorIsOnlyForPackDownloads() {
+        val kotlin = files.filter { it.extension == "kt" }
+        fun where(pattern: String) = find(Regex(pattern), kotlin).map { it.file.substringAfterLast('/') }.distinct().sorted()
+        assertEquals(listOf("AppHttp.kt", "PackMirrorApi.kt"), where("""\bPACK_MIRROR\b"""))
+        assertEquals(listOf("PackMirrorApi.kt"), where("""attributes\.put\("""), "a request is marked in one place")
+        assertEquals(listOf("NutriCore.kt", "PackMirrorApi.kt"), where("""\bPackMirrorApi\s*\("""))
+        assertEquals(listOf("AppHttp.kt", "NutriCore.kt", "PackManager.kt", "PackMirrorApi.kt"), where("""\bPackMirrorApi\b"""))
+        assertEquals(listOf("AppHttp.kt"), where("""githubusercontent"""))
+        // The mirror's address is a setting of the build, in one place; no other file names GitHub's download folder.
+        assertEquals(
+            listOf("androidApp/build.gradle.kts"),
+            find(Regex("""releases/download/packs-latest""")).map { it.file }.distinct(),
+        )
+        // The class has two requests, the list and a file, and both go through the one function that marks them.
+        val api = File(root, "shared/src/commonMain/kotlin/com/nutritrack/shared/net/PackMirrorApi.kt").readText()
+        assertEquals(1, Regex("""http\.client\.""").findAll(api).count())
+    }
+
+    /**
      * Coach features (P2) talk to the relay endpoints of our server. The relay client is built in one place,
      * `P2Service`, and every call goes through `P2Sync`, which refuses to make one while coach mode is off and no
      * coach is connected (`P2SyncTest.withCoachModeOffAndNoCoachTheRelayIsNeverCalled`); offline-only mode is
@@ -176,6 +203,16 @@ class NoOtherHostsTest {
             Allowed(
                 Regex("""^androidApp/build\.gradle\.kts$"""), RESERVED,
                 "examples of checkReleaseAddressRule: names and addresses that are nobody's on the internet",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""),
+                Regex("""https://github\.com/balmasov/nutri-track-bot/releases/download/packs-latest"""),
+                "default of PACK_MIRROR_URL: the release folder packs are downloaded from when our server cannot be reached, " +
+                    "every one checked against the signed pack list (AppHttp lets only a marked pack download go there)",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""https?://(user@)?github\.com(:8443)?(/|/owner[\w./-]*)?"""),
+                "examples of checkReleaseAddressRule for the pack mirror and the form its message names: never requested",
             ),
             Allowed(Regex("""\.xml$"""), Regex("""http://schemas\.android\.com/\S+"""), "XML namespace, a name that is never requested"),
             Allowed(
