@@ -245,7 +245,8 @@ class DiaryService(
             var written = 0
             for (date in days) {
                 for (entry in byDay.getValue(date)) {
-                    repository.insert(date, batch, entry.copy(uid = null), batchUid)
+                    // Its own entry here, whoever made the one it is a copy of.
+                    repository.insert(date, batch, entry.copy(uid = null, author = null, addedBy = null), batchUid)
                     written++
                 }
             }
@@ -448,7 +449,7 @@ class DiaryService(
             e.edited && !fromFood -> base.copy(nutrients = scaled(e, grams), edited = true)
             else -> base.copy(edited = false)
         }
-        val planned = values.copy(meal = meal, savedMealId = e.savedMealId, uid = e.uid, author = e.author)
+        val planned = values.copy(meal = meal, savedMealId = e.savedMealId, uid = e.uid, author = e.author, addedBy = e.addedBy)
         val same = planned.copy(meal = e.meal) == e.asNew()
         return if (same) planned else planned.copy(author = author)
     }
@@ -461,6 +462,17 @@ class DiaryService(
         val e = repository.find(entryId) ?: return@transaction null
         val planned = planEdit(e, edit, author) ?: return@transaction null
         if (planned != e.asNew()) repository.rewrite(e.id, e.localDate, planned)
+        e
+    }
+
+    /**
+     * Writes [entry] over the entry [entryId] exactly as it is given, with its author (S5-03 part 4: a coach's change
+     * that arrived from the coach's phone). The day, when it was logged, its batch and its uid stay. Returns the
+     * entry as it was, for [revert]; null when it is gone.
+     */
+    fun replace(entryId: Long, entry: NewEntry): DiaryEntry? = repository.transaction {
+        val e = repository.find(entryId) ?: return@transaction null
+        repository.rewrite(e.id, e.localDate, entry)
         e
     }
 

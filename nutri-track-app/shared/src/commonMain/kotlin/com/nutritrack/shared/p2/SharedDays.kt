@@ -16,8 +16,11 @@ object SharedDays {
     /** How far back a full re-send goes. */
     const val DAYS_BACK = 30
 
-    /** Days with entries from [from] to [to], newest first; empty for [AccessLevel.PLANS_ONLY]. */
-    fun build(diary: DiaryService, level: AccessLevel, from: LocalDate, to: LocalDate): List<SyncedDay> {
+    /**
+     * Days with entries from [from] to [to], newest first; empty for [AccessLevel.PLANS_ONLY]. [ids]: every entry
+     * with its name in this diary, for a coach who may edit it (S5-03 part 4).
+     */
+    fun build(diary: DiaryService, level: AccessLevel, from: LocalDate, to: LocalDate, ids: Boolean = false): List<SyncedDay> {
         if (level == AccessLevel.PLANS_ONLY) return emptyList()
         return diary.dayTotals(from, to)
             .filter { it.entries > 0 }
@@ -31,7 +34,7 @@ object SharedDays {
                     carbs = day.carbs,
                     incomplete = day.incomplete,
                     entries = day.entries,
-                    items = if (level == AccessLevel.FULL) items(diary, day.date) else null,
+                    items = if (level == AccessLevel.FULL) items(diary, day.date, ids) else null,
                 )
             }
     }
@@ -40,7 +43,7 @@ object SharedDays {
     fun preview(diary: DiaryService, level: AccessLevel, today: LocalDate, count: Int = 3): List<SyncedDay> =
         build(diary, level, today.minus(DatePeriod(days = DAYS_BACK - 1)), today).take(count)
 
-    private fun items(diary: DiaryService, date: LocalDate): List<SyncedItem> =
+    private fun items(diary: DiaryService, date: LocalDate, ids: Boolean): List<SyncedItem> =
         diary.day(date).sortedWith(compareBy({ it.meal.ordinal }, { it.createdAt })).map {
             SyncedItem(
                 meal = it.meal.dbValue,
@@ -51,6 +54,7 @@ object SharedDays {
                 fat = it.fat,
                 carbs = it.carbs,
                 loggedAt = it.createdAt.toEpochMilliseconds(),
+                id = it.uid.takeIf { uid -> ids && uid.isNotEmpty() },
             )
         }
 }

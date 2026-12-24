@@ -4,6 +4,9 @@ import com.nutritrack.shared.db.NutriDatabase
 import com.nutritrack.shared.p2.envelope.AccessChangeBody
 import com.nutritrack.shared.p2.envelope.AccessLevel
 import com.nutritrack.shared.p2.envelope.MessageType
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 
@@ -16,6 +19,8 @@ class P2Sharing internal constructor(
     private val db: NutriDatabase,
     private val sync: P2Sync,
     private val clock: Clock,
+    /** Today in the user's diary, on this phone. */
+    private val today: () -> LocalDate,
 ) {
     private val q get() = db.p2Queries
 
@@ -26,16 +31,21 @@ class P2Sharing internal constructor(
      * The student changes the level. A narrower level is applied here at once (nothing above it is sent again) and
      * the coach's app deletes what is above it when the message arrives. Queued: works in offline-only mode too and
      * goes out when the relay is reachable.
+     *
+     * [edit]: "Can edit my diary" (S5-03 part 4). It needs the full diary: with any other level it is off. Turning
+     * it off counts here at once: a change the coach sent before is not applied when it arrives.
      */
-    suspend fun changeAccess(level: AccessLevel, recipes: Boolean): Boolean {
+    suspend fun changeAccess(level: AccessLevel, recipes: Boolean, edit: Boolean = false): Boolean {
         val coach = coach()?.takeIf { it.reachable } ?: return false
         val now = clock.now().toEpochMilliseconds()
+        val canEdit = edit && level == AccessLevel.FULL
         db.transaction {
             q.setContactLevel(level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, coach.deviceId, COACH)
+            q.setCanEdit(if (canEdit) 1L else 0L, coach.deviceId, COACH)
             // Everything goes again at the new level (a complete day sync, after this message).
             q.clearDaysSent(coach.deviceId, COACH)
         }
-        sync.enqueue(coach, MessageType.ACCESS_CHANGE, AccessChangeBody.serializer(), AccessChangeBody(level.wire, recipes))
+        sync.enqueue(coach, MessageType.ACCESS_CHANGE, AccessChangeBody.serializer(), AccessChangeBody(level.wire, recipes, edit = canEdit))
         sync.poll()
         return true
     }
@@ -46,6 +56,7 @@ class P2Sharing internal constructor(
         val now = clock.now().toEpochMilliseconds()
         db.transaction {
             q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, ContactState.STOPPED.wire, now, now, coach.deviceId, COACH)
+            q.setCanEdit(0L, coach.deviceId, COACH)
             q.clearDaysSent(coach.deviceId, COACH)
         }
         sync.enqueue(coach, MessageType.STOP_SHARING, JsonObject(emptyMap()))
@@ -111,10 +122,25 @@ class P2Sharing internal constructor(
         val body = message.body(AccessChangeBody.serializer())
         val level = AccessLevel.of(body.level)
         val now = clock.now().toEpochMilliseconds()
+        val canEdit = body.edit && level == AccessLevel.FULL
         db.transaction {
             deleteAbove(level, student)
             q.setContactLevel(level.wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire, now, message.plain.sent, student.deviceId, STUDENT)
+            q.setCanEdit(if (canEdit) 1L else 0L, student.deviceId, STUDENT)
+            // The days ahead came only for editing: when that ends, they go.
+            if (student.canEdit && !canEdit) deleteDaysAhead(student)
         }
+    }
+
+    /**
+     * A coach who may edit also gets the student's days ahead (to see what was planned there). Without the
+     * permission they are not sent any more, so what this phone holds of them goes. A day of slack for the two
+     * phones' calendars.
+     */
+    private fun deleteDaysAhead(student: Contact) {
+        val after = today().plus(1, DateTimeUnit.DAY).toString()
+        q.deleteStudentItemsAfter(student.deviceId, STUDENT, after)
+        q.deleteStudentDaysAfter(student.deviceId, STUDENT, after)
     }
 
     /** The student's phone: the coach changed what it shares of its own diary. What is above the level goes at once. */
@@ -151,6 +177,7 @@ class P2Sharing internal constructor(
             q.deleteStudentItems(student.deviceId, STUDENT)
             q.deleteStudentDays(student.deviceId, STUDENT)
             q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, state.wire, now, message.plain.sent, student.deviceId, STUDENT)
+            q.setCanEdit(0L, student.deviceId, STUDENT)
             // A student who left gets nothing of the coach's diary any more, also if it comes back later.
             if (state == ContactState.LEFT) {
                 q.setCoachLevel(AccessLevel.PLANS_ONLY.wire, now, student.deviceId, STUDENT)
@@ -172,6 +199,7 @@ class P2Sharing internal constructor(
             q.deleteStudentItems(coach.deviceId, COACH)
             q.deleteStudentDays(coach.deviceId, COACH)
             q.setCoachLevel(AccessLevel.PLANS_ONLY.wire, message.plain.sent, coach.deviceId, COACH)
+            q.setCanEdit(0L, coach.deviceId, COACH)
             q.setContactState(ContactState.GONE.wire, clock.now().toEpochMilliseconds(), message.plain.sent, coach.deviceId, COACH)
         }
     }

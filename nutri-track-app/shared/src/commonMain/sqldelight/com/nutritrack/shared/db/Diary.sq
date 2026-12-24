@@ -68,7 +68,10 @@ CREATE TABLE diary_entry (
     edited            INTEGER NOT NULL DEFAULT 0,
     -- Migration 18 (S5-03 part 2): a UUID shared by the entries one action wrote in one go (a template applied to
     -- many days, a copy from a coach), so that they can be removed together later. Null for everything else.
-    batch_uid         TEXT
+    batch_uid         TEXT,
+    -- Migration 20 (S5-03 part 4): the device id of the coach who made the entry in this diary; null: the user made
+    -- it. It never changes, so "Added by Maria" and "Changed by Maria" can be told apart while author is Maria.
+    added_by          TEXT
 );
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
@@ -105,8 +108,8 @@ SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
 insertEntry:
 INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, weighed_as, other_grams, yield_factor,
-    yield_source, amount_unit, uid, author, edited, batch_uid)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    yield_source, amount_unit, uid, author, edited, batch_uid, added_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- What one action wrote in one go and is still there (S5-03): a template applied, a copy from a coach.
 batchByUid:
@@ -157,9 +160,10 @@ UPDATE diary_entry SET meal = ? WHERE id = ? AND deleted_at IS NULL;
 updatePlace:
 UPDATE diary_entry SET local_date = ?, meal = ? WHERE id = ? AND deleted_at IS NULL;
 
+-- The user's own change (the amount stepper): the entry is the user's from then on.
 updateAmount:
 UPDATE diary_entry SET servings = servings * :grams / grams, other_grams = other_grams * :grams / grams,
-    grams = :grams, kcal = :kcal, protein = :protein, fat = :fat, carbs = :carbs
+    grams = :grams, kcal = :kcal, protein = :protein, fat = :fat, carbs = :carbs, author = NULL
 WHERE id = :id AND deleted_at IS NULL;
 
 -- A weighed entry changed (or put back by Undo): its food variant, name, amount, factor and snapshot.

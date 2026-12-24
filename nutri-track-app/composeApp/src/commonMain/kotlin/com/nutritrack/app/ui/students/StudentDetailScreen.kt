@@ -127,6 +127,24 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+import com.nutritrack.app.resources.detail_can_edit
+import com.nutritrack.app.resources.detail_edit_yes
+import com.nutritrack.app.resources.detail_edit_no
+import com.nutritrack.app.resources.student_copy_own_title
+import com.nutritrack.app.resources.add_food_title
+import com.nutritrack.app.resources.entry_change_food
+import com.nutritrack.shared.p2.P2Edits
+import com.nutritrack.shared.diary.DiaryService
+import com.nutritrack.shared.diary.model.DiaryEntry
+import com.nutritrack.shared.diary.model.DisplayUnit
+import com.nutritrack.shared.templates.DayTemplate
+import com.nutritrack.app.ui.diary.EntryDraft
+import com.nutritrack.app.ui.diary.EntrySheet
+import com.nutritrack.app.ui.addfood.FoodChooserScreen
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.remember
+import com.nutritrack.app.ui.addfood.amountText
 
 /** One student (UX 3.9). */
 @Serializable
@@ -140,7 +158,14 @@ internal fun Formatters.dateTimeOf(ms: Long): String {
 
 /** What the Day tab shows for one date. */
 sealed interface DayTab {
-    data class Shown(val day: SyncedDay?, val totalsOnly: Boolean) : DayTab
+    /**
+     * Read-only. [notApplied]: what the student's phone did not apply of this coach's changes, on any day: the coach
+     * may not edit (any more), and the lines say why nothing happened.
+     */
+    data class Shown(val day: SyncedDay?, val totalsOnly: Boolean, val notApplied: List<P2Edits.NotApplied> = emptyList()) : DayTab
+
+    /** The student lets this coach edit the diary (S5-03 part 4): the day with the coach's changes on top; null: nothing on it. */
+    data class Editable(val day: P2Edits.EditedDay?) : DayTab
     data object PlansOnly : DayTab
     data object NoDiary : DayTab
 }
@@ -161,7 +186,32 @@ data class StudentDetailState(
     val canSend: Boolean = false,
     /** What this coach shares of its own diary with the student (S5-03); [AccessLevel.PLANS_ONLY]: nothing. */
     val sharesMine: AccessLevel = AccessLevel.PLANS_ONLY,
+) {
+    /** The student has allowed editing: the Day tab edits, and goes on to the days ahead. */
+    val canEdit: Boolean get() = day is DayTab.Editable
+
+    /** The last day the Day tab goes to: today, or as far ahead as a day can be written when the coach may edit. */
+    val lastDate: LocalDate get() = if (canEdit) today.plus(DatePeriod(days = DiaryService.MAX_DAYS)) else today
+}
+
+/** What the Day tab does when the student lets the coach edit; the route gives the actions and opens the sheet. */
+class DayEditActions(
+    val unit: DisplayUnit = DisplayUnit.G,
+    val onOpen: (DiaryEntry) -> Unit = {},
+    val onDelete: (DiaryEntry) -> Unit = {},
+    val onClear: (Meal, List<DiaryEntry>) -> Unit = { _, _ -> },
+    val onAddFood: (Meal) -> Unit = {},
+    val onQuickAdd: (Meal) -> Unit = {},
+    val onDismiss: (P2Edits.NotApplied) -> Unit = {},
+    val onDismissAll: (List<P2Edits.NotApplied>) -> Unit = {},
+    val onCopyOwnDay: () -> Unit = {},
+    val onApplyTemplate: () -> Unit = {},
 )
+
+private sealed interface DayChoosing {
+    data object ForDraft : DayChoosing
+    data class NewIn(val meal: Meal) : DayChoosing
+}
 
 /** What the Plan tab can do; the route opens the dialogs. */
 class PlanActions(
@@ -172,6 +222,7 @@ class PlanActions(
     val onWithdraw: () -> Unit = {},
 )
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun StudentDetailRoute(
     deviceId: String,
@@ -180,6 +231,7 @@ fun StudentDetailRoute(
     onFoodDatabases: () -> Unit,
     onOpenPlan: (planId: String) -> Unit = {},
     onCopy: (P2Copy.What) -> Unit = {},
+    onApplyTemplate: (templateId: Long) -> Unit = {},
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
@@ -193,10 +245,31 @@ fun StudentDetailRoute(
     contact ?: return
     val today = status.today ?: return
     var dateText by rememberSaveable { mutableStateOf(today.toString()) }
-    val date = LocalDate.parse(dateText)
-    val day by produceState<SyncedDay?>(null, deviceId, dateText, changes) {
+    // The student lets this coach edit: the day can be changed, and the days ahead are there to plan.
+    val mayEdit = contact.mayEdit
+    // A day ahead that was open when the student turned editing off: back to today.
+    val date = LocalDate.parse(dateText).let { if (mayEdit) it else minOf(it, today) }
+    val day by produceState<SyncedDay?>(null, deviceId, date, changes) {
         value = withContext(Dispatchers.Default) { app.core.p2.days.day(deviceId, date) }
     }
+    val edited by produceState<P2Edits.EditedDay?>(null, deviceId, date, changes, mayEdit) {
+        value = if (mayEdit) withContext(Dispatchers.Default) { app.core.p2.edits.day(deviceId, date) } else null
+    }
+    // Without the permission: what was not applied, of every day, because the days ahead cannot be opened then.
+    val notApplied by produceState(emptyList<P2Edits.NotApplied>(), deviceId, changes, mayEdit) {
+        value = if (mayEdit) emptyList() else withContext(Dispatchers.Default) { app.core.p2.edits.notApplied(deviceId) }
+    }
+    val unit by produceState(DisplayUnit.G, changes) { value = app.io { profiles.get().displayUnit } }
+    val editActions = remember(app, undo, format, deviceId, contact.name) { StudentEditActions(app, undo, format, deviceId, contact.name) }
+    // The entry that is being changed or added, with what was typed so far; it outlives the sheet while a food is chosen.
+    var draft by remember { mutableStateOf<EntryDraft?>(null) }
+    var choosing by remember { mutableStateOf<DayChoosing?>(null) }
+    var pickOwnDay by rememberSaveable { mutableStateOf(false) }
+    var pickTemplate by rememberSaveable { mutableStateOf(false) }
+    val dayTemplates by produceState(emptyList<DayTemplate>(), changes, pickTemplate) {
+        if (pickTemplate) value = app.io { templates.list() }
+    }
+    fun newDraft(meal: Meal) = EntryDraft(app.core.p2.edits.newEntry(date, meal), unit, format::amountText, format::valueForInput)
     val plan by produceState<P2Plans.CoachPlan?>(null, deviceId, changes) {
         value = withContext(Dispatchers.Default) { app.core.p2.plans.currentPlan(deviceId) }
     }
@@ -213,6 +286,24 @@ fun StudentDetailRoute(
         ContactState.GONE -> StudentStatus.Gone
         ContactState.BROKEN -> StudentStatus.Broken
     })
+    // The search in place of the screen: for the entry in the sheet ("Change food"), or for a new one in a meal.
+    choosing?.let { what ->
+        BackHandler { choosing = null }
+        FoodChooserScreen(
+            onChosen = { target, weighed ->
+                val open = when (what) {
+                    DayChoosing.ForDraft -> draft
+                    is DayChoosing.NewIn -> newDraft(what.meal)
+                }
+                open?.choose(target, weighed)
+                draft = open
+                choosing = null
+            },
+            onBack = { choosing = null },
+            title = if (what is DayChoosing.NewIn) Res.string.add_food_title else Res.string.entry_change_food,
+        )
+        return
+    }
     StudentDetailScreen(
         state = StudentDetailState(
             name = contact.name,
@@ -225,7 +316,8 @@ fun StudentDetailRoute(
             day = when {
                 contact.state != ContactState.ACTIVE -> DayTab.NoDiary
                 contact.level == AccessLevel.PLANS_ONLY -> DayTab.PlansOnly
-                else -> DayTab.Shown(day, totalsOnly = contact.level == AccessLevel.TOTALS)
+                mayEdit -> DayTab.Editable(edited)
+                else -> DayTab.Shown(day, totalsOnly = contact.level == AccessLevel.TOTALS, notApplied = notApplied)
             },
             offlineOnly = status.offlineOnly,
             plan = plan?.let { PlanSummary(it.planId, it.body.name, it.body.start(), it.body.lastDate(), it.status) },
@@ -266,7 +358,40 @@ fun StudentDetailRoute(
             }
         },
         onCopy = onCopy,
+        edit = DayEditActions(
+            unit = unit,
+            onOpen = { draft = EntryDraft(it, unit, format::amountText, format::valueForInput) },
+            onDelete = editActions::delete,
+            onClear = editActions::clearMeal,
+            onAddFood = { choosing = DayChoosing.NewIn(it) },
+            onQuickAdd = { draft = newDraft(it) },
+            onDismiss = { editActions.dismiss(it) },
+            onDismissAll = { editActions.dismiss(it) },
+            onCopyOwnDay = { pickOwnDay = true },
+            onApplyTemplate = { pickTemplate = true },
+        ),
     )
+    draft?.let { open ->
+        EntrySheet(
+            draft = open,
+            unit = unit,
+            actions = editActions,
+            onChangeFood = { choosing = DayChoosing.ForDraft },
+            onDismiss = { draft = null },
+        )
+    }
+    if (pickOwnDay) {
+        // The coach's own day of the same date first: "what I eat on that day".
+        DayPickerDialog(
+            initial = date,
+            onPick = { pickOwnDay = false; editActions.copyOwnDay(it, date) },
+            onDismiss = { pickOwnDay = false },
+            title = stringResource(Res.string.student_copy_own_title),
+        )
+    }
+    if (pickTemplate) {
+        TemplatePickDialog(dayTemplates, onPick = { pickTemplate = false; onApplyTemplate(it.id) }, onDismiss = { pickTemplate = false })
+    }
     if (newPlan) {
         // A new plan starts the day after the current one ends, or today.
         val start = plan?.body?.lastDate()?.plus(DatePeriod(days = 1))?.takeIf { it > today } ?: today
@@ -331,6 +456,7 @@ fun StudentDetailScreen(
     showSnackbars: Boolean = true,
     onShareMine: (AccessLevel) -> Unit = {},
     onCopy: (P2Copy.What) -> Unit = {},
+    edit: DayEditActions = DayEditActions(),
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -351,7 +477,7 @@ fun StudentDetailScreen(
                 banner()
                 if (state.offlineOnly) OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
                 when (tab) {
-                    0 -> DayPart(state, onDateChange, onOpenCalendar = { calendar = true }, onCopy = onCopy)
+                    0 -> DayPart(state, onDateChange, onOpenCalendar = { calendar = true }, onCopy = onCopy, edit = edit)
                     1 -> PlanPart(
                         plan = state.plan,
                         studentName = state.name,
@@ -368,7 +494,7 @@ fun StudentDetailScreen(
         }
     }
     if (calendar) {
-        DayPickerDialog(state.date, onPick = { onDateChange(minOf(it, state.today)); calendar = false }, onDismiss = { calendar = false })
+        DayPickerDialog(state.date, onPick = { onDateChange(minOf(it, state.lastDate)); calendar = false }, onDismiss = { calendar = false })
     }
     if (sharing) {
         ShareMineDialog(state.name, state.sharesMine, onDismiss = { sharing = false }) {
@@ -393,10 +519,54 @@ fun StudentDetailScreen(
 }
 
 @Composable
-private fun DayPart(state: StudentDetailState, onDateChange: (LocalDate) -> Unit, onOpenCalendar: () -> Unit, onCopy: (P2Copy.What) -> Unit) {
+private fun DayPart(
+    state: StudentDetailState,
+    onDateChange: (LocalDate) -> Unit,
+    onOpenCalendar: () -> Unit,
+    onCopy: (P2Copy.What) -> Unit,
+    edit: DayEditActions,
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val dates = LocalFormatters.current.dates
     when (val day = state.day) {
+        is DayTab.Editable -> {
+            DateNavigationTitle(
+                date = state.date,
+                today = state.today,
+                onDateChange = { onDateChange(minOf(it, state.lastDate)) },
+                onOpenCalendar = onOpenCalendar,
+                modifier = Modifier.padding(horizontal = 8.dp),
+                lastDate = state.lastDate,
+            )
+            Text(
+                state.lastUpdate?.let { stringResource(Res.string.detail_last_update, it) } ?: stringResource(Res.string.detail_no_update),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+            EditableStudentDay(
+                day = day.day,
+                date = state.date,
+                studentName = state.name,
+                unit = edit.unit,
+                onOpen = edit.onOpen,
+                onDelete = edit.onDelete,
+                onClear = edit.onClear,
+                onAddFood = edit.onAddFood,
+                onQuickAdd = edit.onQuickAdd,
+                onCopy = onCopy,
+                onDismiss = edit.onDismiss,
+                onDismissAll = edit.onDismissAll,
+            )
+            CopyInButtons(edit.onCopyOwnDay, edit.onApplyTemplate, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+            CopyDayButtons(
+                // What the student's phone has sent can be copied; what is still on its way is not there yet.
+                onCopyDay = if (day.day?.lines.orEmpty().none { it.index != null }) null else ({ onCopy(P2Copy.What.Day(state.date)) }),
+                onCopyWeek = { onCopy(P2Copy.What.Week(dates.weekContaining(state.date).first())) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            state.planDay?.let { PlanOfDay(it) }
+        }
         DayTab.PlansOnly -> {
             Body(stringResource(Res.string.detail_plans_only, state.name))
             state.planDay?.let { PlanOfDay(it) }
@@ -420,6 +590,12 @@ private fun DayPart(state: StudentDetailState, onDateChange: (LocalDate) -> Unit
                 color = muted,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            if (day.notApplied.isNotEmpty()) {
+                NotAppliedCard(
+                    day.notApplied, state.name, edit.onDismiss, edit.onDismissAll,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), otherDays = true,
+                )
+            }
             val shown = day.day
             if (shown == null) {
                 Body(stringResource(Res.string.detail_nothing_day))
@@ -453,6 +629,15 @@ private fun AccessPart(state: StudentDetailState, onRemove: () -> Unit, onInvite
             headlineContent = { Text(stringResource(Res.string.detail_shares)) },
             supportingContent = { Text(levelName(state.level)) },
         )
+        // Whether the student lets this coach edit the diary (S5-03 part 4): the student's choice, said here.
+        if (state.level == AccessLevel.FULL) {
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.detail_can_edit)) },
+                supportingContent = {
+                    Text(if (state.canEdit) stringResource(Res.string.detail_edit_yes) else stringResource(Res.string.detail_edit_no, state.name))
+                },
+            )
+        }
     }
     ListItem(
         headlineContent = { Text(stringResource(Res.string.detail_since)) },

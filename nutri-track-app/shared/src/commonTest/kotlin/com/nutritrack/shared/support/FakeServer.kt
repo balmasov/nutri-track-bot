@@ -16,6 +16,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -144,6 +146,13 @@ class FakeServer {
     val paths: List<String> get() = seen.map { it.path }
 
     /**
+     * The engine answers on its own threads, and the app sends two requests at once (a search and the status check
+     * beside it). A plain list can lose one of two entries written at the same moment; a status request that a
+     * test then did not count is how that showed.
+     */
+    private val recording = Mutex()
+
+    /**
      * @param withMirror the build knows the pack mirror ([mirror])
      * @param packKeys   the keys pack lists are checked against; null: the ones built into the app
      * @param withDirect the build may ask Open Food Facts itself ([off])
@@ -170,8 +179,8 @@ class FakeServer {
         request.headers.entries().associate { it.key to it.value.joinToString(",") }, request.url.host,
     )
 
-    private fun MockRequestHandleScope.mirrorAnswer(request: HttpRequestData): HttpResponseData {
-        mirror.seen.add(seen(request))
+    private suspend fun MockRequestHandleScope.mirrorAnswer(request: HttpRequestData): HttpResponseData {
+        recording.withLock { mirror.seen.add(seen(request)) }
         if (mirror.down) throw IllegalStateException("no network")
         val path = request.url.encodedPath
         val file = path.substringAfterLast('/')
@@ -193,7 +202,7 @@ class FakeServer {
     }
 
     private suspend fun MockRequestHandleScope.offAnswer(request: HttpRequestData): HttpResponseData {
-        off.seen.add(seen(request))
+        recording.withLock { off.seen.add(seen(request)) }
         off.onRequest?.invoke()
         if (off.down) throw IllegalStateException("no network")
         off.failWith?.let { return json("""{"error":"busy"}""", it) }
@@ -219,9 +228,9 @@ class FakeServer {
 
     private fun MockRequestHandleScope.redirect(to: String) = respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, to))
 
-    private fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
+    private suspend fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
         val path = request.url.encodedPath
-        seen.add(seen(request))
+        recording.withLock { seen.add(seen(request)) }
         if (down) throw IllegalStateException("no network")
         failWith?.let { return json("""{"error":"server"}""", it) }
         return when {

@@ -1495,3 +1495,48 @@ UX foundation: the S5-03 part 3 note. Code: `shared/p2` (`P2Sync.senderRole`, `P
 
 Tests: `P2MutualTest`, `P2CoachDiaryTest`, `P2CopyTest`, `ContactRolesMigrationTest`, `P2BackupTest`,
 `P2PlansTest`, `P2SecurityTest`, `DaysChoiceTest`, `DaysPickerTest`, `CoachDiaryScreensTest`.
+
+## A coach edits a student's diary (S5-03 part 4)
+
+A student can let the coach edit the diary. Design: [`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md) §4.4 and the
+threat model in §3.4; UX foundation: the S5-03 part 4 note. Code: `shared/p2/P2Edits` (both sides), `P2Sharing`,
+`P2Invites`, `P2Days` (entry ids and days ahead), `ui/students` (`StudentDayEdit`, `ToStudents`,
+`StudentDetailScreen`), `ui/diary/CoachChanges`, `ui/coach` (`AcceptInviteScreen`, `StudentPart`). The server does
+not change.
+
+- **The permission is the student's:** "Can edit my diary", separate from the access level, off by default, only
+  with "Full diary". Unticked on the accept screen; a switch in Coach and sharing, which asks before it turns on
+  and turns off at once. The student's phone checks it when an edit is applied, so taking it away also stops
+  edits that are on their way. It ends with a narrower level, "Stop sharing", leaving and removing.
+- **What the coach can do** on the student's Day tab: tap an entry (amount, another food, calories and macros,
+  the meal), swipe to delete, add by search or quick add, clear a meal, copy a day of the coach's own diary in,
+  apply a day template. The days ahead are open (up to 366), for planning.
+- **Messages:** `diary_edit` (coach → student: a batch id and operations `add`, `change`, `delete`, at most 100 a
+  message, a big batch in several messages) and `diary_edit_result` (student → coach: applied, or skipped with
+  `entry_gone`, `permission_off`, `date_too_far` or `invalid`, for each operation). All operations of a message
+  are applied in one transaction with the answer. Entries travel as snapshots, never as references to a food.
+- **Staged, then sent:** a change shows on the student's day at once and leaves the coach's phone when its Undo
+  snackbar is gone, so that Undo sends nothing. Until the answer comes the entry says "Sending…"; a skipped
+  operation stays on the day with its reason until it is closed. When the student has turned editing off, the
+  day is read-only again and lists what was not applied on any day, each line with its date, at most 5 lines and
+  "And 2 more", with "Close all" (`P2Edits.notApplied`). The coach's view is then the student's next `day_sync`,
+  which the student's phone sends with the answer.
+- **Several students:** "Copy to students" (the day menu, a meal's menu, the selection), "Copy this week to
+  students", and "Apply to students" in a day template: pick students (search; those who have not allowed
+  editing are shown, disabled), pick days with the picker of the templates, add or replace, at most 366 days. One
+  batch per student. The Students list says "Copied to 3 students · waiting for the phone of Anna".
+- **On the student's phone:** "Added by Maria" / "Changed by Maria" under an entry, until the student changes it;
+  a note on the day, "Maria changed 3 entries today", with "Undo changes by Maria". Undo takes back whole batches
+  (and asks first when they reach other days); entries the student changed since stay. Offline-only mode leaves
+  the edits on the relay until the phone is online again.
+- **What a coach who may edit receives:** the entries' UUIDs and the days ahead that have entries. Both stop, and
+  the days ahead are deleted on the coach's phone, when the permission ends.
+- **Storage** (schema 21, migration `20.sqm`, snapshot `20.db`): `p2_contact.can_edit`, `diary_entry.added_by`,
+  `p2_student_item.entry_uid`; `p2_edit_sent` and `p2_edit_group` (coach), `p2_edit_applied` (student). None of
+  the three new tables is in the backup.
+- **Backup:** format 6 (`can_edit` of a contact, restored only with the level "full"; `added_by` of an entry).
+  Older formats restore with nobody allowed to edit; an app from before this change refuses a format 6 file.
+- **Older apps** ignore `diary_edit` and the `edit` field: a coach on an older app cannot edit, a student on one
+  cannot be edited.
+
+Tests: `P2EditsTest`, `DiaryEditMigrationTest`, `P2BackupTest`, `DiaryEditScreensTest`.

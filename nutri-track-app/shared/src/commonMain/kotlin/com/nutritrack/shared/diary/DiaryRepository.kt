@@ -42,7 +42,7 @@ class DiaryRepository(
             entry.description, entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, batchId,
             now(), w?.state?.dbValue, w?.otherGrams, w?.factor, w?.source?.let(Weighed::sourceDbValue),
             entry.grams?.let { entry.amountUnit }, entry.uid ?: newUuid(), entry.author, if (entry.edited) 1 else 0,
-            batchUid,
+            batchUid, entry.addedBy,
         )
         q.lastInsertId().executeAsOne()
     }
@@ -59,7 +59,7 @@ class DiaryRepository(
                     e.offCode, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat, e.carbs, e.source,
                     batchId, now(), e.weighed?.state?.dbValue, e.weighed?.otherGrams, e.weighed?.factor,
                     e.weighed?.source?.let(Weighed::sourceDbValue), e.grams?.let { e.amountUnit }, newUuid(), null,
-                    if (e.edited) 1 else 0, null,
+                    if (e.edited) 1 else 0, null, null,
                 )
             }
         }
@@ -222,7 +222,7 @@ class DiaryRepository(
         id, LocalDate.parse(local_date), Meal.fromDb(meal), food_id, recipe_version_id, saved_meal_id, description,
         grams, kcal, protein, fat, carbs, source, batch_id, Instant.fromEpochMilliseconds(created_at), off_code, servings,
         Weighed.fromDb(weighed_as, other_grams, yield_factor, yield_source), amount_unit ?: Units.G,
-        uid.orEmpty(), author, edited != 0L, batch_uid,
+        uid.orEmpty(), author, edited != 0L, batch_uid, added_by,
     )
 
     private companion object {

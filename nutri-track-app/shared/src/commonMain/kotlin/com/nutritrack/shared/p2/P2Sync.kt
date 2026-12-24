@@ -64,9 +64,17 @@ data class Contact(
     val coachLevel: AccessLevel = AccessLevel.PLANS_ONLY,
     /** On the student's phone: the `sent` time of the last message about [coachLevel] that was applied. */
     val coachLevelSent: Long = 0,
+    /**
+     * "Can edit my diary" (S5-03 part 4): on the student's phone, the permission it gave this coach; on the coach's
+     * phone, what this student said. See [mayEdit] for when it counts.
+     */
+    val canEdit: Boolean = false,
 ) {
     /** Messages can go to this contact: connected and the other phone still has its identity. */
     val reachable: Boolean get() = state == ContactState.ACTIVE || state == ContactState.STOPPED
+
+    /** The coach of this connection may change the student's diary now: allowed, with the full diary, while sharing is on. */
+    val mayEdit: Boolean get() = canEdit && level == AccessLevel.FULL && state == ContactState.ACTIVE
 }
 
 internal fun P2_contact.toContact() = Contact(
@@ -85,6 +93,7 @@ internal fun P2_contact.toContact() = Contact(
     inviteId = invite_id,
     coachLevel = AccessLevel.of(coach_level),
     coachLevelSent = coach_level_sent,
+    canEdit = can_edit == 1L,
 )
 
 /** A message that was opened and checked, for a [P2Handler]. */
@@ -529,11 +538,11 @@ class P2Sync(
         /** What only a student sends its coach. */
         private val FROM_STUDENT = setOf(
             MessageType.INVITE_ACCEPT, MessageType.STOP_SHARING, MessageType.LEAVE_COACH, MessageType.PLANS_REQUEST,
-            MessageType.PLAN_RECEIVED,
+            MessageType.PLAN_RECEIVED, MessageType.DIARY_EDIT_RESULT,
         )
 
         /** What only a coach sends a student. */
-        private val FROM_COACH = setOf(MessageType.REMOVE_STUDENT, MessageType.PLAN, MessageType.PLAN_WITHDRAW)
+        private val FROM_COACH = setOf(MessageType.REMOVE_STUDENT, MessageType.PLAN, MessageType.PLAN_WITHDRAW, MessageType.DIARY_EDIT)
 
         /**
          * The role the sender has on this phone for this message, which says which of the two connections with the

@@ -81,7 +81,7 @@ class P2BackupTest {
         q.upsertStudentDay(anna.deviceId, "coach", "2026-12-01", 1450.0, null, null, null, 0, 3, 0, 1, 1)
 
         val json = core.backup.exportJson()
-        assertEquals(5, BackupFormat.VERSION, "two rows for one phone: an older app must refuse the file")
+        assertTrue(BackupFormat.VERSION >= 5, "two rows for one phone: an older app must refuse the file")
         assertTrue(!json.contains("1450.0"))
 
         val other = testCore(MutableClock())
@@ -110,8 +110,9 @@ class P2BackupTest {
         core.database.p2Queries.upsertContact(anna.deviceId, "student", "Anna", anna.signPublic, anna.boxPublic, "full", 0, "active", now, now, 0, null, null, null)
         // As format 4 wrote it: no coach_level in a contact.
         val old = core.backup.exportJson()
-            .replace("\"format_version\":5", "\"format_version\":4")
+            .replace("\"format_version\":${BackupFormat.VERSION}", "\"format_version\":4")
             .replace(Regex(",\"coach_level\":\"[a-z_]+\",\"coach_level_sent\":\\d+"), "")
+            .replace(Regex(",\"can_edit\":\\d"), "")
         assertTrue(old.contains("\"format_version\":4") && !old.contains("coach_level"))
 
         val other = testCore(MutableClock())
@@ -121,6 +122,50 @@ class P2BackupTest {
         val restored = other.p2.sync.connections(anna.deviceId).single()
         assertEquals(ContactRole.STUDENT, restored.role)
         assertEquals(com.nutritrack.shared.p2.envelope.AccessLevel.PLANS_ONLY, restored.coachLevel)
+    }
+
+    @Test
+    fun thePermissionToEditAndWhoAddedAnEntryComeBack() = runTest {
+        val core = testCore(clock)
+        core.p2.identity.create("Anna", coachMode = false)
+        val q = core.database.p2Queries
+        val now = clock.now().toEpochMilliseconds()
+        val maria = KeyDerivationFixture.student()
+        q.upsertContact(maria.deviceId, "coach", "Maria", maria.signPublic, maria.boxPublic, "full", 0, "active", now, now, 0, null, null, "i1")
+        q.setCanEdit(1, maria.deviceId, "coach")
+        // An entry Maria added, and what her changes did (the banner's memory, which is not in a backup).
+        val entry = com.nutritrack.shared.diary.model.NewEntry(
+            com.nutritrack.shared.diary.model.Meal.LUNCH, null, null, null, "Soup", 300.0,
+            com.nutritrack.shared.food.model.Nutrients(200.0, null, null, null), "user", author = maria.deviceId, addedBy = maria.deviceId,
+        )
+        val today = core.diary.today()
+        core.diary.logEntry(entry, today)
+        q.insertEditApplied(maria.deviceId, "b1", "add", "u1", today.toString(), null, now)
+        assertEquals(6, BackupFormat.VERSION, "an older app would drop the permission and who added what")
+
+        val json = core.backup.exportJson()
+        val other = testCore(MutableClock())
+        other.database.p2Queries.insertEditApplied("x", "b0", "add", "u0", today.toString(), null, now)
+        other.backup.restore(other.backup.read(json))
+        assertTrue(other.p2.sharing.coach()!!.mayEdit)
+        val restored = other.diary.day(today).single()
+        assertEquals(maria.deviceId, restored.addedBy)
+        assertEquals(maria.deviceId, restored.author)
+        assertTrue(other.p2.edits.banners(today).isEmpty(), "a restore starts without banners")
+
+        // A file of before (format 5): no permission in it, so there is none.
+        val old = json.replace("\"format_version\":6", "\"format_version\":5").replace(Regex(",\"can_edit\":\\d"), "").replace(Regex(",\"added_by\":\"[^\"]+\""), "")
+        assertTrue(!old.contains("can_edit") && !old.contains("added_by"))
+        val third = testCore(MutableClock())
+        third.backup.restore(third.backup.read(old))
+        assertTrue(!third.p2.sharing.coach()!!.canEdit)
+        assertEquals(null, third.diary.day(today).single().addedBy)
+
+        // The permission never comes back wider than the level: a file that says "totals" and "can edit" restores without it.
+        val odd = json.replace("\"level\":\"full\"", "\"level\":\"totals\"")
+        val fourth = testCore(MutableClock())
+        fourth.backup.restore(fourth.backup.read(odd))
+        assertTrue(!fourth.p2.sharing.coach()!!.canEdit)
     }
 
     private fun contacts(json: String): String =

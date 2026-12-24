@@ -234,7 +234,9 @@ class P2Invites internal constructor(
      * the invite used on the server, adds the coach and sends `invite_accept` with the proof. On any failure before
      * the server took the invite, nothing stays behind.
      */
-    suspend fun accept(invite: Read.Ok, name: String, level: AccessLevel, recipes: Boolean): Accepted {
+    suspend fun accept(invite: Read.Ok, name: String, level: AccessLevel, recipes: Boolean, edit: Boolean = false): Accepted {
+        // "Can edit my diary" (S5-03 part 4) needs the full diary.
+        val canEdit = edit && level == AccessLevel.FULL
         val coachKeys = PublicKeys(B64.decode(invite.payload.signKey), B64.decode(invite.payload.boxKey))
         val hadIdentity = identity.keys() != null
         // An identity whose keys cannot be used here is never replaced by a new one (P2-DESIGN.md §6).
@@ -277,6 +279,7 @@ class P2Invites internal constructor(
                 coachKeys.boxKey, level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, now,
                 previous?.last_received_at, previous?.last_sent_at, invite.token.inviteId,
             )
+            q.setCanEdit(if (canEdit) 1L else 0L, invite.payload.coach, ContactRole.COACH.wire)
         }
         val coach = sync.contact(invite.payload.coach, ContactRole.COACH)!!
         val body = InviteAcceptBody(
@@ -287,6 +290,7 @@ class P2Invites internal constructor(
             boxKey = B64.encode(keys.boxPublic),
             level = level.wire,
             recipes = recipes,
+            edit = canEdit,
         )
         sync.enqueue(coach, MessageType.INVITE_ACCEPT, InviteAcceptBody.serializer(), body)
         sync.poll()
@@ -337,6 +341,8 @@ class P2Invites internal constructor(
                 AccessLevel.of(body.level).wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire,
                 minOf(now, message.plain.sent), now, message.plain.sent, now, existing?.last_sent_at, body.inviteId,
             )
+            val canEdit = body.edit && AccessLevel.of(body.level) == AccessLevel.FULL
+            q.setCanEdit(if (canEdit) 1L else 0L, keys.deviceId, ContactRole.STUDENT.wire)
             q.setInviteState(STATE_ACCEPTED, now, keys.deviceId, body.inviteId)
         }
     }

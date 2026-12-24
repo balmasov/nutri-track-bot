@@ -112,7 +112,8 @@ class TemplateMigrationTest {
             val indexes = "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = '$table' AND sql IS NOT NULL ORDER BY name"
             assertEquals(rows(fresh, indexes, 2), rows(migrated, indexes, 2), table)
         }
-        assertEquals("batch_uid", rows(migrated, "PRAGMA table_info(diary_entry)", 6).last()[1])
+        // The last two columns: the one of this migration, and the one part 4 added after it.
+        assertEquals(listOf("batch_uid", "added_by"), rows(migrated, "PRAGMA table_info(diary_entry)", 6).takeLast(2).map { it[1] })
         val indexes = rows(migrated, "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name", 1).map { it[0] }
         for (index in listOf("idx_diary_entry_batch_uid", "idx_day_template_item_template", "idx_day_template_item_food", "idx_template_apply_template")) {
             assertTrue(index in indexes, index)

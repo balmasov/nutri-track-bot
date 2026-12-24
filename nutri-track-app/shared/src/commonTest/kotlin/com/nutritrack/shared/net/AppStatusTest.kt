@@ -23,8 +23,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** `GET /api/app/v1/status`: when it is asked, what it carries, and what its answer stops and leaves alone. */
 class AppStatusTest {
@@ -133,6 +135,29 @@ class AppStatusTest {
         assertEquals(listOf(AppHttp.STATUS_PATH), server.paths)
         // Refused requests never left the phone: they are not in the activity log.
         assertEquals(listOf(RequestLog.Kind.STATUS), restarted.requestLog.requests.value.map { it.kind })
+    }
+
+    /**
+     * The first food call after a start reads the stored answer while the check it started saves the server's new
+     * one. Here the new answer arrives exactly between the read and the moment the old one is shown.
+     */
+    @Test
+    fun anAnswerSavedWhileTheStoredOneIsReadIsTheOneThatShows() {
+        var inBetween: (() -> Unit)? = null
+        val interrupted = object : Clock {
+            override fun now(): Instant {
+                inBetween?.also { inBetween = null }?.invoke()
+                return clock.now()
+            }
+        }
+        val store = AppStatusStore(database, versionCode = 5, interrupted)
+        store.save(ApiStatus(minSupportedVersionCode = 1, latestVersionCode = 5))
+        assertEquals(AppStatus(), store.state.value)
+
+        inBetween = { store.save(ApiStatus(minSupportedVersionCode = 6, latestVersionCode = 7)) }
+        assertEquals(AppStatus(updateRequired = true), store.refresh())
+        assertEquals(AppStatus(updateRequired = true), store.state.value)
+        assertTrue(store.updateRequired())
     }
 
     @Test

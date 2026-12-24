@@ -162,18 +162,20 @@ internal data class DiaryEntryRow(
     val edited: Long? = null,
     // Schema 19 (S5-03 part 2): the name shared by the entries one action wrote (a template applied, a copy).
     val batch_uid: String? = null,
+    // Schema 21 (S5-03 part 4): the coach who made the entry in this diary; absent: the user.
+    val added_by: String? = null,
 )
 
 internal fun Diary_entry.toRow(
     ) = DiaryEntryRow(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit, uid, author, edited.takeIf { it != 0L }, batch_uid,
+    yield_factor, yield_source, amount_unit, uid, author, edited.takeIf { it != 0L }, batch_uid, added_by,
 )
 
 internal fun DiaryEntryRow.toDb(
     ) = Diary_entry(id, local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, deleted_at, weighed_as, other_grams,
-    yield_factor, yield_source, amount_unit, uid ?: newUuid(), author, edited ?: 0L, batch_uid,
+    yield_factor, yield_source, amount_unit, uid ?: newUuid(), author, edited ?: 0L, batch_uid, added_by,
 )
 
 /** The weight of one ml serving (schema 7), from the label or typed by the user. */

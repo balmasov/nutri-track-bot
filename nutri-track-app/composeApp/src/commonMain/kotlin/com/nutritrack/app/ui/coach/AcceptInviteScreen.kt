@@ -75,6 +75,9 @@ import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.envelope.AccessLevel
 import com.nutritrack.shared.p2.envelope.SyncedDay
+import com.nutritrack.app.resources.edit_perm_title
+import com.nutritrack.app.resources.edit_perm_text
+import com.nutritrack.app.resources.edit_perm_needs_full
 
 /** What the accept screen shows. */
 sealed interface AcceptUi {
@@ -90,6 +93,8 @@ sealed interface AcceptUi {
         val replacesCoach: String? = null,
         /** The coach is this phone's own student, under this name: both connections will exist (S5-03). */
         val alsoStudent: String? = null,
+        /** "Can edit my diary" (S5-03 part 4): a choice of its own, unticked at first, only with the full diary. */
+        val edit: Boolean = false,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
         enum class Kind { GONE, OWN, OTHER_COACH, NOT_A_LINK, OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE }
@@ -114,6 +119,7 @@ fun AcceptInviteScreen(
     onRetry: () -> Unit,
     onFoodDatabases: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdit: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -127,7 +133,7 @@ fun AcceptInviteScreen(
                     Body(stringResource(Res.string.accept_loading), Modifier.align(Alignment.CenterHorizontally))
                 }
                 is AcceptUi.Problem -> ProblemContent(state, onBack, onRetry, onFoodDatabases)
-                is AcceptUi.Consent -> ConsentContent(state, onBack, onName, onLevel, onRecipes, onPreview, onServerDetails, onStart)
+                is AcceptUi.Consent -> ConsentContent(state, onBack, onName, onLevel, onRecipes, onEdit, onPreview, onServerDetails, onStart)
             }
         }
     }
@@ -163,6 +169,7 @@ private fun ConsentContent(
     onName: (String) -> Unit,
     onLevel: (AccessLevel) -> Unit,
     onRecipes: (Boolean) -> Unit,
+    onEdit: (Boolean) -> Unit,
     onPreview: () -> Unit,
     onServerDetails: () -> Unit,
     onStart: () -> Unit,
@@ -215,6 +222,7 @@ private fun ConsentContent(
         Checkbox(checked = state.recipes, onCheckedChange = null)
         Text(stringResource(Res.string.accept_recipes), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
     }
+    EditPermissionRow(coach, checked = state.edit, fullDiary = state.level == AccessLevel.FULL, onChange = onEdit)
     TextButton(onClick = onPreview) { Text(stringResource(Res.string.accept_preview, coach)) }
     Spacer(Modifier.height(8.dp))
     for (line in listOf(Res.string.accept_b1, Res.string.accept_b2, Res.string.accept_b3, Res.string.accept_b4, Res.string.accept_b5)) {
@@ -233,6 +241,33 @@ private fun ConsentContent(
         secondEnabled = !state.busy,
     )
     Spacer(Modifier.height(24.dp))
+}
+
+/**
+ * "Can edit my diary" on the accept screen: a tick of its own beside the level, never ticked for the user. What it
+ * allows is said under it in plain words, and that it needs the full diary while that is not chosen.
+ */
+@Composable
+private fun EditPermissionRow(coach: String, checked: Boolean, fullDiary: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked && fullDiary, enabled = fullDiary, role = Role.Checkbox, onValueChange = onChange)
+            .heightIn(min = 48.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Checkbox(checked = checked && fullDiary, onCheckedChange = null, enabled = fullDiary)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(
+                stringResource(Res.string.edit_perm_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (fullDiary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                if (fullDiary) stringResource(Res.string.edit_perm_text, coach) else stringResource(Res.string.edit_perm_needs_full),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

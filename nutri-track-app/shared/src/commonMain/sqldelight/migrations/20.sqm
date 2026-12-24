@@ -1,0 +1,74 @@
+-- Schema 20 → 21 (S5-03 part 4): a coach can change a student's diary when the student allows it.
+--
+-- added_by: the coach who made an entry in this diary (null: the user), for "Added by Maria".
+ALTER TABLE diary_entry ADD COLUMN added_by TEXT;
+
+-- can_edit: "Can edit my diary". Off for every connection there is: only the student turns it on.
+ALTER TABLE p2_contact ADD COLUMN can_edit INTEGER NOT NULL DEFAULT 0;
+
+-- The entry's name in the student's diary, sent only to a coach who may edit.
+ALTER TABLE p2_student_item ADD COLUMN entry_uid TEXT;
+
+-- The coach's phone: what was sent to a student's diary and what became of it.
+CREATE TABLE p2_edit_sent (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id TEXT    NOT NULL,
+    role       TEXT    NOT NULL DEFAULT 'student' CHECK (role = 'student'),
+    batch_id   TEXT    NOT NULL,
+    seq        INTEGER NOT NULL,
+    part       INTEGER NOT NULL DEFAULT 0,
+    idx        INTEGER NOT NULL DEFAULT 0,
+    kind       TEXT    NOT NULL CHECK (kind IN ('add', 'change', 'delete')),
+    entry_uid  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    op         TEXT    NOT NULL,
+    meal       TEXT,
+    name       TEXT,
+    grams      REAL,
+    kcal       REAL,
+    protein    REAL,
+    fat        REAL,
+    carbs      REAL,
+    state      TEXT    NOT NULL DEFAULT 'staged' CHECK (state IN ('staged', 'sending', 'applied', 'skipped')),
+    reason     TEXT,
+    created_at INTEGER NOT NULL,
+    state_at   INTEGER NOT NULL,
+    group_id   TEXT,
+    FOREIGN KEY (student_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_p2_edit_sent_day ON p2_edit_sent (student_id, local_date);
+CREATE INDEX idx_p2_edit_sent_batch ON p2_edit_sent (batch_id);
+
+-- The coach's phone: the students of one copy or template sent to students.
+CREATE TABLE p2_edit_group (
+    group_id     TEXT    NOT NULL,
+    student_id   TEXT    NOT NULL,
+    batch_id     TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    ops          INTEGER NOT NULL,
+    answered     INTEGER NOT NULL DEFAULT 0,
+    skipped      INTEGER NOT NULL DEFAULT 0,
+    days         INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL,
+    released_at  INTEGER,
+    dismissed_at INTEGER,
+    PRIMARY KEY (group_id, student_id)
+);
+
+-- The student's phone: what a coach's changes did, for the banner on the day and its Undo.
+CREATE TABLE p2_edit_applied (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    coach_id   TEXT    NOT NULL,
+    batch_id   TEXT    NOT NULL,
+    kind       TEXT    NOT NULL CHECK (kind IN ('add', 'change', 'delete')),
+    entry_uid  TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    before     TEXT,
+    applied_at INTEGER NOT NULL,
+    undone_at  INTEGER,
+    seen_at    INTEGER
+);
+
+CREATE INDEX idx_p2_edit_applied_day ON p2_edit_applied (local_date);
+CREATE INDEX idx_p2_edit_applied_batch ON p2_edit_applied (coach_id, batch_id);

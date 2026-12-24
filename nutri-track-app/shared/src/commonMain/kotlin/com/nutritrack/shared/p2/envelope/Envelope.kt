@@ -37,6 +37,10 @@ object MessageType {
     const val PLAN_WITHDRAW = "plan_withdraw"
     const val PLANS_REQUEST = "plans_request"
 
+    // The coach changes the student's diary (§4.4, S5-03 part 4).
+    const val DIARY_EDIT = "diary_edit"
+    const val DIARY_EDIT_RESULT = "diary_edit_result"
+
     // Between one person's phones (§7.3).
     const val LINK_OFFER = "link_offer"
     const val LINK_DONE = "link_done"
@@ -152,14 +156,17 @@ data class InviteAcceptBody(
     val boxKey: String,
     val level: String,
     val recipes: Boolean = false,
+    /** "Can edit my diary" (S5-03 part 4); counts only with the full diary. */
+    val edit: Boolean = false,
 )
 
 /**
  * `access_change`. [role]: the sender's role in the connection. Absent: the student changes what its coach sees of
  * the student's diary. `coach` (S5-03): the coach changes what this student sees of the coach's own diary.
+ * [edit]: from the student, "Can edit my diary" (S5-03 part 4); it counts only with the full diary.
  */
 @Serializable
-data class AccessChangeBody(val level: String, val recipes: Boolean = false, val role: String? = null)
+data class AccessChangeBody(val level: String, val recipes: Boolean = false, val role: String? = null, val edit: Boolean = false)
 
 /** `resync_request`. [role] absent: the coach asks the student for its days again; `student`: the student asks the coach. */
 @Serializable
@@ -190,7 +197,80 @@ data class SyncedItem(
     val fat: Double? = null,
     val carbs: Double? = null,
     val loggedAt: Long? = null,
+    /** The entry's name in the sender's diary (a UUID); only for a coach who may edit the diary (S5-03 part 4). */
+    val id: String? = null,
 )
+
+/**
+ * One operation of a `diary_edit` (§4.4). [id]: the entry's UUID; a new one for `add`.
+ *
+ * - `add`: [date], [meal] and [name], and what is known of [grams] (in [unit]: absent for grams, `ml`), [kcal],
+ *   [protein], [fat] and [carbs]: a snapshot, as a copy is.
+ * - `change`: [set] names what changes. `meal`: the entry moves to [meal]. `grams`: the amount becomes [grams] and
+ *   the student's phone scales the entry's own values. `values`: [kcal] and the macros replace the entry's (typed
+ *   by hand). `food`: another food in its place: [name], [grams] and the values, all as given.
+ * - `delete`: nothing else.
+ */
+@Serializable
+data class EditOp(
+    val op: String,
+    val id: String,
+    val date: String? = null,
+    val meal: String? = null,
+    val name: String? = null,
+    val grams: Double? = null,
+    val unit: String? = null,
+    val kcal: Double? = null,
+    val protein: Double? = null,
+    val fat: Double? = null,
+    val carbs: Double? = null,
+    val set: List<String> = emptyList(),
+) {
+    companion object {
+        const val ADD = "add"
+        const val CHANGE = "change"
+        const val DELETE = "delete"
+
+        const val SET_MEAL = "meal"
+        const val SET_GRAMS = "grams"
+        const val SET_VALUES = "values"
+        const val SET_FOOD = "food"
+    }
+}
+
+/**
+ * `diary_edit` (§4.4), from a coach to a student: what the coach changes in the student's diary. A big batch goes
+ * in several messages with the same [batchId]; each is applied and answered on its own.
+ */
+@Serializable
+data class DiaryEditBody(val batchId: String, val part: Int = 1, val parts: Int = 1, val ops: List<EditOp>) {
+    companion object {
+        /** Operations in one message; a message with more is dropped. */
+        const val MAX_OPS = 200
+    }
+}
+
+/** What became of the [i]-th operation of a `diary_edit`: applied when [skip] is absent, else why it was not. */
+@Serializable
+data class EditOutcome(val i: Int, val skip: String? = null) {
+    companion object {
+        /** The entry is not in the diary (any more). */
+        const val ENTRY_GONE = "entry_gone"
+
+        /** The student has not allowed editing, or took it back. */
+        const val PERMISSION_OFF = "permission_off"
+
+        /** The day is outside what a coach may write: too long ago or too far ahead. */
+        const val DATE_TOO_FAR = "date_too_far"
+
+        /** The operation makes no sense: a name that is taken, no name, a number that is not one. */
+        const val INVALID = "invalid"
+    }
+}
+
+/** `diary_edit_result` (§4.4), from the student: one outcome for each operation of that part. */
+@Serializable
+data class DiaryEditResultBody(val batchId: String, val part: Int = 1, val results: List<EditOutcome>)
 
 @Serializable
 data class SyncedDay(

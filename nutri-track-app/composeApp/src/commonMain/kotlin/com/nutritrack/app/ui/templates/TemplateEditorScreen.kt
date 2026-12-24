@@ -93,6 +93,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.painterResource
+import com.nutritrack.app.resources.template_to_students
+import androidx.compose.material3.OutlinedButton
 
 /** What the editor shows: the template, its history, and how amounts and dates are written for this user. */
 internal data class TemplateEditorState(
@@ -117,6 +119,7 @@ internal fun TemplateEditorScreen(
     state: TemplateEditorState,
     onBack: () -> Unit,
     onApply: () -> Unit,
+    onToStudents: (() -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -154,6 +157,7 @@ internal fun TemplateEditorScreen(
         state = state,
         onBack = onBack,
         onApply = onApply,
+        onToStudents = onToStudents,
         onName = { naming = true },
         onDeleteTemplate = { actions.delete(template) },
         onOpen = { draft = EntryDraft(it, state.unit, format::amountText, format::valueForInput) },
@@ -204,6 +208,7 @@ internal fun TemplateEditorContent(
     onAddFood: (Meal) -> Unit,
     onQuickAdd: (Meal) -> Unit,
     onRemoveApplied: (TemplateApplication) -> Unit,
+    onToStudents: (() -> Unit)? = null,
 ) {
     val format = LocalFormatters.current
     val template = state.template
@@ -263,6 +268,12 @@ internal fun TemplateEditorContent(
                     }
                     Button(onClick = onApply, enabled = template.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(Res.string.template_apply_to_days))
+                    }
+                    // A coach with students (S5-03 part 4): the same template onto their days.
+                    if (onToStudents != null) {
+                        OutlinedButton(onClick = onToStudents, enabled = template.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(Res.string.template_to_students))
+                        }
                     }
                 }
             }

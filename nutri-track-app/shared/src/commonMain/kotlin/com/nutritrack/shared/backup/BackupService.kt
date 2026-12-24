@@ -37,8 +37,11 @@ object BackupFormat {
      * 5: a phone can be this phone's coach and its student (two `p2.contacts` rows with one `device_id`), and a
      *    contact has `coach_level` (what the coach shares of its own diary). Older files restore as before. A new
      *    version because an older app knows one contact per phone and cannot hold both rows.
+     * 6: a contact has `can_edit` ("Can edit my diary", S5-03 part 4) and an entry `added_by` (the coach who made
+     *    it). Older files restore with the permission off. A new version because an older app would restore such
+     *    a file and silently drop both.
      */
-    const val VERSION = 5
+    const val VERSION = 6
 
     /** Suggested file name for a backup made at [at] (UTC date). */
     fun fileName(at: Instant): String = "nutritrack-backup-${at.toString().take(10)}.json"
