@@ -11,6 +11,9 @@ import kotlin.time.Instant
  * A logged food with its nutrient snapshot. [grams] is null for a quick add; nutrient values are null when
  * unknown. [offCode]: an Open Food Facts product; [servings]: logged as label servings. [amountUnit]: the unit of
  * [grams], `ml` for a product measured by volume (60 ml of syrup is 60, not a weight); `g` otherwise.
+ * [uid]: the entry's name on every phone (a UUID), for a change that comes from another phone. [author]: null when
+ * the user made or last changed the entry, else the device id of the contact who did. [edited]: kcal and macros
+ * were typed by hand over the food's values.
  */
 data class DiaryEntry(
     val id: Long,
@@ -32,9 +35,18 @@ data class DiaryEntry(
     val servings: Double? = null,
     val weighed: Weighed? = null,
     val amountUnit: String = Units.G,
+    val uid: String = "",
+    val author: String? = null,
+    val edited: Boolean = false,
 ) {
     /** The amount is a volume (millilitres): its weight is unknown. */
     val volume: Boolean get() = amountUnit == Units.ML
+
+    val nutrients: Nutrients get() = Nutrients(kcal, protein, fat, carbs)
+
+    /** Everything that can be written of it again, as it is: what an edit is compared with, and what Undo puts back. */
+    fun asNew() = NewEntry(meal, foodId, recipeVersionId, savedMealId, description, grams, nutrients, source, offCode,
+        servings, weighed, amountUnit, edited, uid, author)
 
     /** A food, product or recipe with an amount: can be logged again, saved in a meal. */
     val repeatable: Boolean get() = (foodId != null || recipeVersionId != null || offCode != null) && grams != null
@@ -45,6 +57,8 @@ data class DiaryEntry(
 /**
  * An entry about to be logged (snapshot already computed). [offCode]: an Open Food Facts product (then [foodId]
  * is null); [servings]: logged as that many label servings; [amountUnit]: `g` or `ml` (the product's basis unit).
+ * [edited]: the values were typed by hand. [uid]: given by whoever made the entry on another phone; null: a new one.
+ * [author]: that contact's device id; null: the user.
  */
 data class NewEntry(
     val meal: Meal,
@@ -59,6 +73,9 @@ data class NewEntry(
     val servings: Double? = null,
     val weighed: Weighed? = null,
     val amountUnit: String = Units.G,
+    val edited: Boolean = false,
+    val uid: String? = null,
+    val author: String? = null,
 )
 
 /**

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -34,6 +35,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import com.nutritrack.app.resources.action_move
 import com.nutritrack.app.resources.action_ok
 import com.nutritrack.app.resources.action_repeat
 import com.nutritrack.app.resources.action_select
+import com.nutritrack.app.resources.clear_meal
 import com.nutritrack.app.resources.copy_confirm
 import com.nutritrack.app.resources.copy_day_from
 import com.nutritrack.app.resources.copy_day_title
@@ -107,8 +110,12 @@ import com.nutritrack.app.resources.selection_close
 import com.nutritrack.app.resources.selection_count
 import com.nutritrack.app.resources.selection_not_selected
 import com.nutritrack.app.resources.selection_selected
+import com.nutritrack.app.resources.entry_edited_marker
 import com.nutritrack.app.resources.snackbar_deleted
+import com.nutritrack.app.resources.snackbar_meal_cleared
 import com.nutritrack.app.resources.snackbar_logged
+import com.nutritrack.app.ui.addfood.FoodChooserScreen
+import com.nutritrack.app.ui.addfood.amountText
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.addfood.weighedAmount
 import com.nutritrack.app.ui.components.AddFoodFab
@@ -132,10 +139,10 @@ import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.app.ui.theme.tabular
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.app.KcalDisplay
+import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
-import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.goals.DaySummary
 import com.nutritrack.shared.goals.GoalProgress
 import com.nutritrack.shared.p2.P2Plans
@@ -190,7 +197,8 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 /**
  * The Diary's day view (UX foundation 3.1): date navigation, the summary against the goal, four meal sections and
- * the "Add food" button. A horizontal swipe on the content changes the day; rows have no swipe action.
+ * the "Add food" button. A horizontal swipe on the content changes the day; on an entry's row a swipe to the left
+ * deletes that entry, with Undo ([SwipeToDelete]), and only a swipe to the right changes the day.
  *
  * @param date the day shown; [onDateChange] moves to another
  * @param today the user's today, kept current by the caller (it changes at midnight)
@@ -214,7 +222,10 @@ fun DayScreen(
     val app = LocalAppCore.current
     val version by rememberDataVersion()
     val data by produceState<DayData?>(null, date, version) { value = app.io { loadDay(date) } }
-    var openEntry by remember { mutableStateOf<DiaryEntry?>(null) }
+    // The entry that is being edited, with what was changed so far; it outlives the sheet while another food is chosen.
+    var draft by remember { mutableStateOf<EntryDraft?>(null) }
+    var choosingFood by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var showCalendar by rememberSaveable { mutableStateOf(false) }
     val undo = rememberUndoSnackbar()
     val actions = remember(app, undo) { EntryActions(app, undo) }
@@ -231,6 +242,21 @@ fun DayScreen(
     }
     BackHandler(enabled = selecting) { selected = emptySet() }
     val swipeThreshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
+
+    // "Change food" of the edit sheet: the search in place of the day. What is chosen goes into the draft, and the
+    // sheet comes back with it; Back comes back without.
+    val editing = draft
+    if (choosingFood && editing != null) {
+        BackHandler { choosingFood = false }
+        FoodChooserScreen(
+            onChosen = { target, weighed ->
+                editing.choose(target, weighed)
+                choosingFood = false
+            },
+            onBack = { choosingFood = false },
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -279,6 +305,7 @@ fun DayScreen(
     ) { innerPadding ->
         val day = data
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(date) {
@@ -316,9 +343,10 @@ fun DayScreen(
                             entries = day.meal(meal),
                             unit = day.unit,
                             onAdd = { onAddFood(meal) },
-                            onOpen = { openEntry = it },
+                            onOpen = { draft = EntryDraft(it, day.unit, format::amountText, format::valueForInput) },
                             onRepeat = { actions.repeat(it, day.date) },
                             onDelete = { actions.delete(it) },
+                            onClear = { actions.clearMeal(day.date, meal) },
                             selected = selected,
                             onToggle = ::toggle,
                             onCopyFromYesterday = { copy.copyFromDayBefore(meal, day.date) },
@@ -345,12 +373,13 @@ fun DayScreen(
         }
     }
 
-    openEntry?.let { entry ->
+    draft?.let { open ->
         EntrySheet(
-            entry = entry,
+            draft = open,
             unit = data?.unit ?: DisplayUnit.G,
             actions = actions,
-            onDismiss = { openEntry = null },
+            onChangeFood = { choosingFood = true },
+            onDismiss = { draft = null },
         )
     }
 
@@ -501,23 +530,28 @@ internal class EntryActions(private val app: AppCore, private val undo: UndoSnac
     }
 
     /**
-     * Saves a new amount and meal, and for an entry logged by dry/raw or cooked weight the state ([weighedAs]); Undo
-     * puts back [entry] as it was.
+     * Saves everything the edit sheet changed (the amount, the food, the values, the meal) in one step; one Undo puts
+     * the entry back as it was.
      */
-    fun update(entry: DiaryEntry, grams: Double?, meal: Meal, message: String, weighedAs: WeighedAs? = null) {
+    fun edit(entry: DiaryEntry, edit: DiaryService.EntryEdit, message: String) {
         app.scope.launch {
-            app.io {
-                val weighed = entry.weighed
-                if (weighed != null && weighedAs != null && (weighedAs != weighed.weighedAs || (grams != null && grams != entry.grams))) {
-                    diary.changeWeighed(entry.id, grams ?: entry.grams ?: return@io, weighedAs)
-                } else if (grams != null && grams != entry.grams) {
-                    diary.changeGrams(entry.id, grams)
-                }
-                if (meal != entry.meal) diary.changeMeal(entry.id, meal)
-            }
+            val before = app.io { diary.edit(entry.id, edit) } ?: return@launch
             app.changed()
             if (undo.show(message)) {
-                app.io { diary.revert(entry) }
+                app.io { diary.revert(before) }
+                app.changed()
+            }
+        }
+    }
+
+    /** "Clear this meal": every entry of the meal goes, and one Undo brings them all back. */
+    fun clearMeal(date: LocalDate, meal: Meal) {
+        app.scope.launch {
+            val cleared = app.io { diary.clearMeal(date, meal) }
+            if (cleared.isEmpty()) return@launch
+            app.changed()
+            if (undo.show(getString(Res.string.snackbar_meal_cleared, getString(DiaryTexts.mealName(meal))))) {
+                app.io { diary.revert(cleared) }
                 app.changed()
             }
         }
@@ -667,6 +701,7 @@ private fun MealSection(
     onOpen: (DiaryEntry) -> Unit,
     onRepeat: (DiaryEntry) -> Unit,
     onDelete: (DiaryEntry) -> Unit,
+    onClear: () -> Unit,
     selected: Set<Long>,
     onToggle: (DiaryEntry) -> Unit,
     onCopyFromYesterday: () -> Unit,
@@ -719,6 +754,11 @@ private fun MealSection(
                         onClick = { menu = false; onSaveAsMeal() },
                         enabled = entries.any { it.repeatable },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.clear_meal)) },
+                        onClick = { menu = false; onClear() },
+                        enabled = entries.isNotEmpty(),
+                    )
                 }
             }
         }
@@ -732,10 +772,16 @@ private fun MealSection(
         val deselectLabel = stringResource(Res.string.action_deselect)
         val selectedState = stringResource(Res.string.selection_selected)
         val notSelectedState = stringResource(Res.string.selection_not_selected)
+        val editedMarker = stringResource(Res.string.entry_edited_marker)
         entries.forEach { entry ->
+          // Keyed: the place a row was swiped to belongs to that entry, not to the one that moves up into its line.
+          key(entry.id) {
             val isSelected = entry.id in selected
+            SwipeToDelete(enabled = !selecting, onDelete = { onDelete(entry) }) {
             NutriListRow(
                 headline = entryName(entry),
+                // Calories and macros typed by hand over the food's values (S5-03).
+                supporting = editedMarker.takeIf { entry.edited },
                 value = format.kcalWithUnit(entry.kcal),
                 valueSupporting = entry.grams?.let { grams ->
                     entry.weighed?.let { weighedAmount(grams, it.state, unit) } ?: loggedAmount(grams, entry.servings, entry.amountUnit, unit)
@@ -767,6 +813,8 @@ private fun MealSection(
                         }
                     },
             )
+            }
+          }
         }
         if (entries.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         TextButton(onClick = onAdd, enabled = !selecting, modifier = Modifier.padding(horizontal = 8.dp)) {

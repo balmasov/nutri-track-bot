@@ -97,6 +97,16 @@
     <string name="snackbar_logged">Logged: %1$s</string>
     <string name="snackbar_deleted">Deleted: %1$s</string>
     <string name="snackbar_updated">Updated: %1$s</string>
+    <string name="entry_change_food">Change food</string>
+    <string name="entry_values_title">Calories and macros</string>
+    <string name="entry_values_edit">Edit calories and macros</string>
+    <string name="entry_values_hint">Your numbers replace the food’s values in this entry only.</string>
+    <string name="entry_values_typed">Typed by hand</string>
+    <string name="entry_values_reset">Reset to the food’s values</string>
+    <string name="entry_values_no_food">This food’s values are no longer on the phone.</string>
+    <string name="entry_edited_marker">edited</string>
+    <string name="clear_meal">Clear this meal</string>
+    <string name="snackbar_meal_cleared">Cleared: %1$s</string>
     <string name="snackbar_undone">Undone</string>
     <string name="add_food_search_hint">Search foods</string>
     <string name="add_food_clear_search">Clear the search</string>
@@ -313,6 +323,7 @@
     <string name="direct_failed_hint_ingredient">You can add this product from its label, or try again.</string>
     <string name="direct_failed_search">We couldn’t reach our server or Open Food Facts. Scan the barcode to add the product from its label, log only the calories, or try again.</string>
     <string name="direct_failed_search_ingredient">We couldn’t reach our server or Open Food Facts. Scan the barcode to add the product from its label, or try again.</string>
+    <string name="direct_failed_search_choose">We couldn’t reach our server or Open Food Facts. Try again, or choose a food that is already on this phone.</string>
     <string name="direct_failed_line">Open Food Facts couldn’t be reached either.</string>
     <string name="direct_too_often">Too many lookups in a minute for Open Food Facts. Try again in a minute.</string>
     <string name="direct_try_again">Try again</string>

@@ -1370,3 +1370,40 @@ phone, so an update ends a block by itself.
 Tests: `AppStatusTest`, `AppStatusCardsTest`, `ApiContractTest`. Checked on the API 35 emulator against a local server
 with minimum 2 (no food or relay request after the first answer), then with minimum 1, latest 3 and the notice: the
 first search after a restart ended the block. Screenshots 05–08 in [`docs/screenshots/stage5`](docs/screenshots/stage5).
+
+## Fast day editing (S5-03 part 1)
+
+UX foundation 3.1 (the owner's decision of S5-03 replaces "rows have no swipe action"). Code: `ui/diary/SwipeToDelete`,
+`ui/diary/EntrySheet` (`EntryDraft`), `ui/addfood/FoodChooserScreen`, `shared/diary/DiaryService` (`EntryEdit`,
+`planEdit`, `edit`, `clearMeal`, `revert`).
+
+- **Swipe a row to the left** to delete the entry; the snackbar's Undo puts it back as it was. A slow pull of less
+  than 40 % of the row comes back, a flick deletes from 15 %. A swipe to the right on a row, and any swipe elsewhere
+  on the day, still changes the day. Off while entries are selected. The row's TalkBack action "Delete" and the
+  sheet's Delete do the same.
+- **One edit sheet** (tap a row). The amount in grams, ounces, label servings or household portions; "I weighed it:
+  dry | cooked" where the food has a pair or a factor; the totals follow every change, and they are exactly what Save
+  writes (`DiaryService.planEdit`, the same code as `edit`). One Save, one Undo.
+- **Change food** opens the search as a chooser (no "+", no quick add, no saved meals, no scanner). The entry keeps
+  its meal, its day, its time and its grams and takes the snapshot of the new food; a quick add gets the amount the
+  amount sheet would open on. A recipe can be chosen as well.
+- **Calories and macros by hand** ("Edit calories and macros"): the four numbers replace the food's values in this
+  entry only. The entry is marked `edited`: "edited" under its name in the day, "Typed by hand" in the sheet.
+  **Reset to the food's values** reads them again from the food. Typed values scale with a changed amount; another
+  food or another weighed state drops them; Repeat and "copy" keep them. A quick add has no food to differ from, so
+  it is never marked.
+- **Meal menu → Clear this meal**, with one Undo for all its entries.
+- **Storage** (schema 18, migration `17.sqm`, snapshot `17.db`): `diary_entry.uid` (a UUID that names the entry on
+  every phone and in every copy of it: what a coach's edit will point at), `author` (null: the user; else the device id
+  of the contact who wrote it, used from part 4 on) and `edited`. The migration gives every existing entry a random
+  UUID. In the backup (format 3, additive fields): a backup from before gets new UUIDs when it is restored.
+- **Linked phones** (device sync): the three fields travel with the entry. A phone that still runs an older version
+  sends entries without a `uid`; the receiving phone then keeps the one it has. After the update every phone has given
+  its old entries its own UUIDs, so the first sync sends each of them once more and the later change wins, as for any
+  other change (`P2-DESIGN.md` §7.4).
+
+Tests: `DiaryEditTest`, `DayEditingMigrationTest`, `OldBackupRestoreTest`, `EntryNamesSyncTest`, `EntryDraftTest`,
+`SwipeToDeleteTest`. Checked on the API 35 emulator (2026-12-23) with an install updated in place from schema 17:
+swipe and Undo, a short pull, a swipe to the right; the sheet with grams and a serving, raw → cooked salmon, rice in
+place of a chocolate bar, typed calories with the marker, Reset, each with Undo; Clear this meal with Undo; in Russian
+and in English at 200 % font.

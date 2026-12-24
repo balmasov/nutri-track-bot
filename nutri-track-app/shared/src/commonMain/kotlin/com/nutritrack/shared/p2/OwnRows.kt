@@ -530,10 +530,12 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             val here = id ?: next.entry
             // Entries logged together there stay together here, under a number of this phone.
             val batch = batches.getOrPut(e.row.batch_id) { next.batch }
+            // A phone with an older app sends the row without its uid: the one it has here stays.
+            val uid = e.row.uid ?: id?.let { d.entryUid(it).executeAsOneOrNull()?.uid }
             d.replaceEntry(
                 e.row.copy(
                     id = here, batch_id = batch, food_id = food(e.food), recipe_version_id = names.local(RowKind.VERSION, e.version),
-                    saved_meal_id = names.local(RowKind.MEAL, e.meal),
+                    saved_meal_id = names.local(RowKind.MEAL, e.meal), uid = uid,
                 ).toDb(),
             )
             return here

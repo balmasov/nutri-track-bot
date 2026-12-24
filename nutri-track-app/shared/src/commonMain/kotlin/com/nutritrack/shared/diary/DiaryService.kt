@@ -151,6 +151,8 @@ class DiaryService(
         val entry = repository.find(entryId) ?: return null
         val grams = entry.grams
         val weighed = entry.weighed
+        // Values the user typed by hand are what they want of this food: "again" means with them.
+        if (entry.edited) return copyEntries(listOf(entry), meal, date)
         if (weighed != null && entry.foodId != null && grams != null) {
             // The same amount in the same state, with today's factor (the one it was logged with if there is none).
             val conversion = weighed(entry.foodId, grams, weighed.weighedAs) ?: yields.target(entry.foodId)?.let {
@@ -207,6 +209,10 @@ class DiaryService(
     fun delete(entryIds: Collection<Long>): List<DiaryEntry> = repository.transaction {
         entryIds.mapNotNull(repository::find).onEach { repository.softDelete(it.id) }
     }
+
+    /** "Clear this meal": deletes every entry of [meal] on [date]; returns them as they were, for [revert]. */
+    fun clearMeal(date: LocalDate, meal: Meal): List<DiaryEntry> =
+        delete(repository.day(date).filter { it.meal == meal }.map { it.id })
 
     /** Undoes a [move] or a [delete] of several entries. */
     fun revert(previous: Collection<DiaryEntry>) {
@@ -322,22 +328,173 @@ class DiaryService(
     }
 
     /**
-     * Undoes an edit or a delete: [previous] is the entry as it was before (what [changeGrams], [changeMeal] or
-     * [delete] was called on). Its amount, snapshot, day and meal come back, and a deleted entry is visible again.
+     * Undoes an edit or a delete: [previous] is the entry as it was before (what [edit], [changeGrams], [changeMeal]
+     * or [delete] was called on). Its food, amount, values, day and meal come back, and a deleted entry is visible
+     * again.
      */
     fun revert(previous: DiaryEntry): DiaryEntry? = repository.transaction {
         repository.undelete(previous.id)
-        val grams = previous.grams
-        if (previous.weighed != null) {
-            repository.updateWeighed(previous.id, previous.asNew())
-        } else if (grams != null) {
-            repository.updateAmount(previous.id, grams, previous.kcal, previous.protein, previous.fat, previous.carbs)
-        }
-        repository.updatePlace(previous.id, previous.localDate, previous.meal)
+        repository.rewrite(previous.id, previous.localDate, previous.asNew())
         repository.find(previous.id)
     }
 
+    /**
+     * What the edit sheet changes about an entry, all at once (S5-03). What is left null stays as it is.
+     *
+     * @param meal the meal it moves to
+     * @param amount the new amount; null: the amount was not touched
+     * @param food another food or product in its place
+     * @param recipeId a recipe in its place (its latest cooking)
+     * @param weighedAs the state it was weighed in, for a food with a dry/raw and a cooked weight; null: as logged
+     * @param values kcal and macros typed by hand: they replace the food's values and mark the entry "edited"
+     * @param reset "Reset to the food's values": the values of its food for its amount, and the mark goes
+     */
+    data class EntryEdit(
+        val meal: Meal? = null,
+        val amount: Amount? = null,
+        val food: ProductRef? = null,
+        val recipeId: Long? = null,
+        val weighedAs: WeighedAs? = null,
+        val values: Nutrients? = null,
+        val reset: Boolean = false,
+    ) {
+        /** [grams] in the food's basis unit (g or ml); [servings] when it was typed as that many label servings. */
+        data class Amount(val grams: Double, val servings: Double? = null)
+
+        val newFood: Boolean get() = food != null || recipeId != null
+    }
+
+    /**
+     * The entry [edit] makes of [e], or null when that cannot be saved: no amount, a food that is not on the phone,
+     * a state there is no factor for. The edit sheet shows it while the user types, and [edit] writes exactly it.
+     *
+     * - **The same food, another amount:** the snapshot is scaled, as ever: a later change of the food never rewrites
+     *   the diary. An entry logged by dry/raw or cooked weight, and one whose state the user switches, is converted
+     *   with the factor in use now (the one it was logged with when the user has none any more).
+     * - **Another food, or "Reset to the food's values":** the values of that food for the amount; for a recipe that
+     *   was logged, of the cooking it was logged from.
+     * - **Values typed by hand** replace all of that and mark the entry. An entry that carries the mark keeps its own
+     *   values when only the amount changes (they are scaled); switching between the dry/raw and the cooked weight
+     *   is another amount of food, so it takes the food's values again. A quick add has no food to differ from: it
+     *   is never marked.
+     *
+     * When, on which day and in which batch it was logged and its uid do not change. [author] is who makes the
+     * change (null: the user); the entry is theirs from then on, unless only the meal changed.
+     */
+    fun planEdit(e: DiaryEntry, edit: EntryEdit, author: String? = null): NewEntry? {
+        val meal = edit.meal ?: e.meal
+        val fromFood = edit.newFood || edit.reset || switchesState(e, edit)
+        val grams = (edit.amount?.grams ?: e.grams)?.let(::round1)
+        val base = when {
+            // A quick add is its values: there is no amount to change.
+            e.grams == null && !fromFood -> e.asNew()
+            grams == null || grams <= 0.0 -> return null
+            fromFood -> ofFood(e, edit, grams, meal) ?: return null
+            else -> ofSameFood(e, edit, grams) ?: return null
+        }
+        val typed = edit.values
+        val quickAdd = base.foodId == null && base.recipeVersionId == null && base.offCode == null
+        val values = when {
+            typed != null -> base.copy(nutrients = typed, edited = !quickAdd)
+            // Its own values, typed earlier: they follow the amount.
+            e.edited && !fromFood -> base.copy(nutrients = scaled(e, grams), edited = true)
+            else -> base.copy(edited = false)
+        }
+        val planned = values.copy(meal = meal, savedMealId = e.savedMealId, uid = e.uid, author = e.author)
+        val same = planned.copy(meal = e.meal) == e.asNew()
+        return if (same) planned else planned.copy(author = author)
+    }
+
+    /**
+     * Saves what the edit sheet changed, in one step. Returns the entry as it was, for [revert] (one Undo); null
+     * when the entry is gone or the change cannot be saved ([planEdit]).
+     */
+    fun edit(entryId: Long, edit: EntryEdit, author: String? = null): DiaryEntry? = repository.transaction {
+        val e = repository.find(entryId) ?: return@transaction null
+        val planned = planEdit(e, edit, author) ?: return@transaction null
+        if (planned != e.asNew()) repository.rewrite(e.id, e.localDate, planned)
+        e
+    }
+
+    /** The edit weighs the same food in the other state: 200 g cooked become 200 g dry. */
+    private fun switchesState(e: DiaryEntry, edit: EntryEdit): Boolean {
+        val foodId = e.foodId ?: return false
+        val to = edit.weighedAs ?: return false
+        return !edit.newFood && to != (e.weighed?.weighedAs ?: ownState(foodId))
+    }
+
+    /** The entry's own values for [grams]; a quick add (no amount) as they are. */
+    private fun scaled(e: DiaryEntry, grams: Double?): Nutrients {
+        val old = e.grams
+        if (grams == null || old == null || old <= 0.0) return e.nutrients
+        val f = grams / old
+        return Nutrients(e.kcal?.times(f), e.protein?.times(f), e.fat?.times(f), e.carbs?.times(f))
+    }
+
+    /** The state a food is logged in by its own values: cooked for a cooked food, else raw. */
+    private fun ownState(foodId: Long): WeighedAs =
+        if (foods.findById(foodId)?.state == PrepState.COOKED) WeighedAs.COOKED else WeighedAs.RAW
+
+    private fun ofSameFood(e: DiaryEntry, edit: EntryEdit, grams: Double): NewEntry? {
+        val w = e.weighed
+        val foodId = e.foodId
+        val weighedAs = edit.weighedAs ?: w?.weighedAs
+        val switched = switchesState(e, edit)
+        if (foodId != null && weighedAs != null && (w != null || switched)) {
+            // Nothing about the weight changed: it keeps the factor it was logged with.
+            if (w != null && !switched && grams == e.grams) return e.asNew()
+            val target = yields.target(foodId) ?: return if (switched) null else rescaled(e, edit, grams)
+            val factor = yields.factor(target) ?: w?.let { YieldFactor(it.factor, it.source, null, 0, null) } ?: return null
+            return weighedEntry(YieldConversionService.convert(target, factor, grams, weighedAs.prepState), e.meal, e.savedMealId)
+        }
+        return rescaled(e, edit, grams)
+    }
+
+    private fun rescaled(e: DiaryEntry, edit: EntryEdit, grams: Double): NewEntry {
+        val old = e.grams ?: return e.asNew()
+        val f = if (old > 0.0) grams / old else 1.0
+        val servings = if (edit.amount != null) edit.amount.servings else e.servings
+        return e.asNew().copy(
+            grams = grams, servings = servings, nutrients = scaled(e, grams),
+            weighed = e.weighed?.let { it.copy(otherGrams = round1(it.otherGrams * f)) },
+        )
+    }
+
+    private fun ofFood(e: DiaryEntry, edit: EntryEdit, grams: Double, meal: Meal): NewEntry? {
+        if (edit.recipeId != null) {
+            val version = recipes.latestReady(edit.recipeId)?.takeIf { it.loggable } ?: return null
+            return recipeEntry(version, grams, meal, e.savedMealId)
+        }
+        if (edit.food == null && e.recipeVersionId != null) {
+            val version = recipes.version(e.recipeVersionId)?.takeIf { it.loggable } ?: return null
+            return recipeEntry(version, grams, meal, e.savedMealId)
+        }
+        val same = edit.food == null
+        val ref = edit.food ?: e.foodId?.let(ProductRef::food) ?: e.offCode?.let(ProductRef::off) ?: return null
+        val product = catalog.find(ref) ?: return null
+        val foodId = product.foodId
+        val logged = e.weighed?.takeIf { same }
+        // An entry that was logged as the food is, and stays in the food's own state, stays that: only its values
+        // are read again. Otherwise the amount is converted, as when it is logged from the amount sheet.
+        val weighedAs = (edit.weighedAs ?: logged?.weighedAs)
+            ?.takeUnless { same && logged == null && foodId != null && it == ownState(foodId) }
+        if (foodId != null && weighedAs != null) {
+            val target = yields.target(foodId)
+            val factor = target?.let { yields.factor(it) } ?: logged?.let { YieldFactor(it.factor, it.source, null, 0, null) }
+            if (target != null && factor != null) {
+                return weighedEntry(YieldConversionService.convert(target, factor, grams, weighedAs.prepState), meal, e.savedMealId)
+            }
+            // Without a factor a food is logged by its own values, and only in its own state.
+            if (weighedAs != ownState(foodId)) return null
+        }
+        val servings = if (edit.amount != null) edit.amount.servings else e.servings.takeIf { same }
+        return productEntry(product, grams, servings, meal, e.savedMealId)
+    }
+
     fun entry(entryId: Long): DiaryEntry? = repository.find(entryId)
+
+    /** The entry with this name ([DiaryEntry.uid]) and whether it is deleted; null when this phone never had it. */
+    fun byUid(uid: String): Pair<DiaryEntry, Boolean>? = repository.findByUid(uid)
 
     fun day(date: LocalDate): List<DiaryEntry> = repository.day(date)
 
@@ -373,8 +530,6 @@ class DiaryService(
         else -> null
     }
 
-    private fun DiaryEntry.asNew() = NewEntry(meal, foodId, recipeVersionId, savedMealId, description, grams,
-        Nutrients(kcal, protein, fat, carbs), source, offCode, servings, weighed, amountUnit)
 
     /** The latest amount logged of [ref] (not by dry/raw or cooked weight); null when it was never logged. */
     fun lastAmount(ref: ProductRef): LastAmount? = when (ref) {

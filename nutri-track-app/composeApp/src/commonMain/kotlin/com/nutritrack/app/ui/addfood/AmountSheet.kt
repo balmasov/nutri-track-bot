@@ -584,7 +584,7 @@ private fun ImplausibleWarning(product: Product, onEnterFromLabel: (() -> Unit)?
  * in the UI language ("1 чашка", [portionName]).
  */
 @Composable
-private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit) {
+internal fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit) {
     is AmountUnit.Portion -> format.conventions.portionName(unit.description)
     is AmountUnit.Weight -> format.units.of(unit.unit)
     AmountUnit.Volume -> stringResource(Res.string.unit_ml)
@@ -594,7 +594,7 @@ private fun unitLabel(unit: AmountUnit, format: Formatters): String = when (unit
 
 /** The suffix of the amount field: as the chip, but a portion counts: "2 × 1 cup". */
 @Composable
-private fun unitSuffix(unit: AmountUnit, format: Formatters): String =
+internal fun unitSuffix(unit: AmountUnit, format: Formatters): String =
     if (unit is AmountUnit.Portion) stringResource(Res.string.amount_portion_suffix, unitLabel(unit, format)) else unitLabel(unit, format)
 
 @Composable

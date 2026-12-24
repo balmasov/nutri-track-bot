@@ -1,0 +1,13 @@
+-- Schema 17 → 18 (S5-03 part 1): fast editing of a day, and what a change from another phone needs.
+-- uid: the entry's name on every phone (a UUID v4); every entry there is gets one here, deleted ones too.
+-- author: null when the user made or last changed the entry, else the device id of the contact who did.
+-- edited: 1 when kcal and macros were typed by hand over the food's values.
+ALTER TABLE diary_entry ADD COLUMN uid TEXT;
+ALTER TABLE diary_entry ADD COLUMN author TEXT;
+ALTER TABLE diary_entry ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
+
+UPDATE diary_entry SET uid = lower(
+    hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)));
+
+CREATE INDEX idx_diary_entry_uid ON diary_entry (uid);

@@ -446,6 +446,13 @@ all phones, because the tables themselves have only local ids. It is in the back
 - Goals and serving weights take the time the user last set them as their stamp when a phone sees them for the first time,
   so after a time apart the later setting wins and not the phone that was linked last.
 - `historyFrom` limits diary entries only. Recipes, products and cookware always go, or the entries would lose them.
+- **A diary entry also has a name of its own**, `diary_entry.uid` (a random UUID, schema 18, S5-03), next to its
+  `sync_row` name: it is part of the row, it is what a copy or a coach's edit points at, and it must be the same on
+  all of one person's phones. It travels in the row with `author` and `edited`. A row from a phone with an older app
+  has none; the receiving phone keeps the one it has. The update to schema 18 gives old entries a random UUID on each
+  phone separately, so their rows count as changed once: the first sync after the update sends every entry again and
+  the higher stamp wins, uid included. Until all phones are updated an older phone can send a row back without the
+  uid; that changes nothing here, since the local one is kept.
 - Parts of at most 160 KiB, each applied in one transaction with its "processed" mark (§5).
 
 ### 7.5 Removing and turning off

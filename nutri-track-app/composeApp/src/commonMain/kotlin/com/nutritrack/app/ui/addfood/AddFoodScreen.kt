@@ -66,6 +66,7 @@ import com.nutritrack.app.resources.add_food_offline_line
 import com.nutritrack.app.resources.update_search_line
 import com.nutritrack.app.resources.direct_failed_line
 import com.nutritrack.app.resources.direct_failed_search
+import com.nutritrack.app.resources.direct_failed_search_choose
 import com.nutritrack.app.resources.direct_failed_search_ingredient
 import com.nutritrack.app.resources.direct_group
 import com.nutritrack.app.resources.direct_notice
@@ -93,6 +94,7 @@ import com.nutritrack.app.resources.ic_search
 import com.nutritrack.app.resources.locale_tag
 import com.nutritrack.app.resources.recipe_add_ingredient
 import com.nutritrack.app.resources.recipe_ingredient_added
+import com.nutritrack.app.resources.entry_change_food
 import com.nutritrack.app.resources.recipe_picker_add_last
 import com.nutritrack.app.resources.recipe_picker_no_results_hint
 import com.nutritrack.app.resources.saved_meal_items
@@ -421,9 +423,24 @@ fun IngredientPickerScreen(picker: IngredientPicker, onDone: () -> Unit, onScan:
 }
 
 /**
- * @param date the diary day to log to; null with a [picker], which logs nothing
+ * Add food as the chooser of another food for a diary entry (S5-03 "change the food"): the same Recent, Frequent,
+ * Recipes and search, online and offline. Nothing is logged here and no amount is asked: what is tapped goes to
+ * [onChosen], with the state it was last weighed in when the row knows one, and the entry's sheet goes on with it.
+ * A saved meal is several foods, a quick add is none, and a scan has its own way to the diary: they are not offered.
+ */
+@Composable
+internal fun FoodChooserScreen(onChosen: (AmountTarget, WeighedAs?) -> Unit, onBack: () -> Unit) {
+    FoodSearchScreen(
+        date = null, initialMeal = Meal.BREAKFAST, onDone = onBack, openQuickAdd = false, picker = null, onScan = null,
+        chooser = onChosen,
+    )
+}
+
+/**
+ * @param date the diary day to log to; null with a [picker] or a [chooser], which log nothing
  * @param onScan opens the scanner for the meal chosen here (UX foundation 3.4); null: no scan action
  * @param showBack false in the diary's second pane on a tablet, which stays open: there Done starts afresh
+ * @param chooser takes what is tapped instead of the amount sheet ([FoodChooserScreen])
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -436,6 +453,7 @@ private fun FoodSearchScreen(
     onScan: ((Meal) -> Unit)?,
     onOpenYield: ((foodId: Long) -> Unit)? = null,
     showBack: Boolean = true,
+    chooser: ((AmountTarget, WeighedAs?) -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -447,6 +465,10 @@ private fun FoodSearchScreen(
     var added by rememberSaveable { mutableIntStateOf(0) }
     var mealMenu by remember { mutableStateOf(false) }
     var sheet by rememberSaveable(stateSaver = SheetRequest.saver) { mutableStateOf<SheetRequest?>(null) }
+    // A tapped row: its amount sheet, or, when a food is only being chosen, the choice.
+    val open: (SheetRequest) -> Unit = { request -> if (chooser != null) chooser(request.target, request.weighed) else sheet = request }
+    // Nothing is logged from here: an ingredient is picked, or another food is chosen for an entry.
+    val logging = picker == null && chooser == null
     // "These values look wrong" → Enter from label: the label form for the product's barcode, over the screen.
     var labelFor by remember { mutableStateOf<Product?>(null) }
     var quickAdd by rememberSaveable { mutableStateOf(openQuickAdd) }
@@ -461,8 +483,8 @@ private fun FoodSearchScreen(
 
     val trimmed = query.trim()
     // "oatmeal 60g" searches "oatmeal" and opens the sheet on 60 g; "+350 p20" offers a quick add (not for an ingredient).
-    val shortcut = remember(trimmed, picker) {
-        TypedShortcut.of(trimmed).let { if (picker != null && it is TypedShortcut.QuickAdd) TypedShortcut.Search(trimmed) else it }
+    val shortcut = remember(trimmed, logging) {
+        TypedShortcut.of(trimmed).let { if (!logging && it is TypedShortcut.QuickAdd) TypedShortcut.Search(trimmed) else it }
     }
     val searchText = shortcut.searchText.orEmpty()
     val typedGrams = (shortcut as? TypedShortcut.WithAmount)?.grams
@@ -567,7 +589,9 @@ private fun FoodSearchScreen(
                     }
                 },
                 title = {
-                    if (picker != null) {
+                    if (chooser != null) {
+                        Text(stringResource(Res.string.entry_change_food))
+                    } else if (picker != null) {
                         Text(stringResource(picker.title ?: Res.string.recipe_add_ingredient))
                     } else {
                         Box {
@@ -587,7 +611,8 @@ private fun FoodSearchScreen(
                 },
                 actions = {
                     if (onScan != null) ScanBarcodeAction { onScan(meal) }
-                    TextButton(onClick = onDone) {
+                    // Choosing a food ends with the choice; the way out without one is Back.
+                    if (chooser == null) TextButton(onClick = onDone) {
                         Text(
                             if (added > 0) stringResource(Res.string.add_food_done_count, added)
                             else stringResource(Res.string.add_food_done),
@@ -635,7 +660,10 @@ private fun FoodSearchScreen(
                     // A recipe or a saved meal is logged, not an ingredient: no Recipes or Meals tab while picking one.
                     if (picker == null) {
                         Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(Res.string.add_food_tab_recipes)) })
-                        Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(Res.string.add_food_tab_meals)) })
+                        // A saved meal is several foods: not something one entry can become.
+                        if (chooser == null) {
+                            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(Res.string.add_food_tab_meals)) })
+                        }
                     }
                 }
                 if (tab == 2 && picker == null) {
@@ -643,7 +671,7 @@ private fun FoodSearchScreen(
                         rows = data?.recipes,
                         contentPadding = listPadding,
                         // The portion sheet of the recipe's latest cooking: cooked grams, part of the pot or "as raw".
-                        onOpen = { row -> sheet = SheetRequest(AmountTarget.Recipe(row.recipeId, row.name), null, fromSearch = false) },
+                        onOpen = { row -> open(SheetRequest(AmountTarget.Recipe(row.recipeId, row.name), null, fromSearch = false)) },
                     )
                     return@Column
                 }
@@ -687,11 +715,13 @@ private fun FoodSearchScreen(
                             valueSupporting = amount,
                             onClick = {
                                 candidate.target()?.let {
-                                    sheet = SheetRequest(it, candidate.grams, fromSearch = false, weighed = candidate.weighedAs,
-                                        servings = candidate.servings, logged = true)
+                                    open(SheetRequest(it, candidate.grams, fromSearch = false, weighed = candidate.weighedAs,
+                                        servings = candidate.servings, logged = true))
                                 }
                             },
-                            trailingAction = {
+                            // "+" logs the last amount at once: there is nothing to log while a food is only chosen.
+                            trailingAction = if (chooser != null) null else {
+                              {
                                 RowActionButton(
                                     painterResource(Res.drawable.ic_add),
                                     stringResource(if (picker != null) Res.string.recipe_picker_add_last else Res.string.add_food_log_last, amount),
@@ -708,10 +738,11 @@ private fun FoodSearchScreen(
                                         logged(fromSearch = false)
                                     },
                                 )
+                              }
                             },
                         )
                     }
-                    if (picker == null) item { QuickAddRow { quickAdd = true } }
+                    if (logging) item { QuickAddRow { quickAdd = true } }
                 }
             } else {
                 val found = search?.let { if (picker != null) it.copy(results = pickableResults(it.results)) else it }
@@ -737,7 +768,7 @@ private fun FoodSearchScreen(
                             scope.launch {
                                 val kept = app.io { directLookup.keep(product) }
                                 val target = AmountTarget.Food(ProductRef.off(kept.code), ProductCatalog.of(kept).diaryName())
-                                sheet = SheetRequest(target, typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed)
+                                open(SheetRequest(target, typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed))
                             }
                         }
                         // Never a dialog: without the server the phone's own foods are still here.
@@ -760,8 +791,10 @@ private fun FoodSearchScreen(
                                                 // The end of the road: neither our server nor Open Food Facts answered.
                                                 notes.directFailed && fromDirect?.tooOften == true -> Res.string.direct_too_often
                                                 notes.directFailed && picker != null -> Res.string.direct_failed_search_ingredient
+                                                // Another food for an entry: nothing is scanned or quick-added there.
+                                                notes.directFailed && chooser != null -> Res.string.direct_failed_search_choose
                                                 notes.directFailed -> Res.string.direct_failed_search
-                                                picker != null -> Res.string.recipe_picker_no_results_hint
+                                                !logging -> Res.string.recipe_picker_no_results_hint
                                                 else -> Res.string.add_food_no_results_hint
                                             },
                                         ),
@@ -772,12 +805,12 @@ private fun FoodSearchScreen(
                             }
                             // A packaged product is quicker by its barcode: scan it, or add it from its label there.
                             if (onScan != null) item { ScanRow { onScan(meal) } }
-                            if (picker == null) item { QuickAddRow { quickAdd = true } }
+                            if (logging) item { QuickAddRow { quickAdd = true } }
                             if (notes.directFailed) item(key = "direct-retry") { RetryRow(retry) }
                         } else {
-                            resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
-                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
-                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
+                            resultGroup("own", Res.string.add_food_group_own, groups.own) { open(SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed)) }
+                            resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { open(SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed)) }
+                            resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { open(SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed)) }
                             directGroup(fromDirect?.products.orEmpty(), openDirect)
                             if (notes.directFailed) {
                                 item(key = "direct-failed") {

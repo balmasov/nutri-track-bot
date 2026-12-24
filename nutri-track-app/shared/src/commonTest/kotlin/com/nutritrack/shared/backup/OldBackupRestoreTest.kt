@@ -3,9 +3,11 @@ package com.nutritrack.shared.backup
 import com.nutritrack.shared.app.FoodMode
 import com.nutritrack.shared.app.ThemeSetting
 import com.nutritrack.shared.data.ServerFoodStore
+import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.Units
+import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.recipe.VersionStatus
 import com.nutritrack.shared.support.Fixtures
@@ -222,6 +224,65 @@ class OldBackupRestoreTest {
         assertEquals(listOf(Units.ML, Units.G, Units.G), day.map { it.amountUnit })
         assertEquals(330.0, day[0].grams)
         assertNull(day[2].grams)
+    }
+
+    @Test
+    fun theNameOfAnEntryItsAuthorAndItsHandTypedValuesComeBackWithABackup() {
+        val source = Phone()
+        val diary = source.core.diary
+        val plain = diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH).entries.single()
+        val typed = diary.logFood(Fixtures.BANANA_SR, 120.0, Meal.SNACK).entries.single()
+        assertNotNull(diary.edit(typed.id, DiaryService.EntryEdit(values = Nutrients(111.0, 1.0, 2.0, 3.0))))
+        val rice = assertNotNull(source.core.catalog.find(ProductRef.food(Fixtures.RICE_COOKED)))
+        diary.logEntries(listOf(DiaryService.productEntry(rice, 90.0, null, Meal.DINNER, null).copy(author = "coach-device")), diary.today())
+        val deleted = diary.logFood(Fixtures.RICE_COOKED, 50.0, Meal.DINNER).entries.single()
+        diary.delete(deleted.id)
+
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(source.backup.exportJson()))
+        val day = phone.core.diary.day(phone.core.diary.today())
+        assertEquals(diary.day(diary.today()), day)
+        // In the order of the day: lunch, dinner, snack.
+        assertEquals(listOf(plain.uid, typed.uid), listOf(day[0].uid, day[2].uid))
+        assertEquals(listOf(false, false, true), day.map { it.edited })
+        assertEquals(listOf(null, "coach-device", null), day.map { it.author })
+        assertEquals(111.0, day[2].kcal)
+        assertEquals(true, phone.core.diary.byUid(deleted.uid)?.second, "a deleted entry keeps its name too")
+        assertEquals(source.backup.fingerprint(), phone.backup.fingerprint())
+    }
+
+    @Test
+    fun aBackupFromBeforeEntriesHadNamesGivesEachANewOne() {
+        // What the app wrote before schema version 18: entries without `uid`, `author` and `edited`.
+        val source = Phone()
+        source.core.diary.logFood(Fixtures.RICE_COOKED, 180.0, Meal.LUNCH)
+        source.core.diary.logFood(Fixtures.BANANA_SR, 120.0, Meal.SNACK)
+        source.core.diary.logQuickAdd(ParsedInput.QuickAdd(350.0, null, null, null), Meal.SNACK)
+        val root = Json.parseToJsonElement(source.backup.exportJson()).jsonObject
+        val data = root.getValue("data").jsonObject
+        val entries = data.getValue("entries").jsonArray.map { entry ->
+            val fields = entry.jsonObject.toMutableMap()
+            assertNotNull(fields.remove("uid"))
+            assertNull(fields["author"], "the user's own entries have none")
+            assertNull(fields["edited"], "only written when values were typed by hand")
+            JsonObject(fields)
+        }
+        val old = JsonObject(root + ("data" to JsonObject(data + ("entries" to kotlinx.serialization.json.JsonArray(entries))))).toString()
+
+        val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+        val phone = Phone()
+        phone.backup.restore(phone.backup.read(old))
+        val day = phone.core.diary.day(phone.core.diary.today())
+        val before = source.core.diary.day(source.core.diary.today())
+        assertEquals(3, day.size)
+        assertTrue(day.all { uuid.matches(it.uid) })
+        assertEquals(3, day.map { it.uid }.toSet().size)
+        assertTrue(day.none { it.uid in before.map { e -> e.uid } }, "new names, not the ones the file did not have")
+        assertEquals(before.map { it.copy(uid = "") }, day.map { it.copy(uid = "") })
+        assertTrue(day.none { it.edited || it.author != null })
+        // And such a diary can be edited.
+        assertNotNull(phone.core.diary.edit(day[0].id, DiaryService.EntryEdit(amount = DiaryService.EntryEdit.Amount(90.0))))
+        assertEquals(90.0, phone.core.diary.entry(day[0].id)?.grams)
     }
 
     @Test

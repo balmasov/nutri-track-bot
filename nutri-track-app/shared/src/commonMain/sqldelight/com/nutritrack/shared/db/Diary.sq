@@ -58,11 +58,20 @@ CREATE TABLE diary_entry (
     yield_factor      REAL,
     yield_source      TEXT,
     -- The unit of grams (migration 6): 'g', or 'ml' for a product measured by volume; null for a quick add.
-    amount_unit       TEXT
+    amount_unit       TEXT,
+    -- Migration 17 (S5-03). uid: the entry's name on every phone, a UUID, so that a change made on another phone
+    -- (a coach's, S5-03 part 4) finds it; it never changes. author: null when the user made or last changed the
+    -- entry, else the device id of the contact who did. edited: 1 when kcal and macros were typed by hand over the
+    -- food's values (shown with a marker; "Reset to the food's values" clears it).
+    uid               TEXT,
+    author            TEXT,
+    edited            INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
 CREATE INDEX idx_diary_entry_batch ON diary_entry (batch_id);
+-- Not UNIQUE: device sync writes rows with INSERT OR REPLACE, which would delete another row over a clash.
+CREATE INDEX idx_diary_entry_uid ON diary_entry (uid);
 
 CREATE INDEX idx_diary_entry_food ON diary_entry (food_id);
 
@@ -92,11 +101,25 @@ SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
 insertEntry:
 INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, weighed_as, other_grams, yield_factor,
-    yield_source, amount_unit)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    yield_source, amount_unit, uid, author, edited)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 entryById:
 SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;
+
+-- Also a deleted one: a change from another phone has to tell "gone" from "never there".
+entryByUid:
+SELECT * FROM diary_entry WHERE uid = ? ORDER BY deleted_at IS NOT NULL, id LIMIT 1;
+
+-- Everything about an entry that an edit can change (the edit sheet's Save, and its Undo). The day it was logged on,
+-- when, its batch and its uid stay.
+rewriteEntry:
+UPDATE diary_entry SET local_date = :localDate, meal = :meal, food_id = :foodId, recipe_version_id = :recipeVersionId,
+    off_code = :offCode, description = :description, grams = :grams, servings = :servings, kcal = :kcal,
+    protein = :protein, fat = :fat, carbs = :carbs, source = :source, weighed_as = :weighedAs,
+    other_grams = :otherGrams, yield_factor = :yieldFactor, yield_source = :yieldSource, amount_unit = :amountUnit,
+    edited = :edited, author = :author
+WHERE id = :id;
 
 -- By the time of logging: with device sync the ids of two phones say nothing about which entry came first.
 day:
