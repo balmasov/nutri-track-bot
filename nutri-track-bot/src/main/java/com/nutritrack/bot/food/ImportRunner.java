@@ -1,5 +1,7 @@
 package com.nutritrack.bot.food;
 
+import com.nutritrack.bot.appapi.packs.PackSigner;
+import com.nutritrack.bot.appapi.packs.PackStore;
 import com.nutritrack.bot.food.fdc.FdcImportProperties;
 import com.nutritrack.bot.food.fdc.FdcImportReport;
 import com.nutritrack.bot.food.fdc.FdcImporter;
@@ -27,7 +29,10 @@ import java.util.List;
  *         {@code fdc.import.sources} (FDC_IMPORT_SOURCES) are used;</li>
  *     <li>{@code --import-off[=<jsonl(.gz)-path-or-url>]} — Open Food Facts dump; default {@code off.dump-url};</li>
  *     <li>{@code --refresh-data} — the weekly data refresh now ({@link DataRefreshService}): new FDC releases,
- *         the Open Food Facts dump, then the offline packs; fails (non-zero exit code) when the refresh failed.</li>
+ *         the Open Food Facts dump, then the offline packs; fails (non-zero exit code) when the refresh failed;</li>
+ *     <li>{@code --sign-packs} — signs the manifest of the packs that are published, with APP_PACKS_SIGNING_KEY,
+ *         when it has no valid signature (the key is new here, or it was replaced); nothing is built and no pack
+ *         gets a new version. Fails without a key. The refresh does the same at its end.</li>
  * </ul>
  * Does nothing in normal bot runs.
  */
@@ -42,9 +47,14 @@ public class ImportRunner implements ApplicationRunner {
     private final OffProperties offProperties;
 
     private final DataRefreshService dataRefresh;
+    private final PackStore packStore;
+    private final PackSigner packSigner;
 
     public ImportRunner(FdcImporter fdcImporter, FdcImportProperties fdcProperties, OffDumpImporter offImporter,
-                        OffProperties offProperties, DataRefreshService dataRefresh) {
+                        OffProperties offProperties, DataRefreshService dataRefresh, PackStore packStore,
+                        PackSigner packSigner) {
+        this.packStore = packStore;
+        this.packSigner = packSigner;
         this.fdcImporter = fdcImporter;
         this.fdcProperties = fdcProperties;
         this.offImporter = offImporter;
@@ -84,6 +94,16 @@ public class ImportRunner implements ApplicationRunner {
             if (report.failed()) {
                 // A non-zero exit code for cron and CI; the details are in the log and in data_refresh_run.
                 throw new IllegalStateException("Data refresh #" + report.runId() + " failed: " + report.error());
+            }
+        }
+        if (args.containsOption(ImportCommand.SIGN_PACKS)) {
+            if (!packSigner.enabled()) {
+                throw new IllegalStateException("--sign-packs needs APP_PACKS_SIGNING_KEY");
+            }
+            if (packStore.manifest().packs().isEmpty()) {
+                logger.info("No packs are published yet: nothing to sign");
+            } else if (!packStore.signIfNeeded()) {
+                logger.info("The pack manifest already has a valid signature");
             }
         }
     }

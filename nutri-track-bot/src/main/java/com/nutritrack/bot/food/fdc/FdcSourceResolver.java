@@ -3,6 +3,7 @@ package com.nutritrack.bot.food.fdc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.ProxySelector;
@@ -35,11 +36,20 @@ public final class FdcSourceResolver {
 
     public static final String USER_AGENT = "NutriTrackBot-importer/1.0";
 
+    /** A download that brings no byte for this long has failed; without a limit it would hold up the refresh for ever. */
+    private static final Duration SILENCE = Duration.ofMinutes(2);
+
     private final Path cacheDir;
+    private final Duration silence;
     private final HttpClient http;
 
     public FdcSourceResolver(Path cacheDir) {
+        this(cacheDir, SILENCE);
+    }
+
+    FdcSourceResolver(Path cacheDir, Duration silence) {
         this.cacheDir = cacheDir;
+        this.silence = silence;
         this.http = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .proxy(ProxySelector.getDefault())
@@ -102,6 +112,7 @@ public final class FdcSourceResolver {
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept-Encoding", "identity")
+                .timeout(silence) // until the headers; the body has its own limit below
                 .GET().build();
         HttpHeaders headers;
         try {
@@ -113,7 +124,7 @@ public final class FdcSourceResolver {
             headers = response.headers();
             String encoding = headers.firstValue("Content-Encoding").map(value -> value.strip().toLowerCase(Locale.ROOT))
                     .filter(value -> !value.isEmpty() && !value.equals("identity")).orElse(null);
-            try (InputStream in = decoded(response.body(), encoding, location)) {
+            try (InputStream in = decoded(new NotSilent(response.body(), silence), encoding, location)) {
                 Files.copy(in, partial, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 Files.deleteIfExists(partial);
@@ -137,6 +148,59 @@ public final class FdcSourceResolver {
         return new Download(target,
                 headers.firstValue("ETag").map(String::strip).filter(tag -> !tag.isEmpty()).orElse(null),
                 size, headers.firstValue("Last-Modified").map(FdcSourceResolver::httpDate).orElse(null), true);
+    }
+
+    /** A response body that is closed, and so fails, when nothing arrives for too long: HttpClient has no limit for that. */
+    private static final class NotSilent extends FilterInputStream {
+        private final Duration silence;
+        private final Thread watcher;
+        private volatile long lastRead = System.nanoTime();
+        private volatile boolean silent;
+
+        NotSilent(InputStream body, Duration silence) {
+            super(body);
+            this.silence = silence;
+            this.watcher = Thread.ofVirtual().name("fdc-download-watcher").start(this::watch);
+        }
+
+        private void watch() {
+            try {
+                long left;
+                while ((left = silence.toNanos() - (System.nanoTime() - lastRead)) > 0) {
+                    Thread.sleep(Duration.ofNanos(left));
+                }
+                silent = true;
+                in.close();
+            } catch (InterruptedException | IOException e) {
+                // interrupted: the download ended first
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            try {
+                int count = in.read(buffer, offset, length);
+                if (silent) {
+                    throw new IOException("closed");
+                }
+                lastRead = System.nanoTime();
+                return count;
+            } catch (IOException e) {
+                throw silent ? new IOException("nothing arrived for " + silence.toSeconds() + " s", e) : e;
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            watcher.interrupt();
+            super.close();
+        }
     }
 
     /** A body the server encoded although identity was asked for (some proxies do): decoded to the file itself. */

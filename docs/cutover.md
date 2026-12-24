@@ -1,5 +1,14 @@
 # Cutover runbook: AWS Lambda → Docker server
 
+> **Optional.** The server for the mobile app runs without the Telegram bot (`BOT_MODE=none`) and needs nothing from
+> this document: set it up with [deploy/RUNBOOK.md](deploy/RUNBOOK.md). Do this move only if you want the bot to run on
+> the same server. The Lambda bot and its database are independent of the new server and can also simply be switched off
+> ([step 6](#6-retire-lambda-keep-it-for-about-a-week)); then the old users' dishes stay in the old database.
+>
+> On a server that already runs for the app, the database is in use: **do not run `docker compose down -v` and do not
+> restore the old dump into it as step 3 says**, because the schema and the relay's data are already there. Take a backup
+> first and move the old users and foods in with a migration of their own; that step is not written yet.
+
 One-time move of the production bot from AWS Lambda (webhook) to the Docker Compose server
 (long polling), including the data. It has not been rehearsed against production; the
 Flyway part is rehearsed by `LegacyDatabaseBaselineIT` (a pre-Flyway schema with data is baselined at V1,
@@ -19,9 +28,8 @@ Expected downtime: the time to dump and restore the database (minutes for this d
 - The old database connection data: the Lambda's `CCH_URL`, `CCH_USER`, `CCH_PASS`
   (`CCH_URL` is a JDBC URL, `jdbc:postgresql://<host>[:port]/<db>`).
 - The production `BOT_TOKEN` (the Lambda's `BOT_TOKEN`).
-- GitHub repository secrets for the deploy job: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_PATH`,
-  and `GHCR_READ_TOKEN` while the GHCR package is private. A `production` environment in the repository
-  settings (the deploy job uses it; add required reviewers if wanted).
+- Automatic deploys, if wanted: the secrets and the variable `DEPLOY_ENABLED`
+  ([RUNBOOK, section 12](deploy/RUNBOOK.md#12-automatic-deploys)).
 
 Shell variables used below (set them in your terminal, do not commit them):
 

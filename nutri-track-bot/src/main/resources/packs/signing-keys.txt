@@ -1,0 +1,10 @@
+# The Ed25519 public keys the app accepts for the signature of a pack manifest: the key in use and the one that
+# replaces it when it has to go (docs/deploy/pack-signing.md). Raw 32 bytes, base64url without padding.
+#
+# The private halves are not in the repository: the current one is the GitHub Actions secret PACK_SIGNING_KEY and
+# APP_PACKS_SIGNING_KEY of the server, the next one stays with the owner until a rotation.
+#
+# The app pins the same two keys (nutri-track-app/shared/.../packs/PackSigningKeys.kt), and a test of the app
+# compares them with this file. The server refuses to sign with a key that is not listed here.
+current Rc6CZhuVFj3zP_alZJjQFTELWRkfXd3mLWauDwEAV_I
+next    i368x95REr_D4E8syQUKuvEVc2usbUV5p3BPKpErtmQ

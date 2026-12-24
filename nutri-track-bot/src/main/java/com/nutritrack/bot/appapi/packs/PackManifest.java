@@ -21,11 +21,19 @@ import java.util.regex.Pattern;
  * @param generatedAt when the manifest was last written
  * @param packs       the current version of each pack, in {@link PackName} order
  * @param retained    earlier versions still on disk, newest first
+ * @param signed      the signed form of {@code packs} ({@link PackSigner}); null when nothing signed it
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record PackManifest(Instant generatedAt, List<Entry> packs, List<Entry> retained) {
+public record PackManifest(Instant generatedAt, List<Entry> packs, List<Entry> retained, Signed signed) {
 
-    public static final PackManifest EMPTY = new PackManifest(null, List.of(), List.of());
+    public static final PackManifest EMPTY = new PackManifest(null, List.of(), List.of(), null);
+
+    /** The version of {@link SignedManifest}; a change the app cannot read gets a new number. */
+    public static final int SIGNED_FORMAT = 1;
+
+    public PackManifest(Instant generatedAt, List<Entry> packs, List<Entry> retained) {
+        this(generatedAt, packs, retained, null);
+    }
 
     public PackManifest {
         packs = packs == null ? List.of() : List.copyOf(packs);
@@ -59,8 +67,49 @@ public record PackManifest(Instant generatedAt, List<Entry> packs, List<Entry> r
         }
     }
 
-    /** What the app sees. {@code path} is relative to the API host. */
-    public record PublicManifest(Instant generatedAt, List<PublicEntry> packs) {
+    /**
+     * What the app sees. {@code path} is relative to the API host. {@code signed} is what an app that checks
+     * signatures reads the packs from; the fields next to it are for the apps from before the signature.
+     */
+    public record PublicManifest(Instant generatedAt, List<PublicEntry> packs, Signed signed) {
+    }
+
+    /**
+     * A signed manifest, the same from this server and in the copy of the packs elsewhere (there it is the file
+     * {@code manifest.signed.json}).
+     *
+     * @param manifest  the JSON of a {@link SignedManifest}, as base64url without padding: the app verifies and
+     *                  reads exactly these bytes, so nothing depends on how a JSON library writes them
+     * @param signature Ed25519 signature of {@link PackSigner#CONTEXT} followed by those bytes, base64url without
+     *                  padding
+     */
+    public record Signed(String manifest, String signature) {
+    }
+
+    /**
+     * The content that is signed: every pack with the size and SHA-256 of its file, and no address. Where a file
+     * is fetched from follows from the host that is asked, not from the manifest.
+     */
+    public record SignedManifest(int format, Instant generatedAt, List<SignedEntry> packs) {
+    }
+
+    public record SignedEntry(String name, String version, Instant builtAt, long size, long uncompressedSize,
+                              String sha256, Map<String, Long> rowCounts, Map<String, String> sourceReleases,
+                              String licence, String licenceUrl, String licenceNotice, String attribution,
+                              int minAppSchemaVersion) {
+    }
+
+    /** The content to sign for the packs of this manifest. */
+    public SignedManifest toSigned() {
+        return new SignedManifest(SIGNED_FORMAT, generatedAt, packs.stream()
+                .map(e -> new SignedEntry(e.name(), e.version(), e.builtAt(), e.size(), e.uncompressedSize(), e.sha256(),
+                        e.rowCounts(), e.sourceReleases(), e.licence(), e.licenceUrl(), e.licenceNotice(), e.attribution(),
+                        e.minAppSchemaVersion()))
+                .toList());
+    }
+
+    public PackManifest withSigned(Signed newSigned) {
+        return new PackManifest(generatedAt, packs, retained, newSigned);
     }
 
     public record PublicEntry(String name, String version, String path, Instant builtAt, long size, long uncompressedSize,
@@ -88,7 +137,7 @@ public record PackManifest(Instant generatedAt, List<Entry> packs, List<Entry> r
                 .map(e -> new PublicEntry(e.name(), e.version(), pathPrefix + "/" + e.name() + "/" + fileName(e.version()),
                         e.builtAt(), e.size(), e.uncompressedSize(), e.sha256(), e.rowCounts(), e.sourceReleases(),
                         e.licence(), e.licenceUrl(), e.licenceNotice(), e.attribution(), e.minAppSchemaVersion()))
-                .toList());
+                .toList(), signed);
     }
 
     public static String fileName(String version) {

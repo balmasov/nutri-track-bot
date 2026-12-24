@@ -137,7 +137,7 @@ public class BarcodeLookupService {
             return LiveAnswer.none(NotFound.Reason.NOT_KNOWN); // asked recently and OFF did not know it
         }
         if (!offLive.tryAcquire()) {
-            logger.info("Open Food Facts live lookup budget used up; {} not looked up", gtin);
+            logger.info("Open Food Facts live lookup budget used up; a barcode was not looked up");
             return LiveAnswer.none(NotFound.Reason.LIVE_UNAVAILABLE);
         }
         jdbc.update("UPDATE nutri_bot.barcode_request SET off_live_checked_at = now() WHERE gtin = ?", gtin);
@@ -146,7 +146,9 @@ public class BarcodeLookupService {
             product.ifPresent(p -> offProducts.upsert(List.of(p)));
             return new LiveAnswer(product.flatMap(p -> offProducts.find(p.code())), NotFound.Reason.NOT_KNOWN);
         } catch (IOException e) {
-            logger.warn("Open Food Facts live lookup of {} failed: {}", gtin, e.getMessage());
+            // Never the barcode. Only our own messages ("returned HTTP 503"): others can quote the address or the answer.
+            logger.warn("Open Food Facts live lookup failed: {}",
+                    e.getClass() == IOException.class ? e.getMessage() : e.getClass().getSimpleName());
             return LiveAnswer.none(NotFound.Reason.LIVE_UNAVAILABLE);
         }
     }

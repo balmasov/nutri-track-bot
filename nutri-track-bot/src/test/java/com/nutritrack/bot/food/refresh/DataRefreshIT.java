@@ -3,6 +3,7 @@ package com.nutritrack.bot.food.refresh;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nutritrack.bot.appapi.AppTables;
+import com.nutritrack.bot.appapi.AppApiProperties;
 import com.nutritrack.bot.appapi.packs.BuiltPack;
 import com.nutritrack.bot.appapi.packs.PackBuilder;
 import com.nutritrack.bot.appapi.packs.PackManifest;
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.sqlite.SQLiteDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -144,6 +146,10 @@ class DataRefreshIT {
     @Autowired
     private Clock clock;
     @Autowired
+    private TransactionTemplate transactions;
+    @Autowired
+    private AppApiProperties appApi;
+    @Autowired
     private JdbcTemplate jdbc;
 
     // ---- 1 ------------------------------------------------------------------------------------------
@@ -254,8 +260,9 @@ class DataRefreshIT {
             long raisins = jdbc.queryForObject("SELECT food_id FROM nutri_bot.food_barcode WHERE gtin = '41143051603'", Long.class);
             assertThat(brandedPack.count("food")).isEqualTo(2).isEqualTo(serverCount("nutri_bot.food WHERE source = 'fdc_branded'"));
             assertThat(brandedPack.count("food WHERE source <> 'fdc_branded'")).isZero();
-            assertThat(brandedPack.rows("SELECT food_id FROM food_barcode WHERE gtin = '41143051603'").get(0).get("food_id"))
-                    .isEqualTo((int) raisins);
+            // as a long: a food's id no longer fits an int (FoodIdRange.FDC_ID_BASE)
+            assertThat(((Number) brandedPack.rows("SELECT food_id FROM food_barcode WHERE gtin = '41143051603'").get(0)
+                    .get("food_id")).longValue()).isEqualTo(raisins);
             Map<String, Object> serving = brandedPack.rows("SELECT * FROM branded_serving WHERE food_id = " + raisins).get(0);
             assertThat(((Number) serving.get("serving_size")).doubleValue()).isEqualTo(40.0);
             assertThat(serving.get("serving_unit")).isEqualTo("g");
@@ -576,7 +583,19 @@ class DataRefreshIT {
         assertThat(dataset(staleHead, "fdc_foundation").note()).contains("older copy");
         assertThat(site.downloads()).isEqualTo(downloadsBefore);
 
-        // The HEAD describes another copy with a later date: the file is downloaded again, and as it has the name
+        // Branded, December 2026: a copy with another date and ETag but the size of the loaded file is the same file.
+        // Nothing is downloaded, and its date is remembered.
+        byte[] otherEtag = current.clone();
+        otherEtag[otherEtag.length - 1] ^= 1;
+        site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(otherEtag, "Fri, 19 Nov 2027 20:00:00 GMT"));
+        DataRefreshService.Report sameSize = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
+        assertThat(sameSize.status()).isEqualTo("unchanged");
+        assertThat(dataset(sameSize, "fdc_foundation").note()).contains("same file");
+        assertThat(dataset(sameSize, "fdc_foundation").source().lastModified())
+                .isEqualTo(java.time.Instant.parse("2027-11-19T20:00:00Z"));
+        assertThat(site.downloads()).isEqualTo(downloadsBefore);
+
+        // The HEAD describes a copy of another size with a later date: the file is downloaded again, and as it has the name
         // and size of the loaded one, nothing is imported.
         site.headServes(FOUNDATION_NEGATIVE_CARBS, new Copy(stale, "Sat, 20 Nov 2027 09:00:00 GMT"));
         DataRefreshService.Report again = refresh.run(DataRefreshService.Trigger.SCHEDULE).orElseThrow();
@@ -651,6 +670,34 @@ class DataRefreshIT {
         assertThat(result.source().fileName()).isEqualTo(FOUNDATION_RETRIED);
         assertThat(result.source().size()).isEqualTo(complete.length);
         assertThat(site.downloads()).isEqualTo(downloadsBefore + 3);
+    }
+
+    // ---- 11 -----------------------------------------------------------------------------------------
+
+    /**
+     * After deploy/restore.sh on a new server: the dump has no Open Food Facts rows, their record is deleted, and the
+     * packs volume is empty. A pack without rows is never published; the next refresh brings everything back.
+     */
+    @Test
+    @Order(11)
+    void afterARestoreARefreshLoadsOpenFoodFactsAndBuildsEveryPackAgain() throws Exception {
+        jdbc.update("DELETE FROM nutri_bot.off_product");
+        jdbc.update("DELETE FROM nutri_bot.data_refresh_dataset WHERE dataset = 'off'");
+        String offBefore = version(store.manifest(), PackName.OFF_US);
+        assertThat(packs.rebuild(Set.of(), Map.of())).as("the published pack stays").isEmpty();
+        assertThat(version(store.manifest(), PackName.OFF_US)).isEqualTo(offBefore);
+
+        PackStore empty = new PackStore(work.resolve("packs-of-a-new-server"), 2);
+        PackService onNewServer = new PackService(jdbc, new PackBuilder(jdbc, transactions, empty, appApi), new PackVerifier(),
+                empty, clock);
+        assertThat(onNewServer.rebuild(Set.of(), Map.of())).extracting(PackService.Published::name)
+                .containsExactly("generic", "branded");
+
+        DataRefreshService.Report report = refresh.run(DataRefreshService.Trigger.MANUAL).orElseThrow();
+        assertThat(report.error()).isNull();
+        assertThat(dataset(report, "off").outcome()).isEqualTo(DatasetResult.Outcome.IMPORTED);
+        assertThat(onNewServer.rebuild(Set.of(), Map.of())).extracting(PackService.Published::name)
+                .containsExactly("off_us");
     }
 
     // ---- helpers ------------------------------------------------------------------------------------

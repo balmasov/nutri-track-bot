@@ -1,12 +1,14 @@
-# HTTPS reverse proxy for the Telegram Mini App (prompt 08 C) and the mobile app's food API (app stage 2,
-# S2-01). Started only with the compose profile "miniapp": `docker compose --profile miniapp up -d` (or
-# COMPOSE_PROFILES=miniapp in .env).
-# Caddy gets and renews a Let's Encrypt certificate for MINIAPP_DOMAIN automatically (DNS A/AAAA record
-# pointing to this server and ports 80 + 443 open are required).
+# HTTPS reverse proxy for the mobile app's API (food API and coach relay, app stages 2 and 4) and the Telegram Mini
+# App (prompt 08 C). Started only with the compose profile "https": `docker compose --profile https up -d` (or
+# COMPOSE_PROFILES=https in .env; "miniapp" is the old name and still works).
+# Caddy gets and renews a Let's Encrypt certificate for PUBLIC_DOMAIN automatically (DNS A/AAAA record
+# pointing to this server and ports 80 + 443 open are required). For a rehearsal without a real domain set
+# CADDY_TLS="tls internal" in .env: Caddy then signs the certificate with a CA of its own.
 #
 # Privacy: there is no `log` directive on purpose. Caddy then writes no access log, so no client address is
 # ever stored next to a search text or a barcode (README "Privacy").
-{$MINIAPP_DOMAIN} {
+{$PUBLIC_DOMAIN} {
+	{$CADDY_TLS}
 	encode zstd gzip
 
 	# Offline packs of the mobile app: big, immutable files, served straight from the packs volume (byte
@@ -33,7 +35,8 @@
 	# Public: the Mini App (the SPA and its initData-checked API) and the food API of the mobile app (no
 	# accounts; the app limits the request rate per client address, which it takes from the X-Forwarded-For
 	# header Caddy sets). Actuator and everything else stay private (the app port is published on 127.0.0.1 only).
-	@app path /app /app/* /api/miniapp/* /api/app/*
+	# /privacy: the mobile app's privacy policy (linked from the app and the store listing).
+	@app path /app /app/* /api/miniapp/* /api/app/* /privacy
 	handle @app {
 		reverse_proxy app:8080
 	}

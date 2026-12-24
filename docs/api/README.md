@@ -5,7 +5,7 @@ The public food API the NutriTrack mobile app talks to (app stage 2, S2-01). The
 against that file, and `AppApiIT` fails when the server's responses and the file disagree.
 
 - Base URL: the server's public HTTPS address, which the app is built with as `APP_API_BASE_URL`
-  (e.g. `https://bot.example.com`: the `MINIAPP_DOMAIN` behind the Caddy proxy). All paths start with
+  (e.g. `https://bot.example.com`: the `PUBLIC_DOMAIN` behind the Caddy proxy). All paths start with
   `/api/app/v1`. The manifest gives pack files as paths relative to the base URL.
 - Version 1 only changes additively (new optional fields, endpoints, enum values). A breaking change means
   `/api/app/v2`. Clients ignore fields they do not know.
@@ -16,8 +16,9 @@ against that file, and `AppApiIT` fails when the server's responses and the file
 | `GET /api/app/v1/foods/search?q=&lang=en\|ru&limit=` | `{ "foods": [food, …] }`, the bot's ranking; `q` 2–100 characters, `limit` 1–50 (default 20) |
 | `GET /api/app/v1/foods/{id}` | `{ food, food_portion[], branded_serving, food_alias[], food_barcode[], raw_cooked_pair[], pair_foods[] }` |
 | `GET /api/app/v1/barcodes/{gtin}` | `{ gtin, source, food \| off_product, licence, licenceUrl, attribution }`; `404` with `reason` |
-| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence |
+| `GET /api/app/v1/packs/manifest` | The published packs: name, version, path, sizes, sha256, row counts, source releases, licence. `signed` is the same list without `path`, with an Ed25519 signature; an app that checks signatures reads the packs from there ([pack-signing.md](../deploy/pack-signing.md)) |
 | `GET /api/app/v1/packs/{name}/{version}.sqlite.gz` | The pack file (`Range`, `ETag`, immutable) |
+| `GET /api/app/v1/status` | `{ minSupportedVersionCode, latestVersionCode, noticeKey }`: which app versions the server supports. No app key needed; the request says nothing about the app |
 
 Errors are `{ "error": "<code>" }` (plus `reason` and `gtin` on a barcode `404`): `bad_query`, `bad_lang`,
 `bad_limit`, `bad_barcode`, `bad_request` (400), `app_key` (401), `not_found` (404), `body_not_allowed`
@@ -52,7 +53,16 @@ Rules that hold everywhere:
   diary snapshot. See `docs/data/fdc-mapping.md`.
 - **Food ids are the server's `food.id`**: stable, identical in every endpoint and in every pack, and always
   below 1 000 000 000 000, where the app starts numbering the user's own products (`USER_ID_BASE`). The
-  server checks this at startup and when it builds a pack.
+  server checks this at startup and when it builds a pack. An FDC food's id is 10 000 000 000 + its FDC id in
+  every database that imported it since 2026-12-24 (`FoodIdRange.FDC_ID_BASE`), so the packs of the weekly
+  GitHub build and the answers of this API name the same food by the same id. A database filled earlier keeps
+  its own numbers; see "Releases, the weekly refresh and the app packs" in `docs/data/fdc-mapping.md`.
+- **One block of 1 000 000 000 ids per source** (`FoodIdRange.Block`): a food's id is its source's block + the
+  source's own key of the food. FDC is block 10 (10 000 000 000 to 10 999 999 999; the key is the FDC id, and an
+  import with an FDC id of ten digits stops). Blocks 0 to 9 are the ids of the database's own sequence (foods
+  imported before 2026-12-24, and the bot users' own products, which this API never serves). The next sources
+  take the next blocks, one line each in `FoodIdRange.Block`: 11 CoFID, 12 AUSNUT, 13 TFDA, 14 MEXT, 15 computed
+  recipes (planned, S5-04). A block that was released never changes: phones and published packs hold its ids.
 - **Child rows have no stable ids.** The server re-creates portions, aliases and raw/cooked pairs on an
   import, so their ids change. The API therefore sends `food_portion`, `food_alias` and `raw_cooked_pair`
   **without `id`**; in a pack their `id` is only unique within that file. The app replaces the child rows of a
