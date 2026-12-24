@@ -17,9 +17,22 @@ import kotlinx.io.files.SystemFileSystem
  */
 internal expect fun gunzip(source: String, target: String)
 
-/** The folder pack files are downloaded to and unpacked in; nothing is kept there once a pack is installed. */
-class PackFiles(directory: String) {
+/**
+ * Bytes this app can still write where [directory] is (the nearest folder above it that exists, when it does not
+ * yet). Null: the platform does not say (iOS, where packs are not available yet).
+ */
+internal expect fun freeBytesAt(directory: String): Long?
+
+/**
+ * The folder pack files are downloaded to and unpacked in; nothing is kept there once a pack is installed.
+ *
+ * @param free the free space, for a test; by default the platform is asked ([freeBytesAt])
+ */
+class PackFiles(directory: String, private val free: (() -> Long?)? = null) {
     private val directory = Path(directory)
+
+    /** Bytes that can still be written here; null when it is not known. Asked when a write failed, to say why. */
+    fun freeBytes(): Long? = if (free != null) free.invoke() else freeBytesAt(directory.toString())
 
     /** Absolute path of a file in the folder. */
     fun path(name: String): String = Path(directory, name).toString()

@@ -14,6 +14,7 @@ import com.nutritrack.app.ui.onboarding.FirstRunController
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.backup.AutomaticBackup
 import com.nutritrack.shared.packs.BundledPack
+import com.nutritrack.shared.packs.PackKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,7 +54,7 @@ class AppCore(
     /** The licence plugin's list of the libraries in this build, for About ([LibraryLicences]); null: none was made. */
     val libraryLicences: () -> String? = { null },
     /** The food database that comes inside the app ([BundledPacks]); null: this app has none (tests, the demo data). */
-    bundledPack: suspend () -> BundledPack? = { null },
+    private val bundledPack: suspend () -> BundledPack? = { null },
 ) {
     /** Outlives every screen; cancelled only with the process. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -102,6 +103,19 @@ class AppCore(
      * (Android: WorkManager); without it the download runs in [scope] for as long as the process lives.
      */
     val packDownloads: PackDownloads = packDownloads ?: InAppPackDownloads(core.packs, scope, ::changed)
+
+    /**
+     * "Download", "Update" and "Try again" on Food databases. The basic foods that come inside the app are tried
+     * first, without the network ([com.nutritrack.shared.packs.PackManager.retryBundled]); everything else is a
+     * download.
+     */
+    fun startPack(kind: PackKind, wifiOnly: Boolean) {
+        scope.launch {
+            val own = runCatching { bundledPack() }.getOrNull()?.takeIf { it.kind == kind }
+            val done = own != null && runCatching { core.packs.retryBundled(own) }.getOrDefault(false)
+            if (done) changed() else this@AppCore.packDownloads.start(kind, wifiOnly)
+        }
+    }
 
     private val _inviteLink = MutableStateFlow<String?>(null)
 

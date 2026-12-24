@@ -124,8 +124,17 @@ enum class PackFailure {
     /** The pack needs a newer database schema than this app version has, or the server needs a newer app. */
     NEEDS_NEWER_APP,
 
-    /** The pack could not be written or imported on this phone (no space, or it does not fit the foods here). */
+    /**
+     * The phone has no room for the pack. Said only when it is so: the system refused a write as "full", or there
+     * was less free space than the step that failed had still to write ([PackManager]).
+     */
+    NO_SPACE,
+
+    /** A pack file could not be written or unpacked on this phone, and room was not the reason. */
     STORAGE,
+
+    /** The foods could not be saved in the app's database, and room was not the reason. The import was rolled back. */
+    NOT_SAVED,
 
     /**
      * The pack list has no signature of a key this app accepts ([PackSignature]): nothing was downloaded. A server

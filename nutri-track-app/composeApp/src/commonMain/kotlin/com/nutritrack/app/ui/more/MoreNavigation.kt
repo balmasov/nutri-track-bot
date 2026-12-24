@@ -336,7 +336,7 @@ private fun FoodDatabasesRoute(onBack: () -> Unit) {
             if (target == FoodMode.OFFLINE_ONLY) app.packDownloads.cancelAll()
             app.write({ setFoodMode(target) })
         },
-        onDownload = { kind -> app.packDownloads.start(kind, packState.of(kind).wifiOnly) },
+        onDownload = { kind -> app.startPack(kind, packState.of(kind).wifiOnly) },
         onCancel = { kind -> app.packDownloads.cancel(kind) },
         onDelete = { kind ->
             app.packDownloads.cancel(kind)

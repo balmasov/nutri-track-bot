@@ -36,7 +36,16 @@ object CrashReportText {
     /** Longer stack traces are cut here; the start, where the error is, matters most. */
     const val MAX_CHARS = 64 * 1024
 
-    fun of(error: Throwable, thread: String, at: Instant, appVersion: String, system: String): String {
+    /** The newest notes that go into a report ([com.nutritrack.shared.data.Diagnostics]). */
+    const val MAX_NOTES_CHARS = 8 * 1024
+
+    const val NOTES_TITLE = "Notes the app made earlier (kept on this phone only):"
+
+    /**
+     * @param notes what the app noted before the crash about things it handled by itself, oldest first; they go
+     *   after the stack trace, the newest [MAX_NOTES_CHARS] of them
+     */
+    fun of(error: Throwable, thread: String, at: Instant, appVersion: String, system: String, notes: String = ""): String {
         val text = buildString {
             appendLine("NutriTrack crash report")
             appendLine("App version: $appVersion")
@@ -46,6 +55,11 @@ object CrashReportText {
             appendLine()
             append(error.stackTraceToString())
         }
-        return if (text.length <= MAX_CHARS) text else text.take(MAX_CHARS) + "\n[cut]"
+        val report = if (text.length <= MAX_CHARS) text else text.take(MAX_CHARS) + "\n[cut]"
+        if (notes.isBlank()) return report
+        val all = notes.trim()
+        // The newest ones, from the start of a line.
+        val newest = if (all.length <= MAX_NOTES_CHARS) all else all.takeLast(MAX_NOTES_CHARS).substringAfter('\n')
+        return report.trimEnd() + "\n\n" + NOTES_TITLE + "\n" + newest
     }
 }

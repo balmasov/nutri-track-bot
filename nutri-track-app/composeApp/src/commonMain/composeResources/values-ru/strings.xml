@@ -300,7 +300,9 @@
     <string name="fooddb_failed_not_published">На сервере пока нет этой базы.</string>
     <string name="fooddb_failed_damaged">Скачанный файл повреждён. Повторите загрузку.</string>
     <string name="fooddb_failed_newer_app">Для этой базы нужна более новая версия приложения.</string>
-    <string name="fooddb_failed_storage">Не удалось сохранить базу. Проверьте свободное место на телефоне.</string>
+    <string name="fooddb_failed_no_space">На телефоне не хватает свободного места. Освободите место и повторите.</string>
+    <string name="fooddb_failed_storage">Не удалось записать файл базы на телефон. Повторите попытку.</string>
+    <string name="fooddb_failed_not_saved">Не удалось добавить продукты в базу приложения. Ничего не изменилось. Повторите попытку.</string>
     <string name="fooddb_failed_not_verified">Не удалось подтвердить, что эта загрузка от NutriTrack, поэтому она не использована. Попробуйте позже.</string>
     <string name="fooddb_action_download">Скачать</string>
     <string name="fooddb_action_update">Обновить</string>

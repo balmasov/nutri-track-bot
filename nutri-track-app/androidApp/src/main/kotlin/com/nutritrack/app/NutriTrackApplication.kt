@@ -51,6 +51,7 @@ class NutriTrackApplication : Application(), AppCoreOwner {
             seedVault = AndroidSeedVault(noBackupFilesDir),
             // Also in a build without a server: the pack that comes inside the app is unpacked there.
             packStorage = PackStorage(PackFiles(packDirectory), drivers::openPack),
+            diagnostics = crashLog,
         )
         AppCore(
             core,
