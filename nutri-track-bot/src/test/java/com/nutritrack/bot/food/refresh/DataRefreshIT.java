@@ -260,8 +260,9 @@ class DataRefreshIT {
             long raisins = jdbc.queryForObject("SELECT food_id FROM nutri_bot.food_barcode WHERE gtin = '41143051603'", Long.class);
             assertThat(brandedPack.count("food")).isEqualTo(2).isEqualTo(serverCount("nutri_bot.food WHERE source = 'fdc_branded'"));
             assertThat(brandedPack.count("food WHERE source <> 'fdc_branded'")).isZero();
-            assertThat(brandedPack.rows("SELECT food_id FROM food_barcode WHERE gtin = '41143051603'").get(0).get("food_id"))
-                    .isEqualTo((int) raisins);
+            // as a long: a food's id no longer fits an int (FoodIdRange.FDC_ID_BASE)
+            assertThat(((Number) brandedPack.rows("SELECT food_id FROM food_barcode WHERE gtin = '41143051603'").get(0)
+                    .get("food_id")).longValue()).isEqualTo(raisins);
             Map<String, Object> serving = brandedPack.rows("SELECT * FROM branded_serving WHERE food_id = " + raisins).get(0);
             assertThat(((Number) serving.get("serving_size")).doubleValue()).isEqualTo(40.0);
             assertThat(serving.get("serving_unit")).isEqualTo("g");
