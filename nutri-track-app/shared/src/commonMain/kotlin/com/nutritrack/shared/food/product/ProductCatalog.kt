@@ -51,7 +51,7 @@ class ProductCatalog(
             return Product(
                 ProductRef.off(off.code), off.productName ?: Gtin.toEan13(off.code), off.brands, FoodSource.OFF,
                 FoodSource.OFF.confidence, PrepState.AS_SOLD, unit, off.per100, serving, off.packageQuantity,
-                servingGrams = servingGrams(off),
+                servingGrams = servingGrams(off), direct = off.direct,
             )
         }
 

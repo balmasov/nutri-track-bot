@@ -1,0 +1,11 @@
+-- Schema 16 → 17 (S5-02): lookups in Open Food Facts by the phone itself, while our server cannot be reached.
+-- direct_lookup: the Privacy switch "Look up Open Food Facts directly when our server is down" (on by default).
+-- direct_notice_shown_at: the one-time line about the first such lookup was shown.
+-- off_direct: the same DDL as OffDirect.sq.
+ALTER TABLE app_state ADD COLUMN direct_lookup INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE app_state ADD COLUMN direct_notice_shown_at INTEGER;
+
+CREATE TABLE off_direct (
+    code       TEXT    PRIMARY KEY,
+    fetched_at INTEGER NOT NULL
+);

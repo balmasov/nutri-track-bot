@@ -10,6 +10,8 @@ import kotlin.test.assertTrue
  * (`shared/net/AppHttp`, which also refuses every request in offline-only mode). The one exception is a pack
  * download while that host cannot be reached: it may go to the release folder on GitHub (`PACK_MIRROR_URL`) and
  * to the file hosts GitHub redirects to, and nothing but a pack download may ([thePackMirrorIsOnlyForPackDownloads]).
+ * The other exception is a lookup in Open Food Facts while that host cannot be reached (`OFF_DIRECT_URL`): one
+ * product by its barcode or a search by name, and nothing else ([openFoodFactsIsOnlyForLookupsOfTheDirectStep]).
  * This test reads the app's own sources and fails when
  * - a URL is written into the code that is not on the short list below (each entry says why it is harmless),
  * - a second HTTP client is built, or another way to open a connection is used,
@@ -107,7 +109,8 @@ class NoOtherHostsTest {
         val kotlin = files.filter { it.extension == "kt" }
         fun where(pattern: String) = find(Regex(pattern), kotlin).map { it.file.substringAfterLast('/') }.distinct().sorted()
         assertEquals(listOf("AppHttp.kt", "PackMirrorApi.kt"), where("""\bPACK_MIRROR\b"""))
-        assertEquals(listOf("PackMirrorApi.kt"), where("""attributes\.put\("""), "a request is marked in one place")
+        assertEquals(listOf("OpenFoodFactsApi.kt", "PackMirrorApi.kt"), where("""attributes\.put\("""), "a request is marked in two classes")
+        assertEquals(listOf("PackMirrorApi.kt"), where("""attributes\.put\(AppHttp\.PACK_MIRROR\b"""), "and this mark in one")
         assertEquals(listOf("NutriCore.kt", "PackMirrorApi.kt"), where("""\bPackMirrorApi\s*\("""))
         assertEquals(listOf("AppHttp.kt", "NutriCore.kt", "PackManager.kt", "PackMirrorApi.kt"), where("""\bPackMirrorApi\b"""))
         assertEquals(listOf("AppHttp.kt"), where("""githubusercontent"""))
@@ -119,6 +122,40 @@ class NoOtherHostsTest {
         // The class has two requests, the list and a file, and both go through the one function that marks them.
         val api = File(root, "shared/src/commonMain/kotlin/com/nutritrack/shared/net/PackMirrorApi.kt").readText()
         assertEquals(1, Regex("""http\.client\.""").findAll(api).count())
+    }
+
+    /**
+     * Open Food Facts is reachable for one thing, a lookup while our server is not there, and only by a request that
+     * carries the mark `AppHttp.OPEN_FOOD_FACTS`. The mark is set in one class, the one with the two requests (a
+     * product by its barcode, a search by name); that class is built in one place and used by `DirectLookup` alone,
+     * which refuses in offline-only mode and with Privacy's switch off (`DirectLookupTest`). The host is a setting of
+     * the build, written down once.
+     */
+    @Test
+    fun openFoodFactsIsOnlyForLookupsOfTheDirectStep() {
+        val kotlin = files.filter { it.extension == "kt" }
+        fun where(pattern: String) = find(Regex(pattern), kotlin).map { it.file.substringAfterLast('/') }.distinct().sorted()
+        assertEquals(listOf("AppHttp.kt", "OpenFoodFactsApi.kt"), where("""\bOPEN_FOOD_FACTS\b"""))
+        assertEquals(listOf("OpenFoodFactsApi.kt"), where("""attributes\.put\(AppHttp\.OPEN_FOOD_FACTS\b"""))
+        assertEquals(listOf("NutriCore.kt", "OpenFoodFactsApi.kt"), where("""\bOpenFoodFactsApi\s*\("""))
+        assertEquals(listOf("AppHttp.kt", "DirectLookup.kt", "NutriCore.kt", "OpenFoodFactsApi.kt"), where("""\bOpenFoodFactsApi\b"""))
+        // The class has two requests, and each is marked.
+        val api = File(root, "shared/src/commonMain/kotlin/com/nutritrack/shared/net/OpenFoodFactsApi.kt").readText()
+        assertEquals(2, Regex("""http\.client\.""").findAll(api).count())
+        assertEquals(2, Regex("""attributes\.put\(AppHttp\.OPEN_FOOD_FACTS, Unit\)""").findAll(api).count())
+        // Its host is a setting of the build; elsewhere the name appears only in the licence line the app shows.
+        assertEquals(
+            listOf(
+                "androidApp/build.gradle.kts",
+                "composeApp/src/commonMain/composeResources/values-ru/strings.xml",
+                "composeApp/src/commonMain/composeResources/values/strings.xml",
+            ),
+            find(Regex("""openfoodfacts\.(org|net)""")).map { it.file }.distinct().sorted(),
+        )
+        assertEquals(
+            listOf("licences_data_off"),
+            find(Regex("""<string name="(\w+)">.*openfoodfacts\.org""")).map { it.text.substringAfter("name=\"").substringBefore('"') }.distinct(),
+        )
     }
 
     /**
@@ -213,6 +250,15 @@ class NoOtherHostsTest {
             Allowed(
                 Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""https?://(user@)?github\.com(:8443)?(/|/owner[\w./-]*)?"""),
                 "examples of checkReleaseAddressRule for the pack mirror and the form its message names: never requested",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""https://world\.openfoodfacts\.org"""),
+                "default of OFF_DIRECT_URL: where a lookup goes while our server cannot be reached, unless the user switched " +
+                    "that off in Privacy or the app is offline-only (AppHttp lets only a marked lookup go there)",
+            ),
+            Allowed(
+                Regex("""^androidApp/build\.gradle\.kts$"""), Regex("""https?://world\.openfoodfacts\.(org|net)/?"""),
+                "examples of checkReleaseAddressRule for the direct lookup: never requested",
             ),
             Allowed(Regex("""\.xml$"""), Regex("""http://schemas\.android\.com/\S+"""), "XML namespace, a name that is never requested"),
             Allowed(

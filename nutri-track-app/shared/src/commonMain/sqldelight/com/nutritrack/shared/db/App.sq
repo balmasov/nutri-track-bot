@@ -31,7 +31,9 @@ CREATE TABLE app_state (
     offsite_offered_at  INTEGER,
     dynamic_color       INTEGER NOT NULL DEFAULT 0,
     kcal_display        TEXT    NOT NULL DEFAULT 'eaten',
-    reminder_skip_logged INTEGER NOT NULL DEFAULT 1
+    reminder_skip_logged INTEGER NOT NULL DEFAULT 1,
+    direct_lookup       INTEGER NOT NULL DEFAULT 1,
+    direct_notice_shown_at INTEGER
 );
 
 -- Meal reminders (UX 5.4): a meal without a row has its reminder off at the default time.
@@ -89,6 +91,12 @@ UPDATE app_state SET dynamic_color = ? WHERE id = 1;
 
 setKcalDisplay:
 UPDATE app_state SET kcal_display = ? WHERE id = 1;
+
+setDirectLookup:
+UPDATE app_state SET direct_lookup = ? WHERE id = 1;
+
+setDirectNoticeShownAt:
+UPDATE app_state SET direct_notice_shown_at = ? WHERE id = 1;
 
 setReminderSkipLogged:
 UPDATE app_state SET reminder_skip_logged = ? WHERE id = 1;

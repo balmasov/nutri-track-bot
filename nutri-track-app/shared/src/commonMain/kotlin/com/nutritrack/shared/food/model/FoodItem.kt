@@ -48,4 +48,6 @@ data class OffProduct(
     val lastModifiedT: Long?,
     val origin: String,
     val packageQuantity: Double?,
+    /** The phone read it from Open Food Facts itself, and nothing has replaced it since (`off_direct`). */
+    val direct: Boolean = false,
 )

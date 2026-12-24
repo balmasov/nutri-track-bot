@@ -18,21 +18,6 @@ enum class PackOfferReason {
     ASKED,
 }
 
-/** How the sheet ended. */
-enum class PackOfferEnd {
-    /** "Not now", or closed before anything was chosen. */
-    NOT_NOW,
-
-    /** "Download" was tapped, but nothing runs: the download waits for a network, or it failed. It stays queued. */
-    CANNOT_START,
-
-    /** Everything that was chosen is on the phone now: the lookup that failed can be tried again. */
-    DOWNLOADED,
-
-    /** Closed while the download runs; it goes on in the background. */
-    HIDDEN,
-}
-
 /**
  * One database in the offer sheet.
  *

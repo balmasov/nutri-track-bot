@@ -59,6 +59,7 @@ import com.nutritrack.app.resources.scanner_enter_from_label
 import com.nutritrack.app.resources.scanner_implausible
 import com.nutritrack.app.resources.scanner_implausible_values
 import com.nutritrack.app.resources.source_off_copy
+import com.nutritrack.app.resources.source_off_direct
 import com.nutritrack.app.resources.source_recipe
 import com.nutritrack.app.resources.unit_ml
 import com.nutritrack.app.ui.components.AmountField
@@ -317,6 +318,7 @@ internal fun AmountSheet(
     initialWeighed: WeighedAs? = null,
     onChangeFactor: ((Long) -> Unit)? = null,
     onEnterFromLabel: ((Product) -> Unit)? = null,
+    notice: String? = null,
 ) {
     val app = LocalAppCore.current
     val format = LocalFormatters.current
@@ -376,6 +378,7 @@ internal fun AmountSheet(
         Text(item?.name ?: target.name, style = MaterialTheme.typography.titleLarge)
         val source = when {
             item?.product?.copiedFromOff == true -> stringResource(Res.string.source_off_copy)
+            item?.product?.direct == true -> stringResource(Res.string.source_off_direct)
             item?.product != null -> stringResource(DiaryTexts.source(item.product.source))
             item?.recipe != null -> stringResource(Res.string.source_recipe)
             else -> null
@@ -383,6 +386,8 @@ internal fun AmountSheet(
         if (source != null) {
             Text(source, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // Something the user has to be told about how this product got here; the sheet covers the screen that says it.
+        if (notice != null) Text(notice, style = MaterialTheme.typography.bodyMedium)
         if (forIngredient && item?.product?.openFoodFacts == true) {
             Text(stringResource(Res.string.amount_off_copy_note), style = MaterialTheme.typography.bodyMedium)
         }

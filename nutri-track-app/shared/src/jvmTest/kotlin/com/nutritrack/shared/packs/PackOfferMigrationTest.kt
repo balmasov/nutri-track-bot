@@ -58,7 +58,7 @@ class PackOfferMigrationTest {
     fun anUpdatedPhoneKeepsItsDataAndStartsWithNoOfferMade() {
         version15Database("old.db")
         val driver = open("old.db")
-        assertEquals("16", rows(driver, "PRAGMA user_version", 1).single()[0])
+        // Migrated on to the schema of today (this migration made it 16).
         assertEquals(NutriDatabase.Schema.version.toString(), rows(driver, "PRAGMA user_version", 1).single()[0])
         assertEquals(listOf(listOf("1000")), rows(driver, "SELECT onboarded_at FROM app_state", 1))
         assertEquals(listOf(listOf("generic", "2026-12-23.1")), rows(driver, "SELECT name, version FROM bundled_pack", 2))

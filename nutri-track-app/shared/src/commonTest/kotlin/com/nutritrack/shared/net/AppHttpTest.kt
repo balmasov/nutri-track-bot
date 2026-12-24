@@ -104,6 +104,73 @@ class AppHttpTest {
         assertEquals(emptyList(), server.seen)
     }
 
+    private val openFoodFacts = OpenFoodFacts(FakeServer.OFF_URL, "Android", FakeServer.PROJECT_URL)
+
+    private suspend fun AppHttp.direct(url: String) = client.get(url) { attributes.put(AppHttp.OPEN_FOOD_FACTS, Unit) }
+
+    @Test
+    fun aRequestMarkedAsADirectLookupGoesToTheTwoAddressesOfOpenFoodFactsAndNowhereElse() = runTest {
+        val http = AppHttp(ServerConfig(FakeServer.BASE_URL, "1.2", "build-key", packMirror = mirror, openFoodFacts = openFoodFacts), server.engine) { offlineOnly }
+        http.direct(FakeServer.OFF_URL + "/api/v2/product/3017620422003?fields=code")
+        http.direct(FakeServer.OFF_URL + "/cgi/search.pl?search_terms=rice&json=1")
+        assertEquals(listOf("/api/v2/product/3017620422003", "/cgi/search.pl"), server.off.paths)
+        for (seen in server.off.seen) {
+            assertEquals("NutriTrack/1.2 (Android; +https://project.test/nutritrack)", seen.headers[HttpHeaders.UserAgent])
+            assertNull(seen.headers[AppHttp.APP_KEY_HEADER])
+            assertNull(seen.headers[HttpHeaders.Cookie])
+            assertNull(seen.headers[HttpHeaders.Authorization])
+        }
+
+        for (url in listOf(
+            "https://off.test/", // the rest of the host is not for the app
+            "https://off.test/api/v2/search?categories_tags_en=rice",
+            "https://off.test/api/v2/product/3017620422003/extra",
+            "https://off.test/api/v2/product/../../cgi/session.pl",
+            "https://off.test/api/v2/product/abc",
+            "https://off.test/api/v2/product/1234567", // not a barcode
+            "https://off.test/api/v3/product/3017620422003",
+            "https://off.test/cgi/product_jqm2.pl", // the address that writes
+            "https://off.test/cgi/search.pl/more",
+            "http://off.test/api/v2/product/3017620422003", // not the address of the build (http)
+            "https://off.test:8443/api/v2/product/3017620422003",
+            "https://evil.off.test/api/v2/product/3017620422003",
+            "https://off.test.example.com/api/v2/product/3017620422003",
+            "https://world.openfoodfacts.org/api/v2/product/3017620422003", // not the host of this build
+            // Neither the mirror nor our own server: the mark does not widen what a lookup may reach.
+            FakeServer.MIRROR_URL + "/manifest.signed.json",
+            "https://server.test/api/app/v1/foods/search?q=rice",
+        )) {
+            assertFailsWith<ForeignHostException>(url) { http.direct(url) }
+        }
+        assertEquals(2, server.off.seen.size)
+        assertEquals(emptyList(), server.mirror.seen)
+        assertEquals(emptyList(), server.seen)
+    }
+
+    @Test
+    fun withoutTheMarkOpenFoodFactsIsAForeignHost() = runTest {
+        val http = AppHttp(ServerConfig(FakeServer.BASE_URL, "1.2", packMirror = mirror, openFoodFacts = openFoodFacts), server.engine) { offlineOnly }
+        assertFailsWith<ForeignHostException> { http.client.get(FakeServer.OFF_URL + "/api/v2/product/3017620422003") }
+        // The mark of a pack download does not open it either.
+        assertFailsWith<ForeignHostException> { http.marked(FakeServer.OFF_URL + "/api/v2/product/3017620422003") }
+        // A build without the address has no such exception at all.
+        val plain = AppHttp(ServerConfig(FakeServer.BASE_URL, "1.2"), server.engine) { offlineOnly }
+        assertFailsWith<ForeignHostException> { plain.direct(FakeServer.OFF_URL + "/api/v2/product/3017620422003") }
+        assertEquals(emptyList(), server.off.seen)
+    }
+
+    @Test
+    fun offlineOnlyModeAndARequiredUpdateStopADirectLookupToo() = runTest {
+        var updateRequired = false
+        val http = AppHttp(ServerConfig(FakeServer.BASE_URL, "1.2", openFoodFacts = openFoodFacts), server.engine, updateRequired = { updateRequired }) { offlineOnly }
+        offlineOnly = true
+        assertFailsWith<OfflineOnlyException> { http.direct(FakeServer.OFF_URL + "/cgi/search.pl?search_terms=rice") }
+        offlineOnly = false
+        updateRequired = true
+        assertFailsWith<UpdateRequiredException> { http.direct(FakeServer.OFF_URL + "/cgi/search.pl?search_terms=rice") }
+        assertEquals(emptyList(), server.off.seen)
+    }
+
     @Test
     fun withoutTheMarkTheMirrorIsAForeignHost() = runTest {
         val http = AppHttp(ServerConfig(FakeServer.BASE_URL, "1.2", packMirror = mirror), server.engine) { offlineOnly }

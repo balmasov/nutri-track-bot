@@ -49,6 +49,8 @@ enum class FoodMode(val dbValue: String) {
  * @param offsiteOfferedAt the "Copy off this phone" offer was shown (it is offered once, after the third day with entries)
  * @param dynamicColor wallpaper colours (Android 12 and later)
  * @param kcalDisplay calories eaten or left in the day's headline
+ * @param directLookup Privacy's switch: when our server is down, a lookup may go to Open Food Facts directly
+ * @param directNoticeShownAt the one-time line about the first such lookup was shown
  */
 data class AppState(
     val onboardedAt: Instant?,
@@ -59,6 +61,8 @@ data class AppState(
     val offsiteOfferedAt: Instant?,
     val dynamicColor: Boolean = false,
     val kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
+    val directLookup: Boolean = true,
+    val directNoticeShownAt: Instant? = null,
 ) {
     val onboarded: Boolean get() = onboardedAt != null
 
@@ -86,6 +90,8 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
             offsiteOfferedAt = it.offsite_offered_at?.let(Instant::fromEpochMilliseconds),
             dynamicColor = it.dynamic_color != 0L,
             kcalDisplay = KcalDisplay.fromDb(it.kcal_display),
+            directLookup = it.direct_lookup != 0L,
+            directNoticeShownAt = it.direct_notice_shown_at?.let(Instant::fromEpochMilliseconds),
         )
     } ?: AppState.DEFAULT
 
@@ -97,6 +103,15 @@ class AppStateRepository(private val db: NutriDatabase, private val clock: Clock
 
     /** The first-scan notice about the online barcode lookup was shown. */
     fun markOffNoticeShown() = mark(get().offNoticeShownAt) { q.setOffNoticeShownAt(it) }
+
+    /** The line about the first lookup that went to Open Food Facts directly was shown. */
+    fun markDirectNoticeShown() = mark(get().directNoticeShownAt) { q.setDirectNoticeShownAt(it) }
+
+    /** Privacy's switch "Look up Open Food Facts directly when our server is down". */
+    fun setDirectLookup(on: Boolean) = db.transaction {
+        q.ensureAppState()
+        q.setDirectLookup(if (on) 1 else 0)
+    }
 
     /** The "Copy off this phone" offer was shown. */
     fun markOffsiteOffered() = mark(get().offsiteOfferedAt) { q.setOffsiteOfferedAt(it) }

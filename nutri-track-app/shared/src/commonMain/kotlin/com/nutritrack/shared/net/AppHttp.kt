@@ -68,6 +68,52 @@ data class PackMirror(val baseUrl: String, val assetHosts: Set<String> = GITHUB_
 }
 
 /**
+ * Open Food Facts as the phone itself may ask it while our server is not there ([OpenFoodFactsApi]): one product
+ * by its barcode and a search by name, and nothing else of that host ([allows]).
+ *
+ * @param baseUrl    `OFF_DIRECT_URL` of the build: scheme, host and, if needed, port; no path
+ * @param platform   "Android" or "iOS", for the `User-Agent`
+ * @param projectUrl `PROJECT_URL` of the build: the project's page, so that Open Food Facts can tell who asks; empty
+ *                   until the project has one. Never an email address, never anything about the user.
+ */
+data class OpenFoodFacts(val baseUrl: String, val platform: String, val projectUrl: String = "") {
+    /** The address without a trailing slash. */
+    val root: String get() = baseUrl.trim().trimEnd('/')
+
+    private val host = Url(root)
+
+    init {
+        require(host.host.isNotEmpty() && host.encodedPath.trim('/').isEmpty()) { "Open Food Facts is a host, not $baseUrl" }
+    }
+
+    /** `NutriTrack/1.2 (Android; +<project page>)`: the app, its version and platform, and the project's page. */
+    fun userAgent(appVersion: String): String {
+        val about = listOfNotNull(platform.trim().ifEmpty { null }, projectUrl.trim().ifEmpty { null }?.let { "+$it" })
+        return "${AppHttp.APP_NAME}/$appVersion" + if (about.isEmpty()) "" else about.joinToString("; ", " (", ")")
+    }
+
+    /** True for the address of a product by its barcode and for the search, on this host; false for everything else. */
+    internal fun allows(url: URLBuilder): Boolean {
+        val port = if (url.port == DEFAULT_PORT) url.protocol.defaultPort else url.port
+        if (url.host != host.host || port != host.port || url.protocol != host.protocol) return false
+        val path = url.encodedPath
+        return path == SEARCH_PATH || (path.startsWith(PRODUCT_PATH) && path.removePrefix(PRODUCT_PATH).let { code -> code.length in 8..14 && code.all { it in '0'..'9' } })
+    }
+
+    companion object {
+        /** `GET /api/v2/product/{barcode}`: one product. */
+        const val PRODUCT_PATH = "/api/v2/product/"
+
+        /** The search of the website with `json=1`: the one with full-text search (API v2 has none). */
+        const val SEARCH_PATH = "/cgi/search.pl"
+
+        /** The settings of a build; null for an empty address: the build never asks Open Food Facts. */
+        fun of(setting: String, platform: String, projectUrl: String = ""): OpenFoodFacts? =
+            setting.trim().takeIf { it.isNotEmpty() }?.let { OpenFoodFacts(it, platform, projectUrl) }
+    }
+}
+
+/**
  * Build-time settings of the connection to our server, the host the app talks to.
  *
  * @param baseUrl    `APP_API_BASE_URL` of the build: scheme, host and, if needed, port of our server, no path
@@ -76,6 +122,7 @@ data class PackMirror(val baseUrl: String, val assetHosts: Set<String> = GITHUB_
  * @param appVersionCode the build's `versionCode`, compared on the phone with the versions the server supports
  *                   ([AppStatusStore]) and never sent; null: the build does not ask (tests)
  * @param packMirror `PACK_MIRROR_URL` of the build; null: packs come from our server only
+ * @param openFoodFacts `OFF_DIRECT_URL` of the build; null: the app never asks Open Food Facts itself
  */
 data class ServerConfig(
     val baseUrl: String,
@@ -83,6 +130,7 @@ data class ServerConfig(
     val appKey: String? = null,
     val appVersionCode: Int? = null,
     val packMirror: PackMirror? = null,
+    val openFoodFacts: OpenFoodFacts? = null,
 ) {
     val userAgent: String get() = "${AppHttp.APP_NAME}/$appVersion"
 
@@ -135,16 +183,18 @@ class ForeignHostException(host: String) : IllegalStateException("Not our server
  * Three rules are enforced here, before a request reaches the engine, so no code path can get around them:
  * - **offline-only mode**: every request fails at once with [OfflineOnlyException]; no connection is opened, and
  *   connections that are still open from the online mode are closed ([disconnect]);
- * - **our server, and one exception**: a request to anything but [ServerConfig.baseUrl] fails with
- *   [ForeignHostException], and redirects are not followed. The exception is a pack download from the mirror
+ * - **our server, and two exceptions**: a request to anything but [ServerConfig.baseUrl] fails with
+ *   [ForeignHostException], and redirects are not followed. The first exception is a pack download from the mirror
  *   ([PackMirror]): a request that [PackMirrorApi] marks with [PACK_MIRROR] may go to the mirror's folder and to the
- *   hosts it redirects to, and nowhere else. No other code sets that mark (`NoOtherHostsTest`);
+ *   hosts it redirects to, and nowhere else. The second is a lookup in Open Food Facts while our server is not
+ *   there ([OpenFoodFacts]): a request that [OpenFoodFactsApi] marks with [OPEN_FOOD_FACTS] may go to the product
+ *   and search addresses of that host, and nowhere else. No other code sets these marks (`NoOtherHostsTest`);
  * - **update required**: when the server no longer supports this version of the app, every request but the one for
  *   [STATUS_PATH] fails with [UpdateRequiredException].
  *
  * Requests carry no cookie, no user id and no device id: only `User-Agent: NutriTrack/<version>` and, when the
  * build has one, the static `X-App-Key`. The status request has neither the version nor the key, and a request to
- * the mirror never has the key.
+ * the mirror or to Open Food Facts never has the key.
  *
  * @param closeConnections [PlatformHttp.closeConnections]
  * @param updateRequired   [AppStatusStore.updateRequired]
@@ -170,6 +220,14 @@ class AppHttp(
                 if (config.packMirror?.allows(url) != true) throw ForeignHostException(url.host)
                 // The key belongs to our server; another host gets nothing but the app's name and version.
                 request.headers.remove(APP_KEY_HEADER)
+                if (updateRequired()) throw UpdateRequiredException()
+                return@onRequest
+            }
+            if (request.attributes.contains(OPEN_FOOD_FACTS)) {
+                val openFoodFacts = config.openFoodFacts
+                if (openFoodFacts?.allows(url) != true) throw ForeignHostException(url.host)
+                request.headers.remove(APP_KEY_HEADER)
+                request.headers[HttpHeaders.UserAgent] = openFoodFacts.userAgent(config.appVersion)
                 if (updateRequired()) throw UpdateRequiredException()
                 return@onRequest
             }
@@ -218,6 +276,9 @@ class AppHttp(
 
         /** The mark of a pack download from the mirror. Only [PackMirrorApi] sets it. */
         internal val PACK_MIRROR = AttributeKey<Unit>("nutritrack.pack-mirror")
+
+        /** The mark of a lookup in Open Food Facts. Only [OpenFoodFactsApi] sets it. */
+        internal val OPEN_FOOD_FACTS = AttributeKey<Unit>("nutritrack.open-food-facts")
 
         /** Which app versions the server supports ([AppStatusCheck]). */
         const val STATUS_PATH = "/api/app/v1/status"

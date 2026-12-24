@@ -202,6 +202,7 @@ private fun MoreHomeRoute(
         value = app.io { goals.forDate(diary.today())?.kcal }
     }
     val foodMode by produceState(FoodMode.ONLINE, dataVersion) { value = app.io { appState.get().foodMode } }
+    val directLookup by produceState(false, dataVersion) { value = app.io { directLookup.available && appState.get().directLookup } }
     val packState by app.core.packs.state.collectAsState()
     // Read again: a notice is only shown for a day.
     LaunchedEffect(Unit) { app.io { appStatus.refresh() } }
@@ -216,7 +217,9 @@ private fun MoreHomeRoute(
             foodDatabases = foodDatabasesRowState(FoodDatabasesRowState(foodMode, app.core.hasServer, packState.installedCount)),
             appVersion = app.appVersion,
             settings = stringResource(Res.string.more_settings_state, language, units),
-            privacy = privacyRowState(PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coaching, sync = status.sync.on),
+            privacy = privacyRowState(
+                PrivacyState.sendsToServer(foodMode, app.core.hasServer), relay = status.coaching, sync = status.sync.on, direct = directLookup,
+            ),
             reminders = remindersRowState(reminderSettings),
             coach = if (app.core.hasServer || status.identity != null) coachRowState(status) else null,
             devices = if (app.core.hasServer || status.sync.any) devicesRow(status) else null,
@@ -267,6 +270,8 @@ private fun PrivacyRoute(
     val app = LocalAppCore.current
     val dataVersion by rememberDataVersion()
     val mode by produceState<FoodMode?>(null, dataVersion) { value = app.io { appState.get().foodMode } }
+    val directLookup by produceState<Boolean?>(null, dataVersion) { value = app.io { appState.get().directLookup } }
+    val scope = rememberCoroutineScope()
     val requests by app.core.requestLog.requests.collectAsState()
     val status by app.p2.collectAsState()
     LaunchedEffect(Unit) { app.backup.refresh() }
@@ -276,6 +281,7 @@ private fun PrivacyRoute(
             sendsToServer = PrivacyState.sendsToServer(shownMode, app.core.hasServer),
             hasServer = app.core.hasServer,
             packMirror = app.core.hasPackMirror,
+            directLookup = directLookup.takeIf { app.core.directLookup.available },
             backupState = backupRowState(app.backup.state),
             requests = requests,
             coach = if (app.core.hasServer) privacyCoachState(status) else null,
@@ -290,6 +296,12 @@ private fun PrivacyRoute(
         onClearLog = app.core.requestLog::clear,
         onCoach = onCoach,
         onDevices = onDevices,
+        onDirectLookup = { on ->
+            scope.launch {
+                app.io { appState.setDirectLookup(on) }
+                app.changed()
+            }
+        },
     )
 }
 

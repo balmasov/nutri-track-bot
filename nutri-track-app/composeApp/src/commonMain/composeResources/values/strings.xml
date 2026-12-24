@@ -303,6 +303,27 @@
     <string name="pack_offer_close">Close</string>
     <string name="pack_offer_background">The download goes on in the background if you close this.</string>
     <string name="pack_offer_line">Download databases to search without internet</string>
+    <!-- S5-02 part 4: a lookup that goes to Open Food Facts from the phone while our server is down -->
+    <string name="direct_notice">Our server is unavailable, so this lookup went directly to Open Food Facts. They see your IP address and what you looked up.</string>
+    <string name="source_off_direct">Open Food Facts (direct)</string>
+    <string name="direct_group">Open Food Facts (direct)</string>
+    <string name="direct_searching">Searching Open Food Facts</string>
+    <string name="direct_failed">We couldn’t reach our server or Open Food Facts.</string>
+    <string name="direct_failed_hint">You can add this product from its label, log only the calories, or try again.</string>
+    <string name="direct_failed_hint_ingredient">You can add this product from its label, or try again.</string>
+    <string name="direct_failed_search">We couldn’t reach our server or Open Food Facts. Scan the barcode to add the product from its label, log only the calories, or try again.</string>
+    <string name="direct_failed_search_ingredient">We couldn’t reach our server or Open Food Facts. Scan the barcode to add the product from its label, or try again.</string>
+    <string name="direct_failed_line">Open Food Facts couldn’t be reached either.</string>
+    <string name="direct_too_often">Too many lookups in a minute for Open Food Facts. Try again in a minute.</string>
+    <string name="direct_try_again">Try again</string>
+    <string name="direct_quick_add">Quick add</string>
+    <string name="privacy_direct_now">If our server can’t be reached, a barcode or food name you look up goes to Open Food Facts instead, unless you turn that off below.</string>
+    <string name="privacy_direct_title">Look up Open Food Facts directly when our server is down</string>
+    <string name="privacy_direct_hint">Open Food Facts then sees your IP address and the barcode or food name you looked up. Nothing else is sent. Off: such a lookup ends with “couldn’t reach the server”.</string>
+    <string name="privacy_direct_offline">Off while the app works offline only.</string>
+    <string name="privacy_kind_direct_barcode">Barcode, to Open Food Facts: %1$s</string>
+    <string name="privacy_kind_direct_search">Search, to Open Food Facts: %1$s</string>
+    <string name="more_privacy_direct">If it is down: food search asks Open Food Facts</string>
     <string name="fooddb_check">Check for updates</string>
     <string name="fooddb_checking">Checking</string>
     <string name="fooddb_checked_at">Last checked %1$s</string>

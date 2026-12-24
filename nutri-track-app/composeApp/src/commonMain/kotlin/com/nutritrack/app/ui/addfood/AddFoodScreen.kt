@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +64,14 @@ import com.nutritrack.app.resources.add_food_no_results
 import com.nutritrack.app.resources.add_food_no_results_hint
 import com.nutritrack.app.resources.add_food_offline_line
 import com.nutritrack.app.resources.update_search_line
+import com.nutritrack.app.resources.direct_failed_line
+import com.nutritrack.app.resources.direct_failed_search
+import com.nutritrack.app.resources.direct_failed_search_ingredient
+import com.nutritrack.app.resources.direct_group
+import com.nutritrack.app.resources.direct_notice
+import com.nutritrack.app.resources.direct_searching
+import com.nutritrack.app.resources.direct_too_often
+import com.nutritrack.app.resources.direct_try_again
 import com.nutritrack.app.resources.add_food_per_100
 import com.nutritrack.app.resources.add_food_quick_add
 import com.nutritrack.app.resources.add_food_recent_empty
@@ -123,9 +132,13 @@ import com.nutritrack.shared.diary.input.ParsedInput
 import com.nutritrack.shared.diary.model.DisplayUnit
 import com.nutritrack.shared.diary.model.Meal
 import com.nutritrack.shared.diary.model.RepeatCandidate
+import com.nutritrack.shared.direct.DirectLookup
+import com.nutritrack.shared.direct.LookupFallback
 import com.nutritrack.shared.food.model.Gtin
+import com.nutritrack.shared.food.model.OffProduct
 import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.product.Product
+import com.nutritrack.shared.food.product.ProductCatalog
 import com.nutritrack.shared.food.product.ProductRef
 import com.nutritrack.shared.food.rawcooked.WeighedAs
 import com.nutritrack.shared.food.search.FoodSearchResult
@@ -134,11 +147,14 @@ import com.nutritrack.app.ui.fooddb.PackOfferLine
 import com.nutritrack.app.ui.fooddb.PackOfferReason
 import com.nutritrack.app.ui.fooddb.PackOfferSheet
 import com.nutritrack.shared.packs.PackKind
+import com.nutritrack.shared.packs.PackOfferEnd
 import com.nutritrack.shared.packs.PackOfferFor
 import com.nutritrack.shared.packs.PackOfferKind
 import com.nutritrack.shared.recipe.ListedRecipe
 import com.nutritrack.shared.recipe.RecipeService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.datetime.LocalDate
@@ -223,8 +239,31 @@ internal fun RepeatCandidate.target(): AmountTarget? {
 
 private const val SEARCH_LIMIT = 40
 
-/** How long the search must have rested on "the server is not there" before the offer sheet comes up by itself. */
+/**
+ * How long the search must have rested on "the server is not there" before the offer sheet comes up by itself, or
+ * Open Food Facts is asked. Not shorter than `DirectLookup.TYPING_PAUSE_MS`: Open Food Facts is asked when the
+ * typing has stopped, never on each key.
+ */
 private val OFFER_PAUSE = 700.milliseconds
+
+/**
+ * What Open Food Facts, asked by the phone itself, added to a search (S5-02): the step after our server, taken only
+ * while the server is not there.
+ *
+ * @param text the search text it belongs to
+ */
+internal data class DirectSearch(val text: String, val state: State, val products: List<OffProduct> = emptyList(), val tooOften: Boolean = false) {
+    enum class State { LOADING, DONE, FAILED }
+
+    companion object {
+        /** The screen's state for an answer; null when nothing was asked. */
+        fun of(text: String, answer: DirectLookup.Search): DirectSearch? = when (answer) {
+            is DirectLookup.Search.Results -> DirectSearch(text, State.DONE, answer.products)
+            is DirectLookup.Search.Failed -> DirectSearch(text, State.FAILED, tooOften = answer.tooOften)
+            DirectLookup.Search.NotAllowed -> null
+        }
+    }
+}
 
 /** The second line of a result row: the state ("Raw"), and "Online" for a food that is not on the phone yet. */
 internal fun resultSupporting(state: String?, fromServer: String?): String? =
@@ -240,15 +279,24 @@ internal data class SearchNotes(
     val searchingServer: Boolean,
     val nothingFound: Boolean,
     val updateRequired: Boolean = false,
+    /** Open Food Facts is being asked directly. */
+    val searchingDirect: Boolean = false,
+    /** Neither our server nor Open Food Facts answered: with [nothingFound] the end of the road, else a quiet line. */
+    val directFailed: Boolean = false,
 ) {
     companion object {
-        fun of(state: FoodSearchState): SearchNotes {
+        /** @param direct what Open Food Facts added for this search text, if it was asked */
+        fun of(state: FoodSearchState, direct: DirectSearch? = null): SearchNotes {
             val waiting = state.server == FoodSearchState.Server.LOADING
+            val mine = direct?.takeIf { it.text == state.query && state.serverDown }
+            val waitingDirect = mine?.state == DirectSearch.State.LOADING
             return SearchNotes(
                 offline = state.server == FoodSearchState.Server.UNREACHABLE,
                 searchingServer = waiting,
-                nothingFound = state.results.isEmpty() && !waiting,
+                nothingFound = state.results.isEmpty() && !waiting && !waitingDirect && mine?.products.isNullOrEmpty(),
                 updateRequired = state.server == FoodSearchState.Server.UPDATE_REQUIRED,
+                searchingDirect = waitingDirect,
+                directFailed = mine?.state == DirectSearch.State.FAILED,
             )
         }
     }
@@ -423,7 +471,9 @@ private fun FoodSearchScreen(
     val language = stringResource(Res.string.locale_tag)
     // The phone's foods come first; in online mode our server's are added when they arrive. NutriCore.foodSearch
     // waits for a pause in typing before either, and a newer text drops the older one (this producer restarts).
-    val search by produceState<FoodSearchState?>(null, searchText, version) {
+    val scope = rememberCoroutineScope()
+    var again by remember { mutableIntStateOf(0) } // "Try again": the whole search once more, the phone first
+    val search by produceState<FoodSearchState?>(null, searchText, version, again) {
         if (searchText.isEmpty()) {
             value = null
         } else {
@@ -433,18 +483,43 @@ private fun FoodSearchScreen(
 
     // Our server is not there (S5-02): the databases that could have answered are offered, as a line under the
     // result and, when the phone found nothing at all, in a sheet that comes up by itself once the typing has stopped.
+    // Without the sheet, and after "Not now" in it, the search goes on to Open Food Facts (`LookupFallback`).
     var offer by remember { mutableStateOf<PackOfferReason?>(null) }
     var offerLine by remember { mutableStateOf(false) }
+    var offerStalled by remember { mutableStateOf(false) } // "Download" was tapped in the sheet, but nothing runs
+    var afterOffer by remember { mutableIntStateOf(0) }
+    var direct by remember { mutableStateOf<DirectSearch?>(null) }
+    var directNotice by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf<String?>(null) } // the text the keyboard's Search key was pressed on
     val serverDown = search?.serverDown == true
     // What the screen shows of the results: an ingredient picker leaves some out.
     val deadEnd = serverDown && search?.results?.let { if (picker != null) pickableResults(it) else it }.isNullOrEmpty()
-    LaunchedEffect(searchText, serverDown, deadEnd, version) {
+    LaunchedEffect(searchText, serverDown, deadEnd, version, afterOffer, submitted, again) {
         offerLine = serverDown && app.io { packOffers.canOffer(PackOfferFor.SEARCH) }
         if (!serverDown) return@LaunchedEffect
-        delay(OFFER_PAUSE)
-        if (offer == null && app.io { packOffers.whenServerDown(PackOfferFor.SEARCH, deadEnd) } == PackOfferKind.SHEET) {
-            keyboard?.hide()
-            offer = PackOfferReason.SERVER_DOWN
+        // Asked for this text already (the keys also change when a database arrives or a sheet closes).
+        if (direct?.let { it.text == searchText && it.state != DirectSearch.State.LOADING } == true) return@LaunchedEffect
+        if (submitted != searchText) delay(OFFER_PAUSE)
+        val step = when {
+            // The sheet is up: what follows is decided when it ends, unless its download cannot start.
+            offer != null && !offerStalled -> return@LaunchedEffect
+            offer != null -> app.io { lookupFallback.afterOffer(PackOfferEnd.CANNOT_START, serverDown = true) }
+            else -> app.io { lookupFallback.afterSearch(deadEnd) }
+        }
+        when (step) {
+            LookupFallback.Step.OFFER -> {
+                keyboard?.hide()
+                offer = PackOfferReason.SERVER_DOWN
+            }
+            LookupFallback.Step.DIRECT -> {
+                direct = DirectSearch(searchText, DirectSearch.State.LOADING)
+                // Cancelled with this effect when the text changes: the request is taken off the wire.
+                val answer = withContext(Dispatchers.Default) {
+                    app.core.directLookup.search(searchText) { first -> if (first) directNotice = true }
+                }
+                direct = DirectSearch.of(searchText, answer)
+            }
+            else -> Unit
         }
     }
 
@@ -541,7 +616,7 @@ private fun FoodSearchScreen(
                 },
                 singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide(); submitted = searchText }),
             )
             if (data?.serverHint == true) {
                 Text(
@@ -653,8 +728,18 @@ private fun FoodSearchScreen(
                         is TypedShortcut.Search -> Unit
                     }
                     if (found != null) {
-                        val notes = SearchNotes.of(found)
+                        val fromDirect = direct?.takeIf { it.text == found.query && found.serverDown }
+                        val notes = SearchNotes.of(found, fromDirect)
                         val groups = ResultGroups.of(found.results)
+                        val retry: () -> Unit = { direct = null; again++ }
+                        val openDirect: (OffProduct) -> Unit = { product ->
+                            // Stored on the phone when it is opened, like a food of our server (cache-on-use).
+                            scope.launch {
+                                val kept = app.io { directLookup.keep(product) }
+                                val target = AmountTarget.Food(ProductRef.off(kept.code), ProductCatalog.of(kept).diaryName())
+                                sheet = SheetRequest(target, typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed)
+                            }
+                        }
                         // Never a dialog: without the server the phone's own foods are still here.
                         if (notes.offline) item(key = "offline") { SearchNote(stringResource(Res.string.add_food_offline_line)) }
                         if (notes.offline && offerLine) {
@@ -663,13 +748,22 @@ private fun FoodSearchScreen(
                             }
                         }
                         if (notes.updateRequired) item(key = "update") { SearchNote(stringResource(Res.string.update_search_line)) }
+                        // Said once, where the first such lookup happened; it stays until the screen is left.
+                        if (directNotice) item(key = "direct-notice") { SearchNote(stringResource(Res.string.direct_notice)) }
                         if (notes.nothingFound) {
                             item {
                                 Column(Modifier.padding(16.dp)) {
                                     Text(stringResource(Res.string.add_food_no_results, searchText), style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         stringResource(
-                                            if (picker != null) Res.string.recipe_picker_no_results_hint else Res.string.add_food_no_results_hint,
+                                            when {
+                                                // The end of the road: neither our server nor Open Food Facts answered.
+                                                notes.directFailed && fromDirect?.tooOften == true -> Res.string.direct_too_often
+                                                notes.directFailed && picker != null -> Res.string.direct_failed_search_ingredient
+                                                notes.directFailed -> Res.string.direct_failed_search
+                                                picker != null -> Res.string.recipe_picker_no_results_hint
+                                                else -> Res.string.add_food_no_results_hint
+                                            },
                                         ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -679,12 +773,21 @@ private fun FoodSearchScreen(
                             // A packaged product is quicker by its barcode: scan it, or add it from its label there.
                             if (onScan != null) item { ScanRow { onScan(meal) } }
                             if (picker == null) item { QuickAddRow { quickAdd = true } }
+                            if (notes.directFailed) item(key = "direct-retry") { RetryRow(retry) }
                         } else {
                             resultGroup("own", Res.string.add_food_group_own, groups.own) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
                             resultGroup("foods", Res.string.add_food_group_foods, groups.foods) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
                             resultGroup("branded", Res.string.add_food_group_branded, groups.branded) { sheet = SheetRequest(it.target(), typedGrams, fromSearch = true, unit = typedUnit, weighed = typedWeighed) }
+                            directGroup(fromDirect?.products.orEmpty(), openDirect)
+                            if (notes.directFailed) {
+                                item(key = "direct-failed") {
+                                    SearchNote(stringResource(if (fromDirect?.tooOften == true) Res.string.direct_too_often else Res.string.direct_failed_line))
+                                }
+                                item(key = "direct-retry") { RetryRow(retry) }
+                            }
                         }
                         if (notes.searchingServer) item(key = "searching") { SearchNote(stringResource(Res.string.add_food_searching_server)) }
+                        if (notes.searchingDirect) item(key = "searching-direct") { SearchNote(stringResource(Res.string.direct_searching)) }
                     }
                 }
             }
@@ -740,7 +843,23 @@ private fun FoodSearchScreen(
     }
     offer?.let { reason ->
         // A database that arrives changes the data version, so the search above runs again by itself.
-        PackOfferSheet(reason = reason, lookedUp = searchText.ifEmpty { null }, onEnd = {}, onClose = { offer = null })
+        PackOfferSheet(
+            reason = reason,
+            lookedUp = searchText.ifEmpty { null },
+            // A download that cannot start leaves the sheet up; the search goes on to Open Food Facts under it.
+            onEnd = { end ->
+                if (end == PackOfferEnd.CANNOT_START) {
+                    offerStalled = true
+                    afterOffer++
+                }
+            },
+            // "Not now", or closed: what follows the offer is decided again, now without the sheet.
+            onClose = {
+                offer = null
+                offerStalled = false
+                afterOffer++
+            },
+        )
     }
     if (quickAdd && date != null) {
         QuickAddSheet(
@@ -821,6 +940,41 @@ private fun LazyListScope.resultGroup(
             value = per100,
             onClick = { onOpen(result) },
         )
+    }
+}
+
+/** The products Open Food Facts gave for the search, asked by the phone itself: a group of their own, named as such. */
+private fun LazyListScope.directGroup(products: List<OffProduct>, onOpen: (OffProduct) -> Unit) {
+    if (products.isEmpty()) return
+    item(key = "group-direct") {
+        Text(
+            stringResource(Res.string.direct_group).uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+        )
+    }
+    items(products, key = { "direct-${it.code}" }) { off ->
+        val format = LocalFormatters.current
+        val product = ProductCatalog.of(off)
+        NutriListRow(
+            headline = product.diaryName(),
+            supporting = null,
+            value = stringResource(
+                Res.string.add_food_per_100,
+                format.kcalWithUnit(product.per100.kcal ?: 0.0),
+                stringResource(if (product.volume) Res.string.unit_ml else Res.string.unit_g),
+            ),
+            onClick = { onOpen(off) },
+        )
+    }
+}
+
+/** "Try again" under a search that neither our server nor Open Food Facts answered. */
+@Composable
+private fun RetryRow(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = 4.dp)) {
+        Text(stringResource(Res.string.direct_try_again), style = MaterialTheme.typography.labelLarge)
     }
 }
 

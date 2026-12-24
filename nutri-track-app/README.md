@@ -69,14 +69,17 @@ these tests, because it has no emulator. A debug build also reports slow work on
 ### The server address
 
 The app talks to one host, our server with the app food API (`/api/app/v1`, contract:
-[`docs/api/app-food-api.yaml`](../docs/api/app-food-api.yaml)). Its address is a setting of the build, not of the
-code:
+[`docs/api/app-food-api.yaml`](../docs/api/app-food-api.yaml)), and to two others only while that one cannot be
+reached: GitHub for a pack download, Open Food Facts for a lookup. The addresses are settings of the build, not of
+the code:
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `APP_API_BASE_URL` | Debug: `http://10.0.2.2:8080`, a server on the developer's machine as the emulator sees it. Release: none; the build fails without it and with anything that is not the `https` address of a public host name (no IP address, `localhost`, `.test`, `.local`, no path). | Scheme, host and port of the server. Gradle property (`-PAPP_API_BASE_URL=…` or `~/.gradle/gradle.properties`) or environment variable. |
 | `APP_API_KEY` | empty | Only when the server has `APP_API_KEY` set: sent as `X-App-Key`. It ships inside the app, so it is not a secret. |
 | `PACK_MIRROR_URL` | `https://github.com/balmasov/nutri-track-bot/releases/download/packs-latest` | The second place pack files are downloaded from, only while our server cannot be reached ("Signed packs and the second download place" below). A release build takes a release folder on `github.com` over HTTPS or an empty value (no second place) and fails with anything else; a debug build takes any address, for a stand-in on the developer's machine. |
+| `OFF_DIRECT_URL` | `https://world.openfoodfacts.org` | Where a barcode or a food name is looked up while our server cannot be reached ("Open Food Facts asked by the phone" below). A release build takes this address or an empty value (the app then never asks Open Food Facts) and fails with anything else; a debug build takes any address. |
+| `PROJECT_URL` | empty | **A placeholder to fill in:** the public page of the project. It goes into the `User-Agent` of a request to Open Food Facts, `NutriTrack/<version> (Android; +<page>)`, so that they can find who runs the app; without it the header is `NutriTrack/<version> (Android)`. A release build takes an `https` address without `@` (never an email address) or nothing. |
 
 Plain HTTP is allowed in debug builds only: `res/xml/network_security_config.xml` of `androidApp/src/debug` allows it and
 trusts certificate authorities the user installed (for a local HTTPS server); the one of `src/main` allows HTTPS with the
@@ -181,8 +184,9 @@ Everything lives in `commonMain` (no platform code except the SQLite driver fact
 | `food.rawcooked`, `yields` | `food/rawcooked`, `yields` | Raw ↔ cooked conversion: measured (median of last 3) → manual → reference yield; "70 g dry rice → cooked", "мой рис ×2.8" parser; My yields (`MyYieldsService`: each food's factor in use and its source, a typed factor, forget a food's factors, Undo) |
 | `diary` | `diary` | Logging with nutrient snapshots, label servings, quick add, undo (5 min), edit amount/meal, soft delete, repeat, copy a day/meal/chosen entries to any date (snapshots kept), move and delete several entries with undo, saved meals (save from chosen entries, log on any date, rename, delete with undo), Recent/Frequent, day totals, profile (language, zone, g/oz, lite mode), input parser ("oatmeal 60g", "+350 p20") |
 | `recipe` | `recipe` | Batch recipes in immutable versions (draft → cooking → ready, with the time each state began), cookware tare, raw-equivalent / cooked / fraction portions on any diary day, weight-only recipes, measured yields, weight parser |
-| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found; add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
-| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server only, nothing in offline-only mode, nothing when the server needs a newer app), the client of the app food API (`FoodApi`) and the supported app versions (`AppStatusStore`, `AppStatusCheck`) |
+| `barcode`, `label` | `food/search/BarcodeLookupService`, `barcode/label` | Barcode lookup: the phone (own products → FDC Branded → stored Open Food Facts products) → our server (online mode) → not found, or, while our server is not there, the offer of the databases and then Open Food Facts (`direct`); add a product from its label with the Atwater check; My products (`MyProductsService`: list, edit in place, soft delete, Undo) |
+| `net` | (app only) | The app's one HTTP client (`AppHttp`: our server, and the two marked exceptions; nothing in offline-only mode, nothing when the server needs a newer app), the client of the app food API (`FoodApi`), of the pack mirror (`PackMirrorApi`) and of Open Food Facts (`OpenFoodFactsApi`, `OffJson`), and the supported app versions (`AppStatusStore`, `AppStatusCheck`) |
+| `direct` | `food/off` (`OffLiveClient`, `OffProductParser`) | `DirectLookup`: a barcode or a food name looked up in Open Food Facts by the phone itself while our server is not there; `LookupFallback`: what follows a lookup our server could not answer (the offer, Open Food Facts, nothing) |
 | `food.source` | (app only) | `FoodDataSource` with `LocalFoodSource` and `RemoteFoodSource`; `FoodSearchCoordinator` merges them per mode; cache-on-use |
 | `packs` | (app only) | `PackManager`: the manifest, download with resume, sha256 and schema checks, import, update, delete of the offline packs; the basic pack that comes inside the app (`installBundled`) |
 | `lite` | `lite` | Energy-dense rule and the lite-mode offer rule |
@@ -258,18 +262,21 @@ Food Facts, see the root README "App API"), in two ways, and the user chooses in
 
 | Mode (`AppState.foodMode`) | Search and barcodes | Network |
 |---|---|---|
-| **Online** (default) | The phone first, then our server | Our server; GitHub for a pack download while our server cannot be reached |
+| **Online** (default) | The phone first, then our server; while it cannot be reached, Open Food Facts | Our server. While it cannot be reached: GitHub for a pack download, Open Food Facts for a lookup (unless switched off in Privacy) |
 | **Offline only** | The phone only | None at all |
 
-**One host, and one exception.** `net/AppHttp` is the only place where an HTTP client is created. It sends a
+**One host, and two exceptions.** `net/AppHttp` is the only place where an HTTP client is created. It sends a
 request only to the host of `APP_API_BASE_URL` (anything else fails with `ForeignHostException`, redirects are not
 followed) and fails with `OfflineOnlyException` before a connection is opened when the mode is offline-only. The
-exception is a pack download from the mirror, described under "Signed packs and the second download place". Going offline-only
+exceptions are a pack download from the mirror, described under "Signed packs and the second download place", and a
+lookup in Open Food Facts while our server is not there, described under "Open Food Facts asked by the phone". Each
+is a request that carries a mark of its own, and neither is possible in offline-only mode. Going offline-only
 (`NutriCore.setFoodMode`, or `applyFoodMode()` after a restore) also closes the connections that the online mode
 left open, so that not even the closing of an idle connection is exchanged later (Android and JVM; not yet on
 iOS). Requests carry no user
 identifier: `User-Agent: NutriTrack/<version>`, the optional `X-App-Key`, and the search text or barcode. The app
-never calls USDA, Open Food Facts or anyone else; the server does that. A build without `APP_API_BASE_URL` has no
+never calls USDA; our server has their data. It calls Open Food Facts only as the last step of a lookup that our
+server could not answer because it is not there; otherwise the server does that too. A build without `APP_API_BASE_URL` has no
 server at all (`NutriCore.hasServer` is false) and works on the phone's own data.
 
 **Search** (`NutriCore.foodSearch`, a `FoodSearchCoordinator`): the phone's results come first, without waiting
@@ -457,6 +464,71 @@ finds packaged products by barcode only. The sheet offers both.
 Tests: `PackOffersTest` (the memory), `LookupOrderTest` (the order of a lookup in every combination of databases,
 server, mode and earlier offers), `PackOfferMigrationTest`, `PackOfferStateTest`, `ScannerStateTest`.
 
+### Open Food Facts asked by the phone
+
+The whole order of a lookup: **the phone → our server (online mode) → the offer above → Open Food Facts, asked by the
+phone itself** (`direct/DirectLookup`, `net/OpenFoodFactsApi`). The last step is taken only while our server is not
+there: no connection to it, a timeout, a 5xx answer. "Not found" from our server is an answer and ends the lookup, and
+so does a refusal (429). `direct/LookupFallback` decides what follows a lookup our server could not answer; the
+scanner, the search and a recipe's ingredient picker all ask it:
+
+| Our server is not there, and … | What follows |
+|---|---|
+| a database that could answer is not on the phone and the sheet may come up | The sheet. **"Not now"**, or a download that cannot start (it waits for Wi-Fi) → Open Food Facts. **"Download"** and waiting → the same lookup again; if it ends the same way → Open Food Facts. The sheet closed while the download runs → nothing more |
+| the sheet has been up lately ("Not now" is remembered), or the databases are on the phone | Open Food Facts at once; the line "Download databases to search without internet" stays where it was |
+| the switch in Privacy is off, the app is offline-only, or the build has no `OFF_DIRECT_URL` | "Couldn't reach the server", as before this part |
+
+- **Two requests and nothing else.** A barcode: `GET /api/v2/product/<13 digits>?fields=…`. A name:
+  `GET /cgi/search.pl?search_terms=…&search_simple=1&action=process&json=1&page_size=20&fields=…` (their v2 API has no
+  search by text). `AppHttp` lets a request reach that host only when it carries the mark `AppHttp.OPEN_FOOD_FACTS`,
+  only on these two paths, and without the `X-App-Key` of our server.
+- **User-Agent:** `NutriTrack/<version> (Android; +<PROJECT_URL>)`: the app, its version, the platform and the
+  project's page. No email address and nothing about the user or the phone. `PROJECT_URL` is empty until the project
+  has a public page ("The server address" above).
+- **Their limits.** Open Food Facts allows one IP address 15 product reads and 10 searches a minute, counts a phone
+  app per user, and asks not to search on every key
+  ([API introduction](https://openfoodfacts.github.io/openfoodfacts-server/api/), read 2026-12-23). The app keeps to
+  **8 product reads and 5 searches a minute** (`OpenFoodFactsApi.PRODUCTS_PER_MINUTE`, `SEARCHES_PER_MINUTE`), sends
+  **one request at a time**, and after a 429 or a 503 asks nothing for a minute. A search goes out when the typing
+  has rested for 700 ms (not less than `DirectLookup.TYPING_PAUSE_MS`, 600 ms) or at once with the keyboard's Search
+  key, never on each key; a search that is replaced meanwhile is cancelled on the wire. A lookup over the budget is
+  not sent, and the screen says "Too many lookups in a minute for Open Food Facts. Try again in a minute."
+- **The same mapping as our server's.** `OffJson` follows `OffProductParser` of the server field by field: energy
+  from kcal or else from kJ, sodium in mg, the English name first, a package size only in g or ml. A product without
+  energy or with values no food can have is not used. The check of the food sheet ("These values look wrong") applies
+  as to any Open Food Facts product.
+- **A product that is used is on the phone.** A barcode's product is stored at once, so the next scan of it never
+  leaves the phone. A search result is stored when it is opened. It is an ordinary `off_product` row (origin `api`),
+  so the diary, recipes and the backup treat it like one our server answered with.
+- **"Open Food Facts (direct)"** is the source on the food sheet and the title of the group of such results in
+  search, below the foods of the phone. The table `off_direct` (schema 17, not in the backup) marks the product; when
+  our server or a database later brings the same barcode, that row replaces it and the mark no longer counts.
+- **The notice.** The first direct lookup shows one line, not a dialog: "Our server is unavailable, so this lookup
+  went directly to Open Food Facts. They see your IP address and what you looked up." Once per install
+  (`app_state.direct_notice_shown_at`). In the scanner it is shown with that lookup, as a card and inside the
+  product's sheet (the sheet opens by itself and covers the card), and goes with the next product. In search it
+  stands above the results until the screen is left.
+- **Privacy** has the switch "Look up Open Food Facts directly when our server is down", on by default, with what
+  Open Food Facts then sees. It is in the backup; a backup from before it restores it as on. The request log of
+  Privacy lists direct lookups like those to our server: "Barcode, to Open Food Facts: 3017620422003".
+- **Offline-only mode never makes a direct lookup**: `DirectLookup.allowed()` is false, and `AppHttp` refuses the
+  request before a connection is opened.
+- **When Open Food Facts can't be reached either**, that is the end of the road. The scanner shows "We couldn't
+  reach our server or Open Food Facts." with **Add from label**, **Quick add** and **Try again** ("Try again" is
+  the whole lookup again, the phone first). In search the same sentence stands in the place of "Nothing found", with
+  Scan a barcode (search has no barcode, so the label form is reached through the scanner), Quick add and Try again.
+  A recipe's ingredient picker has no Quick add: an ingredient needs a food.
+- **"Not found" from Open Food Facts** is the ordinary "Not found" with Add from label. Our server is not told, and
+  the barcode is not remembered as unknown: the server may know it when it is back.
+
+Tests: `OpenFoodFactsApiTest` (the two requests, what they carry, the budget, the minute of silence, one at a
+time, cancelling), `OffJsonTest` (the mapping), `AppHttpTest` (the mark, the two paths), `DirectLookupTest`,
+`LookupOrderTest` (every combination: databases on the phone or not; server answers, not found, down, broken,
+refuses; "Download", "Not now", cannot start, closed; the switch on or off; offline-only; earlier offers),
+`DirectLookupMigrationTest`, `OldBackupRestoreTest`, `ScannerStateTest`, `NoOtherHostsTest`.
+
+### Installing a pack: what is kept, and known limits
+
 What is kept and what is not:
 
 - An install that is **stopped** (the user cancels, the system ends the background work, the app is closed) keeps
@@ -511,6 +583,10 @@ cannot be installed on iOS, and the iOS code of this stage has not been compiled
 - While our server cannot be reached, a pack the user downloads comes from GitHub: GitHub's hosts then see the
   phone's IP address, `User-Agent: NutriTrack/<version>` and the name of the pack file, and nothing else ("Signed
   packs and the second download place").
+- While our server cannot be reached, a barcode or a food name the user looks up goes to Open Food Facts, unless
+  the switch in Privacy is off: Open Food Facts then sees the phone's IP address, `User-Agent: NutriTrack/<version>
+  (Android; +<project page>)` and that barcode or text, and nothing else. The first time the app says so in one line
+  ("Open Food Facts asked by the phone").
 - With the first food request after a start, and then at most every 6 hours, the app asks which app versions the
   server supports (`GET /status`). That request carries nothing, not even the app's version.
 - Offline-only mode makes no network request of any kind. `OfflineOnlyModeTest` and `AppHttpTest` hold this for the
@@ -670,7 +746,7 @@ found, the first-log card on an empty Diary, and the scan action of a recipe's i
 | Part | File | What it does |
 |---|---|---|
 | Camera | `ScannerPlatform.kt` (+ `.android.kt`, `.ios.kt`) | CameraX preview and frame analysis, decoded by zxing-cpp (EAN-13, EAN-8, UPC-A, UPC-E); torch; the camera permission with its three states. iOS reports no camera, so only typing is offered there |
-| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, Offline only, Implausible ("These values look wrong": Enter from label / Use anyway; `ImplausibleValues`: physical limits, plus the Atwater check for Open Food Facts data) |
+| Scanner | `ScannerScreen`, `ScannerState` | One line of explanation before the system dialog; "Camera is off for this app" with Open settings and Type the barcode; a code counts when it is read twice in a row (`StableRead`); "123" types it; the result sheet, Not found, Unreachable, the final state when Open Food Facts gave no answer either (Add from label, Quick add, Try again), Offline only, Implausible ("These values look wrong": Enter from label / Use anyway; `ImplausibleValues`: physical limits, plus the Atwater check for Open Food Facts data) |
 | Label | `AddFromLabelScreen`, `LabelFormState` | Name, serving as printed, values per serving (EN default) or per 100 g (RU default), the four values in the order of the label (US: calories, fat, carbs, protein; RU: белки, жиры, углеводы, ккал), the Atwater warning (never a block), Save and log |
 | Amount sheet | `ui/addfood/AmountSheet.kt` | g, oz, the label serving and the package when known, then USDA household portions of a generic food ("1 cup = 158 g", `HouseholdPortions`; stored as grams); "1 serving = 3/4 cup (28g) · 28 g"; "These values look wrong" for implausible data, with Enter from label in Add food; live values; meal and date; Log ("Logged · Undo", the scanner stays open) |
 
@@ -945,14 +1021,22 @@ server).
   you look up, and the databases you download, go to the NutriTrack server; nothing else. Offline-only: nothing.
   The diary stays on the phone and in the phone's own backup (Android Auto Backup of `files/autobackup/` is on).
   "No account. No analytics. No ads. No crash reports unless you send one yourself."
-  In online mode one more sentence names the one other host: "If our server can't be reached, a food database you
-  download comes from GitHub instead. GitHub then sees your IP address and which database you download."
+  In online mode two more sentences name the two other hosts: "If our server can't be reached, a food database you
+  download comes from GitHub instead. GitHub then sees your IP address and which database you download." and, while
+  the switch below is on, "If our server can't be reached, a barcode or food name you look up goes to Open Food
+  Facts instead, unless you turn that off below."
+- **The switch "Look up Open Food Facts directly when our server is down"**, on by default, with its explanation
+  under it: "Open Food Facts then sees your IP address and the barcode or food name you looked up. Nothing else is
+  sent. Off: such a lookup ends with 'couldn't reach the server'." In offline-only mode it is shown off and
+  disabled ("Off while the app works offline only"); the stored choice is kept. A build without `OFF_DIRECT_URL`
+  has no switch. The More row gets a second line while it is on: "If it is down: food search asks Open Food Facts".
 - **Online search** shows the mode and opens Food databases, where the switch is (UX 6.2, 7: controls live where
   the explanation is). **Copy of my diary** shows the backup state and opens Backup.
 - **Requests since the app started**: every request the app sent, newest first, with what it carried ("Search:
   oatmeal", "Barcode: 4006381333948", "Food details: no. 3", the pack file name), its time and its outcome (answered,
   not found, no answer). A request that went to GitHub says so: "Food database download from GitHub:
-  branded-2026-12-27.1.sqlite.gz". `shared/net/RequestLog` keeps at most 100 requests **in memory only**, so a search text
+  branded-2026-12-27.1.sqlite.gz", and so does one that went to Open Food Facts: "Barcode, to Open Food Facts:
+  3017620422003", "Search, to Open Food Facts: oat bites". `shared/net/RequestLog` keeps at most 100 requests **in memory only**, so a search text
   lives exactly as long as the log can show it: until the app is closed, or Clear. `FoodApi` records every request;
   one refused in offline-only mode never left the phone and is not listed. Tests: `RequestLogTest`,
   `PrivacyStateTest`.

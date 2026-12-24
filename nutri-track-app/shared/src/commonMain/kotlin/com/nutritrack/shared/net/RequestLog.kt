@@ -23,6 +23,12 @@ class RequestLog(private val clock: Clock = Clock.System) {
         /** The pack list and a pack file from the mirror (GitHub), when our server could not be reached. */
         MIRROR_PACK_LIST, MIRROR_PACK_FILE,
 
+        /**
+         * A barcode and a search text sent to Open Food Facts by the phone itself, while our server could not be
+         * reached.
+         */
+        DIRECT_BARCODE, DIRECT_SEARCH,
+
         /** Which app versions the server supports; it carries nothing. */
         STATUS,
     }

@@ -26,6 +26,8 @@ data class Product(
     val servingGrams: Double? = null,
     val copiedFromOff: Boolean = false,
     val portions: List<HouseholdPortion> = emptyList(),
+    /** An Open Food Facts product the phone read from Open Food Facts itself ("Open Food Facts (direct)"). */
+    val direct: Boolean = false,
 ) {
     /** Measured by volume: amounts are millilitres, values per 100 ml. */
     val volume: Boolean get() = basisUnit == "ml"

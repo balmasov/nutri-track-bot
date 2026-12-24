@@ -1,8 +1,12 @@
 package com.nutritrack.app.ui.fooddb
 
+import com.nutritrack.app.ui.addfood.DirectSearch
 import com.nutritrack.app.ui.addfood.SearchNotes
 import com.nutritrack.app.ui.addfood.resultSupporting
 import com.nutritrack.shared.app.FoodMode
+import com.nutritrack.shared.direct.DirectLookup
+import com.nutritrack.shared.food.model.Nutrients
+import com.nutritrack.shared.food.model.OffProduct
 import com.nutritrack.shared.food.source.FoodSearchState
 import com.nutritrack.shared.net.PackEntry
 import com.nutritrack.shared.packs.InstalledPack
@@ -290,6 +294,44 @@ class FoodDatabasesStateTest {
         )
         // Offline-only mode: no line about the server at all.
         assertEquals(SearchNotes(offline = false, searchingServer = false, nothingFound = true), notes(FoodSearchState.Server.NOT_ASKED))
+    }
+
+    @Test
+    fun whileOpenFoodFactsIsAskedNothingFoundIsNotSaidAndItsFailureIsTheEndOfTheRoad() {
+        val down = FoodSearchState("rice", emptyList(), FoodSearchState.Server.UNREACHABLE, serverDown = true)
+        fun notes(direct: DirectSearch?, state: FoodSearchState = down) = SearchNotes.of(state, direct)
+        val product = OffProduct("3017620422003", "Rice cakes", null, Nutrients(380.0, 8.0, 3.0, 80.0), null, null, null, null, "api", null)
+
+        // Not asked (the switch is off, or the sheet is up): as before.
+        assertEquals(SearchNotes(offline = true, searchingServer = false, nothingFound = true), notes(null))
+        assertEquals(
+            SearchNotes(offline = true, searchingServer = false, nothingFound = false, searchingDirect = true),
+            notes(DirectSearch("rice", DirectSearch.State.LOADING)),
+        )
+        assertEquals(
+            SearchNotes(offline = true, searchingServer = false, nothingFound = false),
+            notes(DirectSearch("rice", DirectSearch.State.DONE, listOf(product))),
+        )
+        // Open Food Facts knows nothing either: nothing found.
+        assertEquals(SearchNotes(offline = true, searchingServer = false, nothingFound = true), notes(DirectSearch("rice", DirectSearch.State.DONE)))
+        assertEquals(
+            SearchNotes(offline = true, searchingServer = false, nothingFound = true, directFailed = true),
+            notes(DirectSearch("rice", DirectSearch.State.FAILED)),
+        )
+        // An answer for an older text, or left over after our server came back, is not this search's.
+        assertEquals(SearchNotes(offline = true, searchingServer = false, nothingFound = true), notes(DirectSearch("ric", DirectSearch.State.DONE, listOf(product))))
+        assertEquals(
+            SearchNotes(offline = false, searchingServer = false, nothingFound = true),
+            notes(DirectSearch("rice", DirectSearch.State.FAILED), FoodSearchState("rice", emptyList(), FoodSearchState.Server.ANSWERED)),
+        )
+    }
+
+    @Test
+    fun theAnswerOfADirectSearchBecomesTheStateOfTheScreen() {
+        val product = OffProduct("3017620422003", "Rice cakes", null, Nutrients(380.0, 8.0, 3.0, 80.0), null, null, null, null, "api", null)
+        assertEquals(DirectSearch("rice", DirectSearch.State.DONE, listOf(product)), DirectSearch.of("rice", DirectLookup.Search.Results(listOf(product))))
+        assertEquals(DirectSearch("rice", DirectSearch.State.FAILED, tooOften = true), DirectSearch.of("rice", DirectLookup.Search.Failed(tooOften = true)))
+        assertNull(DirectSearch.of("rice", DirectLookup.Search.NotAllowed))
     }
 
     @Test

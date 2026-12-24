@@ -244,6 +244,20 @@ internal fun <T> decodeAnswer(json: Json, serializer: DeserializationStrategy<T>
 internal fun rejected(status: HttpStatusCode) =
     RemoteException(RemoteException.Reason.REJECTED, "The server answered HTTP ${status.value}", status = status.value)
 
+/** The body as text, refused when it is longer than [limit] bytes: these answers are small, whatever a host sends. */
+internal suspend fun HttpResponse.textUpTo(limit: Int, what: String): String {
+    val channel = bodyAsChannel()
+    val buffer = ByteArray(limit + 1)
+    var size = 0
+    while (size <= limit) {
+        val read = channel.readAvailable(buffer, size, buffer.size - size)
+        if (read < 0) break
+        size += read
+    }
+    if (size > limit) throw RemoteException(RemoteException.Reason.INVALID, "$what is too long")
+    return buffer.decodeToString(0, size)
+}
+
 /** A file download from byte [offset] on: no limit on the whole request, a limit on every wait for data. */
 internal fun HttpRequestBuilder.fileRequest(offset: Long) {
     if (offset > 0) header(HttpHeaders.Range, "bytes=$offset-")

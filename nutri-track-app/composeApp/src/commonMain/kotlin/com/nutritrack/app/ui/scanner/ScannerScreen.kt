@@ -50,7 +50,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
-import com.nutritrack.app.ui.fooddb.PackOfferEnd
+import com.nutritrack.app.resources.direct_failed
+import com.nutritrack.app.resources.direct_failed_hint
+import com.nutritrack.app.resources.direct_failed_hint_ingredient
+import com.nutritrack.app.resources.direct_notice
+import com.nutritrack.app.resources.direct_quick_add
+import com.nutritrack.app.resources.direct_too_often
+import com.nutritrack.app.resources.direct_try_again
+import com.nutritrack.app.ui.addfood.QuickAddSheet
+import com.nutritrack.shared.direct.LookupFallback
+import com.nutritrack.shared.packs.PackOfferFor
+import com.nutritrack.shared.packs.PackOfferKind
 import com.nutritrack.app.ui.fooddb.PackOfferLine
 import com.nutritrack.app.ui.fooddb.PackOfferSheet
 import com.nutritrack.app.resources.Res
@@ -143,12 +153,28 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
 
     LaunchedEffect(permission.access) { state.onAccess(permission.access) }
 
+    var quickAdd by rememberSaveable { mutableStateOf(false) }
+
+    /** The last step (S5-02): Open Food Facts asked by the phone itself; the scanner keeps showing "Looking up". */
+    fun lookUpDirectly(code: ScanCode) {
+        scope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                app.core.scanLookup.direct(code.gtin, code.digits.takeIf { code.typed }) { first -> state.onDirect(first) }
+            }
+            // A database could still know what Open Food Facts does not: the line stays under the result.
+            val line = outcome !is ScanOutcome.Found && app.io { packOffers.canOffer(PackOfferFor.BARCODE) }
+            state.onOutcome(code, outcome, if (line) PackOfferKind.LINE else PackOfferKind.NONE)
+        }
+    }
+
     fun lookUp(code: ScanCode) {
         scope.launch {
             val outcome = app.lookUp(code) { first -> state.onNetwork(first) }
-            // Our server is not there and the phone has no database with barcodes: they are offered (S5-02).
+            // Our server is not there (S5-02): the databases are offered when the phone has none with barcodes and
+            // the offer is due; otherwise the lookup goes on to Open Food Facts, unless that is switched off.
             val serverDown = (outcome as? ScanOutcome.Unreachable)?.serverDown == true
-            state.onOutcome(code, outcome, app.io { packOffers.afterScan(serverDown) })
+            val next = app.io { lookupFallback.afterScan(serverDown) }
+            if (next.direct) lookUpDirectly(code) else state.onOutcome(code, outcome, next.offer)
         }
     }
 
@@ -205,7 +231,13 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.notice) ScannerCard { Text(stringResource(Res.string.scanner_notice), style = MaterialTheme.typography.bodyMedium) }
-                StepCard(step, state, permission)
+                if (state.directNotice) ScannerCard { Text(stringResource(Res.string.direct_notice), style = MaterialTheme.typography.bodyMedium) }
+                StepCard(
+                    step, state, permission,
+                    onRetry = { state.retry()?.let(::lookUp) },
+                    // A recipe's ingredient is a product with its weight: there is nothing to add quickly.
+                    onQuickAdd = if (picker == null && date != null) ({ quickAdd = true }) else null,
+                )
             }
         }
     }
@@ -221,9 +253,32 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
         PackOfferSheet(
             reason = reason,
             lookedUp = (step as? ScannerStep.Unreachable)?.let { BarcodeText.spaced(it.code.digits) },
-            // The databases arrived while the scanner waited: the same code again, now found on the phone.
-            onEnd = { end -> if (end == PackOfferEnd.DOWNLOADED) state.retry()?.let(::lookUp) },
+            onEnd = { end ->
+                val serverDown = (step as? ScannerStep.Unreachable)?.serverDown == true
+                scope.launch {
+                    when (app.io { lookupFallback.afterOffer(end, serverDown) }) {
+                        // The databases arrived while the scanner waited: the same code again, now found on the phone.
+                        LookupFallback.Step.AGAIN -> state.retry()?.let(::lookUp)
+                        // "Not now", or the download cannot start: Open Food Facts is asked.
+                        LookupFallback.Step.DIRECT -> state.direct()?.let(::lookUpDirectly)
+                        else -> Unit
+                    }
+                }
+            },
             onClose = state::closeOffer,
+        )
+    }
+
+    if (quickAdd && date != null) {
+        QuickAddSheet(
+            initialMeal = meal,
+            onLog = { values, m ->
+                meal = m
+                logger.quickAdd(values, m, date)
+                quickAdd = false
+                state.scanNext()
+            },
+            onDismiss = { quickAdd = false },
         )
     }
 
@@ -249,6 +304,8 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
             },
             onDismiss = state::scanNext,
             forIngredient = picker != null,
+            // The first direct lookup: the sheet comes up over the scanner's own line, so it says it too.
+            notice = stringResource(Res.string.direct_notice).takeIf { state.directNoticeFor == step.code },
         )
     }
 }
@@ -270,7 +327,13 @@ private fun TypeButtonLabel() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraPermission) {
+private fun StepCard(
+    step: ScannerStep,
+    state: ScannerState,
+    permission: CameraPermission,
+    onRetry: () -> Unit = {},
+    onQuickAdd: (() -> Unit)? = null,
+) {
     val format = LocalFormatters.current
     when (step) {
         ScannerStep.Explain -> ScannerCard {
@@ -305,6 +368,25 @@ private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraP
         is ScannerStep.NotFound -> ScannerCard(live = true) {
             Text(stringResource(Res.string.scanner_not_found, BarcodeText.spaced(step.code.digits)), style = MaterialTheme.typography.titleMedium)
             LabelActions(state)
+            if (step.offerLine) PackOfferLine(onClick = state::openOffer)
+        }
+        // The end of the road (S5-02): neither our server nor Open Food Facts answered.
+        is ScannerStep.DirectFailed -> ScannerCard(live = true) {
+            Text(
+                stringResource(if (step.tooOften) Res.string.direct_too_often else Res.string.direct_failed),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(if (onQuickAdd != null) Res.string.direct_failed_hint else Res.string.direct_failed_hint_ingredient),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Actions(
+                primary = stringResource(Res.string.scanner_add_from_label) to state::addFromLabel,
+                secondary = onQuickAdd?.let { stringResource(Res.string.direct_quick_add) to it },
+                third = stringResource(Res.string.direct_try_again) to onRetry,
+            )
+            if (step.offerLine) PackOfferLine(onClick = state::openOffer)
         }
         is ScannerStep.Unreachable -> ScannerCard(live = true) {
             Text(stringResource(Res.string.scanner_unreachable), style = MaterialTheme.typography.bodyLarge)
@@ -350,10 +432,15 @@ private fun LabelActions(state: ScannerState) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(primary: Pair<String, () -> Unit>, secondary: Pair<String, () -> Unit>? = null) {
+private fun Actions(
+    primary: Pair<String, () -> Unit>,
+    secondary: Pair<String, () -> Unit>? = null,
+    third: Pair<String, () -> Unit>? = null,
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = primary.second) { Text(primary.first) }
         if (secondary != null) OutlinedButton(onClick = secondary.second) { Text(secondary.first) }
+        if (third != null) OutlinedButton(onClick = third.second) { Text(third.first) }
     }
 }
 
@@ -429,6 +516,7 @@ private fun ScannerCardsPreview() = PreviewSurface {
         StepCard(ScannerStep.Looking(code), state, permission)
         StepCard(ScannerStep.NotFound(code, code.gtin), state, permission)
         StepCard(ScannerStep.Unreachable(code, code.gtin), state, permission)
+        StepCard(ScannerStep.DirectFailed(code, code.gtin), state, permission, onQuickAdd = {})
         StepCard(ScannerStep.OfflineOnly(code, code.gtin), state, permission)
         StepCard(ScannerStep.UpdateRequired(code, code.gtin), state, permission)
         StepCard(ScannerStep.Implausible(code, code.gtin, wrong), state, permission)

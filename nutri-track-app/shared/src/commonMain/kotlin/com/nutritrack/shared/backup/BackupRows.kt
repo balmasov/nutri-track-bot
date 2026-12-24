@@ -73,6 +73,9 @@ internal fun DailyGoalRow.toDb(
  * @param dynamic_color, kcal_display optional (Settings, stage 3): absent in older files, which restore the defaults
  * @param reminder_skip_logged optional (reminders, stage 3); the reminders themselves are settings of this phone and
  *                             are not in the backup
+ * @param direct_lookup, direct_notice_shown_at optional (S5-02): the Privacy switch for lookups in Open Food Facts
+ *                             while our server is down, and its one-time notice; a file without them restores the
+ *                             switch as on, its default
  */
 @Serializable
 internal data class AppStateRow(
@@ -87,11 +90,13 @@ internal data class AppStateRow(
     val dynamic_color: Long? = null,
     val kcal_display: String? = null,
     val reminder_skip_logged: Long? = null,
+    val direct_lookup: Long? = null,
+    val direct_notice_shown_at: Long? = null,
 )
 
 internal fun App_state.toRow(
     ) = AppStateRow(id, onboarded_at, goal_prompted_at, off_notice_shown_at, null, food_mode, theme,
-    offsite_offered_at, dynamic_color, kcal_display, reminder_skip_logged,
+    offsite_offered_at, dynamic_color, kcal_display, reminder_skip_logged, direct_lookup, direct_notice_shown_at,
 )
 
 /**
@@ -104,7 +109,7 @@ internal fun AppStateRow.toDb(
     food_mode?.let { FoodMode.fromDb(it).dbValue }
         ?: (if (off_lookup_enabled == 0L) FoodMode.OFFLINE_ONLY else FoodMode.ONLINE).dbValue,
     theme, offsite_offered_at, dynamic_color ?: 0L, kcal_display?.let { KcalDisplay.fromDb(it).dbValue } ?: KcalDisplay.EATEN.dbValue,
-    reminder_skip_logged ?: 1L,
+    reminder_skip_logged ?: 1L, if (direct_lookup == 0L) 0L else 1L, direct_notice_shown_at,
 )
 
 @Serializable

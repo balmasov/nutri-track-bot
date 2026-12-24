@@ -133,7 +133,12 @@ These shape every screen, so they come first.
 - No account. Data lives on the phone. With coach mode and device sync off, the app never contacts our server.
 - The only default network calls go to the NutriTrack server: food search and the barcode lookup, which send only the
   typed name or the barcode number. Offline-only mode (More → Food databases) turns them off. *(Updated in app stage 2,
-  S2-04: the app never contacts Open Food Facts itself; our server does, and its answers are kept on the phone.)*
+  S2-04: our server asks Open Food Facts, and its answers are kept on the phone.)*
+- *(S5-02)* Two other hosts are contacted, and only while our server cannot be reached: GitHub, for a food database
+  the user chose to download, and Open Food Facts, for the barcode or the name of a lookup that would otherwise end
+  with "couldn't reach the server". Each sees the phone's IP address and that one thing. The first direct lookup says
+  so in one line, Privacy has a switch for it (on by default), and offline-only mode makes neither call.
+- *(S5-02)* The basic foods come inside the app, so search works at the first start with no network.
 - No body weight, no BMI, no "good/bad food" judgments. Goals are kcal and macros only.
 - Market is the USA first; Russia is deferred. The UI still ships in EN and RU, with grams and ounces.
 - Everyone starts as a regular user. Coach mode is a settings toggle. One person can be a coach and a student at once.
@@ -153,7 +158,7 @@ These shape every screen, so they come first.
 | Search | The user's recipes first, then generic FDC foods; raw and cooked variants both on page one; branded only for a brand word; typo fallback. |
 | Raw and cooked | Yield factor by priority: measured (median of the last 3) → manual → USDA reference → none ("weigh once"). The factor carries its source and date. |
 | Recipes | Versions move draft → cooking → ready; a ready version never changes. Cookware has a stored tare. Portions by cooked grams, fraction, or raw-equivalent grams. Weight-only recipes. |
-| Barcode | On the phone: own products → FDC Branded → cached OFF; then our server (online mode only), which knows FDC Branded and OFF. Own products come first so that a product entered from its label is what the next scan finds. An 8-digit code is tried as EAN-8, then UPC-E. |
+| Barcode | On the phone: own products → FDC Branded → cached OFF; then our server (online mode only), which knows FDC Branded and OFF; when our server is not there, the offer to download the databases and then Open Food Facts asked by the phone (S5-02, `LookupFallback`). Own products come first so that a product entered from its label is what the next scan finds. An 8-digit code is tried as EAN-8, then UPC-E. |
 | Label entry | Four values per serving or per 100 g; an Atwater check (within max(15 %, 20 kcal)) that the user may override. |
 | Unknown values | A nutrient can be unknown (`null`, never 0); day totals carry an `incomplete` flag. |
 | Lite mode | Log only energy-dense foods; the day shows kcal and protein only. A one-time offer rule exists. |
@@ -1117,6 +1122,10 @@ Every row shows its current state, so the privacy posture is visible without ope
 │ Search online (in Food databases)               [ on ] │
 │   Sends the food name or barcode number to the         │
 │   NutriTrack server when it is not on this phone.      │
+│ Look up Open Food Facts directly when our              │
+│ server is down (S5-02)                          [ on ] │
+│   Open Food Facts then sees your IP address and the    │
+│   barcode or food name you looked up.                  │
 │ Copy of my diary off this phone                [ off ] │
 │   Where: not set. See Backup.                          │
 │ Coach features                                 [ off ] │
@@ -1479,7 +1488,11 @@ network. Show connectivity only where it matters.
 | Situation | What the user sees |
 |---|---|
 | Barcode lookup with no network | "Couldn't reach the server. You can add this product from its label now, or try again later." |
-| Offline-only mode | "The app is offline-only. Add this product from its label, or switch to online search in Food databases." |
+| A lookup our server can't answer because it is not there, and the database that could is not on the phone (S5-02) | A sheet over the result: "Our server can't be reached", the databases with their sizes, "Wi-Fi only", **Not now** and **Download**. Nothing is ticked beforehand. After "Download" the same lookup runs again by itself. The sheet comes up by itself at most once in 14 days and 3 times in all; after that only the line "Download databases to search without internet" under the result |
+| The same lookup after "Not now", or with nothing to offer (S5-02) | It goes to Open Food Facts from the phone. The first time one quiet line, not a dialog: "Our server is unavailable, so this lookup went directly to Open Food Facts. They see your IP address and what you looked up." The food sheet names the source "Open Food Facts (direct)". Search lists such results in a group of their own under the foods of the phone, and asks only when the typing has rested or Search is pressed |
+| Open Food Facts can't be reached either (S5-02) | The end of the road, with every way on: "We couldn't reach our server or Open Food Facts." and **Add from label**, **Quick add**, **Try again**. In search the sentence replaces "Nothing found", with Scan a barcode (the way to the label form), Quick add and Try again |
+| Too many direct lookups in a minute (S5-02) | "Too many lookups in a minute for Open Food Facts. Try again in a minute." Nothing is sent meanwhile |
+| Offline-only mode | "The app is offline-only. Add this product from its label, or switch to online search in Food databases." No sheet, no direct lookup: no network at all |
 | The server needs a newer app (S5-01) | A card "Please update the app" with "Open the store page", also on the diary: unlike a missing connection it does not pass by itself. The search says "Please update the app to search online — showing foods on this phone" |
 | Plan sent while offline | "Will be sent when you're online." on the plan; it sends without further action |
 | Student's data is old | "Last update received Dec 4, 21:10." |
