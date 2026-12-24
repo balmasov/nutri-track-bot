@@ -404,8 +404,14 @@ offline-only mode and in a build without a server address.
   server has a newer version the screen says so and "Update" replaces the pack.
 - **A failed import** (no space, for example) leaves the foods as they were, shows on the Food databases screen and
   is tried again at the next start.
+- **One numbering for every source of foods.** A food has one id on the phone, and the pack inside the app, the
+  packs from our server, the packs from the GitHub release and the answers of the food API must all use it. The
+  server numbers an FDC food as 10 000 000 000 + its FDC id for that reason (server PR #77), and the pack in the
+  app is built that way. A pack from a database with other numbers is refused whole ("Couldn't save the
+  database"), and nothing on the phone changes. This also happens on a phone that already holds foods from such a
+  database, for example a test phone that used a development server before 2026-12-24.
 
-The file is 2.2 MB (13 653 foods, 36 673 portions, 1 936 RU/EN names, 46 183 brand words) and the APK grows by that
+The file is 2.2 MB (13 653 foods, 36 673 portions, 1 936 RU/EN names, 46 184 brand words) and the APK grows by that
 much: the release APK went from 10.56 MB to 12.75 MB (10 564 540 → 12 754 546 bytes, measured 2026-12-23 with the
 same unsigned build before and after). On an emulator the pack is imported 3 seconds after the app's process starts,
 while the first-start screen is still open; the banner of "Known limit" below shows meanwhile on a slower phone.
