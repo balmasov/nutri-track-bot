@@ -158,6 +158,65 @@ class DaysPickerTest {
     }
 
     @Test
+    fun aWeekIsChosenByAnyOfItsDaysAndThereIsNothingElseToChoose() {
+        val weeks = DaysChoice(today, weeksOnly = true)
+        compose.setContent {
+            NutriTheme { Column(Modifier.verticalScroll(rememberScrollState())) { DaysPicker(weeks, today) } }
+        }
+        // No "One day / Several days / By weekday": a week goes onto weeks.
+        compose.onNodeWithText("Which days").assertDoesNotExist()
+        compose.onNodeWithText("Several days").assertDoesNotExist()
+        compose.onNodeWithText("If a day already has entries").assertExists()
+        compose.onNodeWithText("Which weeks").assertExists()
+        compose.onNodeWithText("Tap any day of a week to choose that week.").assertExists()
+
+        // Tuesday the 29th: the whole week from Sunday the 27th is marked.
+        compose.onNodeWithContentDescription("Tuesday, December\u00a029").performClick()
+        assertEquals(setOf(LocalDate(2026, 12, 27)), weeks.weekStarts)
+        compose.onNodeWithContentDescription("Sunday, December\u00a027").assertIsOn()
+        compose.onNodeWithContentDescription("Thursday, December\u00a031").assertIsOn()
+        compose.onNodeWithContentDescription("Saturday, December\u00a026").assertIsOff()
+        compose.onNodeWithText("Chosen: 1\u00a0week").assertExists()
+
+        compose.onNodeWithContentDescription("Monday, December\u00a021").performClick()
+        assertEquals(listOf(LocalDate(2026, 12, 20), LocalDate(2026, 12, 27)), weeks.targets)
+        compose.onNodeWithText("Chosen: 2\u00a0weeks").assertExists()
+
+        // Any day of a chosen week takes the week out again.
+        compose.onNodeWithContentDescription("Thursday, December\u00a031").performClick()
+        assertEquals(setOf(LocalDate(2026, 12, 20)), weeks.weekStarts)
+        compose.onNodeWithContentDescription("Sunday, December\u00a027").assertIsOff()
+    }
+
+    @Test
+    fun aCopyNamesWhatItCopiesAndAWeekSaysItsEntries() {
+        val weeks = DaysChoice(today, weeksOnly = true)
+        var preview by mutableStateOf<DaysPreview?>(null)
+        var confirmed = 0
+        compose.setContent {
+            NutriTheme {
+                ApplyDaysScreen(
+                    title = "Copy to my diary", confirm = "Copy", choice = weeks, today = today, preview = preview,
+                    onConfirm = { confirmed++ }, onBack = {},
+                    header = { androidx.compose.material3.Text("Dec 20 – Dec 26") },
+                )
+            }
+        }
+        compose.onNodeWithText("Dec 20 – Dec 26").assertExists()
+        compose.onNodeWithText("Choose at least one week.").assertExists()
+        compose.onNodeWithText("Copy").assertIsNotEnabled()
+
+        weeks.toggleWeek(LocalDate(2026, 12, 27))
+        weeks.toggleWeek(LocalDate(2027, 1, 3))
+        // The days of a week do not all get the same, so the line counts entries, not the energy of a day.
+        preview = DaysPreview(days = 8, kcalPerDay = null, busyDays = 1, tooMany = false, entries = 19)
+        compose.onNodeWithText("8\u00a0days, entries: 19").assertExists()
+        compose.onNodeWithText("Days that already have entries: 1").assertExists()
+        compose.onNodeWithText("Copy").assertIsEnabled().performClick()
+        assertEquals(1, confirmed)
+    }
+
+    @Test
     fun aCalendarDayIsNotATristateOrARadioButton() {
         choice.mode = DaysMode.SEVERAL
         choice.toggle(LocalDate(2026, 12, 24))

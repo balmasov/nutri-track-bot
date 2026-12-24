@@ -69,15 +69,17 @@ class P2SyncTest {
         val got = mutableListOf<Incoming>()
         coach.p2.sync.register(MessageType.PLAN_RECEIVED) { got.add(it) }
         val coachContact = student.p2.sync.contacts().single()
-        assertNotNull(student.p2.sync.enqueue(coachContact, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody("p1", 2)))
+        // A long marker: two letters turn up by chance in a kilobyte of ciphertext about once in sixty runs.
+        val planId = "plan-7c1e5a90-marker"
+        assertNotNull(student.p2.sync.enqueue(coachContact, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody(planId, 2)))
         assertEquals(1, student.p2.sync.poll().sent)
         // The server holds only padded ciphertext.
         val stored = relay.mailbox.single()
-        assertTrue(!B64.decode(stored.body).decodeToString(throwOnInvalidSequence = false).contains("p1"))
+        assertTrue(!B64.decode(stored.body).decodeToString(throwOnInvalidSequence = false).contains(planId))
         assertEquals(40, B64.decode(stored.body).size % 1024)
 
         assertEquals(1, coach.p2.sync.poll().received)
-        assertEquals(PlanReceivedBody("p1", 2), got.single().body(PlanReceivedBody.serializer()))
+        assertEquals(PlanReceivedBody(planId, 2), got.single().body(PlanReceivedBody.serializer()))
         assertEquals("Anna", got.single().contact?.name)
         assertTrue(relay.mailbox.isEmpty(), "acked messages are deleted")
         assertNotNull(coach.p2.sync.contacts().single().lastReceivedAt)

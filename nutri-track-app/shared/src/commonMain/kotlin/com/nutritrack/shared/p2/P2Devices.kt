@@ -173,7 +173,7 @@ class P2Devices internal constructor(
         val code = LinkCode.read(text) ?: return Scanned.NotACode
         val id = code.keys.deviceId
         if (id == identity.state()?.deviceId) return Scanned.Own
-        sync.contact(id)?.takeIf { it.state != ContactState.GONE }?.let { return Scanned.Contact(it.name) }
+        sync.connections(id).firstOrNull { it.state != ContactState.GONE }?.let { return Scanned.Contact(it.name) }
         if (device(id)?.reachable == true) return Scanned.AlreadyLinked
         if (devices().size >= MAX_OTHERS) return Scanned.TooMany
         return Scanned.Ok(code)
@@ -395,7 +395,7 @@ class P2Devices internal constructor(
     /** A phone that a linked phone vouches for; its id must be the one of its keys, and it is nobody known here. */
     private fun add(other: DeviceBody, historyFrom: String?, self: String, everything: Boolean) {
         val keys = PublicKeys(B64.decode(other.signKey), B64.decode(other.boxKey))
-        if (keys.deviceId != other.id || other.id == self || device(other.id) != null || sync.contact(other.id) != null) return
+        if (keys.deviceId != other.id || other.id == self || device(other.id) != null || sync.connections(other.id).isNotEmpty()) return
         put(other.id, other.name.clean(), keys, minOf(other.added, clock.now().toEpochMilliseconds()), historyFrom, everything)
     }
 

@@ -1075,7 +1075,6 @@
     <!-- Coach features (P2): plans -->
     <string name="sharing_plan">Plan from your coach</string>
     <!-- Coach features (P2): invites -->
-    <string name="accept_your_student">%1$s is already your student. You can’t also be their student: one person is either your coach or your student.</string>
     <!-- Coach features (P2): restore -->
     <string name="restore_keys_title">Recovery phrase needed</string>
     <string name="restore_keys_text">This data came from a backup of a phone with coach features. Enter your 12-word recovery phrase to resume your connections as they were. Without it they can’t continue: each student has to accept a new invite.</string>
@@ -1321,4 +1320,36 @@
     <string name="days_no_weekday">Choose at least one day of the week.</string>
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
+
+    <!-- S5-03 part 3: coach and student of each other, the coach's own diary, copies -->
+    <string name="accept_also_student">%1$s is your student and stays your student. After this, %1$s is also your coach. What each of you shares with the other is set separately.</string>
+    <string name="share_mine_heading">Your diary</string>
+    <string name="share_mine_row">What %1$s sees of your diary</string>
+    <string name="share_mine_off">Nothing</string>
+    <string name="share_mine_hint">%1$s can see your diary, read-only, and copy from it into their own, if you turn this on. It is off by default.</string>
+    <string name="share_mine_note">If you choose less, what the student’s phone holds above it is deleted there when the change arrives.</string>
+    <string name="coach_diary_row">Coach’s diary</string>
+    <string name="coach_diary_off">%1$s doesn’t share it with you</string>
+    <string name="coach_diary_shared_totals">%1$s shares daily totals with you</string>
+    <string name="coach_diary_shared_full">%1$s shares the full diary with you</string>
+    <string name="coach_diary_open">Open</string>
+    <string name="coach_diary_title">%1$s’s diary</string>
+    <string name="coach_diary_totals_only">%1$s shares daily totals only, so there are no foods to copy.</string>
+    <string name="copy_mine_title">Copy to my diary</string>
+    <string name="copy_named">Copy %1$s to my diary</string>
+    <string name="copy_day">Copy day to my diary</string>
+    <string name="copy_week">Copy week to my diary</string>
+    <string name="copy_meal_of_day">%1$s · %2$s</string>
+    <string name="copy_nothing">There is nothing to copy.</string>
+    <string name="copy_failed">Nothing was copied: these entries are no longer shared.</string>
+    <string name="snackbar_copied_days">Copied to %1$s</string>
+    <string name="days_which_weeks">Which weeks</string>
+    <string name="days_weeks_tap">Tap any day of a week to choose that week.</string>
+    <string name="days_none_weeks">Choose at least one week.</string>
+    <string name="days_preview_entries">%1$s, entries: %2$s</string>
+    <plurals name="weeks_count">
+        <item quantity="one">%1$s&#160;week</item>
+        <item quantity="other">%1$s&#160;weeks</item>
+    </plurals>
+    <string name="weeks_count_fraction">%1$s&#160;weeks</string>
 </resources>

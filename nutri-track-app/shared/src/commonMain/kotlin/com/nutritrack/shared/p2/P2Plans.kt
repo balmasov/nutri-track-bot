@@ -150,7 +150,7 @@ class P2Plans internal constructor(
      */
     suspend fun send(planId: String): SendResult {
         val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return SendResult.NOTHING_TO_SEND
-        val student = sync.contact(row.contact_id)?.takeIf { it.role == ContactRole.STUDENT && it.reachable }
+        val student = sync.contact(row.contact_id, ContactRole.STUDENT)?.takeIf { it.reachable }
             ?: return SendResult.NOT_CONNECTED
         val draft = row.draft_version ?: againAfterWithdraw(row) ?: return SendResult.NOTHING_TO_SEND
         val body = content(planId, draft) ?: return SendResult.NOTHING_TO_SEND
@@ -192,7 +192,7 @@ class P2Plans internal constructor(
         val row = q.plan(planId).executeAsOneOrNull()?.takeIf { it.role == ContactRole.COACH.wire } ?: return WithdrawResult.NOTHING_TO_WITHDRAW
         val sent = row.sent_version ?: return WithdrawResult.NOTHING_TO_WITHDRAW
         if (row.withdrawn_at != null) return WithdrawResult.NOTHING_TO_WITHDRAW
-        val student = sync.contact(row.contact_id)?.takeIf { it.role == ContactRole.STUDENT && it.reachable }
+        val student = sync.contact(row.contact_id, ContactRole.STUDENT)?.takeIf { it.reachable }
             ?: return WithdrawResult.NOT_CONNECTED
         sync.enqueue(student, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody(planId, sent.toInt()))
             ?: return WithdrawResult.NOT_CONNECTED
@@ -289,7 +289,7 @@ class P2Plans internal constructor(
             }
             PlannedMeal(meal, m.kind, m.dishes, m.targets, state, withdrawn)
         }
-        val coach = sync.contact(row.contact_id)?.name
+        val coach = sync.contact(row.contact_id, ContactRole.COACH)?.name
         return StudentDay(row.plan_id, body.version, body.name, coach, body.start(), body.lastDate(), day, meals, withdrawn)
     }
 
@@ -423,9 +423,9 @@ class P2Plans internal constructor(
         if (due.isEmpty()) return
         val keys = sync.keys() ?: return
         for (row in due) {
-            val student = sync.contacts().firstOrNull { it.deviceId == row.device_id }
+            val student = sync.contact(row.device_id, ContactRole.STUDENT)
             db.transaction {
-                if (student != null && student.role == ContactRole.STUDENT && student.reachable) answerPlans(keys, student)
+                if (student != null && student.reachable) answerPlans(keys, student)
                 q.plansAnswered(row.device_id, now)
             }
         }

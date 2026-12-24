@@ -164,7 +164,7 @@ class P2WithdrawTest {
         assertNotNull(student.p2.plans.studentDay(tomorrow))
 
         // A withdrawal of an older version than the one on the student's phone is ignored.
-        coach.p2.sync.enqueue(coach.p2.sync.contact(anna)!!, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody(planId, 1))
+        coach.p2.sync.enqueue(coach.p2.sync.connections(anna).singleOrNull()!!, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody(planId, 1))
         exchange(coach, student)
         assertNull(student.p2.plans.studentPlanList().single().withdrawnOn)
         assertNotNull(student.p2.plans.studentDay(tomorrow))

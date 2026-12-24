@@ -1,5 +1,9 @@
 package com.nutritrack.app.ui.students
 
+import com.nutritrack.app.ui.coach.CopyArgs
+import com.nutritrack.app.ui.coach.CopyFromStudent
+import com.nutritrack.app.ui.coach.CopyToDiaryRoute
+import com.nutritrack.shared.p2.ContactRole
 import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -137,6 +141,16 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 onInviteAgain = { navController.navigate(Invite(replaces = it)) },
                 onFoodDatabases = onFoodDatabases,
                 onOpenPlan = { navController.navigate(PlanEditor(it)) },
+                onCopy = { what -> navController.navigate(CopyArgs.fromStudent(entry.toRoute<StudentDetail>().deviceId, what)) },
+            )
+        }
+        composable<CopyFromStudent> { entry ->
+            val route = entry.toRoute<CopyFromStudent>()
+            CopyToDiaryRoute(
+                deviceId = route.deviceId,
+                role = ContactRole.STUDENT,
+                what = CopyArgs.what(route.kind, route.date, route.meal, route.index),
+                onDone = { navController.leave(entry) },
             )
         }
         composable<PlanEditor> { entry ->

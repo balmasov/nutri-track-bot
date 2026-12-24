@@ -178,12 +178,12 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
     var details by remember { mutableStateOf(false) }
     val state = when (val r = read) {
         null -> AcceptUi.Loading
-        is P2Invites.Read.Ok -> AcceptUi.Consent(r.coachName, name, level, recipes, nameMissing, busy, replacesCoach = r.replacesCoach)
+        is P2Invites.Read.Ok ->
+            AcceptUi.Consent(r.coachName, name, level, recipes, nameMissing, busy, replacesCoach = r.replacesCoach, alsoStudent = r.alsoStudent)
         P2Invites.Read.Gone -> AcceptUi.Problem(AcceptUi.Problem.Kind.GONE)
         P2Invites.Read.Own -> AcceptUi.Problem(AcceptUi.Problem.Kind.OWN)
         P2Invites.Read.NotALink -> AcceptUi.Problem(AcceptUi.Problem.Kind.NOT_A_LINK)
         is P2Invites.Read.OtherCoach -> AcceptUi.Problem(AcceptUi.Problem.Kind.OTHER_COACH, r.name)
-        is P2Invites.Read.YourStudent -> AcceptUi.Problem(AcceptUi.Problem.Kind.YOUR_STUDENT, r.name)
         is P2Invites.Read.Failed -> AcceptUi.Problem(
             when (r.problem) {
                 RelayProblem.OFFLINE_ONLY -> AcceptUi.Problem.Kind.OFFLINE_ONLY
@@ -244,7 +244,7 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
 
 /** The student's part of Coach and sharing, with its actions. */
 @Composable
-fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
+fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit, onOpenCoachDiary: () -> Unit = {}) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
     val format = LocalFormatters.current
@@ -293,7 +293,9 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit) {
                     withdrawn,
                 ).joinToString(" · ")
             },
+            coachShares = coach.coachLevel,
         ),
+        onOpenCoachDiary = onOpenCoachDiary,
         onChange = { level ->
             act {
                 withContext(Dispatchers.Default) { core.p2.sharing.changeAccess(level, coach.recipes) }

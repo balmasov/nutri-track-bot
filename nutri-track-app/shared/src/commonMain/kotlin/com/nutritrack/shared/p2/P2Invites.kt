@@ -103,7 +103,7 @@ class P2Invites internal constructor(
     fun acceptedBy(inviteId: String): Contact? {
         val row = q.invite(inviteId).executeAsOneOrNull() ?: return null
         if (row.state != STATE_ACCEPTED) return null
-        return row.student_id?.let(sync::contact)
+        return row.student_id?.let { sync.contact(it, ContactRole.STUDENT) }
     }
 
     enum class Cancelled { DONE, ALREADY_ACCEPTED, OFFLINE_ONLY, UNREACHABLE }
@@ -165,8 +165,16 @@ class P2Invites internal constructor(
          * [replacesCoach]: the name of this phone's coach on another device that accepting replaces (that connection
          * is broken, or the invite says it is a new connection for a lost phone); the app cannot prove it is the
          * same person, so the screen says to check with the coach first (UX 6.5).
+         * [alsoStudent]: the invite comes from this phone's own student, under that name here. Accepting makes
+         * the two phones coach and student of each other (S5-03): that connection stays as it is, and this is a
+         * second one, with its own access.
          */
-        data class Ok(val token: InviteToken, val payload: InvitePayload, val replacesCoach: String? = null) : Read {
+        data class Ok(
+            val token: InviteToken,
+            val payload: InvitePayload,
+            val replacesCoach: String? = null,
+            val alsoStudent: String? = null,
+        ) : Read {
             val coachName: String get() = payload.name
         }
         /** Not a NutriTrack invite link. */
@@ -177,11 +185,6 @@ class P2Invites internal constructor(
         data object Own : Read
         /** Already connected to another coach (one coach at a time). */
         data class OtherCoach(val name: String) : Read
-        /**
-         * The invite comes from this phone's own student: a pair is connected one way only (a contact is one row
-         * per device), so accepting would end that connection.
-         */
-        data class YourStudent(val name: String) : Read
         data class Failed(val problem: RelayProblem) : Read
     }
 
@@ -206,13 +209,16 @@ class P2Invites internal constructor(
         val payload = token.openPayload(sealed) ?: return Read.Gone
         val own = identity.state()
         if (own != null && own.deviceId == payload.coach) return Read.Own
-        q.contact(payload.coach).executeAsOneOrNull()
-            ?.takeIf { it.role == ContactRole.STUDENT.wire && ContactState.of(it.state).let { s -> s == ContactState.ACTIVE || s == ContactState.STOPPED } }
-            ?.let { return Read.YourStudent(it.name) }
+        // This phone's own student invites it: allowed since S5-03, and the screen says what it means.
+        val alsoStudent = q.contact(payload.coach, ContactRole.STUDENT.wire).executeAsOneOrNull()
+            ?.takeIf { ContactState.of(it.state).let { s -> s == ContactState.ACTIVE || s == ContactState.STOPPED } }
+            ?.name
         val coach = q.contactsByRole(ContactRole.COACH.wire).executeAsList()
             .firstOrNull { it.state != ContactState.GONE.wire && it.device_id != payload.coach }
-            ?: return Read.Ok(token, payload)
-        if (coach.state == ContactState.BROKEN.wire || payload.renew) return Read.Ok(token, payload, replacesCoach = coach.name)
+            ?: return Read.Ok(token, payload, alsoStudent = alsoStudent)
+        if (coach.state == ContactState.BROKEN.wire || payload.renew) {
+            return Read.Ok(token, payload, replacesCoach = coach.name, alsoStudent = alsoStudent)
+        }
         return Read.OtherCoach(coach.name)
     }
 
@@ -237,7 +243,7 @@ class P2Invites internal constructor(
         val keys = identity.ensure(name.trim(), forSync = syncOnly) ?: return Accepted.Failed(RelayProblem.REFUSED)
         if (!syncOnly && identity.state()?.coachMode != true) identity.setDisplayName(name.trim())
         val now = clock.now().toEpochMilliseconds()
-        val previous = q.contact(invite.payload.coach).executeAsOneOrNull()
+        val previous = q.contact(invite.payload.coach, ContactRole.COACH.wire).executeAsOneOrNull()
         val replaced = if (invite.replacesCoach == null) null else q.contactsByRole(ContactRole.COACH.wire).executeAsList()
             .firstOrNull { it.state != ContactState.GONE.wire && it.device_id != invite.payload.coach }
         try {
@@ -264,7 +270,7 @@ class P2Invites internal constructor(
             if (replaced != null) {
                 // Received plans stay; they now belong to the new connection.
                 q.movePlans(invite.payload.coach, replaced.device_id, ContactRole.STUDENT.wire)
-                q.deleteContact(replaced.device_id)
+                q.deleteContact(replaced.device_id, ContactRole.COACH.wire)
             }
             q.upsertContact(
                 invite.payload.coach, ContactRole.COACH.wire, invite.payload.name.trim().take(MAX_NAME), coachKeys.signKey,
@@ -272,7 +278,7 @@ class P2Invites internal constructor(
                 previous?.last_received_at, previous?.last_sent_at, invite.token.inviteId,
             )
         }
-        val coach = sync.contact(invite.payload.coach)!!
+        val coach = sync.contact(invite.payload.coach, ContactRole.COACH)!!
         val body = InviteAcceptBody(
             inviteId = invite.token.inviteId,
             proof = invite.token.proof(keys.public),
@@ -306,22 +312,24 @@ class P2Invites internal constructor(
         if (!constantTimeEquals(token.proof(keys), body.proof)) return
         val own = identity.state() ?: return
         if (keys.deviceId == own.deviceId) return
-        val existing = q.contact(keys.deviceId).executeAsOneOrNull()
-        // This phone's own coach cannot become its student as well (one row per device; the student side refuses
-        // such an invite first).
-        if (existing != null && existing.role == ContactRole.COACH.wire && existing.state != ContactState.GONE.wire) return
+        // The connection in which the sender is this phone's student. That the same phone is this phone's coach
+        // changes nothing (S5-03): that is another connection, with a row of its own.
+        val student = ContactRole.STUDENT.wire
+        val existing = q.contact(keys.deviceId, student).executeAsOneOrNull()
         db.transaction {
             val replaced = row.replaces
             if (replaced != null && replaced != keys.deviceId) {
                 // "Invite again": the student's plans go over to the new connection.
                 q.movePlans(keys.deviceId, replaced, ContactRole.COACH.wire)
-                q.deleteStudentItems(replaced)
-                q.deleteStudentDays(replaced)
-                q.deleteContact(replaced)
+                q.deleteStudentItems(replaced, student)
+                q.deleteStudentDays(replaced, student)
+                q.deleteContact(replaced, student)
             }
             if (existing != null) {
-                q.deleteStudentItems(keys.deviceId)
-                q.deleteStudentDays(keys.deviceId)
+                q.deleteStudentItems(keys.deviceId, student)
+                q.deleteStudentDays(keys.deviceId, student)
+                // What was sent to the connection of before is not what the new one has.
+                q.clearDaysSent(keys.deviceId, student)
             }
             // `since` on the student's clock (the accept's `sent`), which every later message of the student follows.
             q.upsertContact(

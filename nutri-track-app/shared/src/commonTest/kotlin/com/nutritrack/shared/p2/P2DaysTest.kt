@@ -141,7 +141,7 @@ class P2DaysTest {
         val (coach, student, anna) = connected(AccessLevel.TOTALS)
         // A student phone that claims more than was agreed (a bug or an old message) still gives the coach totals only.
         val coachRow = student.p2.sharing.coach()!!
-        student.database.p2Queries.setContactLevel("full", 0, "active", coachRow.stateAt, coachRow.stateSent, coachRow.deviceId)
+        student.database.p2Queries.setContactLevel("full", 0, "active", coachRow.stateAt, coachRow.stateSent, coachRow.deviceId, "coach")
         student.eat(450.0)
         exchange(student, coach)
         val day = assertNotNull(coach.p2.days.day(anna, today))

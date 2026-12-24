@@ -34,8 +34,11 @@ object BackupFormat {
      *    files restore without it (and clear what this phone had of it).
      * 4: day templates (`day_templates`, `day_template_items`, `template_applies`). Older files restore without
      *    them. A new version because an older app would restore such a file and silently drop the templates.
+     * 5: a phone can be this phone's coach and its student (two `p2.contacts` rows with one `device_id`), and a
+     *    contact has `coach_level` (what the coach shares of its own diary). Older files restore as before. A new
+     *    version because an older app knows one contact per phone and cannot hold both rows.
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Suggested file name for a backup made at [at] (UTC date). */
     fun fileName(at: Instant): String = "nutritrack-backup-${at.toString().take(10)}.json"

@@ -31,9 +31,9 @@ class P2Sharing internal constructor(
         val coach = coach()?.takeIf { it.reachable } ?: return false
         val now = clock.now().toEpochMilliseconds()
         db.transaction {
-            q.setContactLevel(level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, coach.deviceId)
+            q.setContactLevel(level.wire, if (recipes) 1L else 0L, ContactState.ACTIVE.wire, now, now, coach.deviceId, COACH)
             // Everything goes again at the new level (a complete day sync, after this message).
-            q.clearDaysSent(coach.deviceId)
+            q.clearDaysSent(coach.deviceId, COACH)
         }
         sync.enqueue(coach, MessageType.ACCESS_CHANGE, AccessChangeBody.serializer(), AccessChangeBody(level.wire, recipes))
         sync.poll()
@@ -45,8 +45,8 @@ class P2Sharing internal constructor(
         val coach = coach()?.takeIf { it.reachable } ?: return false
         val now = clock.now().toEpochMilliseconds()
         db.transaction {
-            q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, ContactState.STOPPED.wire, now, now, coach.deviceId)
-            q.clearDaysSent(coach.deviceId)
+            q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, ContactState.STOPPED.wire, now, now, coach.deviceId, COACH)
+            q.clearDaysSent(coach.deviceId, COACH)
         }
         sync.enqueue(coach, MessageType.STOP_SHARING, JsonObject(emptyMap()))
         sync.poll()
@@ -58,15 +58,34 @@ class P2Sharing internal constructor(
      * student are gone here (templates stay).
      */
     suspend fun removeStudent(deviceId: String): Boolean {
-        val student = sync.contact(deviceId)?.takeIf { it.role == ContactRole.STUDENT } ?: return false
+        val student = sync.contact(deviceId, ContactRole.STUDENT) ?: return false
         if (student.reachable) sync.enqueue(student, MessageType.REMOVE_STUDENT, JsonObject(emptyMap()))
         db.transaction {
-            q.deleteStudentItems(deviceId)
-            q.deleteStudentDays(deviceId)
+            q.deleteStudentItems(deviceId, STUDENT)
+            q.deleteStudentDays(deviceId, STUDENT)
             q.deleteCoachPlansOf(deviceId)
             q.deleteOrphanPlanVersions()
-            q.deleteContact(deviceId)
+            q.deleteContact(deviceId, STUDENT)
         }
+        sync.poll()
+        return true
+    }
+
+    /**
+     * The coach chooses what a student sees of the coach's own diary (S5-03): nothing ([AccessLevel.PLANS_ONLY],
+     * as every connection starts), the day's totals, or the full diary. The student's phone is told first
+     * (`access_change` with the coach's role) and deletes what is above a narrower level; then the days go, as a
+     * complete sync at the new level. Queued: works in offline-only mode too.
+     */
+    suspend fun shareWithStudent(deviceId: String, level: AccessLevel): Boolean {
+        val student = sync.contact(deviceId, ContactRole.STUDENT)?.takeIf { it.reachable } ?: return false
+        if (student.coachLevel == level) return true
+        val now = clock.now().toEpochMilliseconds()
+        db.transaction {
+            q.setCoachLevel(level.wire, now, deviceId, STUDENT)
+            q.clearDaysSent(deviceId, STUDENT)
+        }
+        sync.enqueue(student, MessageType.ACCESS_CHANGE, AccessChangeBody.serializer(), AccessChangeBody(level.wire, role = COACH))
         sync.poll()
         return true
     }
@@ -84,24 +103,43 @@ class P2Sharing internal constructor(
     private fun stale(contact: Contact, message: Incoming) = message.plain.sent < contact.stateSent
 
     private fun onAccessChange(message: Incoming) {
-        val student = message.contact?.takeIf { it.role == ContactRole.STUDENT && it.state != ContactState.GONE } ?: return
+        val from = message.contact?.takeIf { it.state != ContactState.GONE } ?: return
+        // From the coach: what it shares of its own diary. From a student: what the coach sees of the student's.
+        if (from.role == ContactRole.COACH) return onCoachShares(message, from)
+        val student = from
         if (stale(student, message)) return
         val body = message.body(AccessChangeBody.serializer())
         val level = AccessLevel.of(body.level)
         val now = clock.now().toEpochMilliseconds()
         db.transaction {
-            when (level) {
-                AccessLevel.PLANS_ONLY -> {
-                    q.deleteStudentItems(student.deviceId)
-                    q.deleteStudentDays(student.deviceId)
-                }
-                AccessLevel.TOTALS -> {
-                    q.deleteStudentItems(student.deviceId)
-                    q.clearStudentItemFlags(student.deviceId)
-                }
-                AccessLevel.FULL -> Unit
+            deleteAbove(level, student)
+            q.setContactLevel(level.wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire, now, message.plain.sent, student.deviceId, STUDENT)
+        }
+    }
+
+    /** The student's phone: the coach changed what it shares of its own diary. What is above the level goes at once. */
+    private fun onCoachShares(message: Incoming, coach: Contact) {
+        if (message.plain.sent < coach.coachLevelSent) return
+        val level = AccessLevel.of(message.body(AccessChangeBody.serializer()).level)
+        db.transaction {
+            deleteAbove(level, coach)
+            q.setCoachLevel(level.wire, message.plain.sent, coach.deviceId, COACH)
+        }
+    }
+
+    /** Deletes what this phone holds of [contact]'s days above [level]. */
+    private fun deleteAbove(level: AccessLevel, contact: Contact) {
+        val role = contact.role.wire
+        when (level) {
+            AccessLevel.PLANS_ONLY -> {
+                q.deleteStudentItems(contact.deviceId, role)
+                q.deleteStudentDays(contact.deviceId, role)
             }
-            q.setContactLevel(level.wire, if (body.recipes) 1L else 0L, ContactState.ACTIVE.wire, now, message.plain.sent, student.deviceId)
+            AccessLevel.TOTALS -> {
+                q.deleteStudentItems(contact.deviceId, role)
+                q.clearStudentItemFlags(contact.deviceId, role)
+            }
+            AccessLevel.FULL -> Unit
         }
     }
 
@@ -110,17 +148,36 @@ class P2Sharing internal constructor(
         if (stale(student, message)) return
         val now = clock.now().toEpochMilliseconds()
         db.transaction {
-            q.deleteStudentItems(student.deviceId)
-            q.deleteStudentDays(student.deviceId)
-            q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, state.wire, now, message.plain.sent, student.deviceId)
+            q.deleteStudentItems(student.deviceId, STUDENT)
+            q.deleteStudentDays(student.deviceId, STUDENT)
+            q.setContactLevel(AccessLevel.PLANS_ONLY.wire, 0L, state.wire, now, message.plain.sent, student.deviceId, STUDENT)
+            // A student who left gets nothing of the coach's diary any more, also if it comes back later.
+            if (state == ContactState.LEFT) {
+                q.setCoachLevel(AccessLevel.PLANS_ONLY.wire, now, student.deviceId, STUDENT)
+                q.clearDaysSent(student.deviceId, STUDENT)
+            }
         }
     }
 
-    /** The coach removed this student: the coach row stays, marked gone, so the screen can say so; nothing is sent. */
+    /**
+     * The coach removed this student: the coach row stays, marked gone, so the screen can say so; nothing is sent.
+     * What the coach shared of its own diary goes. If the same phone is also this phone's student, that connection
+     * and what waits for it stay.
+     */
     private fun onRemoved(message: Incoming) {
         val coach = message.contact?.takeIf { it.role == ContactRole.COACH } ?: return
         if (stale(coach, message)) return
-        q.deleteOutboxFor(coach.deviceId)
-        q.setContactState(ContactState.GONE.wire, clock.now().toEpochMilliseconds(), message.plain.sent, coach.deviceId)
+        db.transaction {
+            q.deleteOutboxOfRole(coach.deviceId, COACH)
+            q.deleteStudentItems(coach.deviceId, COACH)
+            q.deleteStudentDays(coach.deviceId, COACH)
+            q.setCoachLevel(AccessLevel.PLANS_ONLY.wire, message.plain.sent, coach.deviceId, COACH)
+            q.setContactState(ContactState.GONE.wire, clock.now().toEpochMilliseconds(), message.plain.sent, coach.deviceId, COACH)
+        }
+    }
+
+    private companion object {
+        val STUDENT = ContactRole.STUDENT.wire
+        val COACH = ContactRole.COACH.wire
     }
 }

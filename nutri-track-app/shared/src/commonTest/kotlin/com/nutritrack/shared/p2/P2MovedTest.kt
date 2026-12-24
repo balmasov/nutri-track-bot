@@ -131,7 +131,7 @@ class P2MovedTest {
         assertTrue(maria in relay.devices, "the server keeps the device for B")
         student.p2.sync.poll()
         assertNull(b.p2.sync.poll().failure)
-        assertEquals(ContactState.ACTIVE, b.p2.sync.contact(anna)!!.state, "nobody told Anna anything")
+        assertEquals(ContactState.ACTIVE, b.p2.sync.connections(anna).singleOrNull()!!.state, "nobody told Anna anything")
         assertEquals(ContactState.ACTIVE, student.p2.sync.contacts().single().state)
 
         // A new identity on A later is not superseded by the old one's state.

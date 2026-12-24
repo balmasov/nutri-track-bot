@@ -141,6 +141,33 @@ afterwards (a coach's plans of 3.10 and 3.11 stay as they are).
   field has a one-word label ("Description") and "Optional" under it, because a long floating label ran into the
   field above.
 
+**Owner's decisions and implementation notes (S5-03 part 3, 23 Dec 2026).** The names stay "coach" and "student".
+Two people can be both for each other; a coach can show a student its own diary; and what one sees of the other
+can be copied into one's own diary. Copies write entries at once, as templates do, and are snapshots.
+
+- *Coach and student of each other* (3.8, 3.11): accepting the invite of one's own student is allowed. The accept
+  screen says so before the consent: "Anna is your student and stays your student. After this, Anna is also your
+  coach. What each of you shares with the other is set separately." Each connection has its own level, its own
+  plans and its own end; the person is then in Students and under "Your coach".
+- *The coach's own diary* (3.9 Access tab): a part "Your diary" with one row, "What Anna sees of your diary:
+  Nothing | Daily totals | Full diary" and Change, a dialog with the three levels and Save. **Off by default** and
+  per student. A sentence under it says what it allows: "Anna can see your diary, read-only, and copy from it into
+  their own, if you turn this on."
+- *The student's side* (3.11, Coach and sharing): a row "Coach's diary" under the coach: "Maria doesn't share it
+  with you" or "Maria shares the full diary with you" with **Open**. The screen is the coach's day, read-only, by
+  meal, with the diary's date navigation and "Last update received …". With daily totals only, a line says why
+  nothing can be copied.
+- *Copy to my diary:* on every entry and every meal of a day shared with the full diary (an icon button whose
+  label says what it copies: "Copy Oatmeal to my diary"), and under the day "Copy day to my diary" and "Copy week
+  to my diary". The coach has the same on a student's Day tab. All of them open the days screen of the templates
+  with what is copied named on top (name, number of entries, calories): one day, several days or weekdays, add or
+  replace, the line that says what will happen, and afterwards "Copied to 3 days" with one Undo. **A week goes onto
+  whole weeks:** the calendar marks a week when any of its days is tapped, each day of the week lands on the same
+  weekday, and a day with nothing in the copied week leaves its day alone, also with "Replace them".
+- *Nothing is sent by a copy:* the other person does not see that something was copied. Copying into **another
+  person's** diary (the coach to several students) comes with part 4, because it needs the student's permission to
+  edit.
+
 ## How to read this document
 
 Every statement that comes from outside is tagged with how well it was checked:
@@ -956,7 +983,8 @@ visible and explain why: "Anna shares daily totals only. Ask her to share the fu
 - **Plan (MVP):** current plan, "New plan", "Edit", "Save as template". History and "Scale" are P3.
 - **Later (P3), Recipes:** the student's recipes, if shared.
 - **Access:** what this student shares and since when; "Remove student", which also deletes the data held on the
-  coach's phone.
+  coach's phone. Since S5-03 part 3 also "Your diary": what this student sees of the coach's own diary (off by
+  default), and on the Day tab "Copy to my diary" for an entry, a meal, the day and the week (full diary only).
 - **Stale data** is labelled: "Last update received Dec 4, 21:10."
 - **After the student revokes:** the student stays in the list as "Stopped sharing on Dec 5", and the data is gone.
 
@@ -2114,6 +2142,9 @@ that slows the first run.
 - P1 · Saved meals list: log, rename, delete.
 - P1 · Day templates (S5-03 part 2): save a day, edit it like a day, apply to one day, several days, weekdays for
   N weeks or until a date; add or replace; preview; one Undo; history with "Remove these entries".
+- P1 · Copies between coach and student (S5-03 part 3): the coach shares its own diary per student (off by
+  default); an entry, a meal, a day or a week of a shared day is copied into one's own diary on any days or weeks,
+  add or replace, one Undo; two people can be coach and student of each other.
 
 **Report (U17) · step 4**
 

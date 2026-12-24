@@ -151,5 +151,40 @@ class DaysChoiceTest {
         assertTrue(february.flatten().none { it == null })
     }
 
+    @Test
+    fun aWeekGoesOntoWholeWeeksAndNothingElse() {
+        val choice = DaysChoice(start, weeksOnly = true)
+        assertEquals(DaysMode.WEEKS, choice.mode)
+        // Nothing is chosen at first: a copied week never lands by itself.
+        assertEquals(DaysChoice.Missing.WEEK_STARTS, choice.missing)
+        assertNull(choice.targets)
+        assertNull(choice.schedule)
+
+        choice.toggleWeek(LocalDate(2027, 1, 3))
+        choice.toggleWeek(LocalDate(2026, 12, 27))
+        assertNull(choice.missing)
+        // The first day of each week, in date order; the days themselves come from what is copied.
+        assertEquals(listOf(LocalDate(2026, 12, 27), LocalDate(2027, 1, 3)), choice.targets)
+        assertNull(choice.schedule)
+
+        // A second tap takes the week out again.
+        choice.toggleWeek(LocalDate(2026, 12, 27))
+        assertEquals(listOf(LocalDate(2027, 1, 3)), choice.targets)
+        choice.toggleWeek(LocalDate(2027, 1, 3))
+        assertEquals(DaysChoice.Missing.WEEK_STARTS, choice.missing)
+    }
+
+    @Test
+    fun theTargetsOfDaysAreTheDaysOfTheSchedule() {
+        val choice = DaysChoice(start)
+        assertEquals(listOf(start), choice.targets)
+        choice.mode = DaysMode.SEVERAL
+        assertNull(choice.targets)
+        choice.toggle(LocalDate(2026, 12, 30))
+        choice.toggle(LocalDate(2026, 12, 24))
+        assertEquals(listOf(LocalDate(2026, 12, 24), LocalDate(2026, 12, 30)), choice.targets)
+        assertFalse(choice.weeksOnly)
+    }
+
     private fun day(year: Int, month: Int, day: Int, plus: Int): LocalDate = LocalDate(year, month, day).plus(plus, DateTimeUnit.DAY)
 }

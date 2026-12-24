@@ -188,3 +188,107 @@ migration and its test, backup format 4 and the device sync kind `template`.
 - Full local app CI on this branch: 1144 tests, 0 failed, 0 skipped (752 shared, 392 app). Server
   `mvn clean verify` with this branch's schema files, run on the server branch of PR #82: 433 unit and 138
   integration tests, 0 failed, 0 skipped (`PackSchemaTest` 3 of 3: the pack tables did not change).
+
+## Part 3: copying between coach and student
+
+Branch `feat/app-coach-diary-copy`, on top of part 2 (PR #84).
+
+What was built: two people can be coach and student of each other (one pair of phones, two connections); a coach
+shares its own diary per student (off by default, Daily totals or Full diary) from the student's Access tab; the
+student sees it under Coach and sharing → Coach's diary, read-only, with date navigation; "Copy to my diary" on an
+entry, a meal, the day and the week of any day shared with the full diary, on both sides, with the days screen of
+the templates (any days or whole weeks, add or replace, preview, one Undo); schema 20 with a migration and its
+test; backup format 5.
+
+### Decisions to confirm
+
+1. **Decided: copying to several students at once moves to part 4's PR**, because it writes into another person's
+   diary: it needs `diary_edit` and the "Can edit my diary" permission, which are part 4. Part 3 has every copy
+   into one's **own** diary. Confirm or change.
+2. **Decided: a contact is a connection, the phone plus the role it has here** (`p2_contact` keyed by device id and
+   role), because you asked for both relations side by side. A mutual pair is two rows per phone with their own
+   level, state, plans and waiting messages; ending one leaves the other. The migration rebuilds the P2 tables
+   (foreign keys stay on) and keeps every row. Confirm or change.
+3. **Decided: a message says which connection it is about.** Types that only one side sends say it by themselves
+   (a plan comes from a coach). `day_sync`, `access_change` and `resync_request` now go both ways and carry an
+   optional body field `role`; without it they mean what they did before. Nothing changed for the server. A message
+   for a connection the phone does not have is dropped (stricter than before: a known phone could send any type).
+   Confirm or change.
+4. **Decided: the coach's sharing is per student and off by default, with the same three levels**, because the
+   prompt says "same levels, off by default". "Nothing" is the old `plans_only`. It is independent of what the
+   student shares: a student who stopped sharing but stays connected still gets the coach's days. Confirm or change.
+5. **Decided: a new accept ("Invite again") and a student who left start at "Nothing" again**, because a new
+   connection should not inherit a consent given to the old one. Confirm or change.
+6. **Decided: the coach's diary covers the last 30 days up to today, like a student's**, because the prompt says
+   "same message, same limits". Days written ahead (a template applied to next week) are **not** shown to the
+   student until they come. If you want students to copy the coach's coming week, the limit has to grow forwards:
+   say so. Confirm or change.
+7. **Decided: the student's phone keeps at most the level the coach last told it, and drops days sent before the
+   last change**, so a lowered level cannot be undone by a late or a hostile message. Confirm or change.
+8. **Decided: a student on an older app gets nothing of the coach's diary until it updates**, and after the update
+   only when the coach's days next change or the coach switches the sharing off and on. The older app ignores the
+   new messages silently (its handlers accept `day_sync` only from a student). The coach's screen does not say
+   that the student's app is too old, because the coach's phone cannot know. Confirm or change (a version field in
+   the accept message would let the coach's phone say it; that is a protocol change).
+9. **Decided: a copy is the copier's own entry and tells the other phone nothing.** Name, grams and values as
+   shared, no food reference (the food may not exist on the copier's phone), no author mark. So a copied entry
+   cannot be "changed food" into a database food without choosing one, and its values do not follow later
+   corrections on the other side: that is your "copies are snapshots". Confirm or change.
+10. **Decided: copying needs the foods, so "Daily totals" offers no copy**, with a sentence that says why ("…shares
+    daily totals only, so there are no foods to copy"). Confirm or change (the other choice: copy the day's totals
+    as one calories-only entry).
+11. **Decided: a week is the week as the copier's calendar shows it** (Sunday or Monday first, by the phone's
+    region), and it goes onto whole weeks: each day lands on the same weekday. A day the copied week has nothing
+    for leaves its target day alone, also with "Replace them", so copying a week with three logged days does not
+    empty the other four. Confirm or change.
+12. **Decided: the invite of one's own student is accepted with a notice, not a second confirmation.** The accept
+    screen says "Anna is your student and stays your student. After this, Anna is also your coach…" above the usual
+    consent. Confirm or change.
+13. **Decided: backup format 5.** A backup can now hold two rows for one phone and the coach's sharing level; an
+    older app refuses it instead of losing one of the rows. Backups of formats 1 to 4 restore as before. The
+    coach's days on a student's phone are not in the backup (as students' days are not on a coach's); a restore
+    asks for them again. Confirm or change.
+14. **Decided: the screens do not ask the relay when they open.** The coach's diary and a student's day show what
+    the last poll brought (when the app opens or is left, every 15 minutes), with "Last update received …", as the
+    student's Day tab did before. Sharing changes are sent at once. Confirm or change (a pull-to-refresh or a poll
+    on opening these screens is small).
+
+### Found and fixed while checking on the emulators
+
+- Russian at 200 % font: "Что Maria видит из вашего дневника" with "Изменить" at the end of the row wrapped into
+  a narrow column, and so did "Дневник тренера" with "Открыть". Both buttons are under their rows now.
+- Three new text keys clashed with existing ones (`copy_title`, `copy_confirm`, `snackbar_copied`); the build
+  takes the last one silently, so the old "Copy to" dialog would have changed its words. Renamed before the first
+  build. `StringResourcesTest` did not notice a key written twice; it has a test for it now (`noKeyIsThereTwice`).
+
+### Checks
+
+- Shared tests: `P2MutualTest` (8: two connections each way, each sees the other's days at its own level, plans
+  both ways, leaving or removing one connection keeps the other and its waiting messages, a message for a missing
+  connection is dropped, Turn off ends both), `P2CoachDiaryTest` (10: off by default, every level change, per
+  student, independent of the student's own sharing, late and over-wide `day_sync` refused, connection ends,
+  restore), `P2CopyTest` (7: entry, meal, day, week; add, replace, Undo; snapshot; hostile items cleaned),
+  `ContactRolesMigrationTest` (3, on the schema 19 snapshot with foreign keys on), `P2BackupTest` (+2: both
+  connections come back; a backup from before restores with nothing shared). App tests: `DaysChoiceTest` (+2),
+  `DaysPickerTest` (+2, Robolectric), `CoachDiaryScreensTest` (7, Robolectric).
+- Full local app CI at `24a7a70` (every step of `app-ci.yml`, in a separate checkout): **1186 tests, 0 failed,
+  0 skipped** (782 shared, 404 app); the migration check, lint, the debug and release builds passed.
+- Server `mvn clean verify` with this part's schema files (run from the server branch of PR #82, as before):
+  **433 unit and 138 integration tests, 0 failed, 0 skipped**.
+- Two emulators (Pixel 7 "Maria" and a second API 35 AVD "Anna") against the local server and its relay. Maria's
+  install was updated in place (schema 19 → 20, 22 diary entries kept, `foreign_key_check` clean). Anna accepted
+  Maria's invite with the full diary; Maria saw Anna's day by meal and copied: the breakfast to two days tapped in
+  the calendar ("Copied to 2 days", three entries each, one batch, no food reference), one entry to today and
+  Undo, the week onto next week with "Replace them" (only Wednesday changed: 6 entries became Anna's 4; Sunday and
+  Monday, empty in the copied week, kept theirs). Maria shared her diary: Anna's Coach and sharing said "Maria
+  shares the full diary with you", the screen showed Maria's day, "Copy day to my diary" with "Replace them"
+  replaced Anna's four entries and Undo brought them back. Anna turned coach features on and invited Maria: the
+  accept screen showed the notice, and afterwards each phone had two rows for the other; Anna shared daily totals,
+  and Maria's "Anna's diary" showed the totals with "…so there are no foods to copy" and no copy button.
+- Languages and fonts: English at 100 % and 200 % (Maria), Russian at 200 % (Anna): the coach's diary, the copy
+  screen with whole weeks ("Выбрано: 1 неделя", "1 день, записей: 4", "Скопировано на 1 день"), Coach and sharing,
+  the Access tab.
+- TalkBack: read from the accessibility tree, not listened to. Every copy button says what it copies ("Copy
+  Breakfast to my diary", "Скопировать в мой дневник: Обед"); meal names are headings; a calendar day is a check
+  box with its whole date, checked for every day of a chosen week.
+- **Phone: not checked** (not visible over USB).

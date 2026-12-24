@@ -9,17 +9,22 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 
-/** How the days are chosen. */
-internal enum class DaysMode { ONE, SEVERAL, WEEKDAYS }
+/** How the days are chosen. [WEEKS]: whole weeks, for a week that is copied onto other weeks (the only mode then). */
+internal enum class DaysMode { ONE, SEVERAL, WEEKDAYS, WEEKS }
 
 /**
  * Where a template, or a copy, goes (S5-03): the days, and what happens to the entries those days have. The screen
  * keeps it while the user chooses; [schedule] is what the diary is given.
  *
  * @param start the day everything opens on: the one day, the calendar's month, the first day of "every Monday"
+ * @param weeksOnly what is written is a week (S5-03 part 3: "Copy week"): whole weeks are chosen, nothing else
  */
-internal class DaysChoice(start: LocalDate) {
-    var mode by mutableStateOf(DaysMode.ONE)
+internal class DaysChoice(start: LocalDate, val weeksOnly: Boolean = false) {
+    var mode by mutableStateOf(if (weeksOnly) DaysMode.WEEKS else DaysMode.ONE)
+
+    /** [DaysMode.WEEKS]: the first day of every chosen week. */
+    var weekStarts by mutableStateOf(emptySet<LocalDate>())
+        private set
 
     /** [DaysMode.ONE]. */
     var one by mutableStateOf(start)
@@ -50,6 +55,11 @@ internal class DaysChoice(start: LocalDate) {
         weekdays = if (day in weekdays) weekdays - day else weekdays + day
     }
 
+    /** [first]: the first day of the week, as the calendar shows weeks. */
+    fun toggleWeek(first: LocalDate) {
+        weekStarts = if (first in weekStarts) weekStarts - first else weekStarts + first
+    }
+
     fun showMonth(offset: Int) {
         month = month.plus(offset, DateTimeUnit.MONTH)
     }
@@ -62,11 +72,12 @@ internal class DaysChoice(start: LocalDate) {
     val weeks: Int? get() = weeksText.toIntOrNull()?.takeIf { it > 0 }
 
     /** Why there is no [schedule] yet. */
-    enum class Missing { DAYS, WEEKDAY, WEEKS, RANGE }
+    enum class Missing { DAYS, WEEKDAY, WEEKS, RANGE, WEEK_STARTS }
 
     val missing: Missing?
         get() = when (mode) {
             DaysMode.ONE -> null
+            DaysMode.WEEKS -> Missing.WEEK_STARTS.takeIf { weekStarts.isEmpty() }
             DaysMode.SEVERAL -> Missing.DAYS.takeIf { several.isEmpty() }
             DaysMode.WEEKDAYS -> when {
                 weekdays.isEmpty() -> Missing.WEEKDAY
@@ -76,9 +87,17 @@ internal class DaysChoice(start: LocalDate) {
             }
         }
 
-    /** The days as chosen so far; null while something is [missing]. */
+    /**
+     * Where a copy goes; null while something is [missing]. For a week: the first day of each chosen week. For
+     * anything else: the days of [schedule], and no more of them than can be refused as too many.
+     */
+    val targets: List<LocalDate>?
+        get() = if (missing != null) null else if (mode == DaysMode.WEEKS) weekStarts.sorted() else schedule?.dates()
+
+    /** The days as chosen so far; null while something is [missing], and for whole weeks ([targets] has those). */
     val schedule: TemplateSchedule?
         get() = if (missing != null) null else when (mode) {
+            DaysMode.WEEKS -> null
             DaysMode.ONE -> TemplateSchedule.Dates(listOf(one))
             DaysMode.SEVERAL -> TemplateSchedule.Dates(several)
             DaysMode.WEEKDAYS -> if (untilDate) {

@@ -53,8 +53,8 @@ class TemplateBackupTest {
         val source = phoneWithTemplates()
         val json = source.backup.exportJson()
         val root = Json.parseToJsonElement(json).jsonObject
-        assertEquals(4, BackupFormat.VERSION)
-        assertEquals("4", root.getValue("format_version").toString())
+        assertEquals(BackupFormat.VERSION.toString(), root.getValue("format_version").toString())
+        assertTrue(BackupFormat.VERSION >= 4, "templates are in the file since format 4")
         val data = root.getValue("data").jsonObject
         assertEquals(2, data.getValue("day_templates").jsonArray.size)
         assertEquals(4, data.getValue("day_template_items").jsonArray.size)
