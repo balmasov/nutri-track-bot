@@ -49,6 +49,15 @@ class TemplateService(
     fun saveDay(date: LocalDate, name: String, description: String?): DayTemplate? =
         create(name, description, diary.day(date).map { it.asNew() })
 
+    /**
+     * "Save as template" of a selection: those of [date]'s entries that are in [ids], as [saveDay] keeps them. Null
+     * when the name is blank or none of them is on that day (any more).
+     */
+    fun saveEntries(date: LocalDate, ids: Collection<Long>, name: String, description: String?): DayTemplate? {
+        val wanted = ids.toSet()
+        return create(name, description, diary.day(date).filter { it.id in wanted }.map { it.asNew() })
+    }
+
     /** A template made of [items] (also an empty one, to be filled in the editor). Null when the name is blank. */
     fun create(name: String, description: String?, items: List<NewEntry>, allowEmpty: Boolean = false): DayTemplate? {
         val clean = cleanName(name) ?: return null

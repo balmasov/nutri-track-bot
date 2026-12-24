@@ -2,6 +2,7 @@ package com.nutritrack.app.ui.diary
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,16 +56,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_cancel
-import com.nutritrack.app.resources.action_copy
 import com.nutritrack.app.resources.action_delete
 import com.nutritrack.app.resources.action_deselect
 import com.nutritrack.app.resources.action_edit
-import com.nutritrack.app.resources.action_move
 import com.nutritrack.app.resources.action_ok
 import com.nutritrack.app.resources.action_repeat
 import com.nutritrack.app.resources.action_select
@@ -85,13 +84,10 @@ import com.nutritrack.app.resources.diary_set_goal
 import com.nutritrack.app.resources.diary_total_kcal
 import com.nutritrack.app.resources.go_to_date
 import com.nutritrack.app.resources.ic_add
-import com.nutritrack.app.resources.ic_bookmark_add
 import com.nutritrack.app.resources.ic_close
-import com.nutritrack.app.resources.ic_copy
 import com.nutritrack.app.resources.ic_delete
 import com.nutritrack.app.resources.ic_info
 import com.nutritrack.app.resources.ic_more_vert
-import com.nutritrack.app.resources.ic_move
 import com.nutritrack.app.resources.macro_carbs
 import com.nutritrack.app.resources.macro_fat
 import com.nutritrack.app.resources.macro_protein
@@ -162,6 +158,14 @@ import androidx.compose.foundation.lazy.items
 import com.nutritrack.app.resources.to_students
 import com.nutritrack.app.resources.to_students_week
 import com.nutritrack.app.resources.selection_more
+import com.nutritrack.app.resources.entries_count
+import com.nutritrack.app.resources.entry_delete_named
+import com.nutritrack.app.resources.move_to
+import com.nutritrack.app.resources.selection_delete
+import com.nutritrack.app.resources.selection_none
+import com.nutritrack.app.resources.template_save_selection
+import com.nutritrack.app.ui.components.RowActionButton
+import com.nutritrack.app.ui.text.pluralStringResource
 
 /** Everything the day view shows, loaded in one go off the main thread. */
 internal data class DayData(
@@ -211,8 +215,9 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 /**
  * The Diary's day view (UX foundation 3.1): date navigation, the summary against the goal, four meal sections and
- * the "Add food" button. A horizontal swipe on the content changes the day; on an entry's row a swipe to the left
- * deletes that entry, with Undo ([SwipeToDelete]), and only a swipe to the right changes the day.
+ * the "Add food" button. A horizontal swipe on the content changes the day, on an entry's row as anywhere else: a
+ * row has no swipe of its own. An entry is deleted with the bin button of its row, or several at once after they
+ * were selected (a long press on a row, or "Select" in the day's menu); both at once, with one Undo.
  *
  * @param date the day shown; [onDateChange] moves to another
  * @param today the user's today, kept current by the caller (it changes at midnight)
@@ -251,15 +256,19 @@ fun DayScreen(
     val copy = remember(app, undo, format) { CopyActions(app, undo, format) { currentToday } }
     val templates = remember(app, undo, format) { TemplateActions(app, undo, format) }
     val coachEdits = remember(app, undo, format) { CoachChangeActions(app, undo, format) }
-    // Multi-select (UX foundation 3.1): long-press a row, or its "Select" action. Another day starts afresh.
-    var selected by remember(date) { mutableStateOf(emptySet<Long>()) }
+    // Multi-select (UX foundation 3.1): a long press on a row, its "Select" action, or "Select" in the day's menu.
+    // It lasts until Back, ✕ or one of its actions, also while nothing is selected. Another day starts afresh.
+    var selection by remember(date) { mutableStateOf(DaySelection.OFF) }
     var dialog by remember(date) { mutableStateOf<DayDialog?>(null) }
     var dayMenu by remember { mutableStateOf(false) }
-    val selecting = selected.isNotEmpty()
+    val selecting = selection.on
+    // An entry that left the day meanwhile (another phone of the user's, a coach) is not selected any more.
+    val selected = data?.let { selection.of(it.entries) } ?: selection.ids
     fun toggle(entry: DiaryEntry) {
-        selected = if (entry.id in selected) selected - entry.id else selected + entry.id
+        selection = selection.toggled(entry.id)
     }
-    BackHandler(enabled = selecting) { selected = emptySet() }
+    val leaveSelection = { selection = DaySelection.OFF }
+    BackHandler(enabled = selecting) { leaveSelection() }
     val swipeThreshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
 
     // "Change food" of the edit sheet: the search in place of the day. What is chosen goes into the draft, and the
@@ -282,12 +291,13 @@ fun DayScreen(
             if (selecting) {
                 SelectionTopBar(
                     count = selected.size,
-                    onClose = { selected = emptySet() },
+                    onClose = leaveSelection,
                     onCopy = { dialog = DayDialog.CopySelection },
                     onMove = { dialog = DayDialog.MoveSelection },
                     onSaveAsMeal = { dialog = DayDialog.SaveSelection },
-                    onDelete = { copy.delete(selected); selected = emptySet() },
-                    onToStudents = onToStudents?.let { open -> { open(P2Edits.Own.Entries(date, selected)); selected = emptySet() } },
+                    onSaveAsTemplate = { dialog = DayDialog.SaveSelectionTemplate },
+                    onDelete = { copy.delete(selected); leaveSelection() },
+                    onToStudents = onToStudents?.let { open -> { open(P2Edits.Own.Entries(date, selected)); leaveSelection() } },
                 )
             } else {
                 TopAppBar(
@@ -304,6 +314,12 @@ fun DayScreen(
                         Box {
                             TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.diary_day_menu)) { dayMenu = true }
                             DropdownMenu(expanded = dayMenu, onDismissRequest = { dayMenu = false }) {
+                                // The tap way into multi-select; a long press on an entry is the other.
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.action_select)) },
+                                    onClick = { dayMenu = false; selection = DaySelection.STARTED },
+                                    enabled = data?.entries?.isNotEmpty() == true,
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.copy_day_from)) },
                                     onClick = { dayMenu = false; dialog = DayDialog.CopyDayFrom },
@@ -393,6 +409,7 @@ fun DayScreen(
                             onRepeat = { actions.repeat(it, day.date) },
                             onDelete = { actions.delete(it) },
                             onClear = { actions.clearMeal(day.date, meal) },
+                            selecting = selecting,
                             selected = selected,
                             onToggle = ::toggle,
                             onCopyFromYesterday = { copy.copyFromDayBefore(meal, day.date) },
@@ -474,7 +491,7 @@ fun DayScreen(
                 onConfirm = { to, toMeal ->
                     close()
                     if (moving) copy.move(selected, to, toMeal) else copy.copyEntries(selected, to, toMeal)
-                    selected = emptySet()
+                    leaveSelection()
                 },
                 onDismiss = close,
             )
@@ -509,7 +526,14 @@ fun DayScreen(
         DayDialog.SaveSelection -> MealNameDialog(
             title = stringResource(Res.string.save_meal_title),
             initialName = data?.entries?.firstOrNull { it.id in selected }?.let { stringResource(DiaryTexts.mealName(it.meal)) }.orEmpty(),
-            onSave = { name -> close(); copy.saveAsMeal(selected, name); selected = emptySet() },
+            onSave = { name -> close(); copy.saveAsMeal(selected, name); leaveSelection() },
+            onDismiss = close,
+        )
+        DayDialog.SaveSelectionTemplate -> TemplateNameDialog(
+            title = stringResource(Res.string.template_save_selection),
+            initialName = format.dates.dayTitle(date),
+            initialDescription = "",
+            onSave = { name, description -> close(); templates.saveEntries(date, selected, name, description); leaveSelection() },
             onDismiss = close,
         )
     }
@@ -523,41 +547,66 @@ private sealed interface DayDialog {
     data object CopySelection : DayDialog
     data object MoveSelection : DayDialog
     data object SaveSelection : DayDialog
+    data object SaveSelectionTemplate : DayDialog
     data object SaveTemplate : DayDialog
     data class EditPlanned(val meal: Meal) : DayDialog
 }
 
-/** The top bar while entries are selected: how many, and what can be done with them. */
+/**
+ * The top bar while entries are selected: how many, "Delete" at hand, and the rest by name behind "more" ("Copy to…",
+ * "Move to…", "Save as meal", "Save as template"), so that the count keeps its place in Russian and at the largest
+ * font. With nothing selected yet the bar asks for it, and there is nothing to do.
+ *
+ * @param onToStudents a coach with students: the selection goes to students; null: not offered
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionTopBar(
+internal fun SelectionTopBar(
     count: Int,
     onClose: () -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onSaveAsMeal: () -> Unit,
+    onSaveAsTemplate: () -> Unit,
     onDelete: () -> Unit,
     onToStudents: (() -> Unit)? = null,
 ) {
     var more by remember { mutableStateOf(false) }
+    val any = count > 0
+    val number = LocalFormatters.current.numbers.whole(count.toDouble())
     TopAppBar(
         navigationIcon = { TopBarAction(Res.drawable.ic_close, stringResource(Res.string.selection_close), onClose) },
         title = {
             Text(
-                stringResource(Res.string.selection_count, count),
+                if (any) stringResource(Res.string.selection_count, count) else stringResource(Res.string.selection_none),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                maxLines = 1,
+                // The count stays whole beside ✕ and the two actions: where it does not fit (Russian at the largest
+                // font) the letters get smaller, never "…". At 200 % the smallest is still above the usual size.
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
             )
         },
         actions = {
-            TopBarAction(Res.drawable.ic_copy, stringResource(Res.string.action_copy), onCopy)
-            TopBarAction(Res.drawable.ic_move, stringResource(Res.string.action_move), onMove)
-            TopBarAction(Res.drawable.ic_bookmark_add, stringResource(Res.string.save_as_meal), onSaveAsMeal)
-            TopBarAction(Res.drawable.ic_delete, stringResource(Res.string.action_delete), onDelete)
-            // A coach with students: one more thing to do with the selection, behind "more" so that the count keeps its place.
-            if (onToStudents != null) Box {
-                TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.selection_more)) { more = true }
+            // What it is called says how many go; one Undo brings them all back.
+            val delete = if (any) {
+                stringResource(Res.string.selection_delete, pluralStringResource(Res.plurals.entries_count, count, number))
+            } else {
+                stringResource(Res.string.action_delete)
+            }
+            TopBarAction(Res.drawable.ic_delete, delete, enabled = any, onClick = onDelete)
+            Box {
+                TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.selection_more), enabled = any) { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.to_students)) }, onClick = { more = false; onToStudents() })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.copy_to)) }, onClick = { more = false; onCopy() })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.move_to)) }, onClick = { more = false; onMove() })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.save_as_meal)) }, onClick = { more = false; onSaveAsMeal() })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.template_save_selection)) },
+                        onClick = { more = false; onSaveAsTemplate() },
+                    )
+                    if (onToStudents != null) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.to_students)) }, onClick = { more = false; onToStudents() })
+                    }
                 }
             }
         },
@@ -779,6 +828,11 @@ private fun status(progress: GoalProgress, remaining: String, over: String): Str
     else -> stringResource(Res.string.progress_left, remaining)
 }
 
+/**
+ * One meal of the day: its entries, each with its bin button (48 dp, "Delete <name>"), and "Add". While entries are
+ * being selected ([selecting]) a row shows a check box and a tap selects; the bin, the meal's menu and "Add" are
+ * out of the way then.
+ */
 @Composable
 private fun MealSection(
     meal: Meal,
@@ -789,6 +843,7 @@ private fun MealSection(
     onRepeat: (DiaryEntry) -> Unit,
     onDelete: (DiaryEntry) -> Unit,
     onClear: () -> Unit,
+    selecting: Boolean,
     selected: Set<Long>,
     onToggle: (DiaryEntry) -> Unit,
     onCopyFromYesterday: () -> Unit,
@@ -803,7 +858,6 @@ private fun MealSection(
     onToStudents: (() -> Unit)? = null,
 ) {
     val format = LocalFormatters.current
-    val selecting = selected.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
     val mealLabel = stringResource(DiaryTexts.mealName(meal))
     Card(
@@ -870,12 +924,10 @@ private fun MealSection(
         val notSelectedState = stringResource(Res.string.selection_not_selected)
         val editedMarker = stringResource(Res.string.entry_edited_marker)
         entries.forEach { entry ->
-          // Keyed: the place a row was swiped to belongs to that entry, not to the one that moves up into its line.
-          key(entry.id) {
             val isSelected = entry.id in selected
-            SwipeToDelete(enabled = !selecting, onDelete = { onDelete(entry) }) {
+            val name = entryName(entry)
             NutriListRow(
-                headline = entryName(entry),
+                headline = name,
                 // Calories and macros typed by hand over the food's values (S5-03); and the coach who added or last
                 // changed the entry (part 4).
                 supporting = listOfNotNull(editedMarker.takeIf { entry.edited }, coachMark(entry, authors)).joinToString(" · ").takeIf { it.isNotEmpty() },
@@ -888,6 +940,18 @@ private fun MealSection(
                     { Checkbox(checked = isSelected, onCheckedChange = null) }
                 } else {
                     null
+                },
+                // The bin: one tap deletes, the snackbar has the Undo. Not while selecting: the bar deletes then.
+                trailingAction = if (selecting) {
+                    null
+                } else {
+                    {
+                        RowActionButton(
+                            painterResource(Res.drawable.ic_delete),
+                            stringResource(Res.string.entry_delete_named, name),
+                            onClick = { onDelete(entry) },
+                        )
+                    }
                 },
                 onClick = { if (selecting) onToggle(entry) else onOpen(entry) },
                 onLongClick = { onToggle(entry) },
@@ -910,8 +974,6 @@ private fun MealSection(
                         }
                     },
             )
-            }
-          }
         }
         if (entries.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         TextButton(onClick = onAdd, enabled = !selecting, modifier = Modifier.padding(horizontal = 8.dp)) {

@@ -199,7 +199,7 @@ class P2Edits internal constructor(
         return stage(student, listOf(Pending(op, date, after)), group = null, days = 1)
     }
 
-    /** Deletes entries of a student's day (a swipe, "Clear this meal"). Entries without a name there are left out. */
+    /** Deletes entries of a student's day (the bin button of a row, "Clear this meal"). Entries without a name there are left out. */
     fun delete(studentId: String, entries: Collection<DiaryEntry>): Staged? {
         val student = editable(studentId) ?: return null
         val ops = entries.filter { it.uid.isNotEmpty() }.map { Pending(EditOp(EditOp.DELETE, it.uid), it.localDate, null, it.description) }

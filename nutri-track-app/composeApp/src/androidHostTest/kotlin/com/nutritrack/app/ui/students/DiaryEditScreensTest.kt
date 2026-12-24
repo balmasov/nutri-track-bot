@@ -9,10 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import com.nutritrack.app.ui.coach.AcceptInviteScreen
 import com.nutritrack.app.ui.coach.AcceptUi
 import com.nutritrack.app.ui.coach.StudentPart
@@ -123,7 +127,7 @@ class DiaryEditScreensTest {
     @Test
     fun aCoachWhoMayEditChangesDeletesAndAddsOnTheStudentsDay() {
         val taps = show(student(DayTab.Editable(editedDay())))
-        compose.onNodeWithText("Anna lets you edit this diary. Tap an entry to change it, swipe it left to delete it. Anna sees every change and can undo it.")
+        compose.onNodeWithText("Anna lets you edit this diary. Tap an entry to change it, or the trash icon beside it to delete it. Anna sees every change and can undo it.")
             .assertExists()
         compose.onNodeWithText("620\u00a0kcal · P\u00a031\u00a0g · F\u00a012\u00a0g · C\u00a080\u00a0g").assertExists()
         // What is on its way says so; what arrived does not.
@@ -131,9 +135,16 @@ class DiaryEditScreensTest {
 
         compose.onNodeWithText("Oatmeal").performScrollTo().performClick()
         assertEquals(listOf(oatmeal), taps.opened)
+        // A row has no swipe: it deletes nothing. Its bin button deletes, at one tap (the Undo is the screen's).
         compose.onNodeWithText("Chicken soup").performScrollTo().performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f, durationMillis = 300) }
         compose.waitForIdle()
+        assertEquals(emptyList<DiaryEntry>(), taps.deleted)
+        compose.onNodeWithContentDescription("Delete Chicken soup").performScrollTo()
+            .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
         assertEquals(listOf(soup), taps.deleted)
+        // Also what is still on its way can be deleted again.
+        compose.onNodeWithContentDescription("Delete Banana").assertHasClickAction()
 
         // Nobody needs the gestures: a row has its own actions, and "Copy to my diary" only for what has arrived.
         fun actions(name: String) = compose.onNodeWithText(name).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()

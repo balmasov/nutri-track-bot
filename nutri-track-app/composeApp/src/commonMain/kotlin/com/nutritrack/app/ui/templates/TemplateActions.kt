@@ -12,12 +12,14 @@ import com.nutritrack.app.resources.snackbar_template_saved
 import com.nutritrack.app.resources.snackbar_updated
 import com.nutritrack.app.resources.template_apply_failed
 import com.nutritrack.app.resources.template_save_nothing
+import com.nutritrack.app.resources.template_save_selection_nothing
 import com.nutritrack.app.ui.components.UndoSnackbar
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.diary.EntrySheetActions
 import com.nutritrack.app.ui.format.Formatters
 import com.nutritrack.app.ui.text.getPluralString
 import com.nutritrack.app.ui.text.getString
+import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.diary.model.DiaryEntry
 import com.nutritrack.shared.diary.model.Meal
@@ -27,6 +29,7 @@ import com.nutritrack.shared.templates.TemplateApplication
 import com.nutritrack.shared.templates.TemplateSchedule
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Instant
 
 /**
@@ -40,10 +43,17 @@ internal class TemplateActions(
     private val format: Formatters,
 ) {
     /** "Save day as template"; Undo deletes the template again. */
-    fun saveDay(date: LocalDate, name: String, description: String?) = app.scope.launch {
-        val saved = app.io { templates.saveDay(date, name, description) }
+    fun saveDay(date: LocalDate, name: String, description: String?) =
+        saved(Res.string.template_save_nothing) { templates.saveDay(date, name, description) }
+
+    /** "Save as template" of a selection: these entries of [date] only. Undo deletes the template again. */
+    fun saveEntries(date: LocalDate, ids: Collection<Long>, name: String, description: String?) =
+        saved(Res.string.template_save_selection_nothing) { templates.saveEntries(date, ids, name, description) }
+
+    private fun saved(nothing: StringResource, save: NutriCore.() -> DayTemplate?) = app.scope.launch {
+        val saved = app.io(save)
         if (saved == null) {
-            undo.inform(getString(Res.string.template_save_nothing))
+            undo.inform(getString(nothing))
             return@launch
         }
         app.changed()

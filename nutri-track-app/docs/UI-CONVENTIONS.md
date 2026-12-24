@@ -210,7 +210,7 @@ All in `ui/components`. Each file has previews that show the intended use.
 | `GoalProgressBar` | A bar against a goal: calories, one macro | `value` may be `null`. Over the goal it rescales and stripes the excess; do not add colours or icons for that state. Pass `contentDescription` in full words. |
 | `GoalProgressRow` | Label + numbers + bar | You pass the formatted texts (`progress_of_goal`, `progress_left`, `progress_over`). One row per macro; no stacked bars, no rings. |
 | `NutriListRow` | Diary entries, search results, recipes, settings rows | `value` / `valueSupporting` are right-aligned tabular numbers. Read as one item by screen readers. |
-| `RowActionButton` | The "+" or menu button of a row | 48 dp target. Every swipe or long-press action must also be available through it or a menu. |
+| `RowActionButton` | The "+", bin or menu button of a row | 48 dp target. Every swipe or long-press action must also be available through it or a menu. |
 | `AmountField` + `rememberAmountFieldState` | Typing an amount | Decimal keyboard, "," and ".". Read `state.grams(unit)`; `null` means not a valid number yet. |
 | `rememberUndoSnackbar()` | "Logged · Undo" after every logging action | `if (undo.show(message)) { /* undo it */ }`. One at a time. Needs `NutriSnackbarHost()` in the screen's `Scaffold`. |
 | `NutriTopAppBar`, `TopBarAction` | Every screen's top bar | Back button only when `onBack` is given (not on a tab's first screen). An action always has a spoken label. |

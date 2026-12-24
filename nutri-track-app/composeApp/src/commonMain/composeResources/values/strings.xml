@@ -558,7 +558,12 @@
     <string name="snackbar_copied">Copied: %1$d · %2$s</string>
     <string name="snackbar_moved">Moved: %1$d · %2$s</string>
     <string name="snackbar_deleted_many">Deleted: %1$d</string>
-    <string name="selection_count">Selected: %1$d</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="selection_none">Select entries</string>
+    <!-- %1$s: entries_count, "3 entries" -->
+    <string name="selection_delete">Delete %1$s</string>
+    <string name="entry_delete_named">Delete %1$s</string>
+    <string name="move_to">Move to…</string>
     <string name="action_select">Select</string>
     <string name="action_deselect">Deselect</string>
     <string name="action_copy">Copy</string>
@@ -1271,9 +1276,11 @@
     <!-- S5-03 part 2: day templates -->
     <string name="recipes_tab_templates">Templates</string>
     <string name="template_save_day">Save day as template</string>
+    <string name="template_save_selection">Save as template</string>
     <string name="template_description_label">Description</string>
     <string name="template_description_optional">Optional</string>
     <string name="template_save_nothing">This day has no entries, so there is nothing to save.</string>
+    <string name="template_save_selection_nothing">These entries are no longer there, so there is nothing to save.</string>
     <string name="snackbar_template_saved">Template saved: %1$s</string>
     <string name="snackbar_added">Added: %1$s</string>
     <string name="templates_empty">A template is a whole day of food that you can put into the diary again, on one day or on many. Open a day in the Diary and choose “Save day as template” in its menu.</string>
@@ -1383,7 +1390,7 @@
     <string name="coach_undo_confirm">Undo all</string>
     <string name="coach_undone_snack">Taken back: %1$s</string>
     <string name="coach_undone_none">Nothing was taken back: you have changed these entries since.</string>
-    <string name="student_edit_hint">%1$s lets you edit this diary. Tap an entry to change it, swipe it left to delete it. %1$s sees every change and can undo it.</string>
+    <string name="student_edit_hint">%1$s lets you edit this diary. Tap an entry to change it, or the trash icon beside it to delete it. %1$s sees every change and can undo it.</string>
     <string name="student_edit_sending">Sending…</string>
     <string name="student_edit_refused">Not saved: %1$s doesn’t allow editing any more.</string>
     <string name="student_not_applied_title">Not applied on the phone of %1$s</string>

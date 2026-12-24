@@ -69,8 +69,9 @@ Android Auto Backup facts in 6.5, which are **[R]**.
   or left, theme, wallpaper colours (Android 12+), diary time zone (the phone's by default, or a chosen one).
   Lite mode is not listed yet, since the app has no lite-mode screens. In "left" mode an incomplete day reads "up
   to 550 kcal left", the same "at least" rule as 5.4.
-- Count texts use the form "Copied: 2", "Selected: 2" in both languages instead of plurals: the app's plurals are
-  reserved for spoken units (5.5).
+- Count texts use the form "Copied: 2", "Deleted: 2" in both languages instead of plurals: the app's plurals are
+  reserved for spoken units (5.5). (Since 24 Dec 2026 the selection bar reads "2 selected" in English, the owner's
+  wording, and "Выбрано: 2" in Russian; its Delete button is named with a plural for TalkBack, "Delete 2 entries".)
 
 **Implementation notes (S3-01, 15 Dec 2026).** Changes made while building, without a new revision
 (`nutri-track-app/docs/S3-01-NOTES.md` has the open questions):
@@ -99,11 +100,15 @@ Android Auto Backup facts in 6.5, which are **[R]**.
 **Owner's decision and implementation notes (S5-03 part 1, 23 Dec 2026).** Editing a day must be fast, so point 4 of
 revision 2 is changed for entry rows (`nutri-track-app/docs/S5-03-NOTES.md` has the open questions):
 
-- *Swipe to delete is back, in one direction* (3.1, 4.5). A swipe to the left on an entry's row deletes that entry and
-  shows Undo. A swipe to the right on a row, and any horizontal swipe elsewhere on the day, still changes the day. The
-  row follows the finger over a red field with a bin; it goes when it is let go past 40 % of its width or flicked,
-  and comes back otherwise. Not while entries are being selected. The entry sheet's Delete and the row's TalkBack
-  action "Delete" stay, so nobody needs the gesture.
+- *Deleting is one tap on the row's bin button; there is no swipe to delete* (3.1, 4.5). The first answer of S5-03
+  was a swipe to the left on the row. **The owner took it back on 24 Dec 2026**: a horizontal swipe means "another
+  day" everywhere on the day again, rows included, as point 4 of revision 2 had it. In its place every entry row has
+  a bin button (48 dp, "Delete <food name>" for TalkBack) that deletes at once, with Undo and no question. Several
+  entries are deleted after selecting them: a long press on an entry, or "Select" in the day's menu, turns selecting
+  on (check boxes; the top bar says "3 selected" and has Delete with one Undo for all, and a menu with "Copy to…",
+  "Move to…", "Save as meal" and "Save as template"); Back or ✕ turns it off. The entry sheet's Delete and the row's
+  TalkBack actions "Delete" and "Select" stay. A day template and a student's day that a coach may edit have the
+  same bin button on their rows (no selecting there).
 - *One edit sheet* (3.1). Tap a row: the amount in grams, ounces, label servings or household portions, "I weighed
   it: dry | cooked" where the food has it, with the totals following every change; **Change food** (the search, which
   keeps the meal, the time and the grams and takes the values from the new food); **Edit calories and macros** (the
@@ -124,7 +129,7 @@ afterwards (a coach's plans of 3.10 and 3.11 stay as they are).
   edits included. A day without entries has nothing to save.
 - *Recipes → Templates*, next to Saved meals (2.2, 2.3, 3.5): name, description, number of items, calories; "+"
   applies; the menu has Apply to days…, Edit template, Name and description, Delete (with Undo, history included).
-- *Edit template* is a day: the four meals, a swipe to the left deletes with Undo, a tap opens the entry sheet of
+- *Edit template* is a day: the four meals, the bin button of a row deletes with Undo, a tap opens the entry sheet of
   3.1 (amount, I weighed it, Change food, calories and macros by hand, meal), "+ Add to lunch" opens the food
   search, the meal menu has Quick add and Clear this meal. No Repeat and no "undo logging": nothing was logged.
 - *Apply to days…* is one screen with three ways to say which days: **One day** (a date), **Several days** (a
@@ -179,7 +184,7 @@ a coach does there is visible and can be taken back.
   Turning it on in Coach and sharing asks once ("Let Maria edit your diary?" · Allow / Cancel); turning it off is
   one tap and counts at once.
 - *The coach's side* (3.9 Day tab): with the permission the student's day looks and is edited like a day template.
-  Tap an entry for the edit sheet (amount, another food, calories and macros, the meal), swipe left to delete,
+  Tap an entry for the edit sheet (amount, another food, calories and macros, the meal), its bin button to delete,
   "Add to breakfast" with the search, "Quick add" and "Clear this meal" in the meal's menu; every change has the
   Undo snackbar. Under the day: "Copy a day from my diary" and "Apply a template". The date navigation goes on to
   the days ahead (up to 366), for planning. "Copy to my diary" stays: in the meal's menu and on a long press of an
@@ -595,11 +600,16 @@ Wireframes are schematic. Numbers in them are examples. Unless tagged, the layou
 - **Meals:** always four sections in fixed order. An empty meal is one row, "+ Add to dinner".
 - **FAB:** opens Add food with the meal preselected by time of day. A per-meal "+ Add" preselects that meal.
 - **Entry row:** tap opens the entry sheet: amount and unit, "I weighed it", Change food, calories and macros by
-  hand, meal, repeat, delete, one Save. Long-press starts multi-select for copy, move, delete or "save as meal". A
-  swipe to the left deletes the entry, with Undo (see "Gestures" below; S5-03). An entry with values typed by hand
-  says "edited" under its name.
+  hand, meal, repeat, delete, one Save. The bin button at the end of the row deletes the entry at one tap, with Undo
+  (see "Gestures" below). Long-press starts multi-select for delete, copy, move, "save as meal" or "save as
+  template". An entry with values typed by hand says "edited" under its name.
 - **Meal menu:** Copy from yesterday · Copy to… · Save as meal · Clear this meal (one Undo for all of it).
-- **Day menu:** Copy day from… · Save day as template (S5-03 part 2) · Go to date.
+- **Day menu:** Select (starts multi-select with nothing selected) · Copy day from… · Save day as template (S5-03
+  part 2) · Go to date.
+- **While selecting:** rows show check boxes and a tap selects; the top bar is "✕ · 3 selected · Delete · ⋮" (the
+  menu: Copy to… · Move to… · Save as meal · Save as template · Copy to students for a coach). Delete is at once,
+  with one Undo for all. Back or ✕ ends it; taking the last entry out does not. With nothing selected the bar says
+  "Select entries" and its actions are off.
 - **Plan items (students):** shown inside each meal, visually distinct from logged entries. "Ate as planned" logs all
   items of that meal in one action with one Undo.
 - **Unfinished recipe:** if a recipe version is in the "cooking" state, a banner sits under the summary: "Borscht is
@@ -611,21 +621,21 @@ Wireframes are schematic. Numbers in them are examples. Unless tagged, the layou
 Revision 1 used a horizontal swipe both to change the day and to delete a row. The two compete for the same motion:
 a swipe that starts on a row is ambiguous, a slightly diagonal swipe meant for the day can delete food, and TalkBack
 takes over one-finger swipes for its own navigation, so neither gesture reaches the app there anyway. Revision 2
-therefore had no swipe on rows. S5-03 (the owner's decision: removing a dish is one swipe) brings it back with the
-conflict taken out: only a swipe to the left that starts on an entry's row deletes, and it has Undo.
+therefore had no swipe on rows. S5-03 part 1 brought a swipe to the left back for one day; the owner then decided
+(24 Dec 2026) that removing a dish is one tap on a button instead: **no swipe deletes anything**, and a horizontal
+swipe means the day everywhere.
 
 | Action | Touch | Without gestures (and TalkBack) |
 |---|---|---|
-| Previous or next day | Horizontal swipe on the day content; on an entry's row only a swipe to the right | "‹" and "›" buttons in the top bar, labelled "Previous day, Friday, December 4"; week strip; calendar |
-| Delete an entry | Swipe the row to the left (1 action); entry sheet → Delete; multi-select → Delete | Custom actions on the row: "Edit", "Repeat", "Delete" |
+| Previous or next day | Horizontal swipe anywhere on the day content, entry rows and their buttons included | "‹" and "›" buttons in the top bar, labelled "Previous day, Friday, December 4"; week strip; calendar |
+| Delete an entry | The bin button of the row (1 tap, 48 dp); entry sheet → Delete; multi-select → Delete | The same button, named "Delete <food name>"; custom actions on the row: "Edit", "Repeat", "Delete", "Select" |
 | Clear a meal | Meal menu → Clear this meal | The same menu |
 | Undo | Snackbar "Undo"; entry sheet within 5 minutes | Snackbar action is focusable; its timeout extends with accessibility timeouts (4.5) |
-| Select several | Long-press a row | Custom action "Select" on the row |
+| Select several | Long-press a row; day menu → Select | Day menu → Select; custom action "Select" on the row; "Selected" / "Not selected" is said for each row, the count when it changes |
 
-- **A swipe means the day, except to the left on an entry's row, where it deletes.** The row takes the gesture only
-  once the finger has clearly moved sideways and to the left, so scrolling and the day swipe to the right are not
-  disturbed. A slow pull of less than 40 % of the row comes back; every delete has Undo, so a slip costs one tap.
-  To go to the next day from a full list, swipe on a meal's title, the summary or the empty space, or use "›".
+- **A swipe means the day, and only the day.** Rows take no horizontal gesture, so a swipe that starts on an entry,
+  or on its bin button, changes the day like one that starts anywhere else, and can delete nothing. Deleting is a
+  tap on a button of 48 dp with Undo, so a slip costs one tap.
 - **The day swipe needs a clear threshold and must not start inside a sheet or the summary bars.** Check it on
   devices with gesture navigation, whose back gesture starts at the screen edge.
 - **TalkBack:** the day changes through the labelled arrows, and after a change focus moves to the date title, which
@@ -1479,7 +1489,7 @@ fixed Reduce Motion on iOS. **[R]**
 | Filters (students, groups) | Filter chips | 32 dp high **[R]** |
 | Diary and student rows | List items | one-line 56 dp, two-line 72 dp, three-line 88 dp **[R]** |
 | "Logged · Undo" | Snackbar with one action | one at a time; duration extends with accessibility timeouts **[R]** |
-| Delete entry | Swipe the row to the left, entry sheet item, multi-select action, TalkBack custom action | each with Undo; a swipe to the right on a row changes the day (3.1) |
+| Delete entry | Bin icon button on the row (48 dp), entry sheet item, multi-select action, TalkBack custom action | each with Undo, none with a question; no swipe to delete (3.1) |
 | Plan editor, recipe builder | Full screen | Compose has no full-screen dialog component **[R]** |
 | Date | Week strip plus modal date picker | |
 | Confirm destructive action | Basic dialog | |
@@ -2093,8 +2103,8 @@ that slows the first run.
 - P0 · Date navigation: swipe on the day content, labelled arrows, calendar, week strip with a dot on days that have
   entries; focus moves to the date title after a change.
 - P0 · Entry sheet: change amount, change meal, delete, repeat. Row custom actions: Edit, Repeat, Delete, Select.
-  Swipe a row to the left to delete it, with Undo; change the food and type calories and macros in the same sheet;
-  "Clear this meal" (S5-03 part 1, 3.1).
+  A bin button on every row deletes it at one tap, with Undo; multi-select from a long press or the day's menu;
+  change the food and type calories and macros in the same sheet; "Clear this meal" (S5-03 part 1, 3.1).
 - P0 · Undo snackbar for every logging action; undo from the entry sheet within 5 minutes.
 - P0 · Extended FAB "Add food" and per-meal "+ Add", with the meal preselected by time of day.
 - P0 · Add food: Recent and Frequent tabs and a visible search field, keyboard closed unless Recent is empty; row

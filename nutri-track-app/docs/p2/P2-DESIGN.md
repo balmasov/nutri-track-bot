@@ -403,7 +403,7 @@ it applies a message, so taking it away works at once, also for edits that are a
   apply, and a message that does not fit waits in the outbox with the usual backoff.
 
 **The coach's phone.** With the permission the student's Day is editable: tap an entry (amount, another food,
-calories and macros, the meal), swipe to delete, add by search or quick add, clear a meal, "Copy a day from my
+calories and macros, the meal), delete it with the bin button of its row, add by search or quick add, clear a meal, "Copy a day from my
 diary", "Apply a template". A change is **staged** first (`p2_edit_sent`, state `staged`): it shows on the day at
 once, and the Undo of the screen takes it back without anything having left the phone. When the Undo is gone it is
 sent (`sending`); a change staged by an app that was closed meanwhile goes by itself with the first poll a minute

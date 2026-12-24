@@ -2,6 +2,18 @@
 
 ## Morning summary
 
+**Update of 24 December, 07:15.** You answered the notes at 05:15. The full account is at the top of
+`S5-03-NOTES.md`; for S5-02 it means:
+
+- **Food ids are decided:** 10 000 000 000 + FDC id, one block of 1 000 000 000 ids per source (FDC is block 10;
+  11 to 15 are reserved for the sources of S5-04). The server starts from an empty database, so there is no
+  renumbering migration. New commit `54abff3` on #77.
+- **The app moves foods with old ids to the new ids by itself** when a pack or a server answer brings them (#87).
+  **Basic foods is installed on your phone now**, and the 17 diary entries show the same foods and totals.
+- **The "free space" text** is used only when space is the reason; other failures say what failed (#87).
+- **Every "Decided … Confirm or change" below is confirmed** (your decision 5), and so are open questions 1 to
+  10; question 0 is answered by the three points above.
+
 The combined summary of the night, with the state of every PR's CI, is at the top of `S5-03-NOTES.md`. This is
 S5-02 on its own.
 
@@ -52,6 +64,8 @@ go into `master`; 6 contains 1.
 | 6 | Server: the privacy page says what parts 2 and 4 send to GitHub and Open Food Facts | `master` (on #77) | https://github.com/balmasov/nutri-track-bot/pull/82 |
 
 ## Decisions
+
+**Confirmed by you on 24 December 2026 (decision 5), all of them.**
 
 ### Part 1: the basic pack inside the app
 
@@ -277,6 +291,9 @@ The app's side of part 2:
 
 ## Found on the phone: one numbering for foods
 
+**Decided on 24 December:** the rule is confirmed as written here; no migration on the server (it starts empty);
+the app adopts the new ids by itself (#87); the "free space" text is fixed (#87). What follows is the night's text.
+
 **What happened.** After the update your phone showed, in Food databases: "Basic foods … Couldn't save the database.
 Check the free space on this phone." The phone has 4.6 GB free. The real cause: it holds 12 foods it once got from
 your development server, with that server's numbers. Food 5677, for example, is a USDA Branded product there; in the
@@ -477,6 +494,8 @@ sign. The server code that does is in #77, which goes into `master`.
   one red server test until `master` is merged into it.
 
 ## Open questions
+
+**State on 24 December:** question 0 is answered (see the top). Questions 1 to 10 are confirmed as decided.
 
 Most important first. Each one is a "Decided" above; this is the order in which to look at them.
 

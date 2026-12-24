@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +51,8 @@ import com.nutritrack.app.resources.diary_quick_add_name
 import com.nutritrack.app.resources.entry_change_food
 import com.nutritrack.app.resources.entry_edited_marker
 import com.nutritrack.app.resources.ic_add
+import com.nutritrack.app.resources.entry_delete_named
+import com.nutritrack.app.resources.ic_delete
 import com.nutritrack.app.resources.ic_more_vert
 import com.nutritrack.app.resources.report_week_range
 import com.nutritrack.app.resources.template_applied_line
@@ -70,6 +71,7 @@ import com.nutritrack.app.ui.addfood.amountText
 import com.nutritrack.app.ui.addfood.loggedAmount
 import com.nutritrack.app.ui.addfood.weighedAmount
 import com.nutritrack.app.ui.components.NutriListRow
+import com.nutritrack.app.ui.components.RowActionButton
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.TopBarAction
@@ -77,7 +79,6 @@ import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.diary.DiaryTexts
 import com.nutritrack.app.ui.diary.EntryDraft
 import com.nutritrack.app.ui.diary.EntrySheet
-import com.nutritrack.app.ui.diary.SwipeToDelete
 import com.nutritrack.app.ui.diary.entryName
 import com.nutritrack.app.ui.diary.nutrientsLine
 import com.nutritrack.app.ui.format.LocalFormatters
@@ -106,10 +107,10 @@ internal data class TemplateEditorState(
 )
 
 /**
- * "Edit template" (S5-03 part 2): a template looks and is edited like a day. Its meals with their foods; a swipe to
- * the left deletes a food, with Undo; a tap opens the same sheet a diary entry has (amount, another food, calories
- * and macros by hand, the meal); every meal can be cleared and added to. Below: where it was applied, with "Remove
- * these entries" for each time.
+ * "Edit template" (S5-03 part 2): a template looks and is edited like a day. Its meals with their foods; the bin
+ * button of a row deletes a food, at once and with Undo; a tap opens the same sheet a diary entry has (amount,
+ * another food, calories and macros by hand, the meal); every meal can be cleared and added to. Below: where it was
+ * applied, with "Remove these entries" for each time.
  *
  * @param onApply goes to the days the template is applied to
  */
@@ -368,26 +369,30 @@ private fun TemplateMealCard(
             }
         }
         items.forEach { item ->
-            // Keyed: the place a row was swiped to belongs to that item, not to the one that moves up into its line.
-            key(item.id) {
-                SwipeToDelete(enabled = true, onDelete = { onDelete(item) }) {
-                    NutriListRow(
-                        headline = entryName(item),
-                        supporting = editedMarker.takeIf { item.edited },
-                        value = format.kcalWithUnit(item.kcal),
-                        valueSupporting = item.grams?.let { grams ->
-                            item.weighed?.let { weighedAmount(grams, it.state, unit) } ?: loggedAmount(grams, item.servings, item.amountUnit, unit)
-                        },
-                        onClick = { onOpen(item) },
-                        modifier = Modifier.semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction(editLabel) { onOpen(item); true },
-                                CustomAccessibilityAction(deleteLabel) { onDelete(item); true },
-                            )
-                        },
+            val name = entryName(item)
+            NutriListRow(
+                headline = name,
+                supporting = editedMarker.takeIf { item.edited },
+                value = format.kcalWithUnit(item.kcal),
+                valueSupporting = item.grams?.let { grams ->
+                    item.weighed?.let { weighedAmount(grams, it.state, unit) } ?: loggedAmount(grams, item.servings, item.amountUnit, unit)
+                },
+                // The bin, as on a day: one tap deletes, the snackbar has the Undo.
+                trailingAction = {
+                    RowActionButton(
+                        painterResource(Res.drawable.ic_delete),
+                        stringResource(Res.string.entry_delete_named, name),
+                        onClick = { onDelete(item) },
                     )
-                }
-            }
+                },
+                onClick = { onOpen(item) },
+                modifier = Modifier.semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(editLabel) { onOpen(item); true },
+                        CustomAccessibilityAction(deleteLabel) { onDelete(item); true },
+                    )
+                },
+            )
         }
         if (items.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         TextButton(onClick = onAddFood, modifier = Modifier.padding(horizontal = 8.dp)) {

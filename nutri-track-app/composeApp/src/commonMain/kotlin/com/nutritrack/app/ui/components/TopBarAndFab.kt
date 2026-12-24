@@ -55,8 +55,16 @@ fun NutriTopAppBar(
 
 /** An icon action in a top bar. [label] is what a screen reader says, so it is required. 48 dp target. */
 @Composable
-fun TopBarAction(icon: DrawableResource, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+fun TopBarAction(icon: DrawableResource, label: String, onClick: () -> Unit) = TopBarAction(icon, label, enabled = true, onClick)
+
+/**
+ * A [TopBarAction] that is not always there to use.
+ *
+ * @param enabled false: it keeps its place, dimmed, and does nothing (a selection bar with nothing selected yet)
+ */
+@Composable
+fun TopBarAction(icon: DrawableResource, label: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
         Icon(painterResource(icon), contentDescription = label)
     }
 }
