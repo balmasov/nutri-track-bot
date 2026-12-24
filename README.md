@@ -482,7 +482,10 @@ the Cyrillic letters into `?` before `curl` sees them; there use `q=%D0%B3%D1%80
   [`.github/workflows/packs.yml`](.github/workflows/packs.yml) builds the same packs every Sunday with this
   server's refresh and publishes them as assets of the GitHub release `packs-latest` (and `packs-YYYY-MM-DD`, kept
   four weeks; [`deploy/packs-release.sh`](deploy/packs-release.sh)): the app asks there when this server cannot
-  be reached. Setting the key, and replacing it when it leaked: [docs/deploy/pack-signing.md](docs/deploy/pack-signing.md).
+  be reached. The two places build from two databases, so a food must have the same id in both: the importer
+  numbers FDC foods by their FDC id (10 000 000 000 + FDC id), not by the database's sequence. A database filled
+  before that (2026-12-24) keeps its own numbers and does not fit the packs from GitHub
+  ([docs/data/fdc-mapping.md](docs/data/fdc-mapping.md)). Setting the key, and replacing it when it leaked: [docs/deploy/pack-signing.md](docs/deploy/pack-signing.md).
   A server without the key answers `"signed": null`; `docker compose run --rm importer --sign-packs` signs the
   manifest that is there once the key is set.
 - Values are per 100 g (or ml); `null` means unknown, never 0. Rows have the shape of the app's local tables,

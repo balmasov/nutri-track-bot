@@ -1,5 +1,6 @@
 package com.nutritrack.bot.food;
 
+import com.nutritrack.bot.appapi.FoodIdRange;
 import com.nutritrack.bot.core.UpdateDispatcher;
 import com.nutritrack.bot.food.fdc.FdcDataset;
 import com.nutritrack.bot.food.fdc.FdcImportReport;
@@ -273,6 +274,50 @@ class FoodDatabaseIT {
                 .startsWith("No product found for barcode 0012345678905.\nAdd it once from the label?");
         assertThat(jdbc.queryForObject("SELECT request_count FROM nutri_bot.barcode_request WHERE gtin = '12345678905'",
                 Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void everyImportedFoodHasTheIdEveryDatabaseGivesIt() {
+        // The id comes from the food's FDC id, not from the order or the time of the import: this database and any
+        // other give the same food the same id, so a pack built from one fits a phone that knows the other.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.food WHERE source LIKE 'fdc%'", Long.class))
+                .isPositive();
+        assertThat(jdbc.queryForList("""
+                SELECT source || ' ' || source_ref || ' has id ' || id FROM nutri_bot.food
+                WHERE source LIKE 'fdc%' AND id <> ? + source_ref::bigint""", String.class, FoodIdRange.FDC_ID_BASE))
+                .isEmpty();
+    }
+
+    @Test
+    void aFoodImportedBeforeTheRuleKeepsItsId() throws Exception {
+        // A database filled earlier numbered its foods with its sequence. An import must not renumber them: diary
+        // entries, recipes and the packs already published refer to those ids.
+        Map<String, Object> food = jdbc.queryForMap("""
+                SELECT id, source, source_ref FROM nutri_bot.food
+                WHERE source = 'fdc_sr_legacy' AND superseded_by IS NULL ORDER BY id LIMIT 1""");
+        long newId = ((Number) food.get("id")).longValue();
+        long oldId = 4242;
+        // As it was before: the same food under an id of the sequence. Its child rows go with the delete and come
+        // back with the import.
+        jdbc.update("DELETE FROM nutri_bot.food WHERE id = ?", newId);
+        jdbc.update("""
+                INSERT INTO nutri_bot.food (id, source, source_ref, name_en, state, basis_unit, confidence, is_generic)
+                VALUES (?, ?, ?, 'placeholder', 'unknown', 'g', 3, true)""", oldId, food.get("source"), food.get("source_ref"));
+        try {
+            importer.importAll(fixtures());
+
+            assertThat(jdbc.queryForObject("SELECT id FROM nutri_bot.food WHERE source = ? AND source_ref = ?",
+                    Long.class, food.get("source"), food.get("source_ref"))).isEqualTo(oldId);
+            assertThat(jdbc.queryForObject("SELECT name_en FROM nutri_bot.food WHERE id = ?", String.class, oldId))
+                    .isNotEqualTo("placeholder");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.food WHERE id = ?", Long.class, newId)).isZero();
+        } finally {
+            // Back to the numbering of the other tests.
+            jdbc.update("DELETE FROM nutri_bot.food WHERE id = ?", oldId);
+            importer.importAll(fixtures());
+        }
+        assertThat(jdbc.queryForObject("SELECT id FROM nutri_bot.food WHERE source = ? AND source_ref = ?",
+                Long.class, food.get("source"), food.get("source_ref"))).isEqualTo(newId);
     }
 
     @Test

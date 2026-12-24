@@ -1,5 +1,6 @@
 package com.nutritrack.bot.food.fdc;
 
+import com.nutritrack.bot.appapi.FoodIdRange;
 import com.nutritrack.bot.food.model.Plausibility;
 import com.nutritrack.bot.lite.LiteProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,6 +79,10 @@ public class FdcImportRepository {
             String source = dataset.source().dbValue();
             OffsetDateTime started = jdbc.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class);
 
+            // The staging tables were just filled and have no statistics yet: the planner knows their size but
+            // not their values, and expects a few hundred of the 440 000 staged Branded rows to pass a filter.
+            analyzeStaging();
+
             // Rows of this release get updated_at = started; everything older of this source is gone from it.
             int upserted = jdbc.update(upsertFoodsSql(dataset), source, dataset.source().confidence(),
                     dataset.source().generic(), started, energyDenseKcal);
@@ -85,6 +90,12 @@ public class FdcImportRepository {
             int deactivated = jdbc.update("""
                     UPDATE nutri_bot.food SET active = false, updated_at = now()
                     WHERE source = ? AND active AND updated_at < ?""", source, started);
+
+            // The foods this transaction has just written are not in the statistics either: in an empty database
+            // they say "no food of this source". With one row expected, a hash join and a nested loop cost the
+            // same and the planner takes the nested loop, which reads every staged row once per food: the Branded
+            // merge then runs for hours instead of a minute (docs/data/fdc-mapping.md).
+            jdbc.execute("ANALYZE nutri_bot.food");
 
             jdbc.update("""
                     DELETE FROM nutri_bot.food_nutrient_source ns
@@ -157,6 +168,10 @@ public class FdcImportRepository {
                 source, started);
     }
 
+    /**
+     * A food that is new to this database gets the id {@link FoodIdRange#fdcFoodId}, the same in every database. A
+     * food that is already here (same source and FDC id) keeps the id it has: the update never touches it.
+     */
     static String upsertFoodsSql(FdcDataset dataset) {
         String pivot = Arrays.stream(FdcNutrient.values())
                 .map(n -> "max(amount) FILTER (WHERE nutrient_id = " + n.id() + ") AS n" + n.id())
@@ -178,11 +193,11 @@ public class FdcImportRepository {
                     FROM nutri_bot.stg_fdc_nutrient
                     GROUP BY fdc_id
                 )
-                INSERT INTO nutri_bot.food (source, source_ref, fdc_data_type, ndb_number, name_en, brand, state,
+                INSERT INTO nutri_bot.food (id, source, source_ref, fdc_data_type, ndb_number, name_en, brand, state,
                                             cooking_method, basis_unit, kcal_100g, protein_100g, fat_100g, carbs_100g,
                                             fiber_100g, sugars_100g, sodium_mg_100g, water_100g, energy_nutrient_id,
                                             confidence, is_generic, active, updated_at, energy_dense)
-                SELECT ?, s.fdc_id::text, s.data_type, s.ndb_number, s.description, s.brand, s.state,
+                SELECT %d + s.fdc_id, ?, s.fdc_id::text, s.data_type, s.ndb_number, s.description, s.brand, s.state,
                        s.cooking_method, s.basis_unit, %s, n%d, n%d, n%d, n%d, n%d, n%d, n%d, %s,
                        ?, ?, true, ?, coalesce(%s >= ?, false)
                 FROM nutri_bot.stg_fdc_food s
@@ -198,7 +213,7 @@ public class FdcImportRepository {
                     water_100g = EXCLUDED.water_100g, energy_nutrient_id = EXCLUDED.energy_nutrient_id,
                     confidence = EXCLUDED.confidence, is_generic = EXCLUDED.is_generic, active = true,
                     updated_at = EXCLUDED.updated_at, energy_dense = EXCLUDED.energy_dense
-                """.formatted(pivot,
+                """.formatted(pivot, FoodIdRange.FDC_ID_BASE,
                 EnergyNormalizer.sqlValue("n"),
                 FdcNutrient.PROTEIN.id(), FdcNutrient.FAT.id(), FdcNutrient.CARBS_BY_DIFFERENCE.id(),
                 FdcNutrient.FIBER.id(), FdcNutrient.SUGARS.id(), FdcNutrient.SODIUM.id(), FdcNutrient.WATER.id(),
@@ -282,6 +297,13 @@ public class FdcImportRepository {
         return jdbc.update("""
                 UPDATE nutri_bot.food SET energy_dense = coalesce(kcal_100g >= ?, false)
                 WHERE energy_dense <> coalesce(kcal_100g >= ?, false)""", energyDenseKcal, energyDenseKcal);
+    }
+
+    /** Row counts and value statistics of the staging tables; allowed inside a transaction, and sees its rows. */
+    private void analyzeStaging() {
+        jdbc.execute("ANALYZE nutri_bot.stg_fdc_food");
+        jdbc.execute("ANALYZE nutri_bot.stg_fdc_nutrient");
+        jdbc.execute("ANALYZE nutri_bot.stg_fdc_portion");
     }
 
     public void analyze() {

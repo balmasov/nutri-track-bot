@@ -200,6 +200,12 @@ With `0` the key is missing, and the apps download no food database from this se
 every Sunday on GitHub and kept in the release `packs-latest` of the repository, where the apps get them when this
 server is down ([pack-signing.md](pack-signing.md)); that needs nothing on the server.
 
+**Start this server's food database empty.** The packs from GitHub and this server's answers fit together only
+when both number the foods the same way, and that holds for a database whose foods were all imported by a server
+from 2026-12-24 on (id = 10 000 000 000 + FDC id). Check it after the first import:
+`SELECT count(*) FROM nutri_bot.food WHERE source LIKE 'fdc%' AND id <> 10000000000 + source_ref::bigint;` must
+print `0`. A database copied from an older installation prints more; do not serve the app from it.
+
 **Every week by itself:** `crontab -e`, and add (server time is UTC on a fresh Ubuntu; check with `date`):
 
 ```

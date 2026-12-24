@@ -193,6 +193,23 @@ App stage 2 (S2-01) keeps the data current without a manual step and hands it to
   (`pack_meta`) and in the manifest. Field mapping and pack contents: [`docs/api/README.md`](../api/README.md).
 - Food ids in the API and the packs are `nutri_bot.food.id`. They must stay below 1 000 000 000 000 (the app
   numbers the user's own products from there); the server refuses to start otherwise.
+- **The same food has the same id in every database.** The importer gives a food that is new to its database the
+  id 10 000 000 000 + its FDC id (`FoodIdRange.FDC_ID_BASE`), whatever the order or the day of the import. The
+  packs are built in two places, on our server and every week on GitHub from an empty database, and a phone holds
+  foods from both: the app refuses a pack whose ids name other foods than the ones it has ("Couldn't save the
+  database"), so without one numbering the second source would never install.
+- A food that is already in the database keeps the id it has. **A database that was filled before this rule
+  (2026-12-24) therefore still has its own numbers**, from its sequence, and its packs and API answers do not fit
+  the packs from GitHub. Fill an empty database to get the common numbers; where the old one holds diaries, that
+  needs a migration that renumbers the foods and everything that refers to them.
+- The import runs `ANALYZE` on its staging tables after they are filled and on `food` after it wrote the foods,
+  inside the merge. Without it the statistics know of no food of the new source while 430 000 Branded foods have
+  just been written, and the planner expects one row. For the joins of the staged Branded rows with `food` it then
+  prices a hash join and a nested loop the same (measured on PostgreSQL 16: 11 162 and 11 166) and takes the
+  nested loop, which reads all 440 000 staged rows once for each of the 430 000 foods. Whether that happened used
+  to depend on autovacuum: when it had analyzed the staging table before these statements were planned, the hash
+  join won. The build on GitHub for pull request #77 stopped making progress in exactly this step and was
+  cancelled after five hours; the same import took 90 seconds on a computer where autovacuum came in time.
 
 ## Caveats
 

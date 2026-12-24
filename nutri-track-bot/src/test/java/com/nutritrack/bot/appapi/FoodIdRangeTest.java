@@ -24,6 +24,25 @@ class FoodIdRangeTest {
     }
 
     @Test
+    void anFdcFoodHasTheSameIdInEveryDatabase() {
+        // The base must never change: packs and phones already hold these ids.
+        assertThat(FoodIdRange.FDC_ID_BASE).isEqualTo(10_000_000_000L);
+        assertThat(FoodIdRange.fdcFoodId(1)).isEqualTo(10_000_000_001L);
+        assertThat(FoodIdRange.fdcFoodId(2_708_402)).isEqualTo(10_002_708_402L);
+
+        // Far above anything a database's own sequence has given out, below the app's own products, and below
+        // the half of the range that makes the startup check warn.
+        long highest = FoodIdRange.fdcFoodId(100_000_000);
+        assertThatCode(() -> FoodIdRange.requireBelowUserIds(highest)).doesNotThrowAnyException();
+        assertThat(FoodIdRange.pastHalf(highest)).isFalse();
+
+        assertThatThrownBy(() -> FoodIdRange.fdcFoodId(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FoodIdRange.fdcFoodId(-5)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FoodIdRange.fdcFoodId(FoodIdRange.APP_USER_ID_BASE - FoodIdRange.FDC_ID_BASE))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void warnsFromHalfOfTheRange() {
         assertThat(FoodIdRange.pastHalf(499_999_999_999L)).isFalse();
         assertThat(FoodIdRange.pastHalf(500_000_000_000L)).isTrue();

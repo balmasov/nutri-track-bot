@@ -53,7 +53,10 @@ Rules that hold everywhere:
   diary snapshot. See `docs/data/fdc-mapping.md`.
 - **Food ids are the server's `food.id`**: stable, identical in every endpoint and in every pack, and always
   below 1 000 000 000 000, where the app starts numbering the user's own products (`USER_ID_BASE`). The
-  server checks this at startup and when it builds a pack.
+  server checks this at startup and when it builds a pack. An FDC food's id is 10 000 000 000 + its FDC id in
+  every database that imported it since 2026-12-24 (`FoodIdRange.FDC_ID_BASE`), so the packs of the weekly
+  GitHub build and the answers of this API name the same food by the same id. A database filled earlier keeps
+  its own numbers; see "Releases, the weekly refresh and the app packs" in `docs/data/fdc-mapping.md`.
 - **Child rows have no stable ids.** The server re-creates portions, aliases and raw/cooked pairs on an
   import, so their ids change. The API therefore sends `food_portion`, `food_alias` and `raw_cooked_pair`
   **without `id`**; in a pack their `id` is only unique within that file. The app replaces the child rows of a
