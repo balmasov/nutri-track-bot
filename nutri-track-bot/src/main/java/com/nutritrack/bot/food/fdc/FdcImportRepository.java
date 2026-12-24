@@ -83,6 +83,12 @@ public class FdcImportRepository {
             // not their values, and expects a few hundred of the 440 000 staged Branded rows to pass a filter.
             analyzeStaging();
 
+            // An FDC id that does not fit the block of FDC foods would get the id of another source's food.
+            Long highestFdcId = jdbc.queryForObject("SELECT max(fdc_id) FROM nutri_bot.stg_fdc_food", Long.class);
+            if (highestFdcId != null) {
+                FoodIdRange.fdcFoodId(highestFdcId);
+            }
+
             // Rows of this release get updated_at = started; everything older of this source is gone from it.
             int upserted = jdbc.update(upsertFoodsSql(dataset), source, dataset.source().confidence(),
                     dataset.source().generic(), started, energyDenseKcal);

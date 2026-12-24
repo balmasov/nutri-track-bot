@@ -4,6 +4,7 @@ import com.nutritrack.bot.appapi.FoodIdRange;
 import com.nutritrack.bot.core.UpdateDispatcher;
 import com.nutritrack.bot.food.fdc.FdcDataset;
 import com.nutritrack.bot.food.fdc.FdcImportReport;
+import com.nutritrack.bot.food.fdc.FdcImportRepository;
 import com.nutritrack.bot.food.fdc.FdcImporter;
 import com.nutritrack.bot.food.model.FoodSource;
 import com.nutritrack.bot.food.model.PrepState;
@@ -47,6 +48,7 @@ import static com.nutritrack.bot.support.Replies.inlineButtons;
 import static com.nutritrack.bot.support.TestUpdates.callback;
 import static com.nutritrack.bot.support.TestUpdates.text;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 /**
@@ -66,6 +68,8 @@ class FoodDatabaseIT {
 
     @Autowired
     FdcImporter importer;
+    @Autowired
+    FdcImportRepository importRepository;
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
@@ -318,6 +322,28 @@ class FoodDatabaseIT {
         }
         assertThat(jdbc.queryForObject("SELECT id FROM nutri_bot.food WHERE source = ? AND source_ref = ?",
                 Long.class, food.get("source"), food.get("source_ref"))).isEqualTo(newId);
+    }
+
+    @Test
+    void anFdcIdThatDoesNotFitItsBlockStopsTheImportBeforeItWritesAnything() {
+        // Its id would be 11 000 000 000: the first id of the next source's block (FoodIdRange.Block).
+        long foods = count("nutri_bot.food");
+        long active = jdbc.queryForObject("SELECT count(*) FROM nutri_bot.food WHERE active", Long.class);
+        importRepository.truncateStaging();
+        jdbc.update("""
+                INSERT INTO nutri_bot.stg_fdc_food (fdc_id, data_type, description, state, basis_unit)
+                VALUES (?, 'sr_legacy_food', 'A food with an FDC id of ten digits', 'unknown', 'g')""",
+                FoodIdRange.BLOCK_SIZE);
+        try {
+            assertThatThrownBy(() -> importRepository.merge(FdcDataset.SR_LEGACY))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("FDC");
+
+            assertThat(count("nutri_bot.food")).isEqualTo(foods);
+            // Nothing of the source was switched off either, as a release without these foods would do.
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM nutri_bot.food WHERE active", Long.class)).isEqualTo(active);
+        } finally {
+            importRepository.truncateStaging();
+        }
     }
 
     @Test

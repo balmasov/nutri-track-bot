@@ -196,12 +196,20 @@ App stage 2 (S2-01) keeps the data current without a manual step and hands it to
 - **The same food has the same id in every database.** The importer gives a food that is new to its database the
   id 10 000 000 000 + its FDC id (`FoodIdRange.FDC_ID_BASE`), whatever the order or the day of the import. The
   packs are built in two places, on our server and every week on GitHub from an empty database, and a phone holds
-  foods from both: the app refuses a pack whose ids name other foods than the ones it has ("Couldn't save the
-  database"), so without one numbering the second source would never install.
+  foods from both. Without one numbering, the same food would have two ids on a phone, or one id would name two
+  foods.
+- FDC foods have the block of ids from 10 000 000 001 to 10 999 999 999 (`FoodIdRange.Block.FDC`); every other
+  source gets its own block of 1 000 000 000 ids when it is added (`docs/api/README.md`). The merge stops, before
+  it writes a food, on an FDC id that does not fit the block: its id would be a food of the next source.
 - A food that is already in the database keeps the id it has. **A database that was filled before this rule
   (2026-12-24) therefore still has its own numbers**, from its sequence, and its packs and API answers do not fit
-  the packs from GitHub. Fill an empty database to get the common numbers; where the old one holds diaries, that
-  needs a migration that renumbers the foods and everything that refers to them.
+  the packs from GitHub. Fill an empty database to get the common numbers. Decided on 2026-12-24: the production
+  server starts from an empty database (`docs/deploy/RUNBOOK.md`), so the server has no migration that renumbers
+  foods, and none is planned.
+- A phone that holds a food under an older number is put right by the app itself: when a pack or an answer of
+  this API names the food (the same `source` and `source_ref`) by its id of today, the app moves its own row and
+  everything that refers to it to that id (`FoodIdMover` in the app, "Foods under old ids" in
+  `nutri-track-app/README.md`).
 - The import runs `ANALYZE` on its staging tables after they are filled and on `food` after it wrote the foods,
   inside the merge. Without it the statistics know of no food of the new source while 430 000 Branded foods have
   just been written, and the planner expects one row. For the joins of the staged Branded rows with `food` it then

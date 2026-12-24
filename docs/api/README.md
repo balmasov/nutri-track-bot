@@ -57,6 +57,12 @@ Rules that hold everywhere:
   every database that imported it since 2026-12-24 (`FoodIdRange.FDC_ID_BASE`), so the packs of the weekly
   GitHub build and the answers of this API name the same food by the same id. A database filled earlier keeps
   its own numbers; see "Releases, the weekly refresh and the app packs" in `docs/data/fdc-mapping.md`.
+- **One block of 1 000 000 000 ids per source** (`FoodIdRange.Block`): a food's id is its source's block + the
+  source's own key of the food. FDC is block 10 (10 000 000 000 to 10 999 999 999; the key is the FDC id, and an
+  import with an FDC id of ten digits stops). Blocks 0 to 9 are the ids of the database's own sequence (foods
+  imported before 2026-12-24, and the bot users' own products, which this API never serves). The next sources
+  take the next blocks, one line each in `FoodIdRange.Block`: 11 CoFID, 12 AUSNUT, 13 TFDA, 14 MEXT, 15 computed
+  recipes (planned, S5-04). A block that was released never changes: phones and published packs hold its ids.
 - **Child rows have no stable ids.** The server re-creates portions, aliases and raw/cooked pairs on an
   import, so their ids change. The API therefore sends `food_portion`, `food_alias` and `raw_cooked_pair`
   **without `id`**; in a pack their `id` is only unique within that file. The app replaces the child rows of a

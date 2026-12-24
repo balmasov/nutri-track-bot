@@ -138,7 +138,9 @@ Tests never need a real `BOT_TOKEN`: they run with `bot.mode=none` and the captu
   same packs weekly and publish them in the GitHub release `packs-latest` (`docs/deploy/pack-signing.md`). That build
   starts from an empty database, so **food ids must not depend on the database**: `FdcImportRepository` gives a new FDC
   food the id `FoodIdRange.FDC_ID_BASE` + its FDC id. Never go back to the sequence for FDC foods, and never change the
-  base: phones and published packs hold these ids.
+  base: phones and published packs hold these ids. Every source of reference foods has its own block of 1 000 000 000
+  ids (`FoodIdRange.Block`; FDC = 10): a new source is one more line there with the next free number, and its
+  importer numbers a food `Block.id(<the source's key>)`.
 - `food/refresh/` (S2-01): `DataRefreshService` = FDC release discovery (`FdcReleaseDiscovery`, fallback
   `FDC_IMPORT_SOURCES`) → change detection (`SourceProbe`/`SourceState`) → `FdcImporter` → `OffDumpImporter` → packs;
   each run is a row in `data_refresh_run` (+ `data_refresh_dataset`), shown on `/actuator/datarefresh`. Runs weekly
