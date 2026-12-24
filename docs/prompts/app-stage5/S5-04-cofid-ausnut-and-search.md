@@ -28,6 +28,16 @@ The phone, disk and clean-up rules of S5-01 apply.
   - Download from the official URLs in the report, and keep the files in the import cache.
   - Re-import only when the file's checksum changes. CoFID rarely changes, so most weeks this is a no-op that logs
     one line.
+- **Stable food ids (owner decision after S5-02).** A food's id must not depend on the database or the import order.
+  USDA is already `10 000 000 000 + FDC id` (`FoodIdRange.FDC_ID_BASE`). Each new source gets its own block of
+  1 000 000 000 ids above that, derived only from the source's own food code:
+  - CoFID: `11 000 000 000 + code`, where the code "11-001" becomes 11001;
+  - AUSNUT: `12 000 000 000 + numeric part of the survey ID`;
+  - `13…` Taiwan TFDA, `14…` Japan MEXT (reserved for later);
+  - `15…` computed recipes (Part 4: their number in the curated file).
+  Put the blocks in `FoodIdRange` with a test that no two sources can overlap, and that every id stays below the
+  app's `USER_ID_BASE` (1 000 000 000 000). If a source's code can't be mapped to a number one-to-one, stop and
+  write the case in the notes; don't use a hash.
 - **Schema:** a Flyway migration. Each row keeps:
   - `source` (`cofid`, `ausnut`) and the source's food code;
   - the source's own name, plus an English display name (CoFID is English; AUSNUT is English);
