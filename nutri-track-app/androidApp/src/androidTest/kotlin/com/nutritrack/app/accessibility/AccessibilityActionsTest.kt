@@ -96,11 +96,29 @@ class AccessibilityActionsTest {
         val end = System.currentTimeMillis() + TIMEOUT_MS
         while (found == null && System.currentTimeMillis() < end) {
             compose.waitForIdle()
-            found = automation.rootInActiveWindow?.let { root -> root.below().firstOrNull(matches) }
+            found = automation.rootInActiveWindow?.let { root -> root.asItIsNow().firstOrNull(matches) }
             if (found == null) Thread.sleep(100)
         }
-        assertTrue("TalkBack finds no $what", found != null)
+        if (found == null) {
+            // What it reads instead: the first thing anyone needs to see why a row or a bar was not found.
+            val read = automation.rootInActiveWindow?.asItIsNow().orEmpty()
+                .mapNotNull { node -> (node.contentDescription ?: node.text)?.toString()?.takeIf { it.isNotBlank() } }
+                .joinToString(" | ")
+            throw AssertionError("TalkBack finds no $what. It reads: $read")
+        }
         return found!!
+    }
+
+    /**
+     * The node and everything below it, each read from the app again. This process keeps a copy of every node it has
+     * seen and renews it only when the app says that the node changed, and Compose says so only to a screen reader
+     * that is switched on, never to a test. Without the new read, a change that moves nothing else on the screen (the
+     * last row deselected: the bar says "Select entries") is never seen here, though TalkBack would hear it.
+     */
+    private fun AccessibilityNodeInfo.asItIsNow(): Sequence<AccessibilityNodeInfo> = sequence {
+        if (!refresh()) return@sequence
+        yield(this@asItIsNow)
+        for (i in 0 until childCount) getChild(i)?.let { yieldAll(it.asItIsNow()) }
     }
 
     private fun AccessibilityNodeInfo.below(): Sequence<AccessibilityNodeInfo> = sequence {
@@ -120,7 +138,7 @@ class AccessibilityActionsTest {
     private fun AccessibilityNodeInfo.hasAll(vararg names: String) = labels().containsAll(names.toList())
 
     private fun AccessibilityNodeInfo.act(label: String) =
-        assertTrue(label, performAction(actionList.first { it.label?.toString() == label }.id))
+        assertTrue(label, performAction(actionList.first { it.id !in STANDARD_IDS && it.label?.toString() == label }.id))
 
     /** Read out without being touched. */
     private fun AccessibilityNodeInfo.announced(start: String) = liveRegion != 0 && below().any { it.spoken().startsWith(start) }
