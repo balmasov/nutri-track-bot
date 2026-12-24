@@ -101,7 +101,9 @@ class PackSignatureTest {
         for (other in listOf(
             "", "AAAA", url.encodeToString(ByteArray(64)), url.encodeToString(bytes.copyOf(63)), url.encodeToString(bytes + 0),
             signed.signature + "=", // padded: not the form that is published
-            "not base64url!", signed.signature.replace('A', '*').replace('a', '*'),
+            // One character that is not in the alphabet. Always the first one: the keys are new at every run, and
+            // a signature need not have any given letter to replace.
+            "not base64url!", "*" + signed.signature.drop(1),
         )) {
             assertEquals(PackFailure.NOT_VERIFIED, refused(signed.copy(signature = other)), other.take(20))
         }
