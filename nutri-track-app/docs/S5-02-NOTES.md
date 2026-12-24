@@ -12,8 +12,9 @@ S5-02 on its own.
   ingredient picker offer the databases, and after "Not now" the lookup goes to Open Food Facts with one line that
   says so. Offline-only mode sends nothing anywhere.
 - **Tests:** the app's CI steps locally 1036 tests, the server's `mvn clean verify` 433 + 138 tests, 0 failed and
-  0 skipped in both, before the pause. For what was added after it (the food numbering below) see that section:
-  Docker no longer started, so the server's integration tests ran only in CI.
+  0 skipped in both, before the pause. For what was added after it (the food numbering below): Docker did not
+  start until 04:41; then the server's `mvn clean verify` passed locally as well, 442 + 140 tests, 0 failed,
+  0 skipped.
 - **Checked by hand:** on the emulator in Russian and English, at 100 % and 200 % font, and late in the night on
   the phone. The lists are under "Checked by hand".
 - **Found on the phone, and the most important thing to read here: food ids.** The basic pack did not install on
@@ -334,10 +335,11 @@ GitHub itself is not on record, so the cause is concluded, not seen.
   states (0 differ), and the same row counts in the six tables that hang on them.
 - A food put in by hand with an old number (4242) kept it through an import, and got its name, portion and
   nutrient sources from the import.
-- Server tests: 442 unit tests locally, 0 failed, 0 skipped. Integration tests only in #77's CI (Docker did not
-  start here): 140, 0 failed, with two new ones for the id rule. One existing test compared a food id as a 32-bit
-  number and failed on the first push; it is fixed. I searched the server, its Mini App and the app for other
-  places that take a food id for a 32-bit number and found none; the bot's buttons stay within Telegram's 64 bytes.
+- Server tests: `mvn clean verify` locally on `5d87a0d` (at 04:42, once Docker worked again): 442 unit and 140
+  integration tests, 0 failed, 0 skipped, with two new integration tests for the id rule. The same in #77's CI.
+  One existing test compared a food id as a 32-bit number and failed on the first push; it is fixed. I searched
+  the server, its Mini App and the app for other places that take a food id for a 32-bit number and found none;
+  the bot's buttons stay within Telegram's 64 bytes.
 - Emulator, a clean install of the build with the new pack: 13 653 foods, all with the common numbers. Then,
   against a local server on the database with the common numbers: a search for "sun-maid raisins" showed the
   server's products ("Онлайн"); one was logged (stored under the server's id); "Packaged products" (51 MB) was

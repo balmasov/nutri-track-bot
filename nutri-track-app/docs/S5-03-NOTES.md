@@ -6,6 +6,8 @@ Run unattended in the night of 23 to 24 December 2026, right after S5-02, as one
 ## Morning summary (S5-02 and S5-03 together)
 
 Written at 01:25 on 24 December and corrected at 01:50, when the run ended. You paused it at 19:10 and continued it at 22:16.
+Corrected once more at 04:55: Docker worked again from 04:41, so the local runs it had blocked are done (under
+"CI" below); its cleanup is not ("What only you can do", point 2).
 
 **Both prompts are done, all eight parts.** Eleven pull requests are open and green, nothing is merged, nothing was
 pushed to `master` or `mobile-app`, nothing was force-pushed, nothing was posted outside GitHub. **One finding
@@ -51,11 +53,14 @@ each is based on the one before, so merge them in this order.
     The same commit makes the test server's list of requests safe for two writers, which explains the same test
     class failing once locally earlier in the night. **The seven pull requests below #86 do not have this fix:**
     if `AppStatusTest` fails in one of them, re-run it (part 4, decision 23).
-- **Locally, your rule "everything passes with 0 skipped" holds for S5-02 and for S5-03 parts 1 to 3**, run before
-  the pause: the app's CI steps 1186 tests, the server's `mvn clean verify` 433 + 138, 0 failed, 0 skipped.
-  **It does not hold for part 4 and for the food-id change, because Docker did not start after the pause.** Run
-  locally there: the app's 1222 tests, of which the 2 that need Docker failed (they pass in CI), and the server's
-  442 unit tests (0 failed, 0 skipped). The server's 140 integration tests ran only in #77's CI.
+- **Locally, your rule "everything passes with 0 skipped" now holds for everything**, in two runs:
+  - Before the pause, for S5-02 and S5-03 parts 1 to 3: the app's CI steps 1186 tests, the server's
+    `mvn clean verify` 433 + 138, 0 failed, 0 skipped.
+  - For part 4, the food-id change and the fix of the status check it did not hold when the run ended at 01:53:
+    Docker did not start after the pause. At 04:41 Docker answered again (another Claude session of yours reported
+    that WSL was updated to 3.0.5). From 04:42 to 04:50 I ran on the final code: the server's `mvn clean verify`
+    on #77 (`5d87a0d`), 442 unit and 140 integration tests; the app's CI steps on #86 (`c474023`), 804 + 418
+    tests, with the two `RealRelayTest` against the real server in Docker. 0 failed, 0 skipped in both.
 
 ### On the phone
 
@@ -100,16 +105,19 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
 ### What only you can do
 
 1. **Decide the food-id questions** (below), before the first release.
-2. **Docker.** During the pause, at 19:15, Docker Desktop seems to have updated itself (its installer left a
-   folder from that minute). Since then the engine does not start: "WSL update required" (WSL 2.0.14 is
-   installed). `wsl --update` asks for an administrator, and I cannot answer that prompt. So after the pause there
-   was no local `mvn verify` and no `RealRelayTest`, and **Docker was not cleaned**: its disk file still holds the
-   stopped container `s5-postgres` with a full USDA import and the Postgres and Testcontainers images. To finish:
-   - in an administrator's terminal: `wsl --update`, then start Docker Desktop;
-   - `docker rm -f s5-postgres`, then `docker system prune -af --volumes`;
-   - quit Docker Desktop, `wsl --shutdown`, then compact `%LOCALAPPDATA%\Docker\wsl\data\ext4.vhdx` (14.8 GB
-     now): in `diskpart`, `select vdisk file="<that path>"`, `attach vdisk readonly`, `compact vdisk`,
-     `detach vdisk`.
+2. **Docker: the cleanup is not done.** Docker did not start from 19:15 ("WSL update required") until it was
+   repaired at about 04:35 (WSL 3.0.5, Docker Desktop 4.103; not by me, I cannot answer an administrator prompt).
+   I used it from 04:42 to 04:50 for the local runs above. **At 04:50:52 Docker Desktop was quit from its tray
+   menu** (its log says `actionMenuQuit`), a minute after my last test and before I had removed anything. I did
+   not start it again: I had not stopped it, so I took it as your choice. Left inside its disk file: the stopped
+   container `s5-postgres`, the volume `s5-pgdata` (3.0 GB, a full USDA import), and six images (1.9 GB:
+   `postgres:16-alpine`, `eclipse-temurin:21-jre`, `maven:3.9-eclipse-temurin-21`, `nutritrack-relay-test`,
+   `testcontainers/ryuk`, `alpine:3.20`). To finish:
+   - start Docker Desktop;
+   - `docker rm -f s5-postgres`, `docker volume rm s5-pgdata`, then `docker system prune -af --volumes`;
+   - quit Docker Desktop, `wsl --shutdown`, then compact the disk file. It moved in the upgrade: it is now
+     `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx` (16.2 GB). In an administrator's `diskpart`:
+     `select vdisk file="<that path>"`, `attach vdisk readonly`, `compact vdisk`, `detach vdisk`.
 3. **The signing key:** the repository secret `PACK_SIGNING_KEY` and the server's `APP_PACKS_SIGNING_KEY`
    (`docs/deploy/pack-signing.md`). The two key files are in `IdeaProjects\myAPP\kept\signing\` and nowhere else:
    back them up.
@@ -153,12 +161,15 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
 
 ### Disk and what is left on this computer
 
-- **Free on C: 562.0 GB at the start (23 December, 12:55), 557.2 GB at the end (24 December, 01:20).**
+- **Free on C: 562.0 GB at the start (23 December, 12:55), 556.8 GB when the run ended (24 December, 01:53),
+  553.4 GB at 04:53** after the late runs. It was already 554.1 GB at 04:41, before I started anything again
+  (Docker and WSL had been updated in between). Docker's disk file is 16.2 GB now, against 14.8 GB at 01:20. The
+  late runs left nothing else: their build outputs, daemon logs and temp files are deleted again.
 - Removed: both emulators stopped and their snapshots deleted (5 GB); the local server, its PostgreSQL and the
   USDA downloads (4 GB); the Gradle daemons stopped, their logs (1.2 GB), every build output and the test temp
   files; the extra checkout I used for CI runs.
-- Not removed, and why: **Docker's disk file** (point 2 above; most of the missing 5 GB is there); about 150 MB of
-  new entries in Gradle's shared cache (they are mixed with yours).
+- Not removed, and why: **Docker's disk file** (point 2 above; 16.2 GB now, and most of what is missing is
+  there); about 150 MB of new entries in Gradle's shared cache (they are mixed with yours).
 - Kept on purpose: `kept\phone-backup-2026-12-23-night\` (the backup and the APK, 39 MB), `kept\signing\`, and
   three checkouts without build outputs: `nutri-track-bot-s5-02` (#78), `nutri-track-bot-s5-02b` (#86, the notes)
   and `nutri-track-bot-s5-02-server` (#77).
@@ -586,14 +597,13 @@ Most important first.
   refused, several students with one refusing, days ahead only with the permission, offline-only),
   `DiaryEditMigrationTest` (2, on the schema 20 snapshot), `P2BackupTest` (+1), `DiaryEditScreensTest` (14,
   Robolectric).
-- **Local tests, last run on the final code: `:shared:jvmTest` 804 tests, 802 passed, 0 skipped;
-  `:composeApp:testAndroidHostTest` 418 tests, 0 failed, 0 skipped; the debug APK builds.** The 2 that failed are
-  `RealRelayTest`, which starts the real server in Docker. **Docker did not start after the pause** ("WSL update
-  required", see the summary), so "everything passes locally" is not true for this part: those 2 tests, and the
-  server's integration tests, ran only in the pull requests' CI, where they pass.
-- Server: nothing changes in S5-03. For the food-id change of S5-02 (PR #77): 442 unit tests locally, 0 failed,
-  0 skipped; `mvn verify` in its CI: 442 unit and 140 integration tests, 0 failed (1 unit test skips there by
-  design: the app's schema files are not in `master`).
+- **Local tests, last run on the final code (`c474023`, from 04:44 to 04:50, with Docker): `:shared:jvmTest` 804
+  tests, `:composeApp:testAndroidHostTest` 418 tests, 0 failed, 0 skipped; the other CI steps pass and the debug
+  APK builds.** This includes the two `RealRelayTest`, which start the real server in Docker. When the run ended
+  at 01:53 Docker did not start, and those two had passed only in the pull requests' CI.
+- Server: nothing changes in S5-03. For the food-id change of S5-02 (PR #77, `5d87a0d`): `mvn clean verify`
+  locally at 04:42, with Docker: 442 unit and 140 integration tests, 0 failed, 0 skipped. In its CI the same
+  numbers, with 1 unit test skipped by design (the app's schema files are not in `master`).
 - **Two emulators** (Pixel 7 "Maria", the coach, English; a second API 35 AVD "Anna", Russian) against the local
   server and its relay:
   - Anna accepted the invite with "Can edit my diary" ticked; the switch in Coach and sharing turns it off and on
