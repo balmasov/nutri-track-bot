@@ -1,0 +1,95 @@
+# S5-02 notes: never a dead end
+
+## Morning summary
+
+_Written at the end of the run. Until then the sections below are the state of the work._
+
+## Start
+
+- 2026-12-23 12:55. Free space on C: **562.0 GB**.
+- Base: `mobile-app` at `49af7ff`. Server work on top of #74 (`docs/server-runbook`, `32ebcbf`), because #66 changed
+  the refresh code this work touches.
+- Phone: not visible over USB at the start (`adb devices` empty). Checked again before every phone step.
+
+## Pull requests
+
+_Filled in as they are opened._
+
+## Decisions
+
+### Part 1: the basic pack inside the app
+
+- **The pack is 2.2 MB, not "about 1.3 MB".** It holds the same 13 653 foods as before. The difference is the list
+  of brand names that the basic pack carries so that search can tell a brand from a food: 46 183 names with the
+  full USDA Branded data, a handful with the small test set that the 1.3 MB number came from. So the APK grows by
+  2.2 MB. **Decided: bundle it as it is,** because the brand list is part of how search ranks results and a pack
+  without it would behave differently from the one the server publishes. Confirm or change (the other way is a
+  smaller pack without the brand list, built only for bundling).
+- **Decided: the file inside the app is the one my local server built tonight** (version `2026-12-23.1`, from the
+  USDA releases of 2018-04, 2024-10-31 and 2026-10-29), because no server has published a pack yet. When the first
+  real release exists, its basic pack will have a later version and the same content, so every phone will be offered
+  one 2.2 MB "Update" that changes nothing. To avoid it, run `tools/update_bundled_pack.py` with the published
+  manifest before the store release.
+- **Decided: a basic pack the user deleted is not put back,** not at the next start and not by an app update,
+  because deleting it in Food databases is a choice. "Download" on that screen brings it back. This needs one new
+  table, `bundled_pack` (schema 14 → 15), which records the version this phone has dealt with. Confirm or change.
+- **Decided: the bundled pack updates like a downloaded one:** Food databases shows "Update available" and the user
+  taps "Update". I added no automatic update, because no pack updates by itself today and that would be new
+  background network use. Confirm or change.
+- **Decided: an app update replaces the basic pack on the phone only when its own is newer** (by build time), so a
+  newer downloaded pack is never replaced by an older bundled one.
+- The line "Searching our server. You can download the database…" under the search of a new install no longer shows
+  on a new install, because that install now has a database. It still shows when no database is on the phone.
+- **Found on the way: the Android build unpacks a `.gz` file that is put inside the app and drops the ending.** With
+  the first version the APK held `generic.sqlite` (6.5 MB, unpacked) where the app looked for `generic.sqlite.gz`,
+  so on a phone the pack would never have been installed, while every test on the computer passed. **Decided: the
+  file inside the app is called `generic.pack`** (the same bytes as the published `.sqlite.gz`), a test fails if a
+  `.gz` name comes back, and `tools/check_release.py` now opens every release APK and checks that the pack in it
+  is the file its description names and that nothing else lies beside it.
+- **APK size, measured:** release APK **10.56 MB before, 12.75 MB after** (10 564 540 → 12 754 546 bytes; the same
+  unsigned build of `mobile-app` and of this branch, both from clean outputs). The debug APK is 32.8 MB.
+- **Import time, measured on the emulator:** the pack is in the database 3.0 s after the app's process starts, while
+  the first screen ("Start") is still open.
+
+### Part 2: signing and the second download source
+
+- **Decided: one Ed25519 key signs in both places, GitHub Actions and the server,** because the prompt wants the
+  same signature on the manifest our server serves, and the server builds its own packs (its own versions and
+  checksums), so it has to sign them itself. The other way would be that the server stops building packs and only
+  hands out the ones built on GitHub: fewer places for the key, but then the server depends on GitHub. Confirm or
+  change.
+- **Decided: I created the two key pairs (current and next) on this computer,** in
+  `IdeaProjects\myAPP\kept\signing\pack-signing-current.pem` and `pack-signing-next.pem`, as S5-01 did with the upload
+  key, because the app must be built with the public keys and they have to exist for that. The private keys were
+  never printed and are in no log. **You set the secret** (one command, in `docs/deploy/pack-signing.md`); I did not
+  touch the repository's secrets. Confirm or change (to change: make new keys, replace the two public keys in
+  `signing-keys.txt` and `PackSigningKeys.kt`).
+- **Decided: the signature covers the exact bytes of a small JSON document, and the app reads the packs from those
+  bytes,** not from the fields next to it, because then nothing depends on how two JSON libraries write the same
+  values. The document has no address in it: the same signed manifest is valid on our server and in the release.
+- **Decided: the public keys live in one file of the server
+  (`nutri-track-bot/src/main/resources/packs/signing-keys.txt`), the app pins the same two, and a test of the app
+  compares them,** like the pack schema. The server refuses to sign with a key that is not in that file, so a wrong
+  key stops the refresh instead of producing packs no phone takes.
+- **Decided: the old fields of the manifest stay** (`packs` with `path`), because the API contract only changes
+  additively and the app that is on your phone today reads them.
+- **Decided: release assets are named `<name>-<version>.sqlite.gz` and `manifest.signed.json`,** the rolling release
+  is `packs-latest`, the dated ones `packs-YYYY-MM-DD`, deleted after 28 days with their tags. `packs-latest` also
+  keeps the files of the manifest before, so a download that has started can finish.
+- **Decided: the workflow puts the packs of the last run back before the refresh,** so a pack whose content did not
+  change keeps its version and the phones download nothing. Without it every weekly run would publish three new
+  versions (the database on GitHub is new every time).
+- **Decided: in a pull request the full build runs only with the label `build-packs`,** because it downloads about
+  15 GB from USDA and Open Food Facts, and the open server PRs contain each other, so every later PR would start it
+  again. The script's own tests run on every such PR.
+- **Decided: "unreachable" is a network error, a timeout or a 5xx,** as the prompt says. A 429 (too many requests) or
+  a 401 (app key) is an answer of a server that is there: it shows the old "couldn't reach the server" line and
+  offers nothing. Confirm or change.
+
+## Open questions
+
+_Most important first; filled in as they come up._
+
+## What only you can do
+
+_Filled in at the end._

@@ -29,6 +29,14 @@ CREATE TABLE pack_manifest (
     checked_at INTEGER NOT NULL
 );
 
+-- The pack that comes inside the app (the basic foods): the version of it this phone has dealt with. The app installs
+-- that pack once per version, so a pack the user deleted is not put back at the next start.
+CREATE TABLE bundled_pack (
+    name       TEXT PRIMARY KEY,
+    version    TEXT    NOT NULL,
+    handled_at INTEGER NOT NULL
+);
+
 -- Reference foods stored as a bare row: the other food of a raw/cooked pair that came with a food from the server.
 -- Their portions, aliases and own pairs are fetched when they are opened (ServerFoodStore).
 CREATE TABLE food_stub (
@@ -52,6 +60,12 @@ SELECT * FROM pack_manifest WHERE id = 1;
 
 savePackManifest:
 INSERT OR REPLACE INTO pack_manifest (id, json, checked_at) VALUES (1, ?, ?);
+
+bundledPack:
+SELECT * FROM bundled_pack WHERE name = ?;
+
+saveBundledPack:
+INSERT OR REPLACE INTO bundled_pack (name, version, handled_at) VALUES (?, ?, ?);
 
 isStub:
 SELECT EXISTS (SELECT 1 FROM food_stub WHERE food_id = ?);

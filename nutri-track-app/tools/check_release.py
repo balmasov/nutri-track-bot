@@ -9,6 +9,8 @@ of the dex files, the packaged resources and the native libraries. Exit code 1 w
 no packages; needs ANDROID_HOME.
 """
 import argparse
+import hashlib
+import json
 import os
 import re
 import struct
@@ -170,6 +172,22 @@ def check(apk, url, version):
         for n in names:
             if n.startswith("assets/composeResources/") and n.endswith(".cvr") and b"pad_texts" in z.read(n):
                 problems.append(f"\"Pad texts\" in {n}")
+        # --- the basic food pack inside the app: there, and the bytes of the repository (a build step that "helps"
+        # with a .gz asset, for example, would unpack it, and the app would refuse the file at its first start)
+        packs = "assets/composeResources/com.nutritrack.app.resources/files/packs/"
+        others = sorted(n[len(packs):] for n in names if n.startswith(packs) and n[len(packs):] not in ("generic.json", "generic.pack"))
+        if packs + "generic.json" not in names or packs + "generic.pack" not in names:
+            problems.append("the basic food pack is not in the APK (generic.json and generic.pack)")
+        elif others:
+            # A second copy costs megabytes and nobody sees it: a file left over from an earlier build, for example.
+            problems.append(f"more than the basic food pack in the APK's pack folder: {', '.join(others)}")
+        else:
+            info = json.loads(z.read(packs + "generic.json"))
+            pack = z.read(packs + "generic.pack")
+            if len(pack) != info["size"] or hashlib.sha256(pack).hexdigest() != info["sha256"].lower():
+                problems.append("the basic food pack in the APK is not the file its description names")
+            else:
+                facts.append(f"basic food pack {info['version']}, {len(pack) / 1e6:.1f} MB")
         # --- native libraries: Google Play wants 64-bit code that loads with 16 KB memory pages
         libraries = [n for n in names if n.startswith("lib/")]
         abis = {n.split("/")[1] for n in libraries}

@@ -140,8 +140,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 
 /**
- * Recent and Frequent (filtered in lite mode), the user's unit, and [serverHint]: on a clean install, where every
- * food comes from our server, the search says so once and points to the offline databases. [liteKcal]: the lists
+ * Recent and Frequent (filtered in lite mode), the user's unit, and [serverHint]: with no food database on the
+ * phone, where every food comes from our server, the search says so once and points to the offline databases. [liteKcal]: the lists
  * show only foods with at least that many kcal per 100 g (lite mode), null when they are not filtered.
  */
 internal data class AddFoodData(
@@ -173,7 +173,10 @@ internal fun NutriCore.loadAddFood(forPicker: Boolean = false): AddFoodData {
         recipes = if (forPicker) emptyList() else addFoodRecipeRows(recipes.recipes(), profile.zone))
 }
 
-/** A clean install: online search, nothing logged yet and no database on the phone. */
+/**
+ * Online search, nothing logged yet and no database on the phone: a build without the pack inside the app, or its
+ * pack was deleted. (A new install has the basic pack, [com.nutritrack.app.core.BundledPacks], and no hint.)
+ */
 internal fun NutriCore.showServerHint(nothingLogged: Boolean): Boolean =
     nothingLogged && hasServer && !appState.get().offlineOnly && !appStatus.updateRequired() && PackKind.entries.none { packs.installed(it) }
 

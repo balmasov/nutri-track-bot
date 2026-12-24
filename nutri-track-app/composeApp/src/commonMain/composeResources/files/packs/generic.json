@@ -1,0 +1,25 @@
+{
+  "name": "generic",
+  "version": "2026-12-24.1",
+  "builtAt": "2026-12-24T06:49:53.991191700Z",
+  "size": 2221093,
+  "uncompressedSize": 6930432,
+  "sha256": "8b478781a984c5e9e461e9008b9dc21efa1b5216febb3b3647ef95a7817867f5",
+  "rowCounts": {
+    "food": 13653,
+    "food_portion": 36673,
+    "food_alias": 1936,
+    "raw_cooked_pair": 911,
+    "brand_word": 46184
+  },
+  "sourceReleases": {
+    "fdc_fndds": "FoodData_Central_survey_food_csv_2024-10-31.zip",
+    "fdc_foundation": "FoodData_Central_foundation_food_csv_2026-10-29.zip",
+    "fdc_sr_legacy": "FoodData_Central_sr_legacy_food_csv_2018-04.zip"
+  },
+  "licence": "CC0-1.0",
+  "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "licenceNotice": "USDA FoodData Central data are in the public domain and published under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No permission is needed to use them.",
+  "attribution": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov",
+  "minAppSchemaVersion": 1
+}
