@@ -883,8 +883,8 @@ UX foundation 8.3 "Copy and repeat" (U8, U9). Everything here can be undone from
 | Where | What |
 |---|---|
 | Meal header ⋮ | Copy from yesterday (the day before the one shown, into the same meal), Copy to… (a day and a meal), Save as meal |
-| Diary top bar ⋮ (day menu) | Copy day from… (a calendar; every meal into the same meal of the day shown), Go to date |
-| Long-press a row, or its TalkBack action "Select" | Multi-select: a tap selects, the top bar shows "Selected: N" with Copy, Move, Save as meal and Delete; Back or ✕ ends it. Copy and Move ask for a day and "Same meals" or one meal |
+| Diary top bar ⋮ (day menu) | Select (multi-select, nothing selected yet), Copy day from… (a calendar; every meal into the same meal of the day shown), Go to date |
+| Long-press a row, its TalkBack action "Select", or "Select" in the day menu | Multi-select: a tap selects, the top bar shows "N selected" with Delete (one Undo for all) and a menu: Copy to…, Move to…, Save as meal, Save as template; Back or ✕ ends it. Copy and Move ask for a day and "Same meals" or one meal |
 | Add food → Recipes | The recipes that can be logged (not weight-only ones), with kcal per 100 g cooked and the day of the latest cooking; a tap opens the portion sheet (U12). Not while picking an ingredient |
 | Add food → Meals | Each saved meal with its items and what it adds up to now; "+" logs it into the meal chosen at the top, in one tap (U9) |
 | Recipes → Saved meals | The list: "+" asks for the day and the meal (today and the meal for the time of day preset), ⋮ → Rename, Delete |
@@ -1410,14 +1410,20 @@ first search after a restart ended the block. Screenshots 05–08 in [`docs/scre
 
 ## Fast day editing (S5-03 part 1)
 
-UX foundation 3.1 (the owner's decision of S5-03 replaces "rows have no swipe action"). Code: `ui/diary/SwipeToDelete`,
+UX foundation 3.1. Code: `ui/diary/DayScreen` (`MealSection`, `SelectionTopBar`, `DaySelection`),
 `ui/diary/EntrySheet` (`EntryDraft`), `ui/addfood/FoodChooserScreen`, `shared/diary/DiaryService` (`EntryEdit`,
 `planEdit`, `edit`, `clearMeal`, `revert`).
 
-- **Swipe a row to the left** to delete the entry; the snackbar's Undo puts it back as it was. A slow pull of less
-  than 40 % of the row comes back, a flick deletes from 15 %. A swipe to the right on a row, and any swipe elsewhere
-  on the day, still changes the day. Off while entries are selected. The row's TalkBack action "Delete" and the
-  sheet's Delete do the same.
+- **The bin button of a row** (48 dp, "Delete <food name>" for TalkBack) deletes the entry at one tap, with no
+  question; the snackbar's Undo puts it back as it was. The row's TalkBack action "Delete" and the sheet's Delete do
+  the same. **There is no swipe to delete** (the owner's decision of 2026-12-24, which takes back the swipe of S5-03
+  part 1): a horizontal swipe anywhere on the day, rows and their buttons included, changes the day and nothing else.
+- **Selecting several**: a long press on an entry (it is selected), the row's TalkBack action "Select", or "Select"
+  in the day's menu (nothing selected yet). Rows show check boxes and a tap selects; the top bar says "3 selected"
+  and has "Delete" (at once, one Undo for all) and a menu with "Copy to…", "Move to…", "Save as meal", "Save as
+  template" (the selected entries only, `TemplateService.saveEntries`) and, for a coach with students, "Copy to
+  students". Back or ✕ leaves selecting; taking the last entry out again does not. While selecting, the rows' bin
+  buttons, the meals' menus and "Add" are out of the way.
 - **One edit sheet** (tap a row). The amount in grams, ounces, label servings or household portions; "I weighed it:
   dry | cooked" where the food has a pair or a factor; the totals follow every change, and they are exactly what Save
   writes (`DiaryService.planEdit`, the same code as `edit`). One Save, one Undo.
@@ -1439,11 +1445,15 @@ UX foundation 3.1 (the owner's decision of S5-03 replaces "rows have no swipe ac
   its old entries its own UUIDs, so the first sync sends each of them once more and the later change wins, as for any
   other change (`P2-DESIGN.md` §7.4).
 
-Tests: `DiaryEditTest`, `DayEditingMigrationTest`, `OldBackupRestoreTest`, `EntryNamesSyncTest`, `EntryDraftTest`,
-`SwipeToDeleteTest`. Checked on the API 35 emulator (2026-12-23) with an install updated in place from schema 17:
-swipe and Undo, a short pull, a swipe to the right; the sheet with grams and a serving, raw → cooked salmon, rice in
-place of a chocolate bar, typed calories with the marker, Reset, each with Undo; Clear this meal with Undo; in Russian
-and in English at 200 % font.
+Tests: `DiaryEditTest`, `DayEditingMigrationTest`, `OldBackupRestoreTest`, `EntryNamesSyncTest`, `EntryDraftTest`;
+for deleting and selecting `DayDeleteAndSelectTest` (the real screen over a real database: the bin button and its
+Undo, selecting by long press and from the menu, one Undo for all, Back and ✕, and that a swipe on a row or on its
+bin button changes the day and deletes nothing), `SelectionTopBarTest` (also Russian at 200 % font),
+`DaySelectionTest`, `SaveEntriesAsTemplateTest`, `NutriListRowLayoutTest`. Checked on the API 35 emulator
+(2026-12-23) with an install updated in place from schema 17: the sheet with grams and a serving, raw → cooked
+salmon, rice in place of a chocolate bar, typed calories with the marker, Reset, each with Undo; Clear this meal with
+Undo; in Russian and in English at 200 % font. (That check was made with the swipe to delete of that day; the bin
+button and selecting replaced it on 2026-12-24.)
 
 ## Day templates (S5-03 part 2)
 
@@ -1457,7 +1467,7 @@ A day kept under a name and written into the diary on many days at once. UX foun
   of the day do not change the template, and the other way round.
 - **Recipes → Templates**: the list, with "+" to apply and a menu (Apply to days…, Edit template, Name and
   description, Delete with Undo).
-- **Edit template** is a day: swipe a row to the left to delete it, tap it for the entry sheet of part 1 (amount,
+- **Edit template** is a day: the bin button of a row deletes it, tap it for the entry sheet of part 1 (amount,
   "I weighed it", Change food, calories and macros by hand, the meal), "+ Add to lunch" for the food search, the
   meal menu for Quick add and Clear this meal. Every change has Undo.
 - **Apply to days…** writes diary entries at once (no plan, nothing to tick off afterwards): to **one day**, to
@@ -1485,7 +1495,7 @@ A day kept under a name and written into the diary on many days at once. UX foun
 Tests: `TemplateScheduleTest`, `TemplateServiceTest` (add and replace, the limit, Undo, history, time zones, a week
 with a daylight saving change), `TemplateBackupTest`, `TemplateMigrationTest`, `TemplatesSyncTest`, `DaysChoiceTest`,
 `DaysPickerTest`, `TemplateScreensTest`. Checked on the API 35 emulator (2026-12-23) with an install updated in
-place from schema 18: save a day, edit the template (swipe and Undo, the sheet, add a food, a calories-only item,
+place from schema 18: save a day, edit the template (delete and Undo, then still by swipe; the sheet, add a food, a calories-only item,
 clear a meal), apply to three days of the calendar, to Mondays and Wednesdays for 4 weeks with "Replace them" and
 Undo, the refusal of 420 days, the history with "Remove these entries" and Undo, rename and delete with Undo; in
 English, in Russian at 200 % font and in English at 200 % font.
@@ -1546,7 +1556,7 @@ not change.
   and turns off at once. The student's phone checks it when an edit is applied, so taking it away also stops
   edits that are on their way. It ends with a narrower level, "Stop sharing", leaving and removing.
 - **What the coach can do** on the student's Day tab: tap an entry (amount, another food, calories and macros,
-  the meal), swipe to delete, add by search or quick add, clear a meal, copy a day of the coach's own diary in,
+  the meal), delete it with the bin button of its row, add by search or quick add, clear a meal, copy a day of the coach's own diary in,
   apply a day template. The days ahead are open (up to 366), for planning.
 - **Messages:** `diary_edit` (coach → student: a batch id and operations `add`, `change`, `delete`, at most 100 a
   message, a big batch in several messages) and `diary_edit_result` (student → coach: applied, or skipped with
