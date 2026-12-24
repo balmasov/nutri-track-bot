@@ -5,6 +5,295 @@ Run unattended in the night of 23 to 24 December 2026, right after S5-02, as one
 
 ## Morning summary (S5-02 and S5-03 together)
 
+### Update of 24 December, 07:15: your six decisions on the notes are done
+
+You sent six decisions at 05:15 and said Docker was back. Everything below this block is the night's summary as
+it was; where a decision of yours settles one of its points, the point says so.
+
+- **All six decisions are done.** Thirteen pull requests are open, mergeable and green. Nothing is merged, nothing
+  was pushed to `master` or `mobile-app`, nothing was force-pushed, nothing was posted outside GitHub.
+- **Your phone has Basic foods now** (13,653 foods). Seven of its foods moved to the new ids by themselves; the 17
+  diary entries of 15 December show the same foods and the same totals as before (3,353 kcal, protein 51.4 g, fat
+  11.8 g, carbs 759.9 g), on the screen and in a row-by-row comparison of the database before and after.
+- **Needs you:** read the new Russian texts (below); compact Docker's disk file (needs an administrator); update
+  the rulebook with the new NAV-07 (wording below); and look at the "Decided … Confirm or change" list below.
+
+#### Pull requests, in merge order
+
+Server, into `master`: #74 → #77 → #82. Then `master` into `mobile-app`. Then the app, each on the one before:
+#78 → #79 → #80 → #81 → #83 → #84 → #85 → #86 → **#87 → #88**.
+
+| # | What | Into | Link |
+|---|------|------|------|
+| 2 | **New commit `54abff3`** (decision 1): one block of 1 000 000 000 ids per source | `master` | https://github.com/balmasov/nutri-track-bot/pull/77 |
+| 12 | Decisions 2 and 3: foods under old ids move by themselves; honest failure texts | on #86 | https://github.com/balmasov/nutri-track-bot/pull/87 |
+| 13 | Decision 4: a delete button and multi-select, no swipe to delete; both notes files | on #87 | https://github.com/balmasov/nutri-track-bot/pull/88 |
+
+Two new pull requests and not one: decision 2 changes the database code and decision 4 the diary screen, and they
+were written at the same time (decision 4 by a second agent in its own checkout, then put on top). The notes are
+on #88, the last branch.
+
+#### CI
+
+- **Every check of all thirteen pull requests passed at 07:00**, #77 with the full pack build on a GitHub runner
+  (14.5 minutes) and #82 still mergeable on top of it. After that I pushed one more commit to #88 (a fix to a
+  device test, and these notes); I watched that run before stopping.
+- **Locally, with Docker, 0 failed and 0 skipped everywhere:**
+  - server, #77 at `54abff3`: `mvn clean verify`, 444 unit and 141 integration tests;
+  - app, #87: the CI steps, 823 + 424 tests;
+  - app, #88: the CI steps, 824 + 451 tests;
+  - the 8 device tests of the accessibility package (TalkBack's actions, read from the tree TalkBack reads) on
+    the API 35 emulator. CI only compiles them.
+
+#### What was done, by decision
+
+1. **Food ids: 10 000 000 000 + FDC id, confirmed.** No renumbering migration on the server; `fdc-mapping.md`
+   says the production server starts from an empty database. `FoodIdRange` is now one block of 1 000 000 000 ids
+   per source: `Block.FDC(10)`, with `id(key)` and `holds(id)`. A new source is one new line. The numbers you
+   named are reserved in its comment and in the docs: 11 CoFID, 12 AUSNUT, 13 TFDA, 14 MEXT, 15 computed
+   recipes. Blocks 0 to 9 stay the database's own sequence. An FDC id that does not fit its block now stops the
+   import before it writes anything (it used to be found only at the next start). On #77.
+2. **The app fixes old ids by itself** (#87). No button, no question.
+   - A food is matched by its source and source key, never by its name.
+   - Every reference moves in the same transaction as the pack: diary entries, saved meals, recipe ingredients
+     (also of finished recipe versions), day templates, your own yields, weigh preferences, serving weights, your
+     barcodes, and the food's own rows. Recent and Frequent are read from the diary, so they follow.
+   - A food that cannot be matched safely keeps its old id as a separate food; that one pack food is left out,
+     the pack still installs, and one line goes to the diagnostics notes.
+   - A server answer does the same for the foods it brings.
+   - Tests: a used phone with old ids (the 12 foods of yours as the model) installs the pack with every table
+     and the day totals unchanged; a failure in the middle rolls back completely, and so does a cancelled install;
+     a test asks the database schema which columns point at a food, so a table added later cannot be forgotten.
+3. **Error texts** (#87). "Free space" is said only when it is the reason: the system refused the write as full,
+   or the pack's folder had less room than the failed step still needed, or less than 16 MB. Otherwise:
+   - a file could not be written: "Couldn’t write the database file on this phone. Try again." /
+     «Не удалось записать файл базы на телефон. Повторите попытку.»
+   - the foods could not be added to the app's database: "Couldn’t add the foods to the app’s database. Nothing
+     was changed. Try again." / «Не удалось добавить продукты в базу приложения. Ничего не изменилось. Повторите
+     попытку.»
+   - no space: "There isn’t enough free space on this phone. Free some space and try again." / «На телефоне не
+     хватает свободного места. Освободите место и повторите.»
+   - The real reason (the error's class and message, the free bytes) goes to the diagnostics notes.
+   - **Found by really filling the emulator's storage, and fixed:** "Try again" only queued a download and never
+     retried the pack that is inside the app; the note about the full disk was lost because the disk was full;
+     a pack file that was not gzip stayed open.
+4. **Deleting entries** (#88). No swipe to delete anywhere; the component and its thresholds are gone.
+   - Every entry row has a trash button: 48 dp, "Delete <food name>" / «Удалить: <название>» for TalkBack, one
+     tap, Undo, no confirmation. Also on the coach's view of a student's day and in the template editor.
+   - Multi-select: a long press, the row's TalkBack action "Select", or "Select" in the day's menu. The bar shows
+     ✕, "3 selected" / «Выбрано: 3», Delete (one Undo for all) and a ⋮ menu: Copy to…, Move to…, Save as meal,
+     Save as template (and Copy to students for a coach). Back or ✕ leaves it.
+   - A horizontal swipe on the day content changes the day and nothing else, also when it starts on a row or on a
+     trash button.
+   - Tests and the app's UX documents are updated. The new wording of NAV-07 is below.
+5. **All other "Decided … Confirm or change" items of both notes files are marked confirmed**, each list at its
+   heading. Left open, as you said: everything about protecting the student from a coach's edits. In part 4 I read
+   that as decisions 3 and 5 (what "Undo changes by Maria" takes back), 4 and 6 (the note and the "Added by Maria"
+   label, which are the only history there is) and 16 (backup format 6); nothing of it was changed. Part 1's decisions 1 and 2 (the swipe and
+   its distances) are replaced by your decision 4.
+6. **The `AppStatusTest` race fix stays in #86.** Moving it down is not cheap: it does not apply to #78 (it
+   conflicts in `FakeServer.kt`, which #79, #81 and #86 each change again), so it would need a hand-made copy on
+   #78, seven merges upwards with the same conflict, and new CI runs on eight pull requests. Until the stack is
+   merged, `AppStatusTest.belowTheMinimumNothingButTheStatusRequestIsSent` can rarely fail in the CI of #78 to
+   #85: re-run the job.
+
+#### On the phone (24 December, 06:22 to 06:47)
+
+Only our app was used; Settings was not needed. No setting was changed: font size 1.0 and "System default"
+language before and after. Nothing was uninstalled or cleared.
+
+- **Before:** a copy of the app's database and of its in-app backups (`files/autobackup`, `files/snapshots`),
+  pulled to `IdeaProjects\myAPP\kept\phone-2026-12-24-before-install\`. Then `adb install -r` of the build of
+  #88 (`a255ffb`; a copy of the APK is in `kept\s5-decisions-apk\`).
+- **Basic foods installed by itself at the first start**, with no network: Food databases shows "13,653 foods ·
+  2.2 MB · On this phone · version of December 24, 2026". The diagnostics note says: "Pack generic 2026-12-24.1:
+  7 food(s) on this phone moved to the id the pack gives them."
+- **The diary is the same.** 15 December on the screen: 3,353 kcal, protein 51.4 g, fat 11.8 g, carbs 759.9 g;
+  breakfast 640, dinner 615, snack 2,098 kcal; the same nine food names. In the database, compared row by row
+  with the copy from before: all 37 diary rows (17 live), the saved meal, the 3 recipe ingredients, the yield,
+  the 2 weigh preferences, the 3 serving weights, your 3 barcodes and your 3 own products are identical apart
+  from the food ids; no reference points nowhere; the integrity check is clean.
+- **What happened to your 12 reference foods:**
+  - 7 moved to 10 000 000 000 + their FDC id (2 survey foods, 5 SR Legacy foods);
+  - the 4 packaged (USDA Branded) foods keep their old ids: Basic foods does not contain packaged products.
+    They move when the Packaged products pack or a server answer brings them;
+  - 1 food with a made-up FDC id (990000001, a test food of an earlier stage) is in no pack. It keeps its id and
+    is switched off for search, as every reference food that a pack no longer has always was. No entry uses it.
+- **Trash button:** on a test entry of today, one tap deleted it ("Deleted: S3-02 test honey"), Undo brought it
+  back (310 → 246 → 310 kcal).
+- **Multi-select:** a long press ("1 selected"), a tap on a second entry ("2 selected"), the ⋮ menu (Copy to…,
+  Move to…, Save as meal, Save as template), Delete ("Deleted: 2"), one Undo brought both back. "Select" in the
+  day's menu gives "Select entries".
+- **Day swipe:** on 15 December a swipe that started on a food row and one that started on a trash button each
+  changed the day; nothing was deleted (still 3,353 kcal). Nine swipes each way between today and 15 December.
+- **Your entries were not touched.** The delete checks used two entries I logged on today's date from the Recent
+  list (one of them a food that had just moved: it logged with its new id) and deleted again. They are still in
+  the database as deleted rows, which nothing in the app shows. The live diary is exactly the 17 entries.
+- **Not done on the phone:** Russian and 200 % font (I changed no setting this time; both were checked on the
+  emulator), the failure texts (the phone has room), the coach's view of a student's day, TalkBack by ear.
+- **One thing I cannot explain:** at 06:40 the app on the phone was on its "More" tab, though my last step at
+  06:26 had left it on the diary of 15 December and none of my commands in between went to the phone. Probably
+  the phone was touched by hand. Nothing in the data changed in that time.
+- **How I left it:** the app closed, the phone showing what was in front before I began. The app is now the
+  debug build of #88. It still looks for the server at `http://localhost:8080` (see "How I left it" in the night's
+  part below).
+
+#### On the emulator (API 35, test data only)
+
+- **A copy of your phone's database** first, before the phone itself: Basic foods installed, 7 foods moved, the
+  comparison clean. The copy was wiped from the emulator afterwards.
+- **Storage really filled** (12 MB and 8 MB left), in English at 100 % and 200 % font and in Russian: the "no
+  space" text with "Try again" / «Повторить»; after freeing the space "Try again" installed the pack from inside
+  the app with no network. The cause was a different one each time (once the write to the app's database failed with nothing
+  free, once the unpacking got "No space left on device"), and the note named it both times.
+- **A failure that is not about space** (the pack folder made unusable, 8 GB free): "Couldn’t write the database
+  file on this phone. Try again.", and the note says STORAGE with the real cause. Repaired, "Try again" installed.
+- **English at 200 % and Russian at 100 %:** rows with the trash button (long names wrap, nothing is cut), a tap
+  21 dp beside the icon's middle still deletes (the 48 dp target; the icon is 24 dp), Undo; long press, "3 selected" / «Выбрано: 3», the ⋮
+  menu, Delete with "Deleted: 3" and one Undo; "Select" in the day's menu, ✕ and Back; unticking the last entry
+  stays in selection mode; swipes that start on a row, on a trash button and on a meal title change the day and
+  delete nothing.
+- **Russian at 200 %:** «Выбрано: 2» is whole beside ✕, the trash button and ⋮. "Save as template" for a
+  selection saved a template with exactly the two selected entries.
+- **Template editor:** the trash button deletes an item, Undo brings it back.
+- **Not checked on a device:** the coach's view of a student's day (it needs two emulators and the relay; its
+  trash button is checked by `DiaryEditScreensTest` only); the third text ("Couldn’t add the foods…"), which I
+  could not provoke without breaking the app's database (unit tests only).
+- **Found by running the device tests, which CI only compiles:** `AccessibilityActionsTest` failed, and the app
+  was right. Compose reports changes on the screen only to a screen reader that is switched on, never to a
+  test, so the test kept reading "1 selected" after the last row was deselected. The test now reads the screen
+  afresh. All 8 pass.
+
+#### Decided in this round. Confirm or change.
+
+Decisions 1 to 3:
+
+1. **Decided: the diagnostics log is the file `files/crash/notes.txt`**, written by the class that already keeps
+   crash reports, because the app had no log and "the crash/diagnostics log" needed a home. It stays on the phone,
+   is not shown anywhere by itself, holds at most 64 KB, and its newest 8 KB are added to the next crash report
+   (which the user sends by hand, as before). A line has the time, the app version, ids, counts and an error's
+   class and message; never a food's name, a query or a barcode. Confirm or change.
+2. **Decided: when a pack food's id is taken on the phone by a different food, the phone's food keeps the id and
+   that one pack food is left out**, with its portions and aliases, because moving a food that cannot be matched
+   would be a guess. The pack installs. A server answer with such a clash is not stored at all (as before), now
+   with one note per id. Confirm or change.
+3. **Decided: a reference food on the phone that the pack does not have is still switched off for search**, as
+   before this change (on your phone: the test food with FDC id 990000001), and that is not noted, because it is
+   what every pack update does. Confirm or change.
+4. **Decided: "no space" is said in three cases**: the system refused a write as full; the pack's folder has less
+   room than the failed step still had to write (five times the pack file for the unpacking); or less than 16 MB
+   is free. Confirm or change.
+5. **Decided: the mover also rewrites two places that are not references in the database's sense**: the saved
+   "before" of a coach's change (so its Undo restores the right food) and the sync row of a serving weight.
+   Confirm or change.
+6. **Decided: "Try again" and "Download" first try the pack that is inside the app**, and "Try again" is also
+   offered in offline-only mode when the phone was the reason, because a retry that needs the network is a dead
+   end exactly when the cause was on the phone. Confirm or change.
+7. **Decided: no backup snapshot is made before ids are moved**, because the move is part of the pack's own
+   transaction (it happens completely or not at all) and the daily automatic backup exists. A snapshot is still
+   made before a schema migration, as always. Confirm or change.
+8. **Decided: `FoodIdRange.Block` has only `FDC` today**; the numbers 11 to 15 are reserved in its comment and in
+   `docs/api/README.md` and `fdc-mapping.md`, not as enum values, because a value without a source that uses it
+   would be dead code until S5-04. Confirm or change.
+9. **Decided: two stacked pull requests, #87 and #88**, not one (reason above). Confirm or change.
+10. **Decided: the race fix stays in #86** (decision 6 above). Confirm or change.
+
+Decision 4, the delete button and multi-select:
+
+11. **Decided: the selection bar has one Delete icon and a ⋮ menu with named items**, not one icon per action,
+    because with "Save as template" there would be five and the count would not fit. Confirm or change.
+12. **Decided: the count shrinks its letters to fit and never ends in "…"**, because in Russian at 200 % «Выбрано:
+    12» was cut. Confirm or change.
+13. **Decided: "Save as template" for a selection is new**; the day only had "Save day as template". The
+    suggested name is the day's date. Confirm or change.
+14. **Decided: unticking the last entry stays in selection mode**; only Back, ✕ or an action ends it, because
+    "Select" in the menu starts with nothing selected. Before, unticking the last one ended it. Confirm or change.
+15. **Decided: "Select" is the first item of the day's menu and is disabled on a day without entries.** Confirm
+    or change.
+16. **Decided: while selecting, the rows' trash buttons are hidden**, because the bar deletes then (meal menus and
+    "Add" were hidden already). Confirm or change.
+17. **Decided: a swipe while selecting changes the day and drops the selection**, as before S5-03. Confirm or
+    change.
+18. **Decided: the 96 dp distance of the day swipe stays**, because it is older than S5-03. Only the three
+    thresholds of the swipe to delete went (40 %, 15 %, 800 dp/s). Confirm or change.
+19. **Decided: "3 selected" / «Выбрано: 3»; the Delete button is called "Delete 3 entries" / «Удалить 3 записи»
+    for TalkBack**, so the visible count is the title and the snackbar ("Deleted: 3"). Confirm or change.
+20. **Decided: the Russian label is «Удалить: <название>» with a colon**, because without it the name would need
+    another case. Confirm or change.
+21. **Decided: the coach's view of a student's day gets the trash button but no multi-select.** A long press
+    there is "Copy to my diary", and "Clear this meal" stays the way to delete several with one Undo. Confirm or
+    change.
+22. **Decided: the template editor gets the trash button too and loses its swipe**, because it used the same
+    component. No other list in the app swipes to delete. Confirm or change.
+23. **Decided: on a student's day and in the template editor, a sideways drag that ends on the same row counts
+    as a tap** and opens the entry, because those screens have no day swipe to take the drag. Seen on the
+    emulator. Confirm or change.
+
+#### The new NAV-07, for `docs/ux/UI-UX-RULES.md` (branch `docs/app-stage2-prompts`)
+
+```
+#### NAV-07 · A horizontal swipe changes the day and nothing else; delete is a button
+
+**PD (owner decision, 24 Dec 2026; replaces the S5-03 wording)** · **Major** · Diary
+
+**Rule.** A horizontal swipe on the day content changes the day wherever it starts: on a food row, on the row's delete button, on a meal title or on empty space. No swipe deletes anything: there is no swipe-to-delete on any list of entries (the day, a day template, a student's day). An entry is deleted with the trash icon button at the end of its row (48 dp target, named "Delete <food name>" for TalkBack): one tap, deleted at once, an Undo snackbar, no confirmation. Several entries are deleted through multi-select: a long press on an entry or "Select" in the day's menu turns on selection mode (check boxes; the top bar reads "3 selected" and has "Delete", plus "Copy to…", "Move to…", "Save as meal" and "Save as template"); "Delete" removes all selected at once with one Undo for all; Back or ✕ leaves selection mode. No horizontal gesture starts inside sheets or the system gesture insets.
+
+- **Why:** One gesture has one meaning: the swipe belongs to the day, so a habitual or slightly diagonal swipe can never delete food. A visible button needs no discovery and works the same with TalkBack, Switch Access and a mouse. The screen edge belongs to system back.
+- **Check:** Swipe left and right starting on a food row, on its trash button, on a meal title and on empty space; start a swipe at the very screen edge (gesture nav). Tap a trash button, then Undo. Long-press an entry, tick two more, Delete, Undo. Day menu → Select, tick two, ✕; again, then Back. Repeat delete and multi-select with TalkBack only, and in Russian at 200 % font.
+- **Pass:** Every swipe on the day content changes the day by one and deletes nothing; the edge swipe triggers system back. The trash button is 48 dp, announces "Delete <food name>", deletes without a question, and Undo restores the entry exactly. Selection mode shows the count; Delete removes all selected and one Undo restores them all; Back and ✕ leave the mode and change nothing. All of it can be done with TalkBack alone.
+- **Sources:** Owner decision of 24 Dec 2026 (replaces the S5-03 decision; UX-FOUNDATION §3.1); [Edge-to-edge design](https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge)
+```
+
+Index row: `| NAV-07 | M | PD | Swipe = change day only; delete by the row's trash button or multi-select, with Undo |`
+
+What else in the rulebook reads wrong now:
+
+- The conflict table's first row still says "row swipe deletes with Undo; day change moves to the date header".
+- The old NAV-07 said "summary bars move nothing". In the code a swipe that starts on the week strip or on the
+  summary card changes the day, as before S5-03. I left "summary bars" out of the new wording: decide whether the
+  rule or the code should change.
+- NAV-08 is now met for multi-select ("Select" in the menu did not exist before); its examples could add the
+  trash button.
+- FBK-06 says the label shows the count ("Delete 3 entries"). Here the visible count is the title and the
+  snackbar; the Delete icon has "Delete 3 entries" only as its TalkBack name.
+- `UX-FOUNDATION.md` §3.1 is updated on #88, so the rulebook's remark that it "needs the same update" can go.
+
+#### What only you can do, after this round
+
+1. **Read the new Russian texts on a phone or here:** the three failure texts (decision 3 above), «Удалить:
+   <название>», «Выбрано: 3», «Выберите записи», «Удалить 3 записи», «Перенести в…», «Сохранить как шаблон»,
+   «Этих записей уже нет, сохранять нечего.», and the changed hint on a student's day («… или на корзину рядом с
+   ней, чтобы удалить.»).
+2. **Compact Docker's disk file.** Docker is empty now (I removed the container, the volume and the images of
+   this work: 5.5 GB inside), but the file `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx` is still 16.2 GB,
+   and shrinking it needs an administrator: quit Docker Desktop, `wsl --shutdown`, then in an administrator's
+   `diskpart`: `select vdisk file="<that path>"`, `attach vdisk readonly`, `compact vdisk`, `detach vdisk`.
+   I did not stop Docker: you started it.
+3. **Update the rulebook** with the NAV-07 above.
+4. **TalkBack by ear** for the new button and the selection mode, and the coach's view of a student's day on two
+   phones.
+5. The rest of "What only you can do" in the night's part below still holds, except its point 1 (decided) and
+   the Docker commands in its point 2 (done, apart from the compacting).
+
+#### Disk, after this round
+
+- **Free on C: 553.4 GB at the start of this round (05:17), 550.6 GB at the end (07:05).**
+- Removed: the container `s5-postgres`, the volume `s5-pgdata` and every image (`docker system prune -af
+  --volumes`: Docker holds nothing now); the emulator stopped, its snapshot deleted (2.5 GB), its test data and
+  the test APK removed; the Gradle daemon stopped and its logs deleted; every build output in the four checkouts.
+- Not given back, and why: Docker's disk file did not shrink (point 2 above); while Docker runs, WSL keeps a swap
+  file in the temp folder; the emulator's own disk file grew by about 0.5 GB and does not shrink; about 75 MB of
+  new entries in Gradle's shared cache.
+- Kept on purpose, outside the repository, in `IdeaProjects\myAPP\kept\`: the four copies of the phone's
+  database from this morning (`phone-2026-12-24-before-id-move`, `-before-install` with the in-app backups,
+  `-after-install`, `-after-checks`; 1 to 2 MB each. **They contain your diary: delete them when you no longer
+  want them**), the APK that is on the phone, and two small scripts that compare two copies.
+- Checkouts, without build outputs: `nutri-track-bot-s5-04ui` (#88, the notes), `nutri-track-bot-s5-02b` (#87),
+  `nutri-track-bot-s5-02` (#78), `nutri-track-bot-s5-02-server` (#77).
+- Android: one system image (API 35) and the two AVDs, as before.
+
+### The night's summary, as it was
+
 Written at 01:25 on 24 December and corrected at 01:50, when the run ended. You paused it at 19:10 and continued it at 22:16.
 Corrected once more at 04:55: Docker worked again from 04:41, so the local runs it had blocked are done (under
 "CI" below); its cleanup is not ("What only you can do", point 2).
@@ -82,7 +371,7 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
 - **Not checked on the phone:** the camera (a real scan), TalkBack by ear, a pack download (no pack fits this
   phone, see the first open question), the edit sheet of part 1, templates in Russian, "Copy to my diary" from a
   coach's diary. The last three were checked on the emulators.
-- **Did not work on the phone: Basic foods.** Food databases says "Couldn't save the database. Check the free
+- **Did not work on the phone: Basic foods.** (Fixed on 24 December, update above: it installs now.) Food databases says "Couldn't save the database. Check the free
   space on this phone." It is not the space. It is the first open question.
 - **How I left it:**
   - Language "System default", font size 1.0, as before. No coach, no student, no identity: the test identity
@@ -104,8 +393,8 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
 
 ### What only you can do
 
-1. **Decide the food-id questions** (below), before the first release.
-2. **Docker: the cleanup is not done.** Docker did not start from 19:15 ("WSL update required") until it was
+1. **Decide the food-id questions** (below), before the first release. *Decided on 24 December, update above.*
+2. **Docker: the cleanup is not done.** *Done on 24 December except the compacting, update above.* Docker did not start from 19:15 ("WSL update required") until it was
    repaired at about 04:35 (WSL 3.0.5, Docker Desktop 4.103; not by me, I cannot answer an administrator prompt).
    I used it from 04:42 to 04:50 for the local runs above. **At 04:50:52 Docker Desktop was quit from its tray
    menu** (its log says `actionMenuQuit`), a minute after my last test and before I had removed anything. I did
@@ -131,6 +420,10 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
 8. **Read the Russian texts of part 4 on the phone** (decision 19 there): they avoid the coach's gender.
 
 ### Open questions, most important first
+
+**State on 24 December:** question 1 is answered by your decisions 1 to 3 and question 7 is replaced by your
+decision 4. Questions 5 and 9 are left open for your separate prompt about protecting the student from a coach's
+edits. All the others are confirmed as decided (your decision 5).
 
 1. **Food ids** (`S5-02-NOTES.md`, "Found on the phone: one numbering for foods"). A food's id depended on the
    database it came from, so the pack inside the app, the server and the packs from GitHub did not fit each other
@@ -186,6 +479,8 @@ What was built: swipe a row to the left to delete it, with Undo; one edit sheet 
 backup and the device sync.
 
 ### Decisions to confirm
+
+**Confirmed by you on 24 December 2026 (decision 5), all of them, except 1 and 2: the swipe to delete and its distances are replaced by your decision 4 (update at the top).**
 
 1. **Decided: a swipe to the left on an entry's row deletes it; a swipe to the right on a row still changes the
    day**, because the day swipe is used all the time and taking both directions away from rows would leave a full
@@ -277,6 +572,8 @@ entries"; schema 19 (`day_template`, `day_template_item`, `template_apply`, `dia
 migration and its test, backup format 4 and the device sync kind `template`.
 
 ### Decisions to confirm
+
+**Confirmed by you on 24 December 2026 (decision 5), all of them.**
 
 1. **Decided: applying a template writes ordinary diary entries, exactly as if you had logged them**, because that
    is your decision for S5-03 ("no Ate buttons"). So a future day that got a template is in that day's totals and in
@@ -375,6 +672,8 @@ the templates (any days or whole weeks, add or replace, preview, one Undo); sche
 test; backup format 5.
 
 ### Decisions to confirm
+
+**Confirmed by you on 24 December 2026 (decision 5), all of them.**
 
 1. **Decided: copying to several students at once moves to part 4's PR**, because it writes into another person's
    diary: it needs `diary_edit` and the "Can edit my diary" permission, which are part 4. Part 3 has every copy
@@ -480,6 +779,9 @@ student's phone "Added by / Changed by", the note on the day and its Undo; schem
 backup format 6; P2-DESIGN.md §3.3, §3.4, §4, §4.1, new §4.4, §6. The server does not change.
 
 ### Decisions to confirm
+
+**Confirmed by you on 24 December 2026 (decision 5), all of them, except 3, 4, 5, 6 and 16, which are about protecting the student from a coach's edits: left as they
+are, open, for your separate prompt. 23 (where the race fix lives) is settled by your decision 6.**
 
 Most important first.
 
