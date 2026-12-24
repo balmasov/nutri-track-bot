@@ -68,6 +68,17 @@ import com.nutritrack.app.resources.your_coach
 import com.nutritrack.app.resources.your_coach_row
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.p2.envelope.AccessLevel
+import com.nutritrack.app.resources.edit_perm_title
+import com.nutritrack.app.resources.edit_perm_text
+import com.nutritrack.app.resources.edit_perm_needs_full
+import com.nutritrack.app.resources.edit_perm_on
+import com.nutritrack.app.resources.edit_perm_off
+import com.nutritrack.app.resources.edit_perm_confirm_title
+import com.nutritrack.app.resources.edit_perm_allow
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 
 /** The student's side of Coach and sharing (UX 3.11): the coach, what they see, and the ways to change or stop. */
 data class StudentPartState(
@@ -88,6 +99,8 @@ data class StudentPartState(
     val plan: String? = null,
     /** What the coach shares of the coach's own diary (S5-03); [AccessLevel.PLANS_ONLY]: nothing. */
     val coachShares: AccessLevel = AccessLevel.PLANS_ONLY,
+    /** "Can edit my diary" is on (S5-03 part 4); it can only be on with the full diary, shared. */
+    val canEdit: Boolean = false,
 )
 
 @Composable
@@ -98,8 +111,10 @@ fun StudentPart(
     onLeave: () -> Unit,
     onFoodDatabases: () -> Unit,
     onOpenCoachDiary: () -> Unit = {},
+    onEdit: (Boolean) -> Unit = {},
 ) {
     var changing by rememberSaveable { mutableStateOf(false) }
+    var confirmEdit by rememberSaveable { mutableStateOf(false) }
     var confirmStop by rememberSaveable { mutableStateOf(false) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val coach = state.coachName
@@ -137,6 +152,23 @@ fun StudentPart(
                         Text(stringResource(if (state.stoppedOn != null) Res.string.coach_share_again else Res.string.coach_change))
                     }
                 },
+            )
+            // "Can edit my diary": a switch of its own beside the level. Off takes effect at once; on asks first and
+            // says what it allows.
+            val fullDiary = state.level == AccessLevel.FULL && state.stoppedOn == null
+            val editOn = state.canEdit && fullDiary
+            val stateText = stringResource(if (editOn) Res.string.edit_perm_on else Res.string.edit_perm_off)
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.edit_perm_title)) },
+                supportingContent = {
+                    Text(if (fullDiary) stringResource(Res.string.edit_perm_text, coach) else stringResource(Res.string.edit_perm_needs_full))
+                },
+                trailingContent = { Switch(checked = editOn, onCheckedChange = null, enabled = fullDiary && !state.busy) },
+                modifier = Modifier
+                    .toggleable(value = editOn, enabled = fullDiary && !state.busy, role = Role.Switch) { on ->
+                        if (on) confirmEdit = true else onEdit(false)
+                    }
+                    .semantics { stateDescription = stateText },
             )
             ListItem(
                 headlineContent = { Text(stringResource(Res.string.coach_last_sent)) },
@@ -183,6 +215,20 @@ fun StudentPart(
             changing = false
             onChange(it)
         }
+    }
+    if (confirmEdit) {
+        AlertDialog(
+            onDismissRequest = { confirmEdit = false },
+            title = { Text(stringResource(Res.string.edit_perm_confirm_title, coach)) },
+            text = { Text(stringResource(Res.string.edit_perm_text, coach), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEdit = false
+                    onEdit(true)
+                }) { Text(stringResource(Res.string.edit_perm_allow)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmEdit = false }) { Text(stringResource(Res.string.coach_cancel)) } },
+        )
     }
     if (confirmStop) {
         AlertDialog(

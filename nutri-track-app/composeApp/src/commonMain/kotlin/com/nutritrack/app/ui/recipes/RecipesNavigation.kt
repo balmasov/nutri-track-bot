@@ -44,6 +44,10 @@ import com.nutritrack.shared.templates.DayTemplate
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
+import com.nutritrack.app.ui.students.TemplateToStudents
+import com.nutritrack.app.ui.students.ToStudentsRoute
+import com.nutritrack.app.ui.students.ToStudentsSource
+import androidx.compose.runtime.collectAsState
 
 /** The first screen of the Recipes tab: the recipes, and the Cookware tab. */
 @Serializable
@@ -119,6 +123,11 @@ fun NavGraphBuilder.recipesGraph(navController: NavHostController) {
         composable<RecipeDetail> { entry -> DetailRoute(navController, entry, entry.toRoute<RecipeDetail>().recipeId) }
         composable<TemplateEditor> { entry -> TemplateEditorRoute(navController, entry, entry.toRoute<TemplateEditor>().templateId) }
         composable<TemplateApply> { entry -> TemplateApplyRoute(navController, entry, entry.toRoute<TemplateApply>().templateId) }
+        composable<TemplateToStudents> { entry ->
+            ToStudentsRoute(
+                ToStudentsSource.Template(entry.toRoute<TemplateToStudents>().templateId), onlyStudent = null, onDone = { navController.leave(entry) },
+            )
+        }
         composable<MyProductEdit> { entry ->
             EditProductRoute(
                 foodId = entry.toRoute<MyProductEdit>().foodId,
@@ -361,10 +370,12 @@ private fun TemplateEditorRoute(navController: NavHostController, entry: NavBack
     LeaveWhenGone(loaded) { navController.leave(entry) }
     val state = loaded?.value ?: return
 
+    val p2 by app.p2.collectAsState()
     TemplateEditorScreen(
         state = state,
         onBack = { navController.leave(entry) },
         onApply = { navController.navigate(TemplateApply(templateId)) },
+        onToStudents = if (p2.coachActive && p2.students.isNotEmpty()) ({ navController.navigate(TemplateToStudents(templateId)) }) else null,
     )
 }
 

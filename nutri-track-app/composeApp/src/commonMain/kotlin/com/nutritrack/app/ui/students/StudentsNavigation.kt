@@ -95,6 +95,9 @@ import com.nutritrack.app.ui.plans.PlanEditor
 import com.nutritrack.app.ui.plans.PlanEditorRoute
 import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Instant
+import com.nutritrack.shared.p2.P2Edits
+import com.nutritrack.app.core.rememberDataVersion
+import androidx.compose.runtime.produceState
 
 /** The first screen of the Students tab (coach mode only). */
 @Serializable
@@ -131,6 +134,12 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 banner = {
                     UpdateRequiredBanner()
                     com.nutritrack.app.ui.coach.MovedCardRoute(Modifier.padding(16.dp))
+                    // What became of the copies to students (S5-03 part 4), until each is closed.
+                    val version by rememberDataVersion()
+                    val sent by produceState(emptyList<P2Edits.Sent>(), version) { value = app.io { p2.edits.sent() } }
+                    if (sent.isNotEmpty()) {
+                        SentCards(sent, onClose = { one -> app.write({ p2.edits.dismiss(one) }) }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
                 },
             )
         }
@@ -142,7 +151,12 @@ fun NavGraphBuilder.studentsGraph(navController: NavHostController, onFoodDataba
                 onFoodDatabases = onFoodDatabases,
                 onOpenPlan = { navController.navigate(PlanEditor(it)) },
                 onCopy = { what -> navController.navigate(CopyArgs.fromStudent(entry.toRoute<StudentDetail>().deviceId, what)) },
+                onApplyTemplate = { navController.navigate(StudentTemplate(entry.toRoute<StudentDetail>().deviceId, it)) },
             )
+        }
+        composable<StudentTemplate> { entry ->
+            val route = entry.toRoute<StudentTemplate>()
+            ToStudentsRoute(ToStudentsSource.Template(route.templateId), onlyStudent = route.deviceId, onDone = { navController.leave(entry) })
         }
         composable<CopyFromStudent> { entry ->
             val route = entry.toRoute<CopyFromStudent>()

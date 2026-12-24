@@ -168,6 +168,40 @@ can be copied into one's own diary. Copies write entries at once, as templates d
   person's** diary (the coach to several students) comes with part 4, because it needs the student's permission to
   edit.
 
+**Owner's decisions and implementation notes (S5-03 part 4, 23–24 Dec 2026).** A coach can edit a student's diary
+when the student allows it. The permission is the student's, separate from what the coach can see, and everything
+a coach does there is visible and can be taken back.
+
+- *The permission* (3.11): "Can edit my diary", a tick on the accept screen and a switch in Coach and sharing,
+  next to the level. **Never ticked for the student**, only available with "Full diary" (otherwise it says "Needs
+  "Full diary"."), and under it what it allows: "Maria can add, change and delete entries in your diary, on any
+  day. Every change is marked with the name Maria. You can undo it, and you can turn this off at any time."
+  Turning it on in Coach and sharing asks once ("Let Maria edit your diary?" · Allow / Cancel); turning it off is
+  one tap and counts at once.
+- *The coach's side* (3.9 Day tab): with the permission the student's day looks and is edited like a day template.
+  Tap an entry for the edit sheet (amount, another food, calories and macros, the meal), swipe left to delete,
+  "Add to breakfast" with the search, "Quick add" and "Clear this meal" in the meal's menu; every change has the
+  Undo snackbar. Under the day: "Copy a day from my diary" and "Apply a template". The date navigation goes on to
+  the days ahead (up to 366), for planning. "Copy to my diary" stays: in the meal's menu and on a long press of an
+  entry (and as an accessibility action). A line says whose permission it is: "Anna lets you edit this diary. …
+  Anna sees every change and can undo it."
+- *On its way and not applied:* an entry the student's phone has not confirmed says "Sending…". What that phone
+  did not apply is listed on the day with its reason, "Not deleted: Porridge (the entry is no longer there)",
+  until the coach closes the line. The Undo of the coach's snackbar sends nothing: a change leaves the phone when
+  its Undo is gone.
+- *Several students:* "Copy to students" in the coach's own day menu, meal menu and selection ("more"), "Copy this
+  week to students" in the day menu, "Apply to students" in a day template. First "Which students?" (ticks, a
+  search by name, the count, Next); a student who has not allowed editing is shown and cannot be ticked: "Anna
+  hasn't allowed editing". Then the days screen of the templates with add or replace. Afterwards the Students list
+  says "Copied to 3 students · waiting for the phone of Anna" until it is closed.
+- *The student's side* (3.1): an entry a coach added or last changed says "Added by Maria" or "Changed by Maria"
+  under its name; after the student changes it, it is the student's own and says nothing. The day has a note,
+  "Maria changed 3 entries today", with "Undo changes by Maria" and a close button that keeps the changes. When
+  the same action of the coach also changed other days (a template on 26 days), Undo asks first and says how many
+  entries on how many days go. Entries the student changed since stay as they are.
+- *The Access tab* of a student who shares the full diary says whether editing is allowed, and that the student
+  turns it on.
+
 ## How to read this document
 
 Every statement that comes from outside is tagged with how well it was checked:
@@ -985,6 +1019,8 @@ visible and explain why: "Anna shares daily totals only. Ask her to share the fu
 - **Access:** what this student shares and since when; "Remove student", which also deletes the data held on the
   coach's phone. Since S5-03 part 3 also "Your diary": what this student sees of the coach's own diary (off by
   default), and on the Day tab "Copy to my diary" for an entry, a meal, the day and the week (full diary only).
+  Since part 4 also whether the student lets the coach edit the diary; then the Day tab is editable (see the
+  S5-03 part 4 note).
 - **Stale data** is labelled: "Last update received Dec 4, 21:10."
 - **After the student revokes:** the student stays in the list as "Stopped sharing on Dec 5", and the data is gone.
 
@@ -2145,6 +2181,9 @@ that slows the first run.
 - P1 · Copies between coach and student (S5-03 part 3): the coach shares its own diary per student (off by
   default); an entry, a meal, a day or a week of a shared day is copied into one's own diary on any days or weeks,
   add or replace, one Undo; two people can be coach and student of each other.
+- P1 · A coach edits a student's diary (S5-03 part 4): the student's permission "Can edit my diary" (off by
+  default, needs the full diary); the coach adds, changes and deletes entries on the student's day, copies own
+  entries, days, weeks and templates to several students; the student sees who changed what and undoes it.
 
 **Report (U17) · step 4**
 

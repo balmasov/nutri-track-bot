@@ -292,3 +292,89 @@ test; backup format 5.
   Breakfast to my diary", "Скопировать в мой дневник: Обед"); meal names are headings; a calendar day is a check
   box with its whole date, checked for every day of a chosen week.
 - **Phone: not checked** (not visible over USB).
+
+## Part 4: the coach edits a student's diary
+
+Branch `feat/app-coach-edits-diary`, on top of part 3's `feat/app-coach-diary-copy` (PR #85).
+
+What was built: the student's permission "Can edit my diary" (accept screen, Coach and sharing); the messages
+`diary_edit` and `diary_edit_result`; the student's day editable on the coach's phone (tap, swipe, add, clear,
+"Copy a day from my diary", "Apply a template", days ahead); "Copy to students" for the coach's own entries, meals,
+days, weeks and templates, to several students at once (moved here from part 3, as the prompt says); on the
+student's phone "Added by / Changed by", the note on the day and its Undo; schema 21 with its migration and test;
+backup format 6; P2-DESIGN.md §3.3, §3.4, §4, §4.1, new §4.4, §6. The server does not change.
+
+### Decisions to confirm
+
+Most important first.
+
+1. **Decided: a coach who may edit also receives the student's days ahead (up to 366 days after today, only days
+   that have entries) and the UUID of every entry**, because without the ids an edit cannot name an entry, and
+   without the days ahead "replace" on next Monday could not know what is there (and the coach could not see what
+   it planned). A coach without the permission gets neither, as before. When the permission ends, the coach's
+   phone deletes the days ahead at once. This is more data on the coach's phone than "Full diary" alone gives.
+   Confirm or change (the other choice: no days ahead, and "replace" on a day ahead only adds).
+2. **Decided: the coach's changes leave the phone when their Undo snackbar is gone (about 10 seconds), not at
+   once**, so that the coach's Undo sends nothing and the student never sees a change appear and vanish. A change
+   whose Undo was cut short (the app was closed) goes by itself with the first poll a minute later. Until the
+   student's phone answers, the entry says "Sending…". Confirm or change.
+3. **Decided: "Undo changes by Maria" takes back whole batches**: every action of that coach that touched this
+   day, also on its other days. A template applied to 26 days is one action, so undoing it on one day undoes all
+   26; the dialog says so first ("130 entries on 26 days") and has Cancel. The prompt says "for that batch". The
+   other choice is an Undo for this day only; say if you want that instead. Confirm or change.
+4. **Decided: one note per coach per day**, not one per batch, because three quick edits by the coach would be
+   three notes. Its Undo then takes back all of that coach's batches on the day (decision 3). Confirm or change.
+5. **Decided: Undo leaves alone what the student changed since.** An entry the coach added and the student then
+   edited stays; an entry the coach changed and the student changed again stays as the student left it. Otherwise
+   Undo would destroy the student's own work. The snackbar says how many entries were taken back, or that nothing
+   was. Confirm or change.
+6. **Decided: "Added by Maria" / "Changed by Maria" disappears when the student changes the entry**, because the
+   entry is then as the student wants it (`author` goes back to empty; `added_by` remembers who added it, for a
+   later version that wants to show it). The prompt only says that such entries carry the label. Confirm or change.
+7. **Decided: "Replace" deletes only the entries the coach's phone knows** (by their ids, from the student's last
+   update), then adds. An entry the student logged a minute ago and has not sent yet stays. The other choice
+   ("delete whatever is on the day when it arrives") could delete food the coach never saw. Confirm or change.
+8. **Decided: turning the permission ON in Coach and sharing asks once; turning it off does not.** The accept
+   screen has no extra question, because the whole screen is the consent. Confirm or change.
+9. **Decided: the permission is part of the connection and ends with it**: a narrower level, "Stop sharing",
+   leaving, being removed, and "Invite again" all end it, and sharing the full diary again later does not bring it
+   back by itself. Confirm or change.
+10. **Decided: the coach's Day tab keeps "Copy to my diary"**, now in each meal's menu and on a long press of an
+    entry (a tap edits). Under the day: "Copy a day from my diary", "Apply a template", "Copy day to my diary",
+    "Copy week to my diary". That is four buttons; say if it is too many. Confirm or change.
+11. **Decided: "Copy a day from my diary" on a student's day adds the coach's whole day to the day that is
+    open**, with Undo; entries, meals and weeks of the coach's own go through "Copy to students" in the coach's
+    own diary (which also takes one student). Confirm or change.
+12. **Decided: the result line is on the Students list**: "Copied to 3 students · waiting for the phone of Anna",
+    one card per copy until it is closed (kept 30 days). Right after the button the snackbar says "Copying to 3
+    students" with Undo. A phone that answers "editing is turned off" shows as "not applied for Vera". Confirm or
+    change (the wording differs a little from the prompt's "1 waiting for Anna's phone": with one waiting student
+    the count is left out).
+13. **Decided: an operation the student's phone skipped stays on the coach's day with its reason until the coach
+    closes it**, at most 7 days. Reasons shown: the entry is no longer there; editing is turned off; the day is
+    too far away; that phone could not apply it. Confirm or change.
+14. **Decided: the window for a coach's edit is 30 days back to 366 days ahead of the student's today**: back as
+    far as the coach can see, ahead as far as a template can be applied. Outside it an operation is skipped as
+    "the day is too far away". Confirm or change.
+15. **Decided: a batch goes in messages of 100 operations** (the receiver takes up to 200), each applied and
+    answered on its own. A template on 26 days with 5 foods is 2 messages. If the student takes the permission
+    away between them, the first part stays applied and the rest is answered "editing is turned off"; the note on
+    the student's day can undo the part that was applied. Confirm or change.
+16. **Decided: backup format 6**: the permission of a contact (restored only together with the level "full") and
+    who added an entry. An older app refuses such a file. What a coach's edits changed (the note and its Undo) is
+    not in the backup and does not reach the student's other phones: after a restore, and on a linked phone, the
+    entries and their labels are there, the note and its Undo are not. Confirm or change.
+17. **Decided: the student's phone also answers a coach's `resync_request` with what it shares and allows now**,
+    so a coach who restored from an old backup learns that editing was turned off (or on) meanwhile. Confirm or
+    change.
+18. **Decided: a coach who is no longer a contact is "your coach"** in "Added by your coach" and in the note,
+    because the name went with the contact. Confirm or change.
+19. **Decided: Russian texts avoid the coach's gender**: "Мария, изменения за сегодня: 3 записи", "Добавлено:
+    Мария", "Отменить изменения (Мария)", because the app does not know whether to write "изменила" or "изменил".
+    Please read them on the phone and say if they sound wrong.
+20. **Decided: a 5th action in the selection bar ("more" → "Copy to students") only for a coach with students**,
+    so the bar of everyone else is unchanged. Confirm or change.
+
+### Checks
+
+*Filled in below as each check is run.*

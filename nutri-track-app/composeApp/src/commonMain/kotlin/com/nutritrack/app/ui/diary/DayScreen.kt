@@ -157,6 +157,11 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.painterResource
+import com.nutritrack.shared.p2.P2Edits
+import androidx.compose.foundation.lazy.items
+import com.nutritrack.app.resources.to_students
+import com.nutritrack.app.resources.to_students_week
+import com.nutritrack.app.resources.selection_more
 
 /** Everything the day view shows, loaded in one go off the main thread. */
 internal data class DayData(
@@ -169,6 +174,10 @@ internal data class DayData(
     val kcalDisplay: KcalDisplay = KcalDisplay.EATEN,
     /** The coach's plan for this date (a student's phone), if any. */
     val plan: P2Plans.StudentDay? = null,
+    /** The coaches whose changes entries may carry, by device id (S5-03 part 4). */
+    val authors: Map<String, String> = emptyMap(),
+    /** What a coach changed on this day and the user has neither taken back nor closed. */
+    val coachChanges: List<P2Edits.Banner> = emptyList(),
 ) {
     fun meal(meal: Meal): List<DiaryEntry> = entries.filter { it.meal == meal }
 }
@@ -185,6 +194,8 @@ internal fun NutriCore.loadDay(date: LocalDate): DayData {
         defaultMeal = diary.defaultMeal(),
         kcalDisplay = appState.get().kcalDisplay,
         plan = p2.plans.studentDay(date),
+        authors = p2.edits.authors(),
+        coachChanges = p2.edits.banners(date),
     )
 }
 
@@ -210,6 +221,8 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * @param onScan opens the scanner for a meal (UX foundation 2.2: a barcode goes straight to the scanner); null: none
  * @param header first-run cards above the summary (onboarding), given the meal for the time of day and whether a
  *   coach's plan sets the goal of this day (then nothing asks for one)
+ * @param onToStudents a coach with students: copies the selected entries, a meal, the day or its week to students
+ *   (S5-03 part 4); null: nothing of that is offered
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -221,6 +234,7 @@ fun DayScreen(
     onSetGoal: (() -> Unit)? = null,
     onScan: ((Meal) -> Unit)? = null,
     header: @Composable (mealNow: Meal, goalFromPlan: Boolean) -> Unit = { _, _ -> },
+    onToStudents: ((P2Edits.Own) -> Unit)? = null,
 ) {
     val app = LocalAppCore.current
     val version by rememberDataVersion()
@@ -236,6 +250,7 @@ fun DayScreen(
     val currentToday by rememberUpdatedState(today)
     val copy = remember(app, undo, format) { CopyActions(app, undo, format) { currentToday } }
     val templates = remember(app, undo, format) { TemplateActions(app, undo, format) }
+    val coachEdits = remember(app, undo, format) { CoachChangeActions(app, undo, format) }
     // Multi-select (UX foundation 3.1): long-press a row, or its "Select" action. Another day starts afresh.
     var selected by remember(date) { mutableStateOf(emptySet<Long>()) }
     var dialog by remember(date) { mutableStateOf<DayDialog?>(null) }
@@ -272,6 +287,7 @@ fun DayScreen(
                     onMove = { dialog = DayDialog.MoveSelection },
                     onSaveAsMeal = { dialog = DayDialog.SaveSelection },
                     onDelete = { copy.delete(selected); selected = emptySet() },
+                    onToStudents = onToStudents?.let { open -> { open(P2Edits.Own.Entries(date, selected)); selected = emptySet() } },
                 )
             } else {
                 TopAppBar(
@@ -298,6 +314,17 @@ fun DayScreen(
                                     // A day without entries has nothing to keep.
                                     enabled = data?.entries?.isNotEmpty() == true,
                                 )
+                                if (onToStudents != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.to_students)) },
+                                        onClick = { dayMenu = false; onToStudents(P2Edits.Own.Day(date)) },
+                                        enabled = data?.entries?.isNotEmpty() == true,
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.to_students_week)) },
+                                        onClick = { dayMenu = false; onToStudents(P2Edits.Own.Week(format.dates.weekContaining(date).first())) },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.go_to_date)) },
                                     onClick = { dayMenu = false; showCalendar = true },
@@ -345,6 +372,15 @@ fun DayScreen(
             }
             if (day != null) {
                 item(key = "header") { header(day.defaultMeal, day.summary.goalFromPlan) }
+                items(day.coachChanges, key = { "coach-${it.coachId}" }) { banner ->
+                    CoachChangesBanner(
+                        banner = banner,
+                        isToday = day.date == today,
+                        onUndo = { coachEdits.undo(banner, day.date) },
+                        onClose = { app.write({ p2.edits.dismissBanner(banner.coachId, day.date) }) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
                 item(key = "summary") { SummaryCard(day.summary, format, onSetGoal, day.kcalDisplay) }
                 Meal.entries.forEach { meal ->
                     item(key = "meal-${meal.name}") {
@@ -376,6 +412,8 @@ fun DayScreen(
                             onEditPlanned = { dialog = DayDialog.EditPlanned(meal) },
                             onSkipPlanned = { app.write({ p2.plans.skip(day.date, meal) }) },
                             onUndoPlanned = { app.write({ p2.plans.undo(day.date, meal) }) },
+                            authors = day.authors,
+                            onToStudents = onToStudents?.let { open -> { open(P2Edits.Own.MealOf(day.date, meal)) } },
                         )
                     }
                 }
@@ -499,7 +537,9 @@ private fun SelectionTopBar(
     onMove: () -> Unit,
     onSaveAsMeal: () -> Unit,
     onDelete: () -> Unit,
+    onToStudents: (() -> Unit)? = null,
 ) {
+    var more by remember { mutableStateOf(false) }
     TopAppBar(
         navigationIcon = { TopBarAction(Res.drawable.ic_close, stringResource(Res.string.selection_close), onClose) },
         title = {
@@ -513,6 +553,13 @@ private fun SelectionTopBar(
             TopBarAction(Res.drawable.ic_move, stringResource(Res.string.action_move), onMove)
             TopBarAction(Res.drawable.ic_bookmark_add, stringResource(Res.string.save_as_meal), onSaveAsMeal)
             TopBarAction(Res.drawable.ic_delete, stringResource(Res.string.action_delete), onDelete)
+            // A coach with students: one more thing to do with the selection, behind "more" so that the count keeps its place.
+            if (onToStudents != null) Box {
+                TopBarAction(Res.drawable.ic_more_vert, stringResource(Res.string.selection_more)) { more = true }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.to_students)) }, onClick = { more = false; onToStudents() })
+                }
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     )
@@ -752,6 +799,8 @@ private fun MealSection(
     onEditPlanned: () -> Unit = {},
     onSkipPlanned: () -> Unit = {},
     onUndoPlanned: () -> Unit = {},
+    authors: Map<String, String> = emptyMap(),
+    onToStudents: (() -> Unit)? = null,
 ) {
     val format = LocalFormatters.current
     val selecting = selected.isNotEmpty()
@@ -794,6 +843,13 @@ private fun MealSection(
                         onClick = { menu = false; onSaveAsMeal() },
                         enabled = entries.any { it.repeatable },
                     )
+                    if (onToStudents != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.to_students)) },
+                            onClick = { menu = false; onToStudents() },
+                            enabled = entries.isNotEmpty(),
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.clear_meal)) },
                         onClick = { menu = false; onClear() },
@@ -820,8 +876,9 @@ private fun MealSection(
             SwipeToDelete(enabled = !selecting, onDelete = { onDelete(entry) }) {
             NutriListRow(
                 headline = entryName(entry),
-                // Calories and macros typed by hand over the food's values (S5-03).
-                supporting = editedMarker.takeIf { entry.edited },
+                // Calories and macros typed by hand over the food's values (S5-03); and the coach who added or last
+                // changed the entry (part 4).
+                supporting = listOfNotNull(editedMarker.takeIf { entry.edited }, coachMark(entry, authors)).joinToString(" · ").takeIf { it.isNotEmpty() },
                 value = format.kcalWithUnit(entry.kcal),
                 valueSupporting = entry.grams?.let { grams ->
                     entry.weighed?.let { weighedAmount(grams, it.state, unit) } ?: loggedAmount(grams, entry.servings, entry.amountUnit, unit)

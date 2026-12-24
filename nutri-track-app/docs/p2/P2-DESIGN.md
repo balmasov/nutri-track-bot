@@ -211,6 +211,12 @@ S5-03 part 3 (connections both ways, the coach's own diary, copies) changes noth
 are the same envelopes between the same two device ids, the relay cannot tell a direction, a role or a type, and a
 copy sends nothing.
 
+S5-03 part 4 (a coach edits a student's diary, §4.4) changes nothing in this table either, and nothing on the
+server: `diary_edit` and `diary_edit_result` are two more types inside the same envelopes, which the relay cannot
+tell from a `day_sync`. What it sees is what it saw: that two ids exchange messages, when, and their padded sizes.
+A copy to several students is one envelope per student (several for a big batch), so the relay sees a coach send
+to several ids at about the same time, as it does when a coach sends plans.
+
 ### 3.4 Threat model
 
 | Threat | Mitigation | Residual |
@@ -227,6 +233,12 @@ copy sends nothing.
 | A student's modified app asks for more of the coach's diary than the coach shares | The coach's phone decides what it sends (the per-student level); nothing is sent for "not shared" and no items with "daily totals". A `resync_request` only makes the coach send again what it shares now | – |
 | A coach's modified app keeps sending its diary after "not shared", or sends more than it said | The student's phone stores at most the level of the last `access_change` and nothing after "not shared"; the days are read-only and never enter the student's own diary unless the student copies them | A coach can show a student anything it likes as "its diary" (names of foods are free text, capped at 200 characters and shown as text) |
 | A copied entry carries something harmful from the other phone | A copy takes only name (trimmed to 200 characters), grams and the four numbers; an unknown meal, a blank name, a negative or non-finite number is left out; the copy is the user's own entry, with Undo | The numbers are the other person's and can be wrong; they are shown before the copy |
+| A coach with edit access writes into the student's diary (S5-03 part 4; that is the feature, and it is the first message that changes the receiver's **own** data) | Off by default and given by the student: a separate switch, only together with the full diary, never ticked for the student, with what it allows said in plain words where it is given. Every entry a coach added or last changed carries the coach's id (`author`, `added_by`) and says "Added by Maria" or "Changed by Maria"; each day says "Maria changed 3 entries" with one Undo for that coach's changes; the student edits and deletes such entries like their own. Turning the switch off, stopping sharing, leaving the coach and a narrower level end it at once on the student's phone | Until the student looks, the diary, its totals and the goal progress contain what the coach wrote. The coach's phone holds the entry ids and the days ahead while the permission is on |
+| A coach's modified app sends `diary_edit` without the permission, or after it was taken away | The **student's** phone decides, when it applies the message and not when the coach sent it: permission on, level `full`, connection active. Otherwise nothing is applied and every operation is answered `permission_off`. What the coach's app believes does not matter | – |
+| A hostile `diary_edit` body from a coach who has the permission (huge numbers, strange dates, a flood of entries) | Per message at most 200 operations and a UUID batch id, else the message is dropped. Per operation: a UUID entry id; a date from 30 days back to 366 days ahead; a known meal; a name of 1–200 characters; grams over 0 and at most 100 000; values finite, not negative, at most 1 000 000. An operation that fails is skipped with its reason and the others are applied. Entries are snapshots without a food reference, so nothing in the student's foods, recipes or goals is touched | A coach with the permission can fill days with entries up to the relay's quotas. Each batch has its Undo, and the permission can be taken away |
+| The coach changes an entry the student changed meanwhile, or that is gone | Operations name entries by UUID. A deleted or unknown entry is skipped (`entry_gone`), never recreated. Otherwise the later change wins, as with one's own two phones. "Undo Maria's changes" puts back only entries that are still as the coach left them: one the student changed since stays as it is | – |
+| A `diary_edit` is delivered twice, or replayed | The envelope rules (dedupe by message id, the replay window, `sent` order). An `add` whose entry id already exists is skipped, so a batch sent again adds nothing twice; `change` and `delete` are idempotent | – |
+| A student's modified app answers "applied" and applies nothing (or the opposite) | The coach's view of the day is replaced by the student's next `day_sync`: it shows what the student's phone says the diary holds, not what the coach sent | A student can show a coach anything, as before |
 | The recovery phrase leaks from its screens | `FLAG_SECURE` (no screenshot, blank in recent apps); keyboards told not to learn the inputs (`IME_FLAG_NO_PERSONALIZED_LEARNING`, no autocorrect); Copy marks the clip sensitive and clears it after 60 s, or at the next start when the app was closed before (only that copy, matched by its system stamp) | An app that reads the clipboard in that time (since Android 10 only the keyboard and the app in front may) |
 | A Keystore read error on the phone (OS update, keystore service restart) | "No seed file" and "cannot decrypt" are told apart: on a decrypt error `keys_missing` is set and everything stops; the seed file stays, no new Keystore key is made while it exists, and no new identity is made while an identity row or a seed file exists; every start tries to read it again | Until it reads again (or the phrase is entered) the phone does not sync; only the user's choice ("I don't have the phrase", turning off) starts over |
 | Someone reads a backup file (Google account copy, "Export backup") while an invite is open | Invite tokens are not in the backup; restored open invites come back expired and are cancelled on the server at the next poll | – |
@@ -240,13 +252,13 @@ copy sends nothing.
 
 | Type | From → to | Body |
 |---|---|---|
-| `invite_accept` | student → coach | `{inviteId, proof, name, signKey, boxKey, level, recipes}`; `level` = `plans_only` / `totals` / `full`; `recipes` bool (stored, not used by the MVP) |
-| `access_change` | student → coach | `{level, recipes}`; a narrower level deletes the data above it on the coach's phone at once |
+| `invite_accept` | student → coach | `{inviteId, proof, name, signKey, boxKey, level, recipes, edit}`; `level` = `plans_only` / `totals` / `full`; `recipes` bool (stored, not used by the MVP); `edit` bool (S5-03 part 4, default false): the coach may edit the diary, counts only with `full` (§4.4) |
+| `access_change` | student → coach | `{level, recipes, edit}`; a narrower level deletes the data above it on the coach's phone at once; `edit` false or absent takes the permission to edit away and deletes the student's days ahead there (§4.4) |
 | `access_change` | coach → student (S5-03) | `{level, role: "coach"}`: what the coach shares of **its own** diary with this student (§4.3); a narrower level deletes the data above it on the student's phone at once |
 | `stop_sharing` | student → coach | `{}`; coach deletes the student's days; the student stays connected for plans (`plans_only`), shown as "Stopped sharing on …" |
 | `leave_coach` | student → coach | `{}`; coach deletes the student's days and plans' sent state; row shows "Left on …" |
 | `remove_student` | coach → student | `{}`; student drops the coach contact (its received plans stay in the diary history) |
-| `resync_request` | coach → student | `{}`; sent after the coach restores with the phrase or claims the identity; the student answers with a complete `day_sync` and a `plan_received` for every plan it holds from this coach |
+| `resync_request` | coach → student | `{}`; sent after the coach restores with the phrase or claims the identity; the student answers with an `access_change` that says what it shares and allows now (S5-03 part 4), a complete `day_sync` and a `plan_received` for every plan it holds from this coach |
 | `resync_request` | student → coach (S5-03) | `{role: "student"}`; sent after the student restores or claims; the coach answers with an `access_change` that says what it shares now and a complete `day_sync` of its own diary (§4.3) |
 | `plans_request` | student → coach | `{}`; sent after the student restores with the phrase or claims the identity, with a `plan_received` for every plan it holds; the coach re-sends the last sent version of each plan for this student (`plan`), or `plan_withdraw` for a withdrawn one; drafts stay. At most once every 6 hours per student: a request within that time waits and is answered when it is over |
 | `day_sync` | student → coach | below |
@@ -254,10 +266,12 @@ copy sends nothing.
 | `plan` | coach → student | below |
 | `plan_received` | student → coach | `{planId, version}` |
 | `plan_withdraw` | coach → student | `{planId, version}`: the coach takes the plan back (below) |
+| `diary_edit` | coach → student (S5-03 part 4) | `{batchId, part, parts, ops}`: entries to add, change or delete in the student's diary (§4.4) |
+| `diary_edit_result` | student → coach (S5-03 part 4) | `{batchId, part, results}`: for each operation of that message, applied or skipped and why (§4.4) |
 
 Who a message is from **as a role** matters since S5-03, because one phone can be both the coach and the student
-of another. The type says it: `invite_accept`, `stop_sharing`, `leave_coach`, `plans_request` and `plan_received`
-come from a student; `remove_student`, `plan` and `plan_withdraw` from a coach. The three types that go both ways
+of another. The type says it: `invite_accept`, `stop_sharing`, `leave_coach`, `plans_request`, `plan_received` and
+`diary_edit_result` come from a student; `remove_student`, `plan`, `plan_withdraw` and `diary_edit` from a coach. The three types that go both ways
 carry the optional body field `role` (the role of the **sender** in the connection the message is about); without
 it they mean what they meant before S5-03 (`day_sync` and `access_change` from a student, `resync_request` from a
 coach). The receiver looks up the connection (sender's device id, sender's role); a message for a connection this
@@ -282,6 +296,11 @@ field and, because its handlers check the sender's role, ignores the coach → s
 - With `plans_only` nothing is sent.
 - `role` (optional, S5-03): `"coach"` when these are the days of the coach, sent to a student (§4.3). Same body,
   same 30 days, same parts and size limits.
+- For a coach who may edit the diary (S5-03 part 4, §4.4), and only then: each item also carries `id`, the entry's
+  UUID in the student's diary, and the days **ahead** that have entries are sent too, up to 366 days after today
+  (what the coach planned there, and what the student did). A day ahead whose last entry is deleted is sent once
+  more as an empty day. When the permission ends the student's phone sends a complete sync without ids and without
+  days ahead, and the coach's phone deletes the days ahead at once.
 
 ### 4.2 `plan`
 
@@ -334,6 +353,85 @@ again" sends it as a new version (with any draft changes).
   the same weekdays of the chosen weeks; a day the source week has nothing for leaves its target day alone, also
   with "Replace".
 
+### 4.4 Editing a student's diary (S5-03 part 4)
+
+**The permission.** "Can edit my diary" is the student's, a switch of its own beside the level: `edit` in
+`invite_accept` and `access_change`, `p2_contact.can_edit` on both phones. It counts only with the level `full`
+and an active connection, is off by default, is offered unticked on the accept screen and can be changed in Coach
+and sharing at any time. It ends with: the switch, a level below `full`, "Stop sharing", leaving the coach, the
+coach removing the student, a new accept ("Invite again" starts without it). The student's phone checks it when
+it applies a message, so taking it away works at once, also for edits that are already on their way.
+
+**The message.**
+
+```json
+{ "batchId": "uuid", "part": 1, "parts": 2,
+  "ops": [ { "op": "add", "id": "uuid", "date": "2026-12-24", "meal": "lunch", "name": "Chicken soup",
+             "grams": 300.0, "unit": "ml", "kcal": 210.0, "protein": 18.0, "fat": 6.0, "carbs": 21.0 },
+           { "op": "change", "id": "uuid", "set": ["grams"], "grams": 125.0 },
+           { "op": "change", "id": "uuid", "set": ["meal", "values"], "meal": "dinner",
+             "kcal": 500.0, "protein": 20.0, "fat": 10.0, "carbs": 60.0 },
+           { "op": "change", "id": "uuid", "set": ["food"], "name": "Rice, cooked", "grams": 150.0,
+             "kcal": 195.0, "protein": 4.0, "fat": 0.4, "carbs": 42.3 },
+           { "op": "delete", "id": "uuid" } ] }
+```
+
+- `add`: a new entry with the UUID the coach's phone made for it, and the snapshot: day, meal, name, and either an
+  amount with the values for it or values alone (a quick add). `unit` is `"ml"` for a liquid, absent for grams.
+  Never a reference into a food database: the coach's phone works out the snapshot from its own foods.
+- `change`: `set` lists what changes. `meal`: another meal. `grams`: a new amount; the student's phone scales the
+  entry's own values, exactly as when the student changes the amount. `values`: calories and macros typed by hand
+  (the entry is then marked "edited"). `food`: another food in the entry's place, as a snapshot of name, amount
+  and values. When it was logged, its day and its UUID never change.
+- `delete`: the entry is deleted as the student would delete it (it can come back with Undo).
+- **Answer.** `diary_edit_result {batchId, part, results: [{i, skip?}]}`: one result for each operation of that
+  message, by its index. `skip` absent = applied. Reasons: `entry_gone` (the entry is not there or is deleted),
+  `permission_off` (the student does not allow editing now; then for every operation of the message),
+  `date_too_far` (the day is more than 30 days back or 366 days ahead of the student's today), `invalid` (the
+  operation does not validate, or an `add` names an entry that exists). A newer app may send other reasons; an
+  unknown one is shown as "could not be applied".
+- **One transaction.** All operations of a message, the answer, and the mark that the message was processed are
+  one database transaction on the student's phone. An operation that is skipped does not stop the others.
+- **Big batches.** A batch (one user action: an edit, "Clear this meal", a copy, a template on 26 days) has one
+  `batchId`. It goes in messages of at most **100 operations**, numbered `part` of `parts`, in order; the receiver
+  takes up to 200. Each message is applied and answered on its own, so a batch can be applied in part while its
+  later messages wait in the mailbox. 100 operations are far below the 256 KiB of an envelope.
+- **Ordering, dedupe, replay.** By the envelope rules of §2.2 and §3.4, like every message: each message id is
+  processed once, state is applied in `sent` order, and what is older than the replay window or the connection is
+  dropped. The operations themselves are safe to meet twice (see the threat model).
+- **Size and quota.** Ordinary messages for the relay's limits (§3.2): the daily and waiting quotas of the sender
+  apply, and a message that does not fit waits in the outbox with the usual backoff.
+
+**The coach's phone.** With the permission the student's Day is editable: tap an entry (amount, another food,
+calories and macros, the meal), swipe to delete, add by search or quick add, clear a meal, "Copy a day from my
+diary", "Apply a template". A change is **staged** first (`p2_edit_sent`, state `staged`): it shows on the day at
+once, and the Undo of the screen takes it back without anything having left the phone. When the Undo is gone it is
+sent (`sending`); a change staged by an app that was closed meanwhile goes by itself with the first poll a minute
+later. Until the student's phone answers, the entry says "Sending…". An operation that was skipped stays on the
+day as "Not deleted: Porridge (the entry is no longer there)" until the coach closes it (kept 7 days). What was
+applied is shown from the student's next `day_sync` for that day, which the student's phone sends in the same
+poll as the answer; the coach's own overlay for the day is dropped when it arrives.
+
+**Several students.** The coach's own entries, a meal, a day, a week or a day template go to several students at
+once: "Which students?" (with search; a student who has not allowed editing is shown and cannot be chosen), then
+the days with the picker of the day templates and "add" or "replace", at most 366 days. One batch per student.
+"Replace" deletes the entries the coach's phone knows on those days (by their UUIDs) before it adds; what the
+student logged since and has not sent yet is not touched. The Students list then says "Copied to 3 students ·
+waiting for the phone of Anna" until it is closed (`p2_edit_group`).
+
+**The student's phone.** Entries a coach added or last changed say "Added by Maria" or "Changed by Maria". The day
+says "Maria changed 3 entries today" with "Undo changes by Maria" (`p2_edit_applied`: for each applied operation
+the entry as it was before). Undo takes back every batch of that coach that touched the day, whole, newest first;
+when those batches also changed other days it asks first and says how many entries on how many days. What the
+coach added is deleted, what was changed is as before, what was deleted is back; an entry the student has changed
+since is the student's and stays. The coach's phone gets the days again. The banner can be closed without undoing.
+In offline-only mode nothing is fetched, so the edits wait in the mailbox (30 days) and are applied when the phone
+is online again.
+
+**Older apps.** An app from before part 4 acks and ignores `diary_edit` (an unknown type), never sets `edit`, and
+ignores the field when it receives it: a coach on an older app cannot edit, and a student on an older app cannot
+be edited.
+
 ## 5. Sync
 
 - The app polls (`RelayPoller`): when it opens; every 15 minutes in the foreground on coach screens; and through a
@@ -368,6 +466,12 @@ again" sends it as a new version (with any draft changes).
 | `p2_template` | the coach's templates (snapshots) | yes |
 | `p2_planned_meal` | the student's state per planned meal: eaten (with entry ids) / skipped | yes |
 | `p2_installation` | this installation's id, superseded flag, a claim to send with the next login | **no** (a restore on a new installation makes a new id) |
+| `p2_edit_sent`, `p2_edit_group` (schema 21) | coach: the changes made to students' diaries that are staged, on their way, or were skipped (§4.4), and what became of a copy to several students | no |
+| `p2_edit_applied` (schema 21) | student: what a coach's edits changed, with each entry as it was before, for the banner and its Undo; kept 60 days | no (the entries themselves are in the diary, and so in the backup) |
+
+Schema 21 also adds `p2_contact.can_edit` (in the backup, format 6; restored only together with the level
+`full`), `p2_student_item.entry_uid` (the entry's UUID, for a coach who may edit) and `diary_entry.added_by` (who
+added the entry, when a coach did; in the backup).
 
 The wrapped seed is a file next to the database, outside the backup.
 

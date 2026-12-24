@@ -54,6 +54,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+import com.nutritrack.app.resources.edit_perm_on_snack
+import com.nutritrack.app.resources.edit_perm_off_snack
 
 /** An invite of the coach: [inviteId] shows an open one again; null makes a new one ([replaces]: "Invite again"). */
 @Serializable
@@ -172,6 +174,8 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
     var name by rememberSaveable { mutableStateOf(status.identity?.displayName.orEmpty()) }
     var level by rememberSaveable { mutableStateOf(AccessLevel.PLANS_ONLY) }
     var recipes by rememberSaveable { mutableStateOf(false) }
+    // "Can edit my diary": the student's own tick, and gone again with a level below the full diary.
+    var edit by rememberSaveable { mutableStateOf(false) }
     var nameMissing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
@@ -179,7 +183,10 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
     val state = when (val r = read) {
         null -> AcceptUi.Loading
         is P2Invites.Read.Ok ->
-            AcceptUi.Consent(r.coachName, name, level, recipes, nameMissing, busy, replacesCoach = r.replacesCoach, alsoStudent = r.alsoStudent)
+            AcceptUi.Consent(
+                r.coachName, name, level, recipes, nameMissing, busy,
+                replacesCoach = r.replacesCoach, alsoStudent = r.alsoStudent, edit = edit && level == AccessLevel.FULL,
+            )
         P2Invites.Read.Gone -> AcceptUi.Problem(AcceptUi.Problem.Kind.GONE)
         P2Invites.Read.Own -> AcceptUi.Problem(AcceptUi.Problem.Kind.OWN)
         P2Invites.Read.NotALink -> AcceptUi.Problem(AcceptUi.Problem.Kind.NOT_A_LINK)
@@ -199,8 +206,12 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
             name = it
             if (it.isNotBlank()) nameMissing = false
         },
-        onLevel = { level = it },
+        onLevel = {
+            level = it
+            if (it != AccessLevel.FULL) edit = false
+        },
         onRecipes = { recipes = it },
+        onEdit = { edit = it },
         onPreview = { preview = true },
         onServerDetails = { details = true },
         onStart = {
@@ -211,7 +222,7 @@ fun AcceptInviteRoute(link: String, onClose: () -> Unit, onFoodDatabases: () -> 
             }
             busy = true
             app.scope.launch {
-                val result = withContext(Dispatchers.Default) { app.core.p2.invites.accept(ok, name, level, recipes) }
+                val result = withContext(Dispatchers.Default) { app.core.p2.invites.accept(ok, name, level, recipes, edit = edit && level == AccessLevel.FULL) }
                 app.changed()
                 busy = false
                 when (result) {
@@ -294,12 +305,20 @@ fun StudentPartRoute(onScan: () -> Unit, onFoodDatabases: () -> Unit, onOpenCoac
                 ).joinToString(" · ")
             },
             coachShares = coach.coachLevel,
+            canEdit = coach.mayEdit,
         ),
         onOpenCoachDiary = onOpenCoachDiary,
         onChange = { level ->
             act {
-                withContext(Dispatchers.Default) { core.p2.sharing.changeAccess(level, coach.recipes) }
+                // The permission to edit stays with the full diary and goes with anything less.
+                withContext(Dispatchers.Default) { core.p2.sharing.changeAccess(level, coach.recipes, edit = coach.canEdit) }
                 host.showSnackbar(getString(Res.string.change_done))
+            }
+        },
+        onEdit = { allow ->
+            act {
+                val done = withContext(Dispatchers.Default) { core.p2.sharing.changeAccess(coach.level, coach.recipes, edit = allow) }
+                if (done) host.showSnackbar(getString(if (allow) Res.string.edit_perm_on_snack else Res.string.edit_perm_off_snack, coach.name))
             }
         },
         onStop = {

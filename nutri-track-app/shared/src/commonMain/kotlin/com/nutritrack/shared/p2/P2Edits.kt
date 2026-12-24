@@ -150,7 +150,10 @@ class P2Edits internal constructor(
     fun save(studentId: String, entry: DiaryEntry, edit: EntryEdit): Staged? {
         val student = editable(studentId) ?: return null
         val planned = diary.planEdit(entry, edit) ?: return null
-        val isNew = entry.uid.isEmpty()
+        val isNew = entry.id == NEW_ENTRY
+        // An entry that came without its name (the day was sent before editing was allowed) cannot be told apart
+        // there: it is left alone until the day arrives again.
+        if (!isNew && entry.uid.isEmpty()) return null
         val date = entry.localDate
         if (isNew) {
             if (planned.nutrients.kcal == null && planned.grams == null) return null

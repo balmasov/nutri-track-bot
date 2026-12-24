@@ -40,6 +40,9 @@ import com.nutritrack.shared.diary.model.Meal
 import kotlinx.datetime.LocalDate
 import com.nutritrack.app.ui.recipes.MyYieldScreen
 import kotlinx.serialization.Serializable
+import com.nutritrack.app.ui.students.DiaryToStudents
+import com.nutritrack.app.ui.students.ToStudentsRoute
+import com.nutritrack.app.ui.students.ToStudentsSource
 
 /** The first screen of the Diary tab. */
 @Serializable
@@ -91,6 +94,7 @@ fun NavGraphBuilder.diaryGraph(
             }
             val date = DiaryDay.shown(selection, today)
             val currentToday = today
+            val p2 by app.p2.collectAsState()
             if (date != null && currentToday != null) BoxWithConstraints {
                 // A tablet (840 dp and wider, UX foundation 2.1 "expanded"): Add food stays open beside the day.
                 val twoPane = DiaryPanes.twoPane(maxWidth)
@@ -108,6 +112,12 @@ fun NavGraphBuilder.diaryGraph(
                             onAddFood = { openAddFood(it, false) },
                             onSetGoal = onSetGoal,
                             onScan = openScanner,
+                            // A coach with a student who can be written to at all: the copies for students.
+                            onToStudents = if (p2.coachActive && p2.students.isNotEmpty()) {
+                                { what -> navController.navigate(ToStudentsSource.route(what)) }
+                            } else {
+                                null
+                            },
                             header = { mealNow, goalFromPlan ->
                                 UpdateRequiredBanner(PaddingValues(horizontal = 16.dp, vertical = 4.dp))
                                 // A recipe that waits for its cooked weight: the way back to it, hours later.
@@ -178,6 +188,9 @@ fun NavGraphBuilder.diaryGraph(
                 onScan = { meal -> navController.navigate(Scanner(route.epochDay, meal.name)) },
                 onOpenYield = { foodId -> navController.navigate(MyYieldOf(foodId)) },
             )
+        }
+        composable<DiaryToStudents> { entry ->
+            ToStudentsRoute(ToStudentsSource.of(entry.toRoute<DiaryToStudents>()), onlyStudent = null, onDone = { navController.leave(entry) })
         }
         composable<MyYieldOf> { entry ->
             MyYieldScreen(
