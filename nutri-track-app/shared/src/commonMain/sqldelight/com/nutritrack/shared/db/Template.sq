@@ -1,0 +1,177 @@
+-- Day templates (S5-03 part 2, migration 18): a day's entries kept under a name, to be written into the diary again
+-- on one date or many. A template is a snapshot: its items carry their own values and do not follow the day they
+-- were saved from, the foods or the recipes. Applying one writes ordinary diary entries at once.
+CREATE TABLE day_template (
+    id          INTEGER PRIMARY KEY,
+    -- The template's name on every phone (a UUID), for the day it is synced or sent.
+    uid         TEXT    NOT NULL,
+    name        TEXT    NOT NULL,
+    description TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+
+-- One item is one diary entry to be: the same columns as diary_entry has for what was eaten.
+CREATE TABLE day_template_item (
+    id                INTEGER PRIMARY KEY,
+    template_id       INTEGER NOT NULL REFERENCES day_template (id) ON DELETE CASCADE,
+    meal              TEXT    NOT NULL CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    food_id           INTEGER REFERENCES food (id) ON DELETE SET NULL,
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE SET NULL,
+    off_code          TEXT,
+    description       TEXT    NOT NULL,
+    grams             REAL CHECK (grams IS NULL OR grams > 0),
+    servings          REAL CHECK (servings IS NULL OR servings > 0),
+    kcal              REAL,
+    protein           REAL,
+    fat               REAL,
+    carbs             REAL,
+    source            TEXT    NOT NULL,
+    weighed_as        TEXT,
+    other_grams       REAL,
+    yield_factor      REAL,
+    yield_source      TEXT,
+    amount_unit       TEXT,
+    edited            INTEGER NOT NULL DEFAULT 0,
+    -- The order inside the meal.
+    position          INTEGER NOT NULL
+);
+
+CREATE INDEX idx_day_template_item_template ON day_template_item (template_id);
+
+-- For the foreign key onto food (a deleted pack removes many foods; each delete looks its references up).
+CREATE INDEX idx_day_template_item_food ON day_template_item (food_id);
+
+-- The history of a template: each time it was applied. batch_uid is on the entries it wrote (diary_entry.batch_uid),
+-- so "Remove these entries" finds them, also after a restore and on a linked phone.
+CREATE TABLE template_apply (
+    id          INTEGER PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES day_template (id) ON DELETE CASCADE,
+    batch_uid   TEXT    NOT NULL,
+    applied_at  INTEGER NOT NULL,
+    days        INTEGER NOT NULL,
+    first_date  TEXT    NOT NULL,
+    last_date   TEXT    NOT NULL,
+    -- 1: the entries those days had were replaced.
+    replaced    INTEGER NOT NULL DEFAULT 0,
+    removed_at  INTEGER
+);
+
+CREATE INDEX idx_template_apply_template ON template_apply (template_id);
+
+-- templates --------------------------------------------------------------------------------------------
+
+allTemplates:
+SELECT * FROM day_template ORDER BY id;
+
+templateById:
+SELECT * FROM day_template WHERE id = ?;
+
+insertTemplate:
+INSERT INTO day_template (uid, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?);
+
+restoreTemplate:
+INSERT INTO day_template VALUES ?;
+
+updateTemplate:
+UPDATE day_template SET name = :name, description = :description, updated_at = :now WHERE id = :id;
+
+-- The template as another phone of the user's has it (device sync).
+syncTemplate:
+UPDATE day_template SET name = :name, description = :description, updated_at = :updatedAt WHERE id = :id;
+
+touchTemplate:
+UPDATE day_template SET updated_at = :now WHERE id = :id;
+
+deleteTemplate:
+DELETE FROM day_template WHERE id = ?;
+
+lastTemplateRowId:
+SELECT last_insert_rowid();
+
+-- items ------------------------------------------------------------------------------------------------
+
+allItems:
+SELECT * FROM day_template_item ORDER BY template_id, id;
+
+itemsOf:
+SELECT * FROM day_template_item WHERE template_id = ?
+ORDER BY CASE meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, position, id;
+
+itemById:
+SELECT * FROM day_template_item WHERE id = ?;
+
+nextPosition:
+SELECT coalesce(max(position), 0) + 1 FROM day_template_item WHERE template_id = ?;
+
+insertItem:
+INSERT INTO day_template_item (template_id, meal, food_id, recipe_version_id, off_code, description, grams, servings,
+    kcal, protein, fat, carbs, source, weighed_as, other_grams, yield_factor, yield_source, amount_unit, edited,
+    position)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+restoreItem:
+INSERT INTO day_template_item VALUES ?;
+
+rewriteItem:
+UPDATE day_template_item SET meal = :meal, food_id = :foodId, recipe_version_id = :recipeVersionId,
+    off_code = :offCode, description = :description, grams = :grams, servings = :servings, kcal = :kcal,
+    protein = :protein, fat = :fat, carbs = :carbs, source = :source, weighed_as = :weighedAs,
+    other_grams = :otherGrams, yield_factor = :yieldFactor, yield_source = :yieldSource, amount_unit = :amountUnit,
+    edited = :edited
+WHERE id = :id;
+
+deleteItem:
+DELETE FROM day_template_item WHERE id = ?;
+
+-- history ----------------------------------------------------------------------------------------------
+
+appliesOf:
+SELECT a.*, (SELECT count(*) FROM diary_entry e WHERE e.batch_uid = a.batch_uid AND e.deleted_at IS NULL) AS live
+FROM template_apply a WHERE a.template_id = ? ORDER BY a.applied_at DESC, a.id DESC;
+
+applyById:
+SELECT * FROM template_apply WHERE id = ?;
+
+appliesRowsOf:
+SELECT * FROM template_apply WHERE template_id = ? ORDER BY id;
+
+allApplies:
+SELECT * FROM template_apply ORDER BY id;
+
+insertApply:
+INSERT INTO template_apply (template_id, batch_uid, applied_at, days, first_date, last_date, replaced)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+restoreApply:
+INSERT INTO template_apply VALUES ?;
+
+markApplyRemoved:
+UPDATE template_apply SET removed_at = :now WHERE id = :id;
+
+deleteApply:
+DELETE FROM template_apply WHERE id = ?;
+
+deleteApplyOfBatch:
+DELETE FROM template_apply WHERE batch_uid = ?;
+
+deleteItemsOf:
+DELETE FROM day_template_item WHERE template_id = ?;
+
+deleteAppliesOf:
+DELETE FROM template_apply WHERE template_id = ?;
+
+-- A row from another phone or a backup: every column but the id.
+addApply:
+INSERT INTO template_apply (template_id, batch_uid, applied_at, days, first_date, last_date, replaced, removed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- restore: wipe (children first)
+wipeItems:
+DELETE FROM day_template_item;
+
+wipeApplies:
+DELETE FROM template_apply;
+
+wipeTemplates:
+DELETE FROM day_template;

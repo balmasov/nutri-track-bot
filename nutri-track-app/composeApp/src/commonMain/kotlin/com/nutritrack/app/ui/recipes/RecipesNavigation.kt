@@ -19,6 +19,8 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.core.rememberDataVersion
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.snackbar_deleted
+import com.nutritrack.app.resources.template_apply
+import com.nutritrack.app.resources.template_apply_of
 import com.nutritrack.app.ui.addfood.IngredientPicker
 import com.nutritrack.app.ui.addfood.IngredientPickerScreen
 import com.nutritrack.app.ui.components.UndoSnackbar
@@ -26,11 +28,21 @@ import com.nutritrack.app.ui.components.rememberUndoSnackbar
 import com.nutritrack.app.ui.navigation.RecipesGraph
 import com.nutritrack.app.ui.navigation.leave
 import com.nutritrack.app.ui.navigation.replaceWith
+import com.nutritrack.app.ui.format.LocalFormatters
 import com.nutritrack.app.ui.scanner.ScannerScreen
+import com.nutritrack.app.ui.templates.ApplyDaysScreen
+import com.nutritrack.app.ui.templates.DaysChoice
+import com.nutritrack.app.ui.templates.DaysPreview
+import com.nutritrack.app.ui.templates.TemplateActions
+import com.nutritrack.app.ui.templates.TemplateEditorScreen
+import com.nutritrack.app.ui.templates.TemplateEditorState
 import com.nutritrack.app.ui.text.getString
+import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.shared.NutriCore
 import com.nutritrack.shared.diary.model.Meal
+import com.nutritrack.shared.templates.DayTemplate
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
 /** The first screen of the Recipes tab: the recipes, and the Cookware tab. */
@@ -76,6 +88,14 @@ data class RecipeDetail(val recipeId: Long)
 @Serializable
 data class MyProductEdit(val foodId: Long)
 
+/** "Edit template": a day template, edited like a day (S5-03 part 2). */
+@Serializable
+data class TemplateEditor(val templateId: Long)
+
+/** The days a day template is applied to. */
+@Serializable
+data class TemplateApply(val templateId: Long)
+
 /** A finished load: [value] is null when what was asked for is not there (any more). */
 internal class Loaded<T>(val value: T?)
 
@@ -97,6 +117,8 @@ fun NavGraphBuilder.recipesGraph(navController: NavHostController) {
         composable<RecipeCookedWeight> { entry -> CookedWeightRoute(navController, entry) }
         composable<RecipeResult> { entry -> ResultRoute(navController, entry, entry.toRoute<RecipeResult>().versionId) }
         composable<RecipeDetail> { entry -> DetailRoute(navController, entry, entry.toRoute<RecipeDetail>().recipeId) }
+        composable<TemplateEditor> { entry -> TemplateEditorRoute(navController, entry, entry.toRoute<TemplateEditor>().templateId) }
+        composable<TemplateApply> { entry -> TemplateApplyRoute(navController, entry, entry.toRoute<TemplateApply>().templateId) }
         composable<MyProductEdit> { entry ->
             EditProductRoute(
                 foodId = entry.toRoute<MyProductEdit>().foodId,
@@ -144,6 +166,8 @@ private fun RecipesHomeRoute(navController: NavHostController) {
         onSavePot = { form -> app.write({ savePot(form) }) },
         onDeletePot = { id -> app.write({ recipes.deleteCookware(id) }) },
         onEditProduct = { navController.navigate(MyProductEdit(it)) },
+        onOpenTemplate = { navController.navigate(TemplateEditor(it)) },
+        onApplyTemplate = { navController.navigate(TemplateApply(it)) },
     )
     UnfinishedQuestion(starter)
     portionOf?.let { LogPortionSheet(recipeId = it, onDismiss = { portionOf = null }) }
@@ -320,6 +344,66 @@ private fun DetailRoute(navController: NavHostController, entry: NavBackStackEnt
     )
     UnfinishedQuestion(starter)
     if (logging) LogPortionSheet(recipeId = recipeId, onDismiss = { logging = false })
+}
+
+@Composable
+private fun TemplateEditorRoute(navController: NavHostController, entry: NavBackStackEntry, templateId: Long) {
+    val app = LocalAppCore.current
+    val version by rememberDataVersion()
+    val loaded by produceState<Loaded<TemplateEditorState>?>(null, templateId, version) {
+        value = Loaded(app.io {
+            templates.get(templateId)?.let {
+                TemplateEditorState(it, templates.history(templateId), profiles.get().displayUnit, diary.today(), profiles.get().zone)
+            }
+        })
+    }
+    // Deleted here or on another phone of the user's: the list it came from has the Undo.
+    LeaveWhenGone(loaded) { navController.leave(entry) }
+    val state = loaded?.value ?: return
+
+    TemplateEditorScreen(
+        state = state,
+        onBack = { navController.leave(entry) },
+        onApply = { navController.navigate(TemplateApply(templateId)) },
+    )
+}
+
+@Composable
+private fun TemplateApplyRoute(navController: NavHostController, entry: NavBackStackEntry, templateId: Long) {
+    val app = LocalAppCore.current
+    val format = LocalFormatters.current
+    val undo = rememberUndoSnackbar()
+    val version by rememberDataVersion()
+    val loaded by produceState<Loaded<Pair<DayTemplate, LocalDate>>?>(null, templateId, version) {
+        value = Loaded(app.io { templates.get(templateId)?.let { it to diary.today() } })
+    }
+    LeaveWhenGone(loaded) { navController.leave(entry) }
+    val (template, today) = loaded?.value ?: return
+    val choice = remember(templateId) { DaysChoice(today) }
+    val actions = remember(app, undo, format) { TemplateActions(app, undo, format) }
+    val schedule = choice.schedule
+    val preview by produceState<DaysPreview?>(null, schedule, version) {
+        value = schedule?.let { days ->
+            app.io { templates.preview(templateId, days) }?.let { DaysPreview(it.days, it.perDay.kcal, it.daysWithEntries, it.tooMany) }
+        }
+    }
+
+    ApplyDaysScreen(
+        title = stringResource(Res.string.template_apply_of, template.name),
+        confirm = stringResource(Res.string.template_apply),
+        choice = choice,
+        today = today,
+        // The preview of other days, still on its way out, says nothing about these.
+        preview = preview.takeIf { schedule != null },
+        onConfirm = {
+            if (schedule != null) {
+                actions.apply(templateId, schedule, choice.replace)
+                // The result and its Undo are said where the user came from.
+                navController.leave(entry)
+            }
+        },
+        onBack = { navController.leave(entry) },
+    )
 }
 
 /** Adds the pot of [form], or changes the one it names. Returns the pot's id, or null when the form cannot be saved. */

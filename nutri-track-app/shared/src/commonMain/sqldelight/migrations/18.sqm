@@ -1,0 +1,56 @@
+-- Schema 18 → 19 (S5-03 part 2): day templates, and the name of what was written into the diary in one go.
+-- batch_uid: a UUID shared by the entries one action wrote (a template applied to 26 days, a copy from a coach),
+-- so that they can be removed together later, also after a restore and on a linked phone. Null for everything else.
+ALTER TABLE diary_entry ADD COLUMN batch_uid TEXT;
+
+CREATE INDEX idx_diary_entry_batch_uid ON diary_entry (batch_uid);
+
+CREATE TABLE day_template (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT    NOT NULL,
+    name        TEXT    NOT NULL,
+    description TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE day_template_item (
+    id                INTEGER PRIMARY KEY,
+    template_id       INTEGER NOT NULL REFERENCES day_template (id) ON DELETE CASCADE,
+    meal              TEXT    NOT NULL CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    food_id           INTEGER REFERENCES food (id) ON DELETE SET NULL,
+    recipe_version_id INTEGER REFERENCES recipe_version (id) ON DELETE SET NULL,
+    off_code          TEXT,
+    description       TEXT    NOT NULL,
+    grams             REAL CHECK (grams IS NULL OR grams > 0),
+    servings          REAL CHECK (servings IS NULL OR servings > 0),
+    kcal              REAL,
+    protein           REAL,
+    fat               REAL,
+    carbs             REAL,
+    source            TEXT    NOT NULL,
+    weighed_as        TEXT,
+    other_grams       REAL,
+    yield_factor      REAL,
+    yield_source      TEXT,
+    amount_unit       TEXT,
+    edited            INTEGER NOT NULL DEFAULT 0,
+    position          INTEGER NOT NULL
+);
+
+CREATE INDEX idx_day_template_item_template ON day_template_item (template_id);
+CREATE INDEX idx_day_template_item_food ON day_template_item (food_id);
+
+CREATE TABLE template_apply (
+    id          INTEGER PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES day_template (id) ON DELETE CASCADE,
+    batch_uid   TEXT    NOT NULL,
+    applied_at  INTEGER NOT NULL,
+    days        INTEGER NOT NULL,
+    first_date  TEXT    NOT NULL,
+    last_date   TEXT    NOT NULL,
+    replaced    INTEGER NOT NULL DEFAULT 0,
+    removed_at  INTEGER
+);
+
+CREATE INDEX idx_template_apply_template ON template_apply (template_id);

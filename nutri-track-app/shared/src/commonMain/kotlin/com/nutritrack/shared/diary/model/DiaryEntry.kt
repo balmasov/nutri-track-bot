@@ -38,6 +38,8 @@ data class DiaryEntry(
     val uid: String = "",
     val author: String? = null,
     val edited: Boolean = false,
+    /** The name shared by the entries one action wrote in one go (a template applied, a copy); null otherwise. */
+    val batchUid: String? = null,
 ) {
     /** The amount is a volume (millilitres): its weight is unknown. */
     val volume: Boolean get() = amountUnit == Units.ML

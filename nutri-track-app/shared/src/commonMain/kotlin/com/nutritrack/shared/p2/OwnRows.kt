@@ -10,7 +10,10 @@ import com.nutritrack.shared.backup.FoodRow
 import com.nutritrack.shared.backup.RecipeIngredientRow
 import com.nutritrack.shared.backup.RecipeRow
 import com.nutritrack.shared.backup.RecipeVersionRow
+import com.nutritrack.shared.backup.DayTemplateItemRow
+import com.nutritrack.shared.backup.DayTemplateRow
 import com.nutritrack.shared.backup.SavedMealItemRow
+import com.nutritrack.shared.backup.TemplateApplyRow
 import com.nutritrack.shared.backup.SavedMealRow
 import com.nutritrack.shared.backup.ServingWeightRow
 import com.nutritrack.shared.backup.UserYieldRow
@@ -33,6 +36,8 @@ internal enum class RowKind(val wire: String) {
     RECIPE("recipe"),
     VERSION("version"),
     MEAL("meal"),
+    /** A day template with its items and its history (S5-03 part 2). An app from before skips the kind. */
+    TEMPLATE("template"),
     GOAL("goal"),
     FACTOR("factor"),
     WEIGHT("weight"),
@@ -95,6 +100,16 @@ private data class MealItemData(val row: SavedMealItemRow, val food: String? = n
 private data class MealData(val row: SavedMealRow, val items: List<MealItemData> = emptyList())
 
 @Serializable
+private data class TemplateItemData(val row: DayTemplateItemRow, val food: String? = null, val version: String? = null)
+
+@Serializable
+private data class TemplateData(
+    val row: DayTemplateRow,
+    val items: List<TemplateItemData> = emptyList(),
+    val applies: List<TemplateApplyRow> = emptyList(),
+)
+
+@Serializable
 private data class FactorData(val row: UserYieldRow, val food: String, val version: String? = null)
 
 @Serializable
@@ -116,6 +131,7 @@ private data class EntryData(
 internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) {
     private val b get() = db.backupQueries
     private val d get() = db.devicesQueries
+    private val t get() = db.templateQueries
 
     private data class Key(val kind: RowKind, val uid: String)
 
@@ -384,6 +400,23 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
                 ),
             )
         }
+        val templateItems = t.allItems().executeAsList().groupBy { it.template_id }
+        val applies = t.allApplies().executeAsList().groupBy { it.template_id }
+        for (m in t.allTemplates().executeAsList()) {
+            add(
+                RowKind.TEMPLATE, m.id, m.uid, m.updated_at, TemplateData.serializer(),
+                TemplateData(
+                    m.toRow().copy(id = 0),
+                    templateItems[m.id].orEmpty().map {
+                        TemplateItemData(
+                            it.toRow().copy(id = 0, template_id = 0, food_id = null, recipe_version_id = null),
+                            food(it.food_id), names.of(RowKind.VERSION, it.recipe_version_id),
+                        )
+                    },
+                    applies[m.id].orEmpty().map { it.toRow().copy(id = 0, template_id = 0) },
+                ),
+            )
+        }
         for (g in b.allGoals().executeAsList()) {
             if (g.set_by != "user") onCoachGoal()
             else add(RowKind.GOAL, g.id, "", g.updated_at, DailyGoalRow.serializer(), g.toRow())
@@ -451,6 +484,7 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             // A finished version never changes.
             RowKind.VERSION -> id ?: version(decode(VersionData.serializer(), data))
             RowKind.MEAL -> meal(id, decode(MealData.serializer(), data))
+            RowKind.TEMPLATE -> template(id, decode(TemplateData.serializer(), data))
             RowKind.GOAL -> goal(decode(DailyGoalRow.serializer(), data))
             RowKind.FACTOR -> decode(FactorData.serializer(), data).let { f ->
                 val food = food(f.food) ?: return null
@@ -518,6 +552,31 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             return here
         }
 
+        /** The whole template as the other phone has it: its items and its history replace the ones here. */
+        private fun template(id: Long?, m: TemplateData): Long {
+            val here = if (id != null) {
+                t.syncTemplate(m.row.name, m.row.description, m.row.updated_at, id)
+                t.deleteItemsOf(id)
+                t.deleteAppliesOf(id)
+                id
+            } else {
+                t.insertTemplate(m.row.uid, m.row.name, m.row.description, m.row.created_at, m.row.updated_at)
+                t.lastTemplateRowId().executeAsOne()
+            }
+            for (item in m.items) {
+                val r = item.row
+                t.insertItem(
+                    here, r.meal, food(item.food), names.local(RowKind.VERSION, item.version), r.off_code, r.description,
+                    r.grams, r.servings, r.kcal, r.protein, r.fat, r.carbs, r.source, r.weighed_as, r.other_grams,
+                    r.yield_factor, r.yield_source, r.amount_unit, r.edited, r.position,
+                )
+            }
+            for (a in m.applies) {
+                t.addApply(here, a.batch_uid, a.applied_at, a.days, a.first_date, a.last_date, a.replaced, a.removed_at)
+            }
+            return here
+        }
+
         private fun goal(g: DailyGoalRow): Long? {
             if (g.set_by != "user" || b.allGoals().executeAsList().any { it.set_by != "user" }) return null
             d.deleteGoal()
@@ -530,12 +589,14 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             val here = id ?: next.entry
             // Entries logged together there stay together here, under a number of this phone.
             val batch = batches.getOrPut(e.row.batch_id) { next.batch }
-            // A phone with an older app sends the row without its uid: the one it has here stays.
-            val uid = e.row.uid ?: id?.let { d.entryUid(it).executeAsOneOrNull()?.uid }
+            // A phone with an older app sends the row without its uid and its batch name: the ones it has here stay.
+            val kept = if (id != null && (e.row.uid == null || e.row.batch_uid == null)) d.entryUid(id).executeAsOneOrNull() else null
+            val uid = e.row.uid ?: kept?.uid
             d.replaceEntry(
                 e.row.copy(
                     id = here, batch_id = batch, food_id = food(e.food), recipe_version_id = names.local(RowKind.VERSION, e.version),
                     saved_meal_id = names.local(RowKind.MEAL, e.meal), uid = uid,
+                    batch_uid = e.row.batch_uid ?: kept?.batch_uid,
                 ).toDb(),
             )
             return here
@@ -545,6 +606,7 @@ internal class OwnRows(private val db: NutriDatabase, private val clock: Clock) 
             when (kind) {
                 RowKind.PRODUCT, RowKind.COOKWARE, RowKind.RECIPE, RowKind.VERSION -> Unit
                 RowKind.MEAL -> d.deleteSavedMeal(id)
+                RowKind.TEMPLATE -> t.deleteTemplate(id)
                 RowKind.GOAL -> if (b.allGoals().executeAsList().all { it.set_by == "user" }) d.deleteGoal()
                 RowKind.FACTOR -> d.deleteYield(id)
                 RowKind.WEIGHT -> d.deleteServingWeightOf(id)

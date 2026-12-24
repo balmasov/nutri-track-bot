@@ -324,6 +324,7 @@ DELETE FROM food
 WHERE source IN ?
   AND id NOT IN (SELECT food_id FROM diary_entry WHERE food_id IS NOT NULL
                  UNION SELECT food_id FROM saved_meal_item WHERE food_id IS NOT NULL
+                 UNION SELECT food_id FROM day_template_item WHERE food_id IS NOT NULL
                  UNION SELECT food_id FROM recipe_ingredient
                  UNION SELECT food_id FROM user_yield
                  UNION SELECT food_id FROM food_weigh_pref

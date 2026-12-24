@@ -1407,3 +1407,48 @@ Tests: `DiaryEditTest`, `DayEditingMigrationTest`, `OldBackupRestoreTest`, `Entr
 swipe and Undo, a short pull, a swipe to the right; the sheet with grams and a serving, raw → cooked salmon, rice in
 place of a chocolate bar, typed calories with the marker, Reset, each with Undo; Clear this meal with Undo; in Russian
 and in English at 200 % font.
+
+## Day templates (S5-03 part 2)
+
+A day kept under a name and written into the diary on many days at once. UX foundation: the S5-03 part 2 note, 3.1
+(day menu) and 3.5 (Recipes tabs). Code: `shared/templates` (`TemplateService`, `TemplateSchedule`, `DayTemplate`),
+`shared/diary/DiaryService.writeDays`, `ui/templates` (`TemplatesList`, `TemplateEditorScreen`, `ApplyDaysScreen`,
+`DaysPicker`, `DaysChoice`).
+
+- **Diary → day menu → Save day as template**: a name and an optional description. The template is a snapshot of
+  the day's entries by meal: the food, the grams, the weighed state, the values, hand edits included. Later changes
+  of the day do not change the template, and the other way round.
+- **Recipes → Templates**: the list, with "+" to apply and a menu (Apply to days…, Edit template, Name and
+  description, Delete with Undo).
+- **Edit template** is a day: swipe a row to the left to delete it, tap it for the entry sheet of part 1 (amount,
+  "I weighed it", Change food, calories and macros by hand, the meal), "+ Add to lunch" for the food search, the
+  meal menu for Quick add and Clear this meal. Every change has Undo.
+- **Apply to days…** writes diary entries at once (no plan, nothing to tick off afterwards): to **one day**, to
+  **several days** tapped in a calendar, or **by weekday** (any weekdays, from a date, for N weeks or until a date).
+  "N weeks" counts from the start date: from Wednesday Dec 23 for 4 weeks, "every Monday" is Dec 28, Jan 4, 11
+  and 18. If a day already has entries: **Add to them** (default) or **Replace them**. One line says what will
+  happen before it does: "26 days, 2,100 kcal a day", and how many of the days have entries. **More than 366 days
+  at once is refused**, with a sentence; nothing is cut short.
+- **Afterwards**: "Applied to 26 days" with one Undo for the whole batch, replaced entries included. The template's
+  **history** keeps "Applied to 26 days on Dec 23" with the first and last day and how many of those entries are
+  still in the diary, and **Remove these entries** (with Undo) takes them out later. That does not bring back what
+  "Replace them" removed.
+- **Dates are calendar days**, as the diary's are: a schedule is worked out without a time zone, so a daylight
+  saving change or a trip cannot move or double a day.
+- **Storage** (schema 19, migration `18.sqm`, snapshot `18.db`): `day_template`, `day_template_item` (an item has
+  the columns of a diary entry that matter for writing one), `template_apply` (the history) and
+  `diary_entry.batch_uid`, a UUID shared by all entries of one application, the same on every phone. A food that
+  only a template refers to is kept when a food database is removed, as for diary entries.
+- **Backup**: format 4 (`day_templates`, `day_template_items`, `template_applies`, `batch_uid`). Backups of formats
+  1 to 3 restore as before; an app from before this change refuses a format 4 file instead of dropping the
+  templates silently.
+- **Linked phones**: a template with its items and history is one synced row of the new kind `template`; the later
+  change of a template wins as a whole. A phone with an older app skips it (`P2-DESIGN.md` §7.4).
+
+Tests: `TemplateScheduleTest`, `TemplateServiceTest` (add and replace, the limit, Undo, history, time zones, a week
+with a daylight saving change), `TemplateBackupTest`, `TemplateMigrationTest`, `TemplatesSyncTest`, `DaysChoiceTest`,
+`DaysPickerTest`, `TemplateScreensTest`. Checked on the API 35 emulator (2026-12-23) with an install updated in
+place from schema 18: save a day, edit the template (swipe and Undo, the sheet, add a food, a calories-only item,
+clear a meal), apply to three days of the calendar, to Mondays and Wednesdays for 4 weeks with "Replace them" and
+Undo, the refusal of 420 days, the history with "Remove these entries" and Undo, rename and delete with Undo; in
+English, in Russian at 200 % font and in English at 200 % font.

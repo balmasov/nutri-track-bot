@@ -27,6 +27,7 @@ import com.nutritrack.shared.food.rawcooked.YieldFactor
 import com.nutritrack.shared.recipe.RecipeMath
 import com.nutritrack.shared.recipe.RecipeRepository
 import com.nutritrack.shared.recipe.RecipeVersion
+import com.nutritrack.shared.util.newUuid
 import com.nutritrack.shared.util.round1
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -218,6 +219,40 @@ class DiaryService(
     fun revert(previous: Collection<DiaryEntry>) {
         repository.transaction { previous.forEach { revert(it) } }
     }
+
+    /** What [writeDays] did, for one Undo of all of it. */
+    data class Written(val batchUid: String, val dates: List<LocalDate>, val entries: Int, val replaced: List<DiaryEntry>)
+
+    /**
+     * Writes [entries] on every one of [dates] at once (S5-03: a template applied, a copy to several days): ordinary
+     * entries, each with a name of its own, all carrying [batchUid] so that they can be taken back together.
+     * [replace]: what those days had goes first (kept in the result, for Undo); otherwise the entries are added to
+     * it. One transaction. Null when there is nothing to write, or more than [MAX_DAYS] days.
+     */
+    fun writeDays(entries: List<NewEntry>, dates: List<LocalDate>, replace: Boolean, batchUid: String = newUuid()): Written? {
+        val days = dates.distinct().sorted()
+        if (entries.isEmpty() || days.isEmpty() || days.size > MAX_DAYS) return null
+        return repository.transaction {
+            val replaced = if (replace) days.flatMap { delete(repository.day(it).map(DiaryEntry::id)) } else emptyList()
+            val batch = repository.nextBatchId()
+            for (date in days) for (entry in entries) repository.insert(date, batch, entry.copy(uid = null), batchUid)
+            Written(batchUid, days, days.size * entries.size, replaced)
+        }
+    }
+
+    /** Undoes a [writeDays]: its entries go, and what it replaced is back. */
+    fun undoWrite(written: Written) {
+        repository.transaction {
+            removeBatch(written.batchUid)
+            revert(written.replaced)
+        }
+    }
+
+    /** Deletes the entries one action wrote ([DiaryEntry.batchUid]) that are still there; returns them, for [revert]. */
+    fun removeBatch(batchUid: String): List<DiaryEntry> = delete(repository.batchByUid(batchUid).map(DiaryEntry::id))
+
+    /** Which of [dates] have entries already. */
+    fun daysWithEntries(dates: Collection<LocalDate>): Set<LocalDate> = repository.daysWithEntries(dates)
 
     /** Logs a saved meal on [date] with the current values of its foods and the latest cooking of its recipes. */
     fun logSavedMeal(savedMealId: Long, meal: Meal, date: LocalDate = today()): Logged? {
@@ -539,6 +574,9 @@ class DiaryService(
 
     companion object {
         const val UNDO_MINUTES = 5
+
+        /** The most days one action writes to (a template, a copy). */
+        const val MAX_DAYS = 366
         const val RECENT_LIMIT = 10
         const val FREQUENT_LIMIT = 5
         const val FREQUENT_DAYS = 30

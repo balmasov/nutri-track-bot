@@ -39,6 +39,7 @@ import com.nutritrack.app.core.LocalAppCore
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_delete
 import com.nutritrack.app.resources.action_repeat
+import com.nutritrack.app.resources.action_add
 import com.nutritrack.app.resources.action_save
 import com.nutritrack.app.resources.add_food_not_loaded
 import com.nutritrack.app.resources.amount_unit
@@ -57,6 +58,7 @@ import com.nutritrack.app.resources.macro_carbs
 import com.nutritrack.app.resources.macro_fat
 import com.nutritrack.app.resources.macro_protein
 import com.nutritrack.app.resources.nutrient_calories
+import com.nutritrack.app.resources.snackbar_added
 import com.nutritrack.app.resources.snackbar_updated
 import com.nutritrack.app.ui.addfood.AmountTarget
 import com.nutritrack.app.ui.addfood.AmountUnit
@@ -256,7 +258,7 @@ private suspend fun AppCore.loadForDraft(draft: EntryDraft): LoadedTarget =
 internal fun EntrySheet(
     draft: EntryDraft,
     unit: DisplayUnit,
-    actions: EntryActions,
+    actions: EntrySheetActions,
     onChangeFood: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -264,8 +266,9 @@ internal fun EntrySheet(
     val format = LocalFormatters.current
     val entry = draft.entry
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isNew = actions.isNew(entry)
     val canUndoLog = remember(entry.id) {
-        app.core.clock.now() - entry.createdAt < DiaryService.UNDO_MINUTES.minutes
+        actions.logged && !isNew && app.core.clock.now() - entry.createdAt < DiaryService.UNDO_MINUTES.minutes
     }
     var loadVersion by remember { mutableIntStateOf(0) }
     // With the food it was loaded for: for a moment after another one is chosen, the old one is still here.
@@ -305,6 +308,7 @@ internal fun EntrySheet(
     val shownEntry = planned ?: lastPlanned.takeUnless { failed }
     val name = shownEntry?.takeIf { it.hasFood }?.description ?: draft.target?.name ?: entryName(entry)
     val updatedMessage = stringResource(Res.string.snackbar_updated, name)
+    val addedMessage = stringResource(Res.string.snackbar_added, name)
 
     NutriSheet(onDismiss = onDismiss, sheetState = sheetState, spacing = 16.dp) {
         Text(name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -424,17 +428,22 @@ internal fun EntrySheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = { actions.delete(entry); onDismiss() }) {
-                Text(stringResource(Res.string.action_delete))
+            if (!isNew) {
+                OutlinedButton(onClick = { actions.delete(entry); onDismiss() }) {
+                    Text(stringResource(Res.string.action_delete))
+                }
             }
-            OutlinedButton(onClick = { actions.repeat(entry.copy(meal = draft.meal), entry.localDate); onDismiss() }) {
-                Text(stringResource(Res.string.action_repeat))
+            if (actions.logged && !isNew) {
+                OutlinedButton(onClick = { actions.repeat(entry.copy(meal = draft.meal), entry.localDate); onDismiss() }) {
+                    Text(stringResource(Res.string.action_repeat))
+                }
             }
             Button(
-                onClick = { if (edit != null) actions.edit(entry, edit, updatedMessage); onDismiss() },
-                enabled = changed && valid && edit != null,
+                onClick = { if (edit != null) actions.edit(entry, edit, if (isNew) addedMessage else updatedMessage); onDismiss() },
+                // Something new needs what makes it an entry: a food with an amount, or calories.
+                enabled = changed && valid && edit != null && (!isNew || planned?.hasFood == true || planned?.nutrients?.kcal != null),
                 modifier = Modifier.weight(1f),
-            ) { Text(stringResource(Res.string.action_save)) }
+            ) { Text(stringResource(if (isNew) Res.string.action_add else Res.string.action_save)) }
         }
         if (canUndoLog) {
             Column {

@@ -88,3 +88,103 @@ backup and the device sync.
   (`SwipeToDeleteTest.theRowKeepsItsDeleteActionForTalkBack` for the wrapper; they were there before). Not listened
   to with TalkBack itself.
 - **Phone: not checked.** `adb devices` showed only the emulator all night; the phone was not visible over USB.
+- Full local app CI on this branch: 1082 tests, 0 failed, 0 skipped (713 shared, 369 app). Server `mvn clean verify`
+  with this branch's schema files (`-Dnutritrack.app.sqldelight.dir=…`), run on the server branch of PR #82: 433 unit
+  and 138 integration tests, 0 failed, 0 skipped. Why not inside this branch: see "The server build inside the app
+  stack" in `S5-02-NOTES.md`.
+- Pull request: #83 (`feat/app-fast-day-editing` → `feat/app-direct-off-lookup`).
+
+## Part 2: day templates
+
+Branch `feat/app-day-templates`, on top of part 1 (PR #83).
+
+What was built: "Save day as template" in the day menu; Recipes → Templates (apply, edit, name and description,
+delete with Undo); "Edit template", a day-like editor with part 1's swipe, sheet and Clear this meal; "Apply to
+days…" for one day, several days in a calendar, weekdays for N weeks or until a date, with Add to them / Replace
+them, the one-line preview, the 366-day limit, one Undo for the whole batch and a history with "Remove these
+entries"; schema 19 (`day_template`, `day_template_item`, `template_apply`, `diary_entry.batch_uid`) with a
+migration and its test, backup format 4 and the device sync kind `template`.
+
+### Decisions to confirm
+
+1. **Decided: applying a template writes ordinary diary entries, exactly as if you had logged them**, because that
+   is your decision for S5-03 ("no Ate buttons"). So a future day that got a template is in that day's totals and in
+   its week's report like any logged day, whether or not the food was eaten in the end. Confirm or change (the other
+   choice would be a "planned" state, which you ruled out).
+2. **Decided: "for N weeks" counts weeks from the start date, not calendar weeks.** From Wednesday Dec 23 for 4
+   weeks covers Dec 23 to Jan 19, so "every Monday" gives Dec 28, Jan 4, 11, 18: always N of each chosen weekday.
+   Confirm or change.
+3. **Decided: "By weekday" opens with the start day's weekday chosen and 4 weeks**, because an empty form needs
+   more taps than a preset that is often right. Confirm or change.
+4. **Decided: more than 366 days is refused outright, never shortened**, in the screen (a sentence, the button off)
+   and again in the service. "Until a date" two years ahead with one weekday (104 days) is fine: the limit is on days
+   written, not on the span. Confirm or change the number.
+5. **Decided: the snackbar's Undo takes back everything the application did (its entries go, replaced entries come
+   back, the history line goes); "Remove these entries" in the history only removes that application's entries that
+   are still there.** Entries that "Replace them" took out do not come back that way. An entry of the batch that
+   you deleted yourself stays deleted; one you edited is still that batch's entry and goes with the rest (and comes
+   back, edited, with that button's Undo). Confirm or change.
+6. **Decided: a template is a snapshot, in both directions.** Editing the day afterwards does not change the
+   template; editing the template does not change days it was applied to. Its items keep hand-typed values, the
+   "edited" marker and the weighed state. They drop what belongs to the day only: the saved meal an entry came
+   from, and who wrote it.
+7. **Decided: an applied entry keeps the template's values even if the food was changed since** (the diary's
+   snapshot rule). A food that only a template uses is kept when its database is removed, as for diary entries.
+8. **Decided: the suggested name is the day's date ("Wed, Dec 23"), selected so that typing replaces it**, because
+   an empty required field is one more step. Names need not be unique. Name up to 60 characters, description up to
+   200. Confirm or change.
+9. **Decided: "+" on a template in the list opens "Apply to days…", it does not apply to today at once**, because
+   writing a whole day by one accidental tap is expensive even with Undo. Confirm or change (a one-tap "Apply to
+   today" could be added to the menu).
+10. **Decided: adding to a template uses the edit sheet, not the amount sheet**: "+ Add to lunch" opens the food
+    search, the chosen food opens the same sheet as a tap on a row, with "Add" in place of "Save". "Quick add" in the
+    meal menu opens it on the four numbers. Saved meals and the scanner are not offered there (as for "Change food").
+    Confirm or change.
+11. **Decided: templates are in the backup, and the backup format is now 4**, because an older app would restore a
+    newer file and drop the templates without a word; now it says the file is from a newer version. Files of formats
+    1 to 3 restore as before.
+12. **Decided: templates and their history go to your linked phones**, as saved meals do, as one row per template;
+    the later change of a template wins as a whole. Confirm or change.
+13. **Decided: Russian says «Применён 23 дек.: 26 дней»** for "Applied to 26 days on Dec 23", because a counted
+    phrase in this app starts with its number (the plural rule picks the word form), and «к 26 дням» needs a case
+    the plural strings do not have. Confirm or reword.
+14. **Decided: the week in the calendar starts as the Diary's week strip does** (from the phone's region, not the app
+    language), so an English-region phone shows Sunday first in Russian too. That was the rule before; it only shows
+    more in a month grid.
+15. **Not done in this part: a template made from scratch** (without saving a day first). The prompt asks only for
+    "Save day as template"; an empty template can be emptied and refilled in the editor. Say if a "New template"
+    button is wanted.
+
+### Found and fixed while checking on the emulator
+
+- Russian at 200 % font: the label "Короткое описание (необязательно)" of the description field wrapped to three
+  lines and ran into the name field above. Now the label is "Описание" with "Необязательно" under the field, and the
+  dialog scrolls.
+- Russian: the history said «удалены 23 дек..» (the short month has its own full stop). Reworded to
+  «Удалены из дневника: 23 дек.», and the English to match.
+- A history line into another year said "Dec 23 – January 13, 2027"; now both ends say their year.
+- "Choose at least one day." was shown for an empty number of weeks and for an end date before the start. Each has
+  its own sentence now.
+
+### Checks
+
+- Shared tests: `TemplateScheduleTest` (9), `TemplateServiceTest` (19: every schedule, add and replace, the limit,
+  Undo, the history and "Remove these entries", three time zones a day apart, the weeks of both daylight saving
+  changes in New York),
+  `TemplateBackupTest` (5), `TemplateMigrationTest` (3, on the schema 18 snapshot), `TemplatesSyncTest` (3). App
+  tests: `DaysChoiceTest` (9), `DaysPickerTest` (6, Robolectric), `TemplateScreensTest` (8, Robolectric).
+- Emulator (Pixel 7, API 35), the install of part 1 updated in place (schema 18 → 19, the four entries kept): save
+  today as "Training day" with a description; the list; the editor: swipe and Undo, 50 g → 80 g with Undo, a food
+  added to breakfast, a calories-only item, Clear this meal and Undo; apply to Dec 24, 26 and 30 from the calendar
+  (18 entries, one batch id per application); the history line, "Remove these entries" and Undo; Mondays and
+  Wednesdays for 4 weeks with "Replace them" (8 days, today's own four entries replaced) and Undo (all back, the
+  history line gone); 60 weeks of every day refused; "Until a date" with its date dialog; rename; delete and Undo.
+  English at 100 % and 200 %, Russian at 200 %.
+- TalkBack: read from the accessibility tree, not listened to. A calendar day is a check box with its whole date
+  ("Thursday, December 24", checked or not); a weekday chip says the whole word; the rows of the editor have "Edit"
+  and "Delete" actions; the list row has "Apply “Training day”", "Name and description" and "Delete"; the preview
+  line is a live region.
+- **Phone: not checked** (not visible over USB).
+- Full local app CI on this branch: 1144 tests, 0 failed, 0 skipped (752 shared, 392 app). Server
+  `mvn clean verify` with this branch's schema files, run on the server branch of PR #82: 433 unit and 138
+  integration tests, 0 failed, 0 skipped (`PackSchemaTest` 3 of 3: the pack tables did not change).

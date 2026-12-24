@@ -53,7 +53,8 @@ UPDATE barcode_request SET server_unknown_at = :now WHERE gtin = :gtin;
 deleteUnreferencedOffProducts:
 DELETE FROM off_product
 WHERE code NOT IN (SELECT off_code FROM diary_entry WHERE off_code IS NOT NULL
-                   UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL);
+                   UNION SELECT off_code FROM saved_meal_item WHERE off_code IS NOT NULL
+                   UNION SELECT off_code FROM day_template_item WHERE off_code IS NOT NULL);
 
 countOffProducts:
 SELECT count(*) FROM off_product;

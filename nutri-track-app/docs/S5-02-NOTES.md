@@ -354,6 +354,22 @@ emulator, about a dozen requests in all. Barcodes were typed ("123"), not scanne
 Not checked: a download from the real `github.com`. No release exists until #77 is merged and the workflow has
 run once; until then the address answers 404 and the app says "couldn't reach the server".
 
+## The server build inside the app stack
+
+`mvn verify` run **inside an app branch of this stack** (#79 and everything after it) fails in one test:
+`AppApiIT.openApiContractAgreesWithTheResponses` says the manifest has `generatedAt` and `packs` where the contract
+has `generatedAt`, `packs` and `signed`. Nothing is broken: the app branches carry the contract with the `signed`
+part (the app's own `ApiContractTest` reads it), while the server code in them is still `mobile-app`'s, which does not
+sign. The server code that does is in #77, which goes into `master`.
+
+- So the server was verified where its code is: on the branch of #82 (which contains #77), with the app stack's
+  schema files given to `PackSchemaTest` (`-Dnutritrack.app.sqldelight.dir=<app branch>/shared/src/commonMain/sqldelight/com/nutritrack/shared/db`).
+  That run is green for every app branch of the night: 433 unit and 138 integration tests, 0 failed, 0 skipped.
+- GitHub does not run the server workflow for pull requests into `mobile-app`, so no PR check is red because of this.
+- It goes away by itself in the merge order of the summary: #74, #77 and #82 into `master`, then `master` into
+  `mobile-app` (the usual catch-up merge), then the app PRs. If the app PRs are merged first, `mobile-app` has that
+  one red server test until `master` is merged into it.
+
 ## Open questions
 
 Most important first. Each one is a "Decided" above; this is the order in which to look at them.

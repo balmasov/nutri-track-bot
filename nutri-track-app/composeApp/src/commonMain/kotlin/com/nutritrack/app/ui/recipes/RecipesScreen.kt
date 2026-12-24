@@ -61,12 +61,14 @@ import com.nutritrack.app.resources.recipes_tab_cookware
 import com.nutritrack.app.resources.recipes_tab_products
 import com.nutritrack.app.resources.recipes_tab_recipes
 import com.nutritrack.app.resources.recipes_tab_saved_meals
+import com.nutritrack.app.resources.recipes_tab_templates
 import com.nutritrack.app.resources.recipes_tab_yields
 import com.nutritrack.app.ui.components.FoundationPreviews
 import com.nutritrack.app.ui.components.NutriListRow
 import com.nutritrack.app.ui.components.NutriSnackbarHost
 import com.nutritrack.app.ui.components.NutriTopAppBar
 import com.nutritrack.app.ui.components.PrimaryActionFab
+import com.nutritrack.app.ui.templates.TemplatesList
 import com.nutritrack.app.ui.text.stringResource
 import com.nutritrack.app.ui.theme.NutriTheme
 import com.nutritrack.shared.diary.model.DisplayUnit
@@ -84,6 +86,7 @@ import org.jetbrains.compose.resources.StringResource
 enum class RecipesTab(val title: StringResource) {
     RECIPES(Res.string.recipes_tab_recipes),
     SAVED_MEALS(Res.string.recipes_tab_saved_meals),
+    TEMPLATES(Res.string.recipes_tab_templates),
     PRODUCTS(Res.string.recipes_tab_products),
     COOKWARE(Res.string.recipes_tab_cookware),
     YIELDS(Res.string.recipes_tab_yields),
@@ -114,6 +117,8 @@ internal fun RecipesScreen(
     onDeletePot: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onEditProduct: (Long) -> Unit = {},
+    onOpenTemplate: (Long) -> Unit = {},
+    onApplyTemplate: (Long) -> Unit = {},
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     var addingPot by rememberSaveable { mutableStateOf(false) }
@@ -148,6 +153,7 @@ internal fun RecipesScreen(
                     CookwareList(cookware, listPadding, onAdd = { addingPot = true }, onEdit = { editingPot = it.id })
                 }
                 RecipesTab.SAVED_MEALS -> SavedMealsList(listPadding)
+                RecipesTab.TEMPLATES -> TemplatesList(listPadding, onOpenTemplate, onApplyTemplate)
                 RecipesTab.PRODUCTS -> MyProductsList(listPadding, onEditProduct)
                 RecipesTab.YIELDS -> MyYieldsList(listPadding)
             }

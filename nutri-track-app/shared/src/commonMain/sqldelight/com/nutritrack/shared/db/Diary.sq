@@ -65,13 +65,17 @@ CREATE TABLE diary_entry (
     -- food's values (shown with a marker; "Reset to the food's values" clears it).
     uid               TEXT,
     author            TEXT,
-    edited            INTEGER NOT NULL DEFAULT 0
+    edited            INTEGER NOT NULL DEFAULT 0,
+    -- Migration 18 (S5-03 part 2): a UUID shared by the entries one action wrote in one go (a template applied to
+    -- many days, a copy from a coach), so that they can be removed together later. Null for everything else.
+    batch_uid         TEXT
 );
 
 CREATE INDEX idx_diary_entry_day ON diary_entry (local_date);
 CREATE INDEX idx_diary_entry_batch ON diary_entry (batch_id);
 -- Not UNIQUE: device sync writes rows with INSERT OR REPLACE, which would delete another row over a clash.
 CREATE INDEX idx_diary_entry_uid ON diary_entry (uid);
+CREATE INDEX idx_diary_entry_batch_uid ON diary_entry (batch_uid);
 
 CREATE INDEX idx_diary_entry_food ON diary_entry (food_id);
 
@@ -101,8 +105,16 @@ SELECT coalesce(max(batch_id), 0) + 1 FROM diary_entry;
 insertEntry:
 INSERT INTO diary_entry (local_date, meal, food_id, recipe_version_id, saved_meal_id, off_code, description, grams,
     servings, kcal, protein, fat, carbs, source, batch_id, created_at, weighed_as, other_grams, yield_factor,
-    yield_source, amount_unit, uid, author, edited)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    yield_source, amount_unit, uid, author, edited, batch_uid)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- What one action wrote in one go and is still there (S5-03): a template applied, a copy from a coach.
+batchByUid:
+SELECT * FROM diary_entry WHERE batch_uid = ? AND deleted_at IS NULL ORDER BY local_date, id;
+
+-- Which of these days have entries.
+daysWithEntries:
+SELECT DISTINCT local_date FROM diary_entry WHERE deleted_at IS NULL AND local_date IN ?;
 
 entryById:
 SELECT * FROM diary_entry WHERE id = ? AND deleted_at IS NULL;

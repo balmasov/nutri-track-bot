@@ -122,10 +122,9 @@ class DayEditingMigrationTest {
         val migrated = open("old.db")
         val fresh = open("new.db")
         assertEquals(rows(fresh, "PRAGMA table_info(diary_entry)", 6), rows(migrated, "PRAGMA table_info(diary_entry)", 6))
-        assertEquals(
-            listOf("uid", "author", "edited"),
-            rows(migrated, "PRAGMA table_info(diary_entry)", 6).map { it[1] }.takeLast(3),
-        )
+        // Later migrations add their columns after these three.
+        val columns = rows(migrated, "PRAGMA table_info(diary_entry)", 6).map { it[1] }
+        assertEquals(listOf("uid", "author", "edited"), columns.subList(columns.indexOf("uid"), columns.indexOf("uid") + 3))
         val indexes = "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'diary_entry' AND sql IS NOT NULL ORDER BY name"
         assertEquals(rows(fresh, indexes, 2), rows(migrated, indexes, 2))
         assertTrue(rows(migrated, indexes, 2).any { it[0] == "idx_diary_entry_uid" })

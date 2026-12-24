@@ -34,7 +34,7 @@ class DiaryRepository(
 
     fun nextBatchId(): Long = q.nextBatchId().executeAsOne()
 
-    fun insert(date: LocalDate, batchId: Long, entry: NewEntry): Long = db.transactionWithResult {
+    fun insert(date: LocalDate, batchId: Long, entry: NewEntry, batchUid: String? = null): Long = db.transactionWithResult {
         val n = entry.nutrients
         val w = entry.weighed
         q.insertEntry(
@@ -42,6 +42,7 @@ class DiaryRepository(
             entry.description, entry.grams, entry.servings, n.kcal, n.protein, n.fat, n.carbs, entry.source, batchId,
             now(), w?.state?.dbValue, w?.otherGrams, w?.factor, w?.source?.let(Weighed::sourceDbValue),
             entry.grams?.let { entry.amountUnit }, entry.uid ?: newUuid(), entry.author, if (entry.edited) 1 else 0,
+            batchUid,
         )
         q.lastInsertId().executeAsOne()
     }
@@ -58,7 +59,7 @@ class DiaryRepository(
                     e.offCode, e.description, e.grams, e.servings, e.kcal, e.protein, e.fat, e.carbs, e.source,
                     batchId, now(), e.weighed?.state?.dbValue, e.weighed?.otherGrams, e.weighed?.factor,
                     e.weighed?.source?.let(Weighed::sourceDbValue), e.grams?.let { e.amountUnit }, newUuid(), null,
-                    if (e.edited) 1 else 0,
+                    if (e.edited) 1 else 0, null,
                 )
             }
         }
@@ -89,6 +90,13 @@ class DiaryRepository(
     fun day(date: LocalDate): List<DiaryEntry> = q.day(date.toString()).executeAsList().map { it.toEntry() }
 
     fun batch(batchId: Long): List<DiaryEntry> = q.batch(batchId).executeAsList().map { it.toEntry() }
+
+    /** The entries one action wrote in one go ([DiaryEntry.batchUid]) that are still there. */
+    fun batchByUid(batchUid: String): List<DiaryEntry> = q.batchByUid(batchUid).executeAsList().map { it.toEntry() }
+
+    /** Which of [dates] have entries. */
+    fun daysWithEntries(dates: Collection<LocalDate>): Set<LocalDate> =
+        dates.map { it.toString() }.chunked(CHUNK).flatMap { q.daysWithEntries(it).executeAsList() }.map(LocalDate::parse).toSet()
 
     /** Soft-deletes a batch if it was logged less than [window] ago; returns the number of entries undone. */
     fun undoBatch(batchId: Long, window: Duration): Long {
@@ -214,6 +222,11 @@ class DiaryRepository(
         id, LocalDate.parse(local_date), Meal.fromDb(meal), food_id, recipe_version_id, saved_meal_id, description,
         grams, kcal, protein, fat, carbs, source, batch_id, Instant.fromEpochMilliseconds(created_at), off_code, servings,
         Weighed.fromDb(weighed_as, other_grams, yield_factor, yield_source), amount_unit ?: Units.G,
-        uid.orEmpty(), author, edited != 0L,
+        uid.orEmpty(), author, edited != 0L, batch_uid,
     )
+
+    private companion object {
+        /** Values in one IN (...): well below SQLite's limit of bound parameters. */
+        const val CHUNK = 500
+    }
 }
