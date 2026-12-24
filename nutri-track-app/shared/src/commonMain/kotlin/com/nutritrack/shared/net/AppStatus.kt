@@ -52,23 +52,34 @@ class AppStatusStore(private val db: NutriDatabase, private val versionCode: Int
     @Volatile
     private var loaded = false
 
-    /** Reads the stored answer again (a database read). */
+    /**
+     * Reads the stored answer again (a database read).
+     *
+     * Two threads can be here at once: the first food call after a start reads the stored answer while the status
+     * check it started saves a new one. The reader may then publish the older answer after the newer one. So after
+     * publishing, the row is read once more, and the whole thing is repeated when it has changed: the thread that
+     * published last has always seen the row as it is.
+     */
     fun refresh(): AppStatus {
-        val row = versionCode?.let { q.serverStatus().executeAsOneOrNull() }
-        val status = if (row == null || versionCode == null) AppStatus() else {
-            val age = clock.now() - Instant.fromEpochMilliseconds(row.checked_at)
-            val required = versionCode < row.min_supported
-            AppStatus(
-                updateRequired = required,
-                updateAvailable = !required && versionCode < row.latest && (row.dismissed_latest ?: 0) < row.latest,
-                // An old notice says nothing about today.
-                noticeKey = row.notice_key?.takeIf { age < NOTICE_MAX_AGE },
-            )
+        while (true) {
+            val row = stored()
+            val status = if (row == null || versionCode == null) AppStatus() else {
+                val age = clock.now() - Instant.fromEpochMilliseconds(row.checked_at)
+                val required = versionCode < row.min_supported
+                AppStatus(
+                    updateRequired = required,
+                    updateAvailable = !required && versionCode < row.latest && (row.dismissed_latest ?: 0) < row.latest,
+                    // An old notice says nothing about today.
+                    noticeKey = row.notice_key?.takeIf { age < NOTICE_MAX_AGE },
+                )
+            }
+            _state.value = status
+            loaded = true
+            if (stored() == row) return status
         }
-        _state.value = status
-        loaded = true
-        return status
     }
+
+    private fun stored() = versionCode?.let { q.serverStatus().executeAsOneOrNull() }
 
     /** True: [AppHttp] sends nothing but the status request. Reads the database once per process. */
     fun updateRequired(): Boolean = (if (loaded) _state.value else refresh()).updateRequired

@@ -5,7 +5,7 @@ Run unattended in the night of 23 to 24 December 2026, right after S5-02, as one
 
 ## Morning summary (S5-02 and S5-03 together)
 
-Written at 01:25 on 24 December, when the run ended. You paused it at 19:10 and continued it at 22:16.
+Written at 01:25 on 24 December and corrected at 01:50, when the run ended. You paused it at 19:10 and continued it at 22:16.
 
 **Both prompts are done, all eight parts.** Eleven pull requests are open and green, nothing is merged, nothing was
 pushed to `master` or `mobile-app`, nothing was force-pushed, nothing was posted outside GitHub. **One finding
@@ -32,7 +32,9 @@ each is based on the one before, so merge them in this order.
 
 ### CI
 
-- **Every check of every pull request above passed** (looked at 01:21, before the push of this summary).
+- **Every check of every pull request above passed** at 01:21. Then the push of this summary made #86 run again,
+  and that run failed in a test of stage 4. The cause was real and is fixed in #86 (next point); the run after
+  the fix is the one to look at on the pull request. I watched it before stopping.
 - #77 includes the full pack build on a GitHub runner ("Build the packs", label `build-packs`): **16 minutes**. The
   evening's run of the same job had not finished after five hours; that was a real fault in the import and is
   fixed (S5-02 notes).
@@ -41,13 +43,19 @@ each is based on the one before, so merge them in this order.
   - Two tests of the stack failed by chance, once each (one of them on #85). Fixed (part 4, "Found and fixed").
   - #86 and #81, once each, not ours (a crash inside SQLDelight's checker; Maven Central said "too many
     requests"). A re-run passed.
+  - **#86, `AppStatusTest`, at 01:32: a race in the app's code of stage 4**, not a test that is merely unlucky.
+    The first food call after a start reads the stored server status while the status check it started saves the
+    new answer; the older one could be shown after the newer one. On a phone the window is under a millisecond
+    against a network answer, so it will hardly ever have happened; in the tests the answer comes at once. Fixed in
+    the last commit of #86, with a test that puts the two steps in exactly that order (it fails on the old code).
+    The same commit makes the test server's list of requests safe for two writers, which explains the same test
+    class failing once locally earlier in the night. **The seven pull requests below #86 do not have this fix:**
+    if `AppStatusTest` fails in one of them, re-run it (part 4, decision 23).
 - **Locally, your rule "everything passes with 0 skipped" holds for S5-02 and for S5-03 parts 1 to 3**, run before
   the pause: the app's CI steps 1186 tests, the server's `mvn clean verify` 433 + 138, 0 failed, 0 skipped.
   **It does not hold for part 4 and for the food-id change, because Docker did not start after the pause.** Run
-  locally there: the app's 1221 tests, of which the 2 that need Docker failed (they pass in CI), and the server's
+  locally there: the app's 1222 tests, of which the 2 that need Docker failed (they pass in CI), and the server's
   442 unit tests (0 failed, 0 skipped). The server's 140 integration tests ran only in #77's CI.
-- Pushing this summary starts one more run on #86 (the files changed are these notes only). I watched it to the
-  end before stopping; its result is on the pull request.
 
 ### On the phone
 
@@ -77,7 +85,8 @@ It became visible over USB at 23:20. Only our app and Settings were touched; not
     mine on the phone.
   - The diary shows the same 17 entries as before. The entries my checks added were deleted through the app; they
     are still in the database as deleted rows (11 of them), which nothing in the app shows.
-  - **The app on the phone is now the debug build of the last branch** (the code of #86). I could not put your
+  - **The app on the phone is now the debug build of the last branch** (the code of #86 as it was at 01:06,
+    without the small fix to the status check made afterwards). I could not put your
     build back: it was `0.1-rehearsal` on schema 14, and going back needs an uninstall, which deletes the diary. A
     copy of the APK that is on the phone is in the backup folder.
   - **That build looks for the server at `http://localhost:8080`**, which exists only over USB with `adb reverse`.
@@ -536,6 +545,11 @@ Most important first.
 22. **Decided: for several students, "Days that already have entries" counts a day when at least one chosen
     student has entries on it**, because the coach chooses "add" or "replace" once for all of them. Confirm or
     change (the other choice: a number per student, which is a longer screen).
+23. **Decided: the fix of the status check (stage 4 code) is in this last pull request only**, not at the bottom
+    of the stack, because the test server's file differs between the branches, so the fix would need merges by
+    hand through seven branches. Until the stack is merged, the seven pull requests below can fail in
+    `AppStatusTest` by chance; tonight that happened once in several dozen runs. Confirm or change (say if you want
+    it as its own pull request into `mobile-app`).
 
 ### Found and fixed while checking
 
@@ -554,8 +568,13 @@ Most important first.
     `app-ci.yml`. I did not add it, because a workflow change goes into `master` and would not reach this stack.
     Say if you want it.
   - CI of #81: Maven Central answered 429 (too many requests) while eight runs of the stack started together.
-  - Locally: `AppStatusTest.aFailedCheckCountsAndLeavesTheFoodCallAlone` (stage 4) failed once while everything
-    else was running; alone, and in every CI run, it passes. Not changed.
+- **`AppStatusTest` (stage 4) failed twice by "chance": once locally in the evening, once in #86's CI at 01:32.**
+  It was not chance:
+  - `AppStatusStore.refresh()` read the stored answer and then published it; a new answer saved in between by the
+    status check was then overwritten by the older one. Now it reads again after publishing and repeats when the
+    row has changed. New test `anAnswerSavedWhileTheStoredOneIsReadIsTheOneThatShows`: it fails on the old code.
+  - The test server kept its list of requests in a plain list written from two threads; one entry could be lost
+    ("expected 1 but was 0" locally). The list is now written under a lock.
 - **Food ids: a finding of the phone check that belongs to S5-02.** The basic pack did not install on the phone. It
   is the first open question of the summary above; the whole story is in `S5-02-NOTES.md`, "Found on the phone: one
   numbering for foods".
@@ -567,7 +586,7 @@ Most important first.
   refused, several students with one refusing, days ahead only with the permission, offline-only),
   `DiaryEditMigrationTest` (2, on the schema 20 snapshot), `P2BackupTest` (+1), `DiaryEditScreensTest` (14,
   Robolectric).
-- **Local tests, last run on the final code (`e5c4a6a`): `:shared:jvmTest` 803 tests, 801 passed, 0 skipped;
+- **Local tests, last run on the final code: `:shared:jvmTest` 804 tests, 802 passed, 0 skipped;
   `:composeApp:testAndroidHostTest` 418 tests, 0 failed, 0 skipped; the debug APK builds.** The 2 that failed are
   `RealRelayTest`, which starts the real server in Docker. **Docker did not start after the pause** ("WSL update
   required", see the summary), so "everything passes locally" is not true for this part: those 2 tests, and the
