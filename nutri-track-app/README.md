@@ -1511,8 +1511,10 @@ not change.
   are applied in one transaction with the answer. Entries travel as snapshots, never as references to a food.
 - **Staged, then sent:** a change shows on the student's day at once and leaves the coach's phone when its Undo
   snackbar is gone, so that Undo sends nothing. Until the answer comes the entry says "Sending…"; a skipped
-  operation stays on the day with its reason until it is closed. The coach's view is then the student's next
-  `day_sync`, which the student's phone sends with the answer.
+  operation stays on the day with its reason until it is closed. When the student has turned editing off, the
+  day is read-only again and lists what was not applied on any day, each line with its date, at most 5 lines and
+  "And 2 more", with "Close all" (`P2Edits.notApplied`). The coach's view is then the student's next `day_sync`,
+  which the student's phone sends with the answer.
 - **Several students:** "Copy to students" (the day menu, a meal's menu, the selection), "Copy this week to
   students", and "Apply to students" in a day template: pick students (search; those who have not allowed
   editing are shown, disabled), pick days with the picker of the templates, add or replace, at most 366 days. One

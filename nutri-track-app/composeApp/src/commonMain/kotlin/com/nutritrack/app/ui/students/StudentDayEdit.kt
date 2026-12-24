@@ -108,6 +108,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.painterResource
+import com.nutritrack.app.resources.not_applied_more
+import com.nutritrack.app.resources.not_applied_close_all
 
 /**
  * What the coach does on a student's day (S5-03 part 4), each with its Undo. A change shows on the day at once and
@@ -170,6 +172,8 @@ internal class StudentEditActions(
     }
 
     fun dismiss(line: P2Edits.NotApplied) = app.write({ p2.edits.dismiss(line) })
+
+    fun dismiss(lines: List<P2Edits.NotApplied>) = app.write({ p2.edits.dismiss(lines) })
 }
 
 /**
@@ -194,6 +198,7 @@ internal fun EditableStudentDay(
     onCopy: (P2Copy.What) -> Unit,
     onDismiss: (P2Edits.NotApplied) -> Unit,
     modifier: Modifier = Modifier,
+    onDismissAll: (List<P2Edits.NotApplied>) -> Unit = {},
 ) {
     val format = LocalFormatters.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -208,7 +213,7 @@ internal fun EditableStudentDay(
             }
             Text(stringResource(Res.string.student_edit_hint, studentName), style = MaterialTheme.typography.bodySmall, color = muted)
         }
-        if (day != null && day.notApplied.isNotEmpty()) NotAppliedCard(day.notApplied, studentName, onDismiss, Modifier.padding(horizontal = 16.dp))
+        if (day != null && day.notApplied.isNotEmpty()) NotAppliedCard(day.notApplied, studentName, onDismiss, onDismissAll, Modifier.padding(horizontal = 16.dp))
         Meal.entries.forEach { meal ->
             StudentMealCard(
                 meal = meal,
@@ -226,24 +231,53 @@ internal fun EditableStudentDay(
     }
 }
 
-/** What the student's phone did not apply, each line with its reason, until the coach closes it. */
+/** How many "not applied" lines a day shows one by one; the rest is a number, and "Close all" closes them all. */
+internal const val NOT_APPLIED_SHOWN = 5
+
+/**
+ * What the student's phone did not apply, each line with its reason, until the coach closes it. With [otherDays] a
+ * line says its day: that is the read-only day of a coach who may not edit (any more), which lists every day's lines
+ * because the days ahead cannot be opened there.
+ */
 @Composable
-private fun NotAppliedCard(lines: List<P2Edits.NotApplied>, studentName: String, onDismiss: (P2Edits.NotApplied) -> Unit, modifier: Modifier = Modifier) {
+internal fun NotAppliedCard(
+    lines: List<P2Edits.NotApplied>,
+    studentName: String,
+    onDismiss: (P2Edits.NotApplied) -> Unit,
+    onDismissAll: (List<P2Edits.NotApplied>) -> Unit,
+    modifier: Modifier = Modifier,
+    otherDays: Boolean = false,
+) {
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         val color = MaterialTheme.colorScheme.onErrorContainer
+        val dates = LocalFormatters.current.dates
         Text(
             stringResource(Res.string.student_not_applied_title, studentName),
             style = MaterialTheme.typography.titleSmall,
             color = color,
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp).semantics { heading() },
         )
-        lines.forEach { line ->
+        lines.take(NOT_APPLIED_SHOWN).forEach { line ->
             key(line.id) {
-                val text = notAppliedText(line)
+                val what = notAppliedText(line)
+                val text = line.date?.takeIf { otherDays }?.let { "${dates.shortDate(it)} · $what" } ?: what
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
                     TopBarAction(Res.drawable.ic_close, "${stringResource(Res.string.not_applied_close)}: $text") { onDismiss(line) }
                 }
+            }
+        }
+        if (lines.size > NOT_APPLIED_SHOWN) {
+            Text(
+                stringResource(Res.string.not_applied_more, LocalFormatters.current.numbers.whole((lines.size - NOT_APPLIED_SHOWN).toDouble())),
+                style = MaterialTheme.typography.bodyMedium,
+                color = color,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (lines.size > 1) {
+            TextButton(onClick = { onDismissAll(lines) }, modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(stringResource(Res.string.not_applied_close_all), color = color)
             }
         }
         Spacer(Modifier.height(4.dp))

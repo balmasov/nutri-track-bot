@@ -158,7 +158,11 @@ internal fun Formatters.dateTimeOf(ms: Long): String {
 
 /** What the Day tab shows for one date. */
 sealed interface DayTab {
-    data class Shown(val day: SyncedDay?, val totalsOnly: Boolean) : DayTab
+    /**
+     * Read-only. [notApplied]: what the student's phone did not apply of this coach's changes, on any day: the coach
+     * may not edit (any more), and the lines say why nothing happened.
+     */
+    data class Shown(val day: SyncedDay?, val totalsOnly: Boolean, val notApplied: List<P2Edits.NotApplied> = emptyList()) : DayTab
 
     /** The student lets this coach edit the diary (S5-03 part 4): the day with the coach's changes on top; null: nothing on it. */
     data class Editable(val day: P2Edits.EditedDay?) : DayTab
@@ -199,6 +203,7 @@ class DayEditActions(
     val onAddFood: (Meal) -> Unit = {},
     val onQuickAdd: (Meal) -> Unit = {},
     val onDismiss: (P2Edits.NotApplied) -> Unit = {},
+    val onDismissAll: (List<P2Edits.NotApplied>) -> Unit = {},
     val onCopyOwnDay: () -> Unit = {},
     val onApplyTemplate: () -> Unit = {},
 )
@@ -249,6 +254,10 @@ fun StudentDetailRoute(
     }
     val edited by produceState<P2Edits.EditedDay?>(null, deviceId, date, changes, mayEdit) {
         value = if (mayEdit) withContext(Dispatchers.Default) { app.core.p2.edits.day(deviceId, date) } else null
+    }
+    // Without the permission: what was not applied, of every day, because the days ahead cannot be opened then.
+    val notApplied by produceState(emptyList<P2Edits.NotApplied>(), deviceId, changes, mayEdit) {
+        value = if (mayEdit) emptyList() else withContext(Dispatchers.Default) { app.core.p2.edits.notApplied(deviceId) }
     }
     val unit by produceState(DisplayUnit.G, changes) { value = app.io { profiles.get().displayUnit } }
     val editActions = remember(app, undo, format, deviceId, contact.name) { StudentEditActions(app, undo, format, deviceId, contact.name) }
@@ -308,7 +317,7 @@ fun StudentDetailRoute(
                 contact.state != ContactState.ACTIVE -> DayTab.NoDiary
                 contact.level == AccessLevel.PLANS_ONLY -> DayTab.PlansOnly
                 mayEdit -> DayTab.Editable(edited)
-                else -> DayTab.Shown(day, totalsOnly = contact.level == AccessLevel.TOTALS)
+                else -> DayTab.Shown(day, totalsOnly = contact.level == AccessLevel.TOTALS, notApplied = notApplied)
             },
             offlineOnly = status.offlineOnly,
             plan = plan?.let { PlanSummary(it.planId, it.body.name, it.body.start(), it.body.lastDate(), it.status) },
@@ -357,6 +366,7 @@ fun StudentDetailRoute(
             onAddFood = { choosing = DayChoosing.NewIn(it) },
             onQuickAdd = { draft = newDraft(it) },
             onDismiss = { editActions.dismiss(it) },
+            onDismissAll = { editActions.dismiss(it) },
             onCopyOwnDay = { pickOwnDay = true },
             onApplyTemplate = { pickTemplate = true },
         ),
@@ -546,6 +556,7 @@ private fun DayPart(
                 onQuickAdd = edit.onQuickAdd,
                 onCopy = onCopy,
                 onDismiss = edit.onDismiss,
+                onDismissAll = edit.onDismissAll,
             )
             CopyInButtons(edit.onCopyOwnDay, edit.onApplyTemplate, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             CopyDayButtons(
@@ -579,6 +590,12 @@ private fun DayPart(
                 color = muted,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            if (day.notApplied.isNotEmpty()) {
+                NotAppliedCard(
+                    day.notApplied, state.name, edit.onDismiss, edit.onDismissAll,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), otherDays = true,
+                )
+            }
             val shown = day.day
             if (shown == null) {
                 Body(stringResource(Res.string.detail_nothing_day))

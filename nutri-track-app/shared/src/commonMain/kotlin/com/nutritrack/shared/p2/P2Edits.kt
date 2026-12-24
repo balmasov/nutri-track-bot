@@ -72,7 +72,7 @@ class P2Edits internal constructor(
     data class Line(val entry: DiaryEntry, val index: Int?, val sending: Boolean)
 
     /** An operation the student's phone did not apply, shown on the day with its reason until the coach closes it. */
-    data class NotApplied(val id: Long, val kind: String, val name: String?, val reason: String)
+    data class NotApplied(val id: Long, val kind: String, val name: String?, val reason: String, val date: LocalDate? = null)
 
     /**
      * A student's day on the coach's phone: what the student sent, with what the coach changed since on top.
@@ -91,7 +91,7 @@ class P2Edits internal constructor(
         var next = lines.size + 1L
         for (row in rows) {
             if (row.state == SKIPPED) {
-                notApplied.add(NotApplied(row.id, row.kind, row.name ?: lines.firstOrNull { it.entry.uid == row.entry_uid }?.entry?.description, row.reason ?: EditOutcome.INVALID))
+                notApplied.add(NotApplied(row.id, row.kind, row.name ?: lines.firstOrNull { it.entry.uid == row.entry_uid }?.entry?.description, row.reason ?: EditOutcome.INVALID, date))
                 continue
             }
             val sending = row.state != APPLIED
@@ -111,9 +111,23 @@ class P2Edits internal constructor(
     fun daysWithChanges(studentId: String): Set<LocalDate> =
         q.editDaysOf(studentId).executeAsList().mapNotNull { runCatching { LocalDate.parse(it.local_date) }.getOrNull() }.toSet()
 
+    /**
+     * Everything [studentId]'s phone did not apply, on any day, oldest day first. For a coach who may not edit (any
+     * more): the day is read-only then and the days ahead cannot be opened, but why a change did not happen is still
+     * said, above all when the reason is that the permission is gone.
+     */
+    fun notApplied(studentId: String): List<NotApplied> = q.editsSkippedOf(studentId).executeAsList().map {
+        NotApplied(it.id, it.kind, it.name, it.reason ?: EditOutcome.INVALID, runCatching { LocalDate.parse(it.local_date) }.getOrNull())
+    }
+
     /** Closes a "not applied" line. */
     fun dismiss(notApplied: NotApplied) {
         q.deleteEditSent(notApplied.id)
+    }
+
+    /** Closes several "not applied" lines at once. */
+    fun dismiss(notApplied: List<NotApplied>) {
+        db.transaction { notApplied.forEach { q.deleteEditSent(it.id) } }
     }
 
     // the coach's phone: making changes -----------------------------------------------------------------------------
@@ -227,12 +241,24 @@ class P2Edits internal constructor(
     /** What [write] would do, said before it is done. */
     data class Preview(val days: Int, val entries: Int, val tooMany: Boolean, val busyDays: Int)
 
-    /** [busyDays]: how many of the days have entries already, for the one student a single write goes to. */
+    /**
+     * [busyDays]: on how many of the days there are entries already. For one student that is the day as the coach
+     * sees it, with what is on its way; for several, the days on which at least one of them has entries, by what
+     * their phones sent (so "replace" never comes without the line that says it replaces something).
+     */
     fun preview(studentIds: Collection<String>, byDay: Map<LocalDate, List<NewEntry>>): Preview {
         val filled = byDay.filterValues { it.isNotEmpty() }
         val tooMany = filled.size > DiaryService.MAX_DAYS
-        val only = studentIds.singleOrNull()
-        val busy = if (tooMany || only == null) 0 else filled.keys.count { date -> day(only, date)?.lines?.isNotEmpty() == true }
+        val ids = studentIds.distinct()
+        val only = ids.singleOrNull()
+        val busy = when {
+            tooMany -> 0
+            only != null -> filled.keys.count { date -> day(only, date)?.lines?.isNotEmpty() == true }
+            else -> {
+                val have = ids.flatMapTo(HashSet()) { id -> days.days(id).filter { it.entries > 0 }.map { it.local_date } }
+                filled.keys.count { it.toString() in have }
+            }
+        }
         return Preview(filled.size, filled.values.sumOf { it.size }, tooMany, busy)
     }
 

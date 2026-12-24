@@ -1362,6 +1362,8 @@
     <string name="not_applied_date">день слишком далеко</string>
     <string name="not_applied_invalid">тот телефон не смог это применить</string>
     <string name="not_applied_close">Закрыть сообщение</string>
+    <string name="not_applied_more">И ещё: %1$s</string>
+    <string name="not_applied_close_all">Закрыть все</string>
     <string name="student_copy_own_day">Скопировать день из моего дневника</string>
     <string name="student_copy_own_title">Какой день вашего дневника?</string>
     <string name="student_own_day_empty">В этом дне вашего дневника нет записей.</string>

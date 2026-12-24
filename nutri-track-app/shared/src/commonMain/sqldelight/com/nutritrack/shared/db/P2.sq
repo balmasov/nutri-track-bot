@@ -593,6 +593,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'staged', ?, ?, ?);
 editsSentOfDay:
 SELECT * FROM p2_edit_sent WHERE student_id = ? AND local_date = ? ORDER BY id;
 
+-- What a student's phone did not apply, on every day: for a coach who may not edit (any more) and so cannot open the
+-- days ahead.
+editsSkippedOf:
+SELECT * FROM p2_edit_sent WHERE student_id = ? AND state = 'skipped' ORDER BY local_date, id;
+
 editsSentOfBatch:
 SELECT * FROM p2_edit_sent WHERE batch_id = ? ORDER BY seq, id;
 

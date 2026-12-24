@@ -408,13 +408,17 @@ diary", "Apply a template". A change is **staged** first (`p2_edit_sent`, state 
 once, and the Undo of the screen takes it back without anything having left the phone. When the Undo is gone it is
 sent (`sending`); a change staged by an app that was closed meanwhile goes by itself with the first poll a minute
 later. Until the student's phone answers, the entry says "Sending…". An operation that was skipped stays on the
-day as "Not deleted: Porridge (the entry is no longer there)" until the coach closes it (kept 7 days). What was
+day as "Not deleted: Porridge (the entry is no longer there)" until the coach closes it (kept 7 days). Once the
+student has turned editing off, the coach's view of the day is read-only and lists the skipped operations of every
+day with their dates, so an answer `permission_off` is never lost with the editable day. What was
 applied is shown from the student's next `day_sync` for that day, which the student's phone sends in the same
 poll as the answer; the coach's own overlay for the day is dropped when it arrives.
 
 **Several students.** The coach's own entries, a meal, a day, a week or a day template go to several students at
 once: "Which students?" (with search; a student who has not allowed editing is shown and cannot be chosen), then
 the days with the picker of the day templates and "add" or "replace", at most 366 days. One batch per student.
+The screen says how many of the chosen days already have entries; for several students a day counts when at least
+one of them has entries on it (from the days their phones shared, so a day outside that window counts as empty).
 "Replace" deletes the entries the coach's phone knows on those days (by their UUIDs) before it adds; what the
 student logged since and has not sent yet is not touched. The Students list then says "Copied to 3 students ·
 waiting for the phone of Anna" until it is closed (`p2_edit_group`).

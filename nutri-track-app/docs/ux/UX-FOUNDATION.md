@@ -188,11 +188,15 @@ a coach does there is visible and can be taken back.
 - *On its way and not applied:* an entry the student's phone has not confirmed says "Sending…". What that phone
   did not apply is listed on the day with its reason, "Not deleted: Porridge (the entry is no longer there)",
   until the coach closes the line. The Undo of the coach's snackbar sends nothing: a change leaves the phone when
-  its Undo is gone.
+  its Undo is gone. After the student turned editing off the day is read-only, and the same card stands above it
+  with everything that was not applied, on any day: "Dec 23 · Not deleted: Bananas (editing is turned off)". It
+  shows at most 5 lines, then "And 2 more", and "Close all" when there is more than one.
 - *Several students:* "Copy to students" in the coach's own day menu, meal menu and selection ("more"), "Copy this
   week to students" in the day menu, "Apply to students" in a day template. First "Which students?" (ticks, a
   search by name, the count, Next); a student who has not allowed editing is shown and cannot be ticked: "Anna
-  hasn't allowed editing". Then the days screen of the templates with add or replace. Afterwards the Students list
+  hasn't allowed editing". Then the days screen of the templates with add or replace; its line "Days that already
+  have entries: 2" counts a day when at least one of the chosen students has entries on it, from what their phones
+  shared. Afterwards the Students list
   says "Copied to 3 students · waiting for the phone of Anna" until it is closed.
 - *The student's side* (3.1): an entry a coach added or last changed says "Added by Maria" or "Changed by Maria"
   under its name; after the student changes it, it is the student's own and says nothing. The day has a note,

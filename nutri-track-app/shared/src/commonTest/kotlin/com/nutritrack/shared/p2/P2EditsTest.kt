@@ -174,9 +174,14 @@ class P2EditsTest {
         assertEquals(EditOutcome.PERMISSION_OFF, day.notApplied.single().reason)
         assertEquals("Porridge", day.notApplied.single().name)
         assertEquals(listOf("Porridge"), day.lines.map { it.entry.description })
+        // The coach's day is read-only now. What it shows instead: every line that was not applied, with its day.
+        assertFalse(t.coach.p2.sync.contact(t.studentId, ContactRole.STUDENT)!!.mayEdit)
+        val refused = edits.notApplied(t.studentId).single()
+        assertEquals(listOf(day.notApplied.single().id, "Porridge", EditOutcome.PERMISSION_OFF, today), listOf(refused.id, refused.name, refused.reason, refused.date))
         // Closing the line is all that is left of it.
         edits.dismiss(day.notApplied.single())
         assertTrue(assertNotNull(edits.day(t.studentId, today)).notApplied.isEmpty())
+        assertTrue(edits.notApplied(t.studentId).isEmpty())
         // And the coach's app now knows: nothing more is staged.
         assertNull(edits.delete(t.studentId, listOf(t.line(today, "Porridge").entry)))
     }
@@ -465,6 +470,15 @@ class P2EditsTest {
         coach.p2.sync.poll()
 
         val day = listOf(food("Porridge", Meal.BREAKFAST, 250.0, 300.0), food("Soup", Meal.LUNCH, 400.0, 350.0))
+        // Nobody has anything on that day yet. Then Boris logs something there: the preview says a day is taken, for
+        // one student and for several, so "replace" is never chosen blind.
+        assertEquals(P2Edits.Preview(days = 1, entries = 2, tooMany = false, busyDays = 0), coach.p2.edits.preview(ids, mapOf(tomorrow to day)))
+        boris.food("Tea", Meal.SNACK, 200.0, 2.0, tomorrow)
+        boris.p2.sync.poll()
+        coach.p2.sync.poll()
+        assertEquals(1, coach.p2.edits.preview(ids, mapOf(tomorrow to day)).busyDays)
+        assertEquals(0, coach.p2.edits.preview(ids.take(1), mapOf(tomorrow to day)).busyDays)
+        assertEquals(1, coach.p2.edits.preview(ids.subList(1, 2), mapOf(tomorrow to day)).busyDays)
         val staged = assertNotNull(coach.p2.edits.write(ids, mapOf(tomorrow to day), replace = false))
         assertEquals(2, staged.students)
         assertEquals(listOf("Vera"), staged.refused)
@@ -476,12 +490,13 @@ class P2EditsTest {
         assertEquals(1, sent.done)
         assertEquals(listOf("Boris"), sent.waiting)
         assertEquals(listOf("Porridge", "Soup"), anna.names(tomorrow))
-        assertTrue(boris.names(tomorrow).isEmpty())
+        assertEquals(listOf("Tea"), boris.names(tomorrow))
 
         boris.p2.sync.poll()
         coach.p2.sync.poll()
         assertEquals(2, coach.p2.edits.sent().single().done)
-        assertEquals(listOf("Porridge", "Soup"), boris.names(tomorrow))
+        // Added to what Boris had: nothing was replaced.
+        assertEquals(setOf("Porridge", "Soup", "Tea"), boris.names(tomorrow).toSet())
         assertTrue(vera.names(tomorrow).isEmpty())
     }
 

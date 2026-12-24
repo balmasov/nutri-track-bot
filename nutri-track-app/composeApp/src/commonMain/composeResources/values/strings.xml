@@ -1394,6 +1394,8 @@
     <string name="not_applied_date">the day is too far away</string>
     <string name="not_applied_invalid">that phone could not apply it</string>
     <string name="not_applied_close">Close this note</string>
+    <string name="not_applied_more">And %1$s more</string>
+    <string name="not_applied_close_all">Close all</string>
     <string name="student_copy_own_day">Copy a day from my diary</string>
     <string name="student_copy_own_title">Which day of your diary?</string>
     <string name="student_own_day_empty">That day of your diary has no entries.</string>

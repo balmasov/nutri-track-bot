@@ -37,7 +37,9 @@ import com.nutritrack.shared.p2.envelope.AccessLevel
 import com.nutritrack.shared.p2.envelope.EditOp
 import com.nutritrack.shared.p2.envelope.EditOutcome
 import com.nutritrack.shared.p2.envelope.SyncedDay
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -94,12 +96,13 @@ class DiaryEditScreensTest {
         val addFood = mutableListOf<Meal>()
         val quickAdd = mutableListOf<Meal>()
         val dismissed = mutableListOf<P2Edits.NotApplied>()
+        val dismissedAll = mutableListOf<List<P2Edits.NotApplied>>()
         val copied = mutableListOf<P2Copy.What>()
         var ownDay = 0
         var template = 0
         val edit = DayEditActions(
             onOpen = { opened += it }, onDelete = { deleted += it }, onClear = { meal, entries -> cleared += meal to entries },
-            onAddFood = { addFood += it }, onQuickAdd = { quickAdd += it }, onDismiss = { dismissed += it },
+            onAddFood = { addFood += it }, onQuickAdd = { quickAdd += it }, onDismiss = { dismissed += it }, onDismissAll = { dismissedAll += it },
             onCopyOwnDay = { ownDay++ }, onApplyTemplate = { template++ },
         )
     }
@@ -163,6 +166,33 @@ class DiaryEditScreensTest {
         compose.onNodeWithText("Not deleted: Pie (the entry is no longer there)").assertExists()
         compose.onNodeWithContentDescription("Close this note: Not deleted: Pie (the entry is no longer there)").performClick()
         assertEquals(listOf(notApplied), taps.dismissed)
+    }
+
+    @Test
+    fun afterThePermissionIsGoneTheReadOnlyDaySaysWhatWasNotAppliedOnEveryDay() {
+        // A template for seven Mondays was on its way when the student turned editing off. The coach cannot open
+        // those days any more, so the day that is shown lists them all: each line with its day, five at most.
+        val refused = (0 until 7).map { P2Edits.NotApplied(10L + it, EditOp.ADD, "Oats $it", EditOutcome.PERMISSION_OFF, LocalDate(2026, 12, 28).plus(DatePeriod(days = 7 * it))) }
+        val taps = show(student(DayTab.Shown(SyncedDay(today.toString(), kcal = 620.0, entries = 3, items = emptyList()), totalsOnly = false, notApplied = refused)))
+        compose.onNodeWithText("Not applied on the phone of Anna").assertExists()
+        compose.onNodeWithText("Dec\u00a028 · Not added: Oats 0 (editing is turned off)").assertExists()
+        compose.onNodeWithText("Jan\u00a025 · Not added: Oats 4 (editing is turned off)").assertExists()
+        compose.onNodeWithText("Feb\u00a01 · Not added: Oats 5 (editing is turned off)").assertDoesNotExist()
+        compose.onNodeWithText("And 2 more").assertExists()
+        // The day cannot be edited: nothing to add to, nothing to tap.
+        compose.onNodeWithText("Add to breakfast").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close this note: Dec\u00a028 · Not added: Oats 0 (editing is turned off)").performClick()
+        assertEquals(listOf(refused[0]), taps.dismissed)
+        compose.onNodeWithText("Close all").performScrollTo().performClick()
+        assertEquals(listOf(refused), taps.dismissedAll)
+    }
+
+    @Test
+    fun aDaysOwnLinesHaveNoDateAndOneLineHasNoCloseAll() {
+        show(student(DayTab.Editable(editedDay())))
+        compose.onNodeWithText("Not deleted: Pie (the entry is no longer there)").assertExists()
+        compose.onNodeWithText("Close all").assertDoesNotExist()
+        compose.onNodeWithText("And", substring = true).assertDoesNotExist()
     }
 
     @Test
