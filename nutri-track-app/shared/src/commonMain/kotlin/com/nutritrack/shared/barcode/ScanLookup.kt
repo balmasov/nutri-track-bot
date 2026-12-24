@@ -22,8 +22,13 @@ sealed interface ScanOutcome {
     /** Neither the phone nor our server knows it: add it from the label. */
     data class NotFound(override val gtin: String) : ScanOutcome
 
-    /** Not on the phone, and our server gave no answer. */
-    data class Unreachable(override val gtin: String) : ScanOutcome
+    /**
+     * Not on the phone, and our server gave no answer.
+     *
+     * @param serverDown it is not there (no connection to it, a timeout, a 5xx answer): the databases are offered for
+     *                   download. False for a server that answered with a refusal (too many requests).
+     */
+    data class Unreachable(override val gtin: String, val serverDown: Boolean = false) : ScanOutcome
 
     /** Not on the phone, and the app is offline-only (or the build has no server): nothing was sent. */
     data class OfflineOnly(override val gtin: String) : ScanOutcome
@@ -73,7 +78,7 @@ class ScanLookup(
     private fun outcome(result: BarcodeLookupService.Result, askedServer: Boolean): ScanOutcome = when (result) {
         is BarcodeLookupService.NotFound -> when (result.reason) {
             NotFoundReason.NOT_FOUND -> ScanOutcome.NotFound(result.gtin)
-            NotFoundReason.UNREACHABLE -> ScanOutcome.Unreachable(result.gtin)
+            NotFoundReason.UNREACHABLE -> ScanOutcome.Unreachable(result.gtin, result.serverDown)
             NotFoundReason.OFFLINE_ONLY -> ScanOutcome.OfflineOnly(result.gtin)
             NotFoundReason.UPDATE_REQUIRED -> ScanOutcome.UpdateRequired(result.gtin)
         }

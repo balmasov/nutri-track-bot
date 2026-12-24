@@ -1,0 +1,7 @@
+-- Schema 15 → 16 (S5-02): what the phone remembers about the offer to download databases; the same DDL as Pack.sq.
+CREATE TABLE pack_offer (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    times         INTEGER NOT NULL DEFAULT 0,
+    last_at       INTEGER,
+    first_scan_at INTEGER
+);

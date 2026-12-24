@@ -1,5 +1,6 @@
 package com.nutritrack.app.ui.scanner
 
+import com.nutritrack.app.ui.fooddb.PackOfferReason
 import com.nutritrack.shared.barcode.ScanOutcome
 import com.nutritrack.shared.barcode.TypedBarcode
 import com.nutritrack.shared.food.model.FoodSource
@@ -7,6 +8,7 @@ import com.nutritrack.shared.food.model.Nutrients
 import com.nutritrack.shared.food.model.PrepState
 import com.nutritrack.shared.food.product.Product
 import com.nutritrack.shared.food.product.ProductRef
+import com.nutritrack.shared.packs.PackOfferKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -170,6 +172,114 @@ class ScannerStateTest {
             state.onSaved(raisins)
             assertEquals(ScannerStep.Result(code, raisins), state.step)
         }
+    }
+
+    // --- the offer to download the databases (S5-02) --------------------------------------------------------
+
+    @Test
+    fun whenTheServerIsNotThereTheSheetComesUpOverTheResultAndTheLineStaysUnderIt() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        assertNull(state.offer)
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.SHEET)
+        // The sheet shows the lookup that failed: the card is under it, with its line.
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertEquals(PackOfferReason.SERVER_DOWN, state.offer)
+        // Nothing is read under the sheet.
+        assertNull(state.read(other))
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+
+        // "Not now": the card stays, and its line opens the sheet again.
+        state.closeOffer()
+        assertNull(state.offer)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        state.openOffer()
+        assertEquals(PackOfferReason.ASKED, state.offer)
+    }
+
+    @Test
+    fun afterNotNowOnlyTheLineIsShownAndAServerThatRefusesGetsNeither() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        var code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.LINE)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = true), state.step)
+        assertNull(state.offer)
+
+        // The databases are on the phone (nothing to offer), or the server answered with a refusal.
+        state.scanAgain()
+        code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.NONE)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603", offerLine = false), state.step)
+        state.scanAgain()
+        code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = false), PackOfferKind.NONE)
+        assertEquals(ScannerStep.Unreachable(code, "41143051603"), state.step)
+        assertNull(state.offer)
+    }
+
+    @Test
+    fun whenTheDatabasesHaveArrivedTheSameCodeIsLookedUpAgain() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Unreachable("41143051603", serverDown = true), PackOfferKind.SHEET)
+        // "Download", and the user waits: the sheet closes itself and the lookup goes on.
+        assertEquals(code, state.retry())
+        state.closeOffer()
+        assertEquals(ScannerStep.Looking(code), state.step)
+        state.onOutcome(code, ScanOutcome.Found("41143051603", raisins, onPhone = true, implausible = false))
+        assertEquals(ScannerStep.Result(code, raisins), state.step)
+        assertNull(state.offer)
+
+        // The user has moved on in the meantime: nothing is looked up behind their back.
+        state.scanNext()
+        assertNull(state.retry())
+        assertEquals(ScannerStep.Scanning, state.step)
+    }
+
+    @Test
+    fun theOfferOfTheFirstScanWaitsUntilTheProductIsDealtWith() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        val code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.Found("41143051603", raisins, onPhone = false, implausible = false), PackOfferKind.SHEET)
+        // The amount sheet is up: the offer does not cover it.
+        assertEquals(ScannerStep.Result(code, raisins), state.step)
+        assertNull(state.offer)
+
+        state.scanNext() // logged
+        assertEquals(PackOfferReason.FIRST_SCAN, state.offer)
+        assertNull(state.read(other)) // the camera reads nothing under the sheet
+        state.closeOffer()
+        assertNull(state.offer)
+        assertNotNull(state.read(other))
+    }
+
+    @Test
+    fun theOfferOfTheFirstScanAlsoWaitsForTheLabelFormAndTheValuesCard() {
+        val state = ScannerState(CameraAccess.GRANTED)
+        var code = assertNotNull(state.read(upcA))
+        state.onOutcome(code, ScanOutcome.NotFound("41143051603"), PackOfferKind.SHEET)
+        // Not found: the card and the sheet together; the card has no line (the server was there).
+        assertEquals(ScannerStep.NotFound(code, "41143051603"), state.step)
+        assertEquals(PackOfferReason.FIRST_SCAN, state.offer)
+        state.closeOffer()
+
+        val wrong = ScannerState(CameraAccess.GRANTED)
+        code = assertNotNull(wrong.read(upcA))
+        wrong.onOutcome(code, ScanOutcome.Found("41143051603", oatBites, onPhone = false, implausible = true), PackOfferKind.SHEET)
+        assertIs<ScannerStep.Implausible>(wrong.step)
+        assertNull(wrong.offer)
+        wrong.addFromLabel()
+        assertNull(wrong.offer)
+        wrong.onSaved(oatBites)
+        assertNull(wrong.offer)
+        wrong.scanNext()
+        assertEquals(PackOfferReason.FIRST_SCAN, wrong.offer)
+
+        // The "123" dialog is not covered either.
+        wrong.openTyping()
+        assertNull(wrong.offer)
+        wrong.closeTyping()
+        assertEquals(PackOfferReason.FIRST_SCAN, wrong.offer)
     }
 
     @Test

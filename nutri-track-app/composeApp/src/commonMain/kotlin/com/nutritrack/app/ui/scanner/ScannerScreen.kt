@@ -50,6 +50,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nutritrack.app.core.AppCore
 import com.nutritrack.app.core.LocalAppCore
+import com.nutritrack.app.ui.fooddb.PackOfferEnd
+import com.nutritrack.app.ui.fooddb.PackOfferLine
+import com.nutritrack.app.ui.fooddb.PackOfferSheet
 import com.nutritrack.app.resources.Res
 import com.nutritrack.app.resources.action_cancel
 import com.nutritrack.app.resources.ic_close
@@ -143,7 +146,9 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
     fun lookUp(code: ScanCode) {
         scope.launch {
             val outcome = app.lookUp(code) { first -> state.onNetwork(first) }
-            state.onOutcome(code, outcome)
+            // Our server is not there and the phone has no database with barcodes: they are offered (S5-02).
+            val serverDown = (outcome as? ScanOutcome.Unreachable)?.serverDown == true
+            state.onOutcome(code, outcome, app.io { packOffers.afterScan(serverDown) })
         }
     }
 
@@ -209,6 +214,16 @@ fun ScannerScreen(date: LocalDate?, initialMeal: Meal, onClose: () -> Unit, pick
         TypeBarcodeDialog(
             onFind = { lookUp(state.onTyped(it)) },
             onDismiss = state::closeTyping,
+        )
+    }
+
+    state.offer?.let { reason ->
+        PackOfferSheet(
+            reason = reason,
+            lookedUp = (step as? ScannerStep.Unreachable)?.let { BarcodeText.spaced(it.code.digits) },
+            // The databases arrived while the scanner waited: the same code again, now found on the phone.
+            onEnd = { end -> if (end == PackOfferEnd.DOWNLOADED) state.retry()?.let(::lookUp) },
+            onClose = state::closeOffer,
         )
     }
 
@@ -294,6 +309,7 @@ private fun StepCard(step: ScannerStep, state: ScannerState, permission: CameraP
         is ScannerStep.Unreachable -> ScannerCard(live = true) {
             Text(stringResource(Res.string.scanner_unreachable), style = MaterialTheme.typography.bodyLarge)
             LabelActions(state)
+            if (step.offerLine) PackOfferLine(onClick = state::openOffer)
         }
         is ScannerStep.OfflineOnly -> ScannerCard(live = true) {
             Text(stringResource(Res.string.scanner_offline_only), style = MaterialTheme.typography.bodyLarge)

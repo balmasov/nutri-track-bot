@@ -38,7 +38,16 @@ class BarcodeLookupService(
 
     /** A product the user added from its label (food.source = user). */
     data class FoundUserProduct(override val gtin: String, val food: FoodItem) : Result
-    data class NotFound(override val gtin: String, val reason: NotFoundReason = NotFoundReason.NOT_FOUND) : Result
+
+    /**
+     * @param serverDown with [NotFoundReason.UNREACHABLE]: our server is not there (no connection to it, a timeout,
+     *                   a 5xx answer), as opposed to a server that answered with a refusal
+     */
+    data class NotFound(
+        override val gtin: String,
+        val reason: NotFoundReason = NotFoundReason.NOT_FOUND,
+        val serverDown: Boolean = false,
+    ) : Result
 
     /** Why a code was not found, for the scanner's not-found, unreachable and offline-only states. */
     enum class NotFoundReason {
@@ -100,14 +109,12 @@ class BarcodeLookupService(
             }
         } catch (e: RemoteException) {
             // The user can still add the product from its label.
-            NotFound(
-                gtin,
-                when (e.reason) {
-                    RemoteException.Reason.OFFLINE_ONLY -> NotFoundReason.OFFLINE_ONLY
-                    RemoteException.Reason.UPDATE_REQUIRED -> NotFoundReason.UPDATE_REQUIRED
-                    else -> NotFoundReason.UNREACHABLE
-                },
-            )
+            val reason = when (e.reason) {
+                RemoteException.Reason.OFFLINE_ONLY -> NotFoundReason.OFFLINE_ONLY
+                RemoteException.Reason.UPDATE_REQUIRED -> NotFoundReason.UPDATE_REQUIRED
+                else -> NotFoundReason.UNREACHABLE
+            }
+            NotFound(gtin, reason, serverDown = reason == NotFoundReason.UNREACHABLE && e.serverDown)
         }
     }
 

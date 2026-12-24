@@ -297,6 +297,16 @@
     <string name="fooddb_action_retry">Повторить</string>
     <string name="fooddb_action_delete">Удалить</string>
     <string name="fooddb_action_cancel">Отменить</string>
+    <!-- The sheet that offers the databases when our server cannot be reached, and once on the first scan -->
+    <string name="pack_offer_down_title">Наш сервер недоступен</string>
+    <string name="pack_offer_down_body">«%1$s» нет на этом телефоне. Скачайте базу, и поиск повторится прямо здесь, без сервера и без интернета.</string>
+    <string name="pack_offer_scan_title">Сканировать без интернета?</string>
+    <string name="pack_offer_scan_body">Если база товаров есть на телефоне, штрихкоды находятся без подключения, и штрихкод никуда не отправляется.</string>
+    <string name="pack_offer_size_about">около %1$s</string>
+    <string name="pack_offer_not_now">Не сейчас</string>
+    <string name="pack_offer_close">Закрыть</string>
+    <string name="pack_offer_background">Загрузка продолжится в фоне, если закрыть это окно.</string>
+    <string name="pack_offer_line">Скачать базы, чтобы искать без интернета</string>
     <string name="fooddb_wifi_only">Только по Wi-Fi</string>
     <string name="fooddb_check">Проверить обновления</string>
     <string name="fooddb_checking">Проверка</string>

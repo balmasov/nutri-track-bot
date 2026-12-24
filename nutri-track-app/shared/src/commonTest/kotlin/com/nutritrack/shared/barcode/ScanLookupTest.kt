@@ -67,8 +67,14 @@ class ScanLookupTest {
     fun notFoundUnreachableAndOfflineOnly() = runTest {
         assertEquals(ScanOutcome.NotFound("4006381333931"), scan.scanned("4006381333931"))
         server.down = true
-        assertEquals(ScanOutcome.Unreachable("96385074"), scan.scanned("96385074"))
+        assertEquals(ScanOutcome.Unreachable("96385074", serverDown = true), scan.scanned("96385074"))
         server.down = false
+        // A server that refuses is there: nothing is offered for download after it (S5-02).
+        server.failWith = io.ktor.http.HttpStatusCode.TooManyRequests
+        assertEquals(ScanOutcome.Unreachable("96385074", serverDown = false), scan.scanned("96385074"))
+        server.failWith = io.ktor.http.HttpStatusCode.BadGateway
+        assertEquals(ScanOutcome.Unreachable("96385074", serverDown = true), scan.scanned("96385074"))
+        server.failWith = null
 
         core.appState.setFoodMode(FoodMode.OFFLINE_ONLY)
         val before = server.seen.size

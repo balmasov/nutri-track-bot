@@ -48,6 +48,7 @@ import com.nutritrack.shared.p2.identity.MemorySeedVault
 import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.packs.PackFiles
 import com.nutritrack.shared.packs.PackManager
+import com.nutritrack.shared.packs.PackOffers
 import com.nutritrack.shared.packs.PackRemote
 import com.nutritrack.shared.packs.PackSignature
 import com.nutritrack.shared.packs.PackStorage
@@ -178,6 +179,14 @@ class NutriCore(
             null
         },
         clock, offlineOnly, energyDenseKcal, local = packStorage,
+    )
+
+    /** The offer to download databases where a lookup fails because our server cannot be reached. */
+    val packOffers = PackOffers(
+        database, clock,
+        canDownload = { hasServer && !offlineOnly() && !appStatus.updateRequired() },
+        installed = packs::installed,
+        published = packs::published,
     )
 
     /**
