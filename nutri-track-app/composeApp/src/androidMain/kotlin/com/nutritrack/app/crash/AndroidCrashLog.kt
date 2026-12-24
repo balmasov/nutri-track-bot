@@ -40,23 +40,33 @@ class AndroidCrashLog(filesDir: File, private val appVersion: String) : CrashRep
         seen.delete()
     }
 
-    /** One line with the time and the app version. A note that cannot be written is lost; it never breaks the caller. */
+    /** Lines that could not be written yet (a full phone is the very thing some notes are about). */
+    private val waiting = ArrayDeque<String>()
+
+    /**
+     * One line with the time and the app version. It never breaks the caller: a line that cannot be written now
+     * waits in memory (the newest [MAX_WAITING]) and is written with the next note or crash report.
+     */
     @Synchronized
     override fun note(text: String) {
+        waiting.addLast("${Clock.System.now()} $appVersion: ${text.replace('\n', ' ')}\n")
+        while (waiting.size > MAX_WAITING) waiting.removeFirst()
         runCatching {
             dir.mkdirs()
-            val line = "${Clock.System.now()} $appVersion: ${text.replace('\n', ' ')}\n"
+            val lines = waiting.joinToString("")
             if (notes.isFile && notes.length() > MAX_NOTES_BYTES) {
                 // The older half goes, cut at a line.
-                notes.writeText(notes.readText().takeLast(MAX_NOTES_BYTES / 2).substringAfter('\n') + line)
+                notes.writeText(notes.readText().takeLast(MAX_NOTES_BYTES / 2).substringAfter('\n') + lines)
             } else {
-                notes.appendText(line)
+                notes.appendText(lines)
             }
+            waiting.clear()
         }
     }
 
     /** The notes, oldest first; empty when there are none. */
-    fun notes(): String = runCatching { if (notes.isFile) notes.readText() else "" }.getOrDefault("")
+    @Synchronized
+    fun notes(): String = runCatching { if (notes.isFile) notes.readText() else "" }.getOrDefault("") + waiting.joinToString("")
 
     override fun latest(): CrashReport? =
         report.takeIf { it.isFile }?.let { CrashReport(it.readText(), Instant.fromEpochMilliseconds(it.lastModified())) }
@@ -78,5 +88,6 @@ class AndroidCrashLog(filesDir: File, private val appVersion: String) : CrashRep
         const val SEEN = "seen"
         const val NOTES = "notes.txt"
         const val MAX_NOTES_BYTES = 64 * 1024
+        const val MAX_WAITING = 50
     }
 }

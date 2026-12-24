@@ -276,7 +276,9 @@ class PackManager(
                     PackOutcome.UNREACHABLE
                 }
             } catch (e: Exception) {
-                fail(kind, onThisPhone(kind, server.files, e, writing()))
+                val broken = onThisPhone(kind, server.files, e, writing())
+                diagnostics.note(broken.note)
+                fail(kind, broken.reason)
             }
         }
     }
@@ -335,12 +337,35 @@ class PackManager(
                 fail(kind, e.reason)
                 false
             } catch (e: Exception) {
-                fail(kind, onThisPhone(kind, files, e, writing))
+                val broken = onThisPhone(kind, files, e, writing) // the free space as it was when the step failed
+                // The files go before the note is written: on a full phone the note needs the room they took.
+                removeBundledFiles(files, kind)
+                diagnostics.note(broken.note)
+                fail(kind, broken.reason)
                 false
             } finally {
-                runCatching { files.list().filter { it.startsWith("$BUNDLED${kind.id}") }.forEach(files::delete) }
+                removeBundledFiles(files, kind)
             }
         }
+    }
+
+    private fun removeBundledFiles(files: PackFiles, kind: PackKind) {
+        runCatching { files.list().filter { it.startsWith("$BUNDLED${kind.id}") }.forEach(files::delete) }
+    }
+
+    /**
+     * "Download" or "Try again", asked for by the user, for a pack that also comes inside the app: that one is
+     * tried first. It needs no network, and when installing it failed (no room, a write that failed), trying
+     * again must try that again and not wait for a connection.
+     *
+     * @return true when there is nothing more to do: the pack was installed from the app's own file now, or that
+     *   failed again and [state] says why. False: download it (it is installed already and this is an update, or
+     *   the user deleted it once, or this version was dealt with before)
+     */
+    suspend fun retryBundled(pack: BundledPack): Boolean {
+        if (withContext(dispatcher) { installed(pack.kind) }) return false
+        if (installBundled(pack)) return true
+        return state.value.of(pack.kind).activity is PackActivity.Failed
     }
 
     /** Removes the pack from the phone ([PackImporter.remove]) and its left-over files. */
@@ -505,11 +530,12 @@ class PackManager(
      * Why an install broke on this phone (not on the network, and not on what the file is). The free space is
      * named as the reason only when it is one: the system refused a write as "full", or less is free than the
      * step that failed had still to write, or next to nothing is free. Otherwise the screen says which of the two
-     * kinds of work failed, the file's or the database's. The error itself goes to [diagnostics].
+     * kinds of work failed, the file's or the database's. The error itself is for [diagnostics]: the caller writes
+     * [Broken.note] once the files of the failed install are gone.
      *
      * @param writing bytes the failed step had still to write; 0 when that is not known (the import)
      */
-    private fun onThisPhone(kind: PackKind, files: PackFiles, e: Exception, writing: Long): PackFailure {
+    private fun onThisPhone(kind: PackKind, files: PackFiles, e: Exception, writing: Long): Broken {
         val free = runCatching { files.freeBytes() }.getOrNull()
         val reason = when {
             saysFull(e) || (free != null && free < maxOf(writing, LOW_SPACE)) -> PackFailure.NO_SPACE
@@ -518,9 +544,10 @@ class PackManager(
         }
         val chain = generateSequence<Throwable>(e) { it.cause }.take(CAUSES)
             .joinToString(" <- ") { "${it::class.simpleName}: ${it.message.orEmpty().take(MESSAGE_CHARS)}" }
-        diagnostics.note("Pack ${kind.id} was not installed ($reason; free bytes: ${free ?: "not known"}): $chain")
-        return reason
+        return Broken(reason, "Pack ${kind.id} was not installed ($reason; free bytes: ${free ?: "not known"}): $chain")
     }
+
+    private class Broken(val reason: PackFailure, val note: String)
 
     /** True when the system's own words for the error are "no space" (a file write) or "full" (SQLite). */
     private fun saysFull(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(CAUSES).any { error ->

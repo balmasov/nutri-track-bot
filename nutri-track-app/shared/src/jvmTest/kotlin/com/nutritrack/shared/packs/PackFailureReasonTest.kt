@@ -37,6 +37,9 @@ class PackFailureReasonTest {
     private val clock = MutableClock()
     private val notes = mutableListOf<String>()
 
+    /** The files in the pack folder at the moment each note was written. */
+    private val filesAtNote = mutableListOf<List<String>>()
+
     @AfterTest
     fun cleanUp() {
         folder.deleteRecursively()
@@ -47,7 +50,10 @@ class PackFailureReasonTest {
     private fun app(free: Long?, openPack: (String) -> SqlDriver = DriverFactory()::openPack) = NutriCore(
         createDatabase(inMemoryDriver()), null, clock, { TimeZone.UTC },
         packStorage = PackStorage(PackFiles(folder.absolutePath, free = { free }), openPack),
-        diagnostics = Diagnostics { notes += it },
+        diagnostics = Diagnostics {
+            notes += it
+            filesAtNote += folder.list()!!.toList()
+        },
     )
 
     private fun pack() = PackFixture(PackKind.GENERIC, "2026-12-24.1").build(work) {
@@ -85,6 +91,48 @@ class PackFailureReasonTest {
 
         assertEquals(PackFailure.NO_SPACE, failure(core))
         assertTrue(notes.single().startsWith("Pack generic was not installed (NO_SPACE; free bytes: ${3 * MIB}): "), notes.single())
+        // The note is written when the files of the failed install are gone: on a full phone it needs their room.
+        assertEquals(listOf(emptyList()), filesAtNote)
+    }
+
+    /**
+     * "Try again" on the screen: the pack that came inside the app is tried again, with no network. Only when
+     * that is not what there is to do does the caller go on to download.
+     */
+    @Test
+    fun tryingAgainTriesThePackThatCameInsideTheAppFirst() = runTest {
+        var room = 3 * MIB
+        var opened = 0
+        val core = NutriCore(
+            createDatabase(inMemoryDriver()), null, clock, { TimeZone.UTC },
+            packStorage = PackStorage(PackFiles(folder.absolutePath, free = { room })) {
+                opened++
+                if (room < 16 * MIB) error("database or disk is full") else DriverFactory().openPack(it)
+            },
+            diagnostics = Diagnostics { notes += it },
+        )
+        val pack = pack().bundled()
+        assertFalse(core.packs.installBundled(pack))
+        assertEquals(PackFailure.NO_SPACE, failure(core))
+
+        // Still no room: it fails again, the reason stays on the screen, and nothing is to be downloaded.
+        assertTrue(core.packs.retryBundled(pack))
+        assertEquals(PackFailure.NO_SPACE, failure(core))
+        assertFalse(core.packs.installed(PackKind.GENERIC))
+
+        // The user freed some space and tries again.
+        room = 50 * GIB
+        assertTrue(core.packs.retryBundled(pack))
+        assertEquals(PackActivity.Idle, core.packs.state.value.of(PackKind.GENERIC).activity)
+        assertTrue(core.packs.installed(PackKind.GENERIC))
+        assertEquals(3, opened)
+
+        // Installed: "Update" is a download. And so is "Download" after the user deleted the pack.
+        assertFalse(core.packs.retryBundled(pack))
+        core.packs.remove(PackKind.GENERIC)
+        assertFalse(core.packs.retryBundled(pack))
+        assertFalse(core.packs.installed(PackKind.GENERIC))
+        assertEquals(3, opened)
     }
 
     @Test

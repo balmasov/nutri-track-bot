@@ -591,12 +591,18 @@ when that is the reason: the system refused a write as "full" (`ENOSPC`, `SQLITE
 files (`PackFiles.freeBytes`, the file system's own count) had less room than the failed step had still to write,
 or less than 16 MiB. Otherwise a file that could not be written or unpacked is `STORAGE`, and foods that could not
 be saved in the app's database are `NOT_SAVED` (the import was rolled back). `PackFailureReasonTest` covers each.
+"Try again" (and "Download") on Food databases first tries the basic foods that came inside the app, without the
+network (`AppCore.startPack` → `PackManager.retryBundled`): when that install was what failed, a download would
+only wait for a connection. For the same reason "Try again" is offered in offline-only mode when the phone was the
+reason the basic foods did not install.
 
 **Diagnostics notes.** What the app handles by itself and what a failed install really was is written as one line
 to `files/crash/notes.txt` (`Diagnostics`, on Android `AndroidCrashLog`): the time, the app version, ids and counts,
 the error's class and message. Never a food's name, a query, a barcode or anything else the user ate, typed or
 scanned. The file stays below about 64 KB, is on the phone only (not in Auto Backup, sent nowhere) and is not shown
-by itself; its newest 8 KB are added to the next crash report, which the user reads before sharing it.
+by itself; its newest 8 KB are added to the next crash report, which the user reads before sharing it. A note about
+a full phone is written after the files of the failed install are deleted, and a line that still cannot be written
+waits in memory for the next one.
 
 On Android the installs run in WorkManager (`composeApp/androidMain/.../packs/PackDownloadWorker`): the work needs
 a network (an unmetered one with "Wi-Fi only"), survives leaving the screen and the app, and is retried with a

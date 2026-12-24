@@ -159,7 +159,7 @@ data class FoodDatabasesState(
             return PackRow(
                 kind = pack.kind,
                 status = status,
-                actions = actions(status, installed = pack.installed != null, online = online),
+                actions = actions(pack.kind, status, installed = pack.installed != null, online = online),
                 sizeBytes = pack.available?.size ?: pack.installed?.size,
                 items = counts?.get(itemsTable(pack.kind)),
                 wifiOnly = pack.wifiOnly,
@@ -186,17 +186,23 @@ data class FoodDatabasesState(
             }
         }
 
-        private fun actions(status: PackStatus, installed: Boolean, online: Boolean): List<PackAction> = when (status) {
+        private fun actions(kind: PackKind, status: PackStatus, installed: Boolean, online: Boolean): List<PackAction> = when (status) {
             is PackStatus.NotInstalled -> if (online) listOf(PackAction.DOWNLOAD) else emptyList()
             PackStatus.NotPublished, PackStatus.Removing -> emptyList()
             is PackStatus.Installed -> listOf(PackAction.DELETE)
             is PackStatus.UpdateAvailable -> if (online) listOf(PackAction.UPDATE, PackAction.DELETE) else listOf(PackAction.DELETE)
             is PackStatus.Waiting, is PackStatus.Downloading, PackStatus.Verifying, is PackStatus.Installing -> listOf(PackAction.CANCEL)
             is PackStatus.Failed -> buildList {
-                if (online && status.reason in RETRYABLE) add(PackAction.RETRY)
+                // Offline only, the one install there can be is of the basic foods that came inside the app. When
+                // this phone was the reason it failed, trying again needs no network.
+                val ownPack = kind == PackKind.GENERIC && !installed && status.reason in ON_THIS_PHONE
+                if ((online || ownPack) && status.reason in RETRYABLE) add(PackAction.RETRY)
                 if (installed) add(PackAction.DELETE)
             }
         }
+
+        /** The phone was the reason, not the network or the file: room, a write, the app's database. */
+        private val ON_THIS_PHONE = setOf(PackFailure.NO_SPACE, PackFailure.STORAGE, PackFailure.NOT_SAVED)
 
         /**
          * Trying again can help: the network, a damaged download, a full phone, a write that failed. Not: a pack

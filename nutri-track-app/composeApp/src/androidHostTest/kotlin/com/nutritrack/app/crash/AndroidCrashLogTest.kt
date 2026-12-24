@@ -79,13 +79,23 @@ class AndroidCrashLogTest {
         assertTrue(lines.size in 300..1500, lines.size.toString())
     }
 
+    /** A full phone is what some notes are about: the line waits in memory and is written with the next one. */
     @Test
-    fun aNoteThatCannotBeWrittenIsLostQuietly() {
-        File(files.root, "crash").writeText("a file where the folder should be")
+    fun aNoteThatCannotBeWrittenNowWaitsAndNeverBreaksTheCaller() {
+        val inTheWay = File(files.root, "crash").apply { writeText("a file where the folder should be") }
         val log = log()
 
-        log.note("lost")
+        log.note("written later")
 
-        assertEquals("", log.notes())
+        assertTrue(log.notes().trim().endsWith(": written later")) // the next crash report would carry it
+        assertFalse(notesFile.exists())
+
+        inTheWay.delete()
+        log.note("the next one")
+
+        val lines = notesFile.readLines()
+        assertEquals(2, lines.size)
+        assertTrue(lines[0].endsWith(": written later") && lines[1].endsWith(": the next one"), lines.toString())
+        assertEquals(notesFile.readText(), log.notes()) // nothing waits any more, nothing is there twice
     }
 }

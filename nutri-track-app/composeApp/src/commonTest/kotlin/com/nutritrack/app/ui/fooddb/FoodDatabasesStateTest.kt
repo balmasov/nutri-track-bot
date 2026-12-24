@@ -198,6 +198,18 @@ class FoodDatabasesStateTest {
         assertEquals(emptyList(), failed(PackFailure.NOT_PUBLISHED))
         // A failed update leaves the installed version, which can still be deleted.
         assertEquals(listOf(PackAction.RETRY, PackAction.DELETE), failed(PackFailure.UNREACHABLE, installed(PackKind.GENERIC)))
+
+        // Offline only: the basic foods that came inside the app need no network, so when this phone was the
+        // reason (room, a write, the database) they can be tried again. Nothing else can.
+        fun offline(kind: PackKind, reason: PackFailure, installed: InstalledPack? = null) =
+            row(pack(kind, entry(kind), installed, activity = PackActivity.Failed(reason)), FoodMode.OFFLINE_ONLY).actions
+        assertEquals(listOf(PackAction.RETRY), offline(PackKind.GENERIC, PackFailure.NO_SPACE))
+        assertEquals(listOf(PackAction.RETRY), offline(PackKind.GENERIC, PackFailure.STORAGE))
+        assertEquals(listOf(PackAction.RETRY), offline(PackKind.GENERIC, PackFailure.NOT_SAVED))
+        assertEquals(emptyList(), offline(PackKind.GENERIC, PackFailure.UNREACHABLE))
+        assertEquals(emptyList(), offline(PackKind.GENERIC, PackFailure.DAMAGED))
+        assertEquals(emptyList(), offline(PackKind.BRANDED, PackFailure.NO_SPACE))
+        assertEquals(listOf(PackAction.DELETE), offline(PackKind.GENERIC, PackFailure.NO_SPACE, installed(PackKind.GENERIC)))
         assertEquals(listOf(PackAction.DELETE), failed(PackFailure.NEEDS_NEWER_APP, installed(PackKind.GENERIC)))
     }
 
