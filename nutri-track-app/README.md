@@ -1446,3 +1446,46 @@ place from schema 18: save a day, edit the template (swipe and Undo, the sheet, 
 clear a meal), apply to three days of the calendar, to Mondays and Wednesdays for 4 weeks with "Replace them" and
 Undo, the refusal of 420 days, the history with "Remove these entries" and Undo, rename and delete with Undo; in
 English, in Russian at 200 % font and in English at 200 % font.
+
+## Coach and student of each other, the coach's diary, copies (S5-03 part 3)
+
+Two people can be coach and student of each other, a coach can show a student its own diary, and what one sees of
+the other can be copied into one's own diary. Design: [`docs/p2/P2-DESIGN.md`](docs/p2/P2-DESIGN.md) §4 and §4.3;
+UX foundation: the S5-03 part 3 note. Code: `shared/p2` (`P2Sync.senderRole`, `P2Sharing.shareWithStudent`,
+`P2Days`, `P2Invites`, `P2Copy`), `shared/diary/DiaryService.writeByDay`, `ui/coach` (`SharedDayView`,
+`CoachDiaryScreen`, `CopyToDiary`), `ui/students/StudentDetailScreen`, `ui/templates` (`DaysChoice` whole weeks).
+
+- **A contact is a connection:** a phone and the role it has here. When Anna is Maria's student and Maria accepts
+  Anna's invite, each phone has two rows for the other, one per role, with their own level, state, plans and
+  waiting messages. Ending one (Leave, Remove student, Stop sharing) leaves the other. The accept screen says that
+  the person is one's student and will also be one's coach. Before S5-03 this invite was refused.
+- **A message says which connection it is about:** by its type (a plan comes from a coach, a `plan_received` from
+  a student) or, for `day_sync`, `access_change` and `resync_request`, by the optional body field `role`. A
+  message for a connection this phone does not have is dropped. The server sees none of this.
+- **The coach's own diary:** a student's Access tab → "Your diary" → Nothing (default) / Daily totals / Full diary,
+  per student. The student's phone shows it under Coach and sharing → "Coach's diary" → Open: read-only, by meal,
+  with date navigation. It is stored like students' days on a coach's phone: outside the own diary and outside
+  the backup; a restore asks for it again. The student's phone keeps at most the level the coach last said and
+  drops days sent before the last change.
+- **Copy to my diary:** on an entry, a meal, the day and the week of any day shared with the full diary (a
+  student's day on the coach's phone, the coach's day on the student's). It opens the days screen of the day
+  templates: any days, add or replace, the preview line, then "Copied to 3 days" with one Undo. A week goes onto
+  whole weeks, each day on the same weekday; days the copied week has nothing for are left alone, also with
+  "Replace them". At most 366 days.
+- **A copy is the copier's own entry:** name, grams and values as they were shared, no food reference, no author
+  mark, nothing sent to the other phone. Later changes on either side do not reach the other.
+- **Copying to several students** comes with part 4 (it writes into another person's diary, which needs their
+  permission to edit).
+- **Storage** (schema 20, migration `19.sqm`, snapshot `19.db`): `p2_contact` is keyed by (device id, role) and
+  has `coach_level` and `coach_level_sent`; `p2_student_day`, `p2_student_item`, `p2_day_sent` and
+  `p2_plans_answer` carry the role; `p2_outbox.role` ties a waiting message to its connection. The migration
+  rebuilds the tables with foreign keys on and keeps every row.
+- **Backup:** format 5 (`coach_level`, `coach_level_sent`, and two rows for one phone). Backups of formats 1 to 4
+  restore as before, with nothing of the coach's diary shared; an app from before this change refuses a format 5
+  file.
+- **Older apps:** a student on an older app ignores what the coach shares (its handlers take `day_sync` and
+  `access_change` only from a student). After it updates, the coach's days arrive when they next change or when
+  the coach switches the sharing off and on.
+
+Tests: `P2MutualTest`, `P2CoachDiaryTest`, `P2CopyTest`, `ContactRolesMigrationTest`, `P2BackupTest`,
+`P2PlansTest`, `P2SecurityTest`, `DaysChoiceTest`, `DaysPickerTest`, `CoachDiaryScreensTest`.

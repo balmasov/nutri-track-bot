@@ -1044,7 +1044,6 @@
     <!-- Coach features (P2): plans -->
     <string name="sharing_plan">План от тренера</string>
     <!-- Coach features (P2): invites -->
-    <string name="accept_your_student">%1$s уже ваш ученик. Нельзя одновременно быть его учеником: человек может быть либо вашим тренером, либо учеником.</string>
     <!-- Coach features (P2): restore -->
     <string name="restore_keys_title">Нужна фраза восстановления</string>
     <string name="restore_keys_text">Эти данные восстановлены из копии телефона с функциями тренера. Введите 12 слов фразы восстановления, чтобы связи продолжились как раньше. Без неё они не продолжатся: каждому ученику нужно будет принять новое приглашение.</string>
@@ -1285,4 +1284,38 @@
     <string name="days_no_weekday">Выберите хотя бы один день недели.</string>
     <string name="calendar_previous_month">Предыдущий месяц</string>
     <string name="calendar_next_month">Следующий месяц</string>
+
+    <!-- S5-03 part 3: coach and student of each other, the coach's own diary, copies -->
+    <string name="accept_also_student">%1$s — ваш ученик и им останется. После этого %1$s будет ещё и вашим тренером. Что каждый из вас показывает другому, настраивается отдельно.</string>
+    <string name="share_mine_heading">Ваш дневник</string>
+    <string name="share_mine_row">Что %1$s видит из вашего дневника</string>
+    <string name="share_mine_off">Ничего</string>
+    <string name="share_mine_hint">%1$s может видеть ваш дневник (только чтение) и копировать из него к себе, если вы это включите. По умолчанию выключено.</string>
+    <string name="share_mine_note">Если выбрать меньше, лишнее удалится с телефона ученика, когда изменение дойдёт.</string>
+    <string name="coach_diary_row">Дневник тренера</string>
+    <string name="coach_diary_off">%1$s не показывает его вам</string>
+    <string name="coach_diary_shared_totals">%1$s показывает вам итоги дня</string>
+    <string name="coach_diary_shared_full">%1$s показывает вам весь дневник</string>
+    <string name="coach_diary_open">Открыть</string>
+    <string name="coach_diary_title">Дневник: %1$s</string>
+    <string name="coach_diary_totals_only">%1$s показывает только итоги дня, поэтому копировать нечего.</string>
+    <string name="copy_mine_title">Скопировать в мой дневник</string>
+    <string name="copy_named">Скопировать в мой дневник: %1$s</string>
+    <string name="copy_day">Скопировать день в мой дневник</string>
+    <string name="copy_week">Скопировать неделю в мой дневник</string>
+    <string name="copy_meal_of_day">%1$s · %2$s</string>
+    <string name="copy_nothing">Копировать нечего.</string>
+    <string name="copy_failed">Ничего не скопировано: этих записей больше нет в общем доступе.</string>
+    <string name="snackbar_copied_days">Скопировано на %1$s</string>
+    <string name="days_which_weeks">На какие недели</string>
+    <string name="days_weeks_tap">Нажмите на любой день недели, чтобы выбрать всю неделю.</string>
+    <string name="days_none_weeks">Выберите хотя бы одну неделю.</string>
+    <string name="days_preview_entries">%1$s, записей: %2$s</string>
+    <plurals name="weeks_count">
+        <item quantity="one">%1$s&#160;неделя</item>
+        <item quantity="few">%1$s&#160;недели</item>
+        <item quantity="many">%1$s&#160;недель</item>
+        <item quantity="other">%1$s&#160;недели</item>
+    </plurals>
+    <string name="weeks_count_fraction">%1$s&#160;недели</string>
 </resources>

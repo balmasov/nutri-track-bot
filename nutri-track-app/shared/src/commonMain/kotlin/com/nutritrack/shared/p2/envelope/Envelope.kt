@@ -154,8 +154,16 @@ data class InviteAcceptBody(
     val recipes: Boolean = false,
 )
 
+/**
+ * `access_change`. [role]: the sender's role in the connection. Absent: the student changes what its coach sees of
+ * the student's diary. `coach` (S5-03): the coach changes what this student sees of the coach's own diary.
+ */
 @Serializable
-data class AccessChangeBody(val level: String, val recipes: Boolean = false)
+data class AccessChangeBody(val level: String, val recipes: Boolean = false, val role: String? = null)
+
+/** `resync_request`. [role] absent: the coach asks the student for its days again; `student`: the student asks the coach. */
+@Serializable
+data class ResyncRequestBody(val role: String? = null)
 
 @Serializable
 data class PlanReceivedBody(val planId: String, val version: Int)
@@ -196,6 +204,7 @@ data class SyncedDay(
     val items: List<SyncedItem>? = null,
 )
 
+/** `day_sync`. [role]: the sender's role in the connection; absent: a student's days for its coach, `coach` (S5-03): the coach's own. */
 @Serializable
 data class DaySyncBody(
     val level: String,
@@ -204,6 +213,7 @@ data class DaySyncBody(
     val part: Int = 1,
     val parts: Int = 1,
     val days: List<SyncedDay>,
+    val role: String? = null,
 )
 
 @Serializable

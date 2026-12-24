@@ -12,6 +12,8 @@ additive (new message types, new optional fields) or bump `v`.
 - Offline-only mode blocks the relay like every other request (`AppHttp`).
 - No push service and no third-party SDK: the phones poll.
 - Not in scope: groups, chat, the coach's recipes inside plans. Sync between one person's devices came with S5-01: §7.
+- Two people can be coach and student of each other (S5-03): one pair of phones, two **connections**, each with its
+  own access level, plans and end. And a coach can share its own diary with a student, read-only (§4.3).
 
 ## 2. Crypto (libsodium only)
 
@@ -205,6 +207,10 @@ Rules:
 | how many bytes a device stored today (UTC) | the count of the current day only (deleted the next day) | |
 | how many bytes wait in all mailboxes | one number | |
 
+S5-03 part 3 (connections both ways, the coach's own diary, copies) changes nothing in this table: the messages
+are the same envelopes between the same two device ids, the relay cannot tell a direction, a role or a type, and a
+copy sends nothing.
+
 ### 3.4 Threat model
 
 | Threat | Mitigation | Residual |
@@ -217,6 +223,10 @@ Rules:
 | A contact that ended the connection keeps sending (the lost phone still has the seed, or a removed student) | One state gate before every handler: `left`, `gone`, `broken` and unknown senders may send only `invite_accept` | – |
 | A malformed or hostile message from a contact (valid signature, body that breaks a handler) | Processed id and the handler's writes in one transaction. An invalid body (does not decode or validate, unknown type) is rolled back, counted as dropped and acked; any other failure (a database error, a bug) is rolled back and **not** acked, the page stops there and the message comes again at the next poll; after 5 failed polls in a row it is dropped and counted | An invalid message is lost (it was broken); one that keeps failing holds up the messages behind it for up to 5 polls |
 | A student phone that asks for its plans again and again (`plans_request`; each answer re-sends every plan and counts against the coach's daily quota on the relay) | The coach answers at most once every 6 hours per student; a request within that time waits and is answered when it is over | A student who moves twice within 6 hours gets the plans of the second move up to 6 hours later |
+| A phone claims a role it does not have (a student's app sends `plan` or `remove_student`; a coach's app sends its days as a student's) | The receiver takes the sender's role from the message type or `role` and needs a connection (device id, role) for it; without one the message is dropped and acked. A student cannot act as its coach's coach unless that coach accepted an invite from it | – |
+| A student's modified app asks for more of the coach's diary than the coach shares | The coach's phone decides what it sends (the per-student level); nothing is sent for "not shared" and no items with "daily totals". A `resync_request` only makes the coach send again what it shares now | – |
+| A coach's modified app keeps sending its diary after "not shared", or sends more than it said | The student's phone stores at most the level of the last `access_change` and nothing after "not shared"; the days are read-only and never enter the student's own diary unless the student copies them | A coach can show a student anything it likes as "its diary" (names of foods are free text, capped at 200 characters and shown as text) |
+| A copied entry carries something harmful from the other phone | A copy takes only name (trimmed to 200 characters), grams and the four numbers; an unknown meal, a blank name, a negative or non-finite number is left out; the copy is the user's own entry, with Undo | The numbers are the other person's and can be wrong; they are shown before the copy |
 | The recovery phrase leaks from its screens | `FLAG_SECURE` (no screenshot, blank in recent apps); keyboards told not to learn the inputs (`IME_FLAG_NO_PERSONALIZED_LEARNING`, no autocorrect); Copy marks the clip sensitive and clears it after 60 s, or at the next start when the app was closed before (only that copy, matched by its system stamp) | An app that reads the clipboard in that time (since Android 10 only the keyboard and the app in front may) |
 | A Keystore read error on the phone (OS update, keystore service restart) | "No seed file" and "cannot decrypt" are told apart: on a decrypt error `keys_missing` is set and everything stops; the seed file stays, no new Keystore key is made while it exists, and no new identity is made while an identity row or a seed file exists; every start tries to read it again | Until it reads again (or the phrase is entered) the phone does not sync; only the user's choice ("I don't have the phrase", turning off) starts over |
 | Someone reads a backup file (Google account copy, "Export backup") while an invite is open | Invite tokens are not in the backup; restored open invites come back expired and are cancelled on the server at the next poll | – |
@@ -232,15 +242,28 @@ Rules:
 |---|---|---|
 | `invite_accept` | student → coach | `{inviteId, proof, name, signKey, boxKey, level, recipes}`; `level` = `plans_only` / `totals` / `full`; `recipes` bool (stored, not used by the MVP) |
 | `access_change` | student → coach | `{level, recipes}`; a narrower level deletes the data above it on the coach's phone at once |
+| `access_change` | coach → student (S5-03) | `{level, role: "coach"}`: what the coach shares of **its own** diary with this student (§4.3); a narrower level deletes the data above it on the student's phone at once |
 | `stop_sharing` | student → coach | `{}`; coach deletes the student's days; the student stays connected for plans (`plans_only`), shown as "Stopped sharing on …" |
 | `leave_coach` | student → coach | `{}`; coach deletes the student's days and plans' sent state; row shows "Left on …" |
 | `remove_student` | coach → student | `{}`; student drops the coach contact (its received plans stay in the diary history) |
 | `resync_request` | coach → student | `{}`; sent after the coach restores with the phrase or claims the identity; the student answers with a complete `day_sync` and a `plan_received` for every plan it holds from this coach |
+| `resync_request` | student → coach (S5-03) | `{role: "student"}`; sent after the student restores or claims; the coach answers with an `access_change` that says what it shares now and a complete `day_sync` of its own diary (§4.3) |
 | `plans_request` | student → coach | `{}`; sent after the student restores with the phrase or claims the identity, with a `plan_received` for every plan it holds; the coach re-sends the last sent version of each plan for this student (`plan`), or `plan_withdraw` for a withdrawn one; drafts stay. At most once every 6 hours per student: a request within that time waits and is answered when it is over |
 | `day_sync` | student → coach | below |
+| `day_sync` | coach → student (S5-03) | the same body with `role: "coach"`: the coach's own days (§4.3) |
 | `plan` | coach → student | below |
 | `plan_received` | student → coach | `{planId, version}` |
 | `plan_withdraw` | coach → student | `{planId, version}`: the coach takes the plan back (below) |
+
+Who a message is from **as a role** matters since S5-03, because one phone can be both the coach and the student
+of another. The type says it: `invite_accept`, `stop_sharing`, `leave_coach`, `plans_request` and `plan_received`
+come from a student; `remove_student`, `plan` and `plan_withdraw` from a coach. The three types that go both ways
+carry the optional body field `role` (the role of the **sender** in the connection the message is about); without
+it they mean what they meant before S5-03 (`day_sync` and `access_change` from a student, `resync_request` from a
+coach). The receiver looks up the connection (sender's device id, sender's role); a message for a connection this
+phone does not have is dropped, except `invite_accept`, which makes one. An app from before S5-03 ignores the
+field and, because its handlers check the sender's role, ignores the coach → student `day_sync` and
+`access_change` and the student → coach `resync_request` altogether.
 
 ### 4.1 `day_sync`
 
@@ -257,6 +280,8 @@ Rules:
 - `complete: true` = a full re-send of the last 30 days (after an access change, a restore, a `resync_request` or
   the invite): the coach replaces that student's days with what the parts of this `syncId` carry.
 - With `plans_only` nothing is sent.
+- `role` (optional, S5-03): `"coach"` when these are the days of the coach, sent to a student (§4.3). Same body,
+  same 30 days, same parts and size limits.
 
 ### 4.2 `plan`
 
@@ -281,6 +306,34 @@ shows "Withdrawn by the coach on <date>" and no longer covers those dates (an ea
 A later `plan` with a higher version undoes it. On the coach's phone the plan is "Withdrawn on <date>"; "Send
 again" sends it as a new version (with any draft changes).
 
+### 4.3 The coach's own diary, and copies (S5-03)
+
+- **Sharing.** A coach can share its own diary with a student: per student, the same three levels, **off**
+  (`plans_only`) until the coach turns it on in the student's Access tab. The coach's phone sends
+  `access_change {level, role: "coach"}` and then its days as `day_sync` with `role: "coach"`, by the rules of
+  §4.1. The student's phone keeps them in the same tables as a coach keeps students' days, under the connection
+  (coach's device id, role `coach`), read-only, never mixed with the own diary and not in the backup.
+- **What the receiver enforces.** The student's phone stores at most the level the coach last told it
+  (`min(level of the message, stored level)`), and drops a `day_sync` sent before the last `access_change` it
+  applied (the `sent` time of the envelope), so days that were on their way when the coach lowered the level do not
+  come back. A coach → student `day_sync` without `role` is taken for a student's and dropped, because that phone is
+  not this phone's student.
+- **Ends.** "Not shared" deletes the coach's days on the student's phone when the change arrives. `remove_student`,
+  `leave_coach` and turning coach features off delete them at once on the phone that does it, and on the other
+  when the message arrives. A student who stopped sharing (still connected for plans) keeps getting the coach's
+  days: the two directions are independent. A new accept ("Invite again") and a student who left start at "not
+  shared" again.
+- **Mutual connections.** When A is B's coach and B is A's coach, each phone has two contact rows for the other
+  (role `student` and role `coach`), with the same keys. Each connection has its own level, state, plans and
+  waiting messages; ending one leaves the other. Accepting the invite of one's own student is allowed and the
+  accept screen says that both connections will exist.
+- **Copies.** "Copy to my diary" (an entry, a meal, a day or a week of a day the other phone shared with the full
+  diary) writes ordinary entries into the copier's own diary: snapshots of name, grams and nutrients, with no food
+  reference and no author. **Nothing is sent**: the other phone does not learn that something was copied. A copy
+  is one batch with one Undo, by the rules of the day templates (add or replace, at most 366 days). A week lands on
+  the same weekdays of the chosen weeks; a day the source week has nothing for leaves its target day alone, also
+  with "Replace".
+
 ## 5. Sync
 
 - The app polls (`RelayPoller`): when it opens; every 15 minutes in the foreground on coach screens; and through a
@@ -298,18 +351,19 @@ again" sends it as a new version (with any draft changes).
 - A login answered `409 superseded` marks this installation superseded: polling stops (also the WorkManager job)
   until the user chooses "Use it on this phone instead", which sends a claim with the next login.
 
-## 6. Storage on the phone (SQLDelight, schemas 8–12)
+## 6. Storage on the phone (SQLDelight, schemas 8–12; connections: schema 20)
 
 | Table | Role | In the backup |
 |---|---|---|
 | `p2_identity` | own device id, public keys, coach mode, phrase confirmed/re-check state, server on/off | yes (public only) |
-| `p2_contact` | students and the coach: keys, name, level, recipes, state, dates | yes |
+| `p2_contact` | students and the coach: keys, name, level, recipes, state, dates. Since schema 20 a row is a **connection**, keyed by (device id, role), so one phone can be there twice; `coach_level` = what the coach of the connection shares of its own diary, `coach_level_sent` = the `sent` of the last such `access_change` applied (student's phone) | yes (backup format 5; an older backup restores with nothing of the coach's diary shared) |
 | `p2_invite` | the coach's invites: token, dates, state | yes, **without the token**: an open invite comes back expired and is cancelled on the server at the next poll |
-| `p2_outbox` | encrypted envelopes waiting to be sent | no |
+| `p2_outbox` | encrypted envelopes waiting to be sent; `role` = the recipient's role in the connection the message belongs to (null: a phone of one's own), so ending one connection deletes only its own waiting messages | no |
 | `p2_processed` | processed message ids | no |
 | `p2_failing` | relay messages whose handler failed (not for an invalid body), with the number of failed polls | no |
 | `p2_plans_answer` | coach: when each student's `plans_request` was last answered, and whether one waits | no |
-| `p2_student_day`, `p2_student_item` | days received from students (never mixed with the own diary) | **no** |
+| `p2_student_day`, `p2_student_item` | days received from students, and since schema 20 the days a coach shared of its own diary: keyed by the connection (device id, role), never mixed with the own diary | **no** |
+| `p2_day_sent` | what was last sent of each own day to each connection (device id, role), so only changed days go out | no |
 | `p2_plan`, `p2_plan_version` | plans (coach: drafts and sent; student: received); `withdrawn_at`/`withdrawn_on` when withdrawn | yes |
 | `p2_template` | the coach's templates (snapshots) | yes |
 | `p2_planned_meal` | the student's state per planned meal: eaten (with entry ids) / skipped | yes |

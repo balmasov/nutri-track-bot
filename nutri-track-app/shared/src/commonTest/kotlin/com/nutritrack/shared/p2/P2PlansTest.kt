@@ -291,7 +291,7 @@ class P2PlansTest {
                 ),
             ),
         )
-        coach.p2.sync.enqueue(coach.p2.sync.contact(anna)!!, MessageType.PLAN, PlanBody.serializer(), bad)
+        coach.p2.sync.enqueue(coach.p2.sync.connections(anna).singleOrNull()!!, MessageType.PLAN, PlanBody.serializer(), bad)
         exchange(coach, student)
         val day = assertNotNull(student.p2.plans.studentDay(today))
         assertEquals(PlanEdits.MAX_NAME, day.planName.length)
@@ -301,20 +301,24 @@ class P2PlansTest {
         assertEquals(PlanEdits.MAX_DISH_NAME, day.meals.single().dishes.single().name.length)
 
         // Too many days: not a plan.
-        coach.p2.sync.enqueue(coach.p2.sync.contact(anna)!!, MessageType.PLAN, PlanBody.serializer(), bad.copy(planId = "p2", days = (1..15).map { PlanDay(it) }))
+        coach.p2.sync.enqueue(coach.p2.sync.connections(anna).singleOrNull()!!, MessageType.PLAN, PlanBody.serializer(), bad.copy(planId = "p2", days = (1..15).map { PlanDay(it) }))
         exchange(coach, student)
         assertEquals(1, student.p2.plans.studentPlanList().size)
         assertEquals("Maria", coachContact.name)
     }
 
+    /** Refused before S5-03; what accepting it does is in `P2MutualTest`. */
     @Test
-    fun aStudentsInviteToItsOwnCoachIsRefusedSoNeitherConnectionIsLost() = runTest {
+    fun aStudentsInviteToItsOwnCoachIsOfferedAsASecondConnection() = runTest {
         val (coach, student, anna) = connected()
         student.p2.identity.markPhraseConfirmed()
         student.p2.identity.setCoachMode(true)
         val invite = assertIs<P2Invites.Created.Done>(student.p2.invites.create()).invite
-        assertEquals(P2Invites.Read.YourStudent("Anna"), coach.p2.invites.read(invite.token.link))
-        assertEquals(ContactRole.STUDENT, coach.p2.sync.contact(anna)!!.role)
+        val read = assertIs<P2Invites.Read.Ok>(coach.p2.invites.read(invite.token.link))
+        assertEquals("Anna", read.alsoStudent, "the screen says that Anna is already this phone's student")
+        assertNull(read.replacesCoach)
+        // Reading changes nothing.
+        assertEquals(ContactRole.STUDENT, coach.p2.sync.connections(anna).single().role)
     }
 
     @Test

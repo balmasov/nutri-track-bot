@@ -53,6 +53,9 @@ internal data class P2ContactRow(
     val last_received_at: Long? = null,
     val last_sent_at: Long? = null,
     val invite_id: String? = null,
+    /** Since format 5 (S5-03): what the coach of the connection shares of its own diary. */
+    val coach_level: String = "plans_only",
+    val coach_level_sent: Long = 0,
 )
 
 @Serializable
@@ -158,7 +161,8 @@ internal object P2Backup {
             },
             contacts = q.allP2Contacts().executeAsList().map {
                 P2ContactRow(it.device_id, it.role, it.name, B64.encode(it.sign_key), B64.encode(it.box_key), it.level, it.recipes,
-                    it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id)
+                    it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id,
+                    it.coach_level, it.coach_level_sent)
             },
             invites = q.allP2Invites().executeAsList().map {
                 P2InviteRow(it.invite_id, "", it.created_at, it.expires_at, it.state, it.state_at, it.student_id, it.replaces, it.uploaded)
@@ -192,7 +196,8 @@ internal object P2Backup {
         }
         d.contacts.forEach {
             q.restoreP2Contact(P2_contact(it.device_id, it.role, it.name, B64.decode(it.sign_key), B64.decode(it.box_key), it.level,
-                it.recipes, it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id))
+                it.recipes, it.state, it.since, it.state_at, it.state_sent, it.last_received_at, it.last_sent_at, it.invite_id,
+                it.coach_level, it.coach_level_sent))
         }
         // Without its token an open invite cannot check an accept: it comes back expired, and P2Invites.cancelRestored
         // cancels it on the server at the next poll (pending with an empty token marks it).

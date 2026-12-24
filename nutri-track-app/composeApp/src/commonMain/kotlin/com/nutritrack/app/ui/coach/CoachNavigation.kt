@@ -43,6 +43,7 @@ import com.nutritrack.shared.p2.P2Service
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.nutritrack.shared.p2.ContactRole
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
@@ -88,6 +89,22 @@ fun NavGraphBuilder.coachScreens(navController: NavHostController, onFoodDatabas
             onFoodDatabases = onFoodDatabases,
             onScan = { navController.navigate(ScanInvite) },
             onEnterPhrase = { navController.navigate(RestorePhrase) },
+            onOpenCoachDiary = { navController.navigate(CoachDiary) },
+        )
+    }
+    composable<CoachDiary> { entry ->
+        CoachDiaryRoute(
+            onBack = { navController.leave(entry) },
+            onCopy = { deviceId, what -> navController.navigate(CopyArgs.fromCoach(deviceId, what)) },
+        )
+    }
+    composable<CopyFromCoach> { entry ->
+        val route = entry.toRoute<CopyFromCoach>()
+        CopyToDiaryRoute(
+            deviceId = route.deviceId,
+            role = ContactRole.COACH,
+            what = CopyArgs.what(route.kind, route.date, route.meal, route.index),
+            onDone = { navController.leave(entry) },
         )
     }
     composable<RestorePhrase> { entry ->
@@ -213,6 +230,7 @@ private fun CoachSettingsRoute(
     onFoodDatabases: () -> Unit,
     onScan: () -> Unit,
     onEnterPhrase: () -> Unit,
+    onOpenCoachDiary: () -> Unit,
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
@@ -259,7 +277,7 @@ private fun CoachSettingsRoute(
             }
         },
         onFoodDatabases = onFoodDatabases,
-        studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases) },
+        studentPart = { StudentPartRoute(onScan = onScan, onFoodDatabases = onFoodDatabases, onOpenCoachDiary = onOpenCoachDiary) },
         onEnterPhrase = onEnterPhrase,
         banner = {
             UpdateRequiredBanner()

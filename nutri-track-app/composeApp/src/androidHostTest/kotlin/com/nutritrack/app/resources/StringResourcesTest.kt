@@ -20,6 +20,17 @@ class StringResourcesTest {
         assertEquals(emptySet(), ru.plurals.keys - en.plurals.keys, "plurals missing in values")
     }
 
+    /** A key written twice is not an error for the build: one of the two texts wins and the other screen changes its words. */
+    @Test
+    fun noKeyIsThereTwice() {
+        for (directory in listOf("values", "values-ru")) {
+            val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(File("src/commonMain/composeResources/$directory/strings.xml")).documentElement
+            val names = (root.children("string") + root.children("plurals")).map { it.getAttribute("name") }
+            assertEquals(emptyList(), names.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.toList(), "keys twice in $directory")
+        }
+    }
+
     @Test
     fun pluralsHaveEveryCategoryOfTheLanguage() {
         for ((name, items) in en.plurals) assertEquals(setOf("one", "other"), items.keys, "values: $name")

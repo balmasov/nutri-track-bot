@@ -91,7 +91,7 @@ class P2RestoreTest {
         restored.p2.sync.poll()
         assertEquals(450.0, restored.p2.days.day(anna, today)?.kcal)
         assertNotNull(restored.p2.plans.currentPlan(anna), "the plans came back from the backup")
-        assertEquals(ContactState.ACTIVE, restored.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.ACTIVE, restored.p2.sync.connections(anna).singleOrNull()!!.state)
     }
 
     @Test
@@ -137,7 +137,7 @@ class P2RestoreTest {
 
         assertTrue(restored.p2.checkKeys())
         assertNull(restored.p2.identity.state(), "a student never confirmed a phrase: nothing to enter")
-        assertEquals(ContactState.BROKEN, restored.p2.sync.contact(maria)!!.state)
+        assertEquals(ContactState.BROKEN, restored.p2.sync.connections(maria).singleOrNull()!!.state)
         assertNotNull(restored.p2.plans.studentDay(today), "received plans stay")
         assertEquals(1, restored.diary.day(today).size, "the diary came back")
 
@@ -149,11 +149,11 @@ class P2RestoreTest {
         coach.p2.sync.poll()
         val newAnna = restored.p2.identity.state()!!.deviceId
         assertTrue(newAnna != anna)
-        assertNull(coach.p2.sync.contact(anna), "the old row is replaced")
-        assertEquals(ContactState.ACTIVE, coach.p2.sync.contact(newAnna)!!.state)
+        assertNull(coach.p2.sync.connections(anna).singleOrNull(), "the old row is replaced")
+        assertEquals(ContactState.ACTIVE, coach.p2.sync.connections(newAnna).singleOrNull()!!.state)
         assertNotNull(coach.p2.plans.currentPlan(newAnna), "the plan went over to the new connection")
         assertEquals(450.0, coach.p2.days.day(newAnna, today)?.kcal)
-        assertEquals(ContactState.ACTIVE, restored.p2.sync.contact(maria)!!.state)
+        assertEquals(ContactState.ACTIVE, restored.p2.sync.connections(maria).singleOrNull()!!.state)
     }
 
     @Test
@@ -167,7 +167,7 @@ class P2RestoreTest {
         assertNotNull(restored.p2.identity.state(), "a coach may still enter the phrase")
         restored.p2.withoutPhrase()
         assertNull(restored.p2.identity.state())
-        assertEquals(ContactState.BROKEN, restored.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.BROKEN, restored.p2.sync.connections(anna).singleOrNull()!!.state)
         assertNotNull(restored.p2.plans.currentPlan(anna))
         assertEquals(listOf("Week 1"), restored.p2.plans.templates().map { it.name })
 
@@ -182,13 +182,13 @@ class P2RestoreTest {
         val read = assertIs<P2Invites.Read.Ok>(student.p2.invites.read(invite.token.link))
         assertEquals("Maria", read.replacesCoach)
         assertEquals(P2Invites.Accepted.Done, student.p2.invites.accept(read, "Anna", AccessLevel.TOTALS, recipes = false))
-        assertNull(student.p2.sync.contact(oldMaria))
-        assertEquals(ContactState.ACTIVE, student.p2.sync.contact(newMaria)!!.state)
+        assertNull(student.p2.sync.connections(oldMaria).singleOrNull())
+        assertEquals(ContactState.ACTIVE, student.p2.sync.connections(newMaria).singleOrNull()!!.state)
         assertTrue(student.database.p2Queries.studentPlans().executeAsList().all { it.contact_id == newMaria }, "received plans stay")
         assertNotNull(student.p2.plans.studentDay(today))
 
         restored.p2.sync.poll()
-        assertEquals(ContactState.ACTIVE, restored.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.ACTIVE, restored.p2.sync.connections(anna).singleOrNull()!!.state)
         assertNotNull(restored.p2.plans.currentPlan(anna))
         assertEquals(450.0, restored.p2.days.day(anna, today)?.kcal)
     }
@@ -211,7 +211,7 @@ class P2RestoreTest {
         val restored = restoredFrom(student)
         restored.p2.checkKeys()
         assertEquals(P2Service.TurnOffResult.DONE, restored.p2.leaveCoach())
-        assertNull(restored.p2.sync.contact(maria))
+        assertNull(restored.p2.sync.connections(maria).singleOrNull())
     }
 
     @Test
@@ -221,6 +221,6 @@ class P2RestoreTest {
         coach.backup.restore(coach.backup.read(json))
         assertFalse(coach.p2.checkKeys())
         assertNotNull(coach.p2.identity.keys())
-        assertEquals(ContactState.ACTIVE, coach.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.ACTIVE, coach.p2.sync.connections(anna).singleOrNull()!!.state)
     }
 }

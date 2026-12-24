@@ -66,6 +66,9 @@ import com.nutritrack.app.resources.days_tap_calendar
 import com.nutritrack.app.resources.days_until
 import com.nutritrack.app.resources.days_weekdays_label
 import com.nutritrack.app.resources.days_weeks_label
+import com.nutritrack.app.resources.days_weeks_tap
+import com.nutritrack.app.resources.days_which_weeks
+import com.nutritrack.app.resources.weeks_count
 import com.nutritrack.app.resources.ic_chevron_left
 import com.nutritrack.app.resources.ic_chevron_right
 import com.nutritrack.app.ui.components.dateTitle
@@ -85,6 +88,11 @@ import org.jetbrains.compose.resources.painterResource
 internal fun daysText(days: Int): String =
     pluralStringResource(Res.plurals.days_count, days, LocalFormatters.current.numbers.whole(days.toDouble()))
 
+/** "2 weeks". */
+@Composable
+internal fun weeksText(weeks: Int): String =
+    pluralStringResource(Res.plurals.weeks_count, weeks, LocalFormatters.current.numbers.whole(weeks.toDouble()))
+
 /**
  * Chooses the days something is written to (S5-03): one day, several days tapped in a calendar, or some weekdays from
  * a date until a date or for a number of weeks; and whether the entries those days have stay ("Add to them", the
@@ -97,7 +105,8 @@ internal fun DaysPicker(choice: DaysChoice, today: LocalDate, modifier: Modifier
     // Which date button opened the calendar dialog.
     var picking by remember { mutableStateOf<DateField?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A week goes onto whole weeks: there is nothing else to choose between.
+        if (!choice.weeksOnly) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(Res.string.days_mode_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -110,6 +119,24 @@ internal fun DaysPicker(choice: DaysChoice, today: LocalDate, modifier: Modifier
             }
         }
         when (choice.mode) {
+            DaysMode.WEEKS -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(Res.string.days_which_weeks), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+                MonthCalendar(
+                    month = choice.month,
+                    // Every day of a chosen week is marked, and any of them takes the week out again.
+                    selected = choice.weekStarts.flatMapTo(HashSet()) { first -> (0 until DAYS_IN_WEEK).map { first.plus(it, DateTimeUnit.DAY) } },
+                    today = today,
+                    onToggle = { day -> choice.toggleWeek(dates.weekContaining(day).first()) },
+                    onMonth = choice::showMonth,
+                )
+                Text(
+                    if (choice.weekStarts.isEmpty()) stringResource(Res.string.days_weeks_tap)
+                    else stringResource(Res.string.days_chosen, weeksText(choice.weekStarts.size)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             DaysMode.ONE -> DateButton(choice.one, today) { picking = DateField.ONE }
             DaysMode.SEVERAL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MonthCalendar(

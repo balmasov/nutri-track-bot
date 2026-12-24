@@ -1,0 +1,135 @@
+-- Schema 19 → 20 (S5-03 part 3): the same phone can be this phone's coach and its student at once. A contact was a
+-- phone (p2_contact.device_id was the key); now it is a connection: a phone and its role. The tables that hang on
+-- a contact get the role too. Nothing is lost: every row of before keeps the one role its phone had.
+--
+-- Foreign keys are on while this runs, so the order matters: dropping p2_contact with the tables that point at it
+-- still there would delete their rows. They are set aside first, without their foreign keys, and put back after.
+
+CREATE TABLE p2_student_item_old AS SELECT * FROM p2_student_item;
+CREATE TABLE p2_student_day_old AS SELECT * FROM p2_student_day;
+CREATE TABLE p2_plans_answer_old AS SELECT * FROM p2_plans_answer;
+DROP TABLE p2_student_item;
+DROP TABLE p2_student_day;
+DROP TABLE p2_plans_answer;
+
+-- coach_level: what the coach of the connection shares of the coach's own diary with the student; off at first.
+CREATE TABLE p2_contact_new (
+    device_id        TEXT    NOT NULL,
+    role             TEXT    NOT NULL CHECK (role IN ('student', 'coach')),
+    name             TEXT    NOT NULL,
+    sign_key         BLOB    NOT NULL,
+    box_key          BLOB    NOT NULL,
+    level            TEXT    NOT NULL DEFAULT 'plans_only' CHECK (level IN ('plans_only', 'totals', 'full')),
+    recipes          INTEGER NOT NULL DEFAULT 0 CHECK (recipes IN (0, 1)),
+    state            TEXT    NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'stopped', 'left', 'broken', 'gone')),
+    since            INTEGER NOT NULL,
+    state_at         INTEGER NOT NULL,
+    state_sent       INTEGER NOT NULL DEFAULT 0,
+    last_received_at INTEGER,
+    last_sent_at     INTEGER,
+    invite_id        TEXT,
+    coach_level      TEXT    NOT NULL DEFAULT 'plans_only' CHECK (coach_level IN ('plans_only', 'totals', 'full')),
+    coach_level_sent INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (device_id, role)
+);
+
+INSERT INTO p2_contact_new (device_id, role, name, sign_key, box_key, level, recipes, state, since, state_at, state_sent,
+    last_received_at, last_sent_at, invite_id)
+SELECT device_id, role, name, sign_key, box_key, level, recipes, state, since, state_at, state_sent, last_received_at,
+    last_sent_at, invite_id
+FROM p2_contact;
+
+DROP TABLE p2_contact;
+
+ALTER TABLE p2_contact_new RENAME TO p2_contact;
+
+CREATE TABLE p2_plans_answer (
+    device_id   TEXT    PRIMARY KEY,
+    answered_at INTEGER NOT NULL,
+    pending     INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+    role        TEXT    NOT NULL DEFAULT 'student' CHECK (role = 'student'),
+    FOREIGN KEY (device_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
+);
+
+INSERT INTO p2_plans_answer (device_id, answered_at, pending)
+SELECT o.device_id, o.answered_at, o.pending
+FROM p2_plans_answer_old o
+WHERE EXISTS (SELECT 1 FROM p2_contact c WHERE c.device_id = o.device_id AND c.role = 'student');
+
+DROP TABLE p2_plans_answer_old;
+
+-- The days of before all came from students.
+CREATE TABLE p2_student_day (
+    device_id   TEXT    NOT NULL,
+    role        TEXT    NOT NULL,
+    local_date  TEXT    NOT NULL,
+    kcal        REAL,
+    protein     REAL,
+    fat         REAL,
+    carbs       REAL,
+    incomplete  INTEGER NOT NULL DEFAULT 0 CHECK (incomplete IN (0, 1)),
+    entries     INTEGER NOT NULL DEFAULT 0,
+    has_items   INTEGER NOT NULL DEFAULT 0 CHECK (has_items IN (0, 1)),
+    sent_at     INTEGER NOT NULL,
+    received_at INTEGER NOT NULL,
+    PRIMARY KEY (device_id, role, local_date),
+    FOREIGN KEY (device_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
+);
+
+INSERT INTO p2_student_day (device_id, role, local_date, kcal, protein, fat, carbs, incomplete, entries, has_items, sent_at,
+    received_at)
+SELECT o.device_id, 'student', o.local_date, o.kcal, o.protein, o.fat, o.carbs, o.incomplete, o.entries, o.has_items,
+    o.sent_at, o.received_at
+FROM p2_student_day_old o
+WHERE EXISTS (SELECT 1 FROM p2_contact c WHERE c.device_id = o.device_id AND c.role = 'student');
+
+DROP TABLE p2_student_day_old;
+
+CREATE TABLE p2_student_item (
+    device_id  TEXT    NOT NULL,
+    role       TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    seq        INTEGER NOT NULL,
+    meal       TEXT    NOT NULL,
+    name       TEXT    NOT NULL,
+    grams      REAL,
+    kcal       REAL,
+    protein    REAL,
+    fat        REAL,
+    carbs      REAL,
+    logged_at  INTEGER,
+    PRIMARY KEY (device_id, role, local_date, seq),
+    FOREIGN KEY (device_id, role, local_date) REFERENCES p2_student_day (device_id, role, local_date) ON DELETE CASCADE
+);
+
+INSERT INTO p2_student_item (device_id, role, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at)
+SELECT o.device_id, 'student', o.local_date, o.seq, o.meal, o.name, o.grams, o.kcal, o.protein, o.fat, o.carbs, o.logged_at
+FROM p2_student_item_old o
+WHERE EXISTS (
+    SELECT 1 FROM p2_student_day d WHERE d.device_id = o.device_id AND d.role = 'student' AND d.local_date = o.local_date
+);
+
+DROP TABLE p2_student_item_old;
+
+-- What a student sent its coach of before: the contact was the coach. Kept, so that the next sync is not a complete
+-- one (a complete sync makes the coach's phone drop the days that are older than the 30 days it re-sends).
+CREATE TABLE p2_day_sent_new (
+    device_id  TEXT    NOT NULL,
+    role       TEXT    NOT NULL,
+    local_date TEXT    NOT NULL,
+    digest     TEXT    NOT NULL,
+    sent_at    INTEGER NOT NULL,
+    PRIMARY KEY (device_id, role, local_date)
+);
+
+INSERT INTO p2_day_sent_new (device_id, role, local_date, digest, sent_at)
+SELECT device_id, 'coach', local_date, digest, sent_at FROM p2_day_sent;
+
+DROP TABLE p2_day_sent;
+
+ALTER TABLE p2_day_sent_new RENAME TO p2_day_sent;
+
+-- Which connection a waiting message belongs to (null: one of this person's own phones).
+ALTER TABLE p2_outbox ADD COLUMN role TEXT;
+
+UPDATE p2_outbox SET role = (SELECT c.role FROM p2_contact c WHERE c.device_id = p2_outbox.recipient);

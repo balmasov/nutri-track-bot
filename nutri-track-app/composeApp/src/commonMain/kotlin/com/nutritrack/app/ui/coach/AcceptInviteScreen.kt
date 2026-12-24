@@ -60,7 +60,7 @@ import com.nutritrack.app.resources.accept_replaces
 import com.nutritrack.app.resources.accept_start
 import com.nutritrack.app.resources.accept_title
 import com.nutritrack.app.resources.accept_totals
-import com.nutritrack.app.resources.accept_your_student
+import com.nutritrack.app.resources.accept_also_student
 import com.nutritrack.app.resources.coach_close
 import com.nutritrack.app.resources.invite_failed
 import com.nutritrack.app.resources.invite_retry
@@ -88,9 +88,11 @@ sealed interface AcceptUi {
         val busy: Boolean = false,
         /** Accepting replaces the connection with this coach (a new connection for a lost phone, UX 6.5). */
         val replacesCoach: String? = null,
+        /** The coach is this phone's own student, under this name: both connections will exist (S5-03). */
+        val alsoStudent: String? = null,
     ) : AcceptUi
     data class Problem(val kind: Kind, val coachName: String = "") : AcceptUi {
-        enum class Kind { GONE, OWN, OTHER_COACH, YOUR_STUDENT, NOT_A_LINK, OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE }
+        enum class Kind { GONE, OWN, OTHER_COACH, NOT_A_LINK, OFFLINE_ONLY, UPDATE_REQUIRED, UNREACHABLE }
     }
 }
 
@@ -146,7 +148,6 @@ private fun ProblemContent(state: AcceptUi.Problem, onBack: () -> Unit, onRetry:
                     AcceptUi.Problem.Kind.GONE -> stringResource(Res.string.accept_gone)
                     AcceptUi.Problem.Kind.OWN -> stringResource(Res.string.accept_own)
                     AcceptUi.Problem.Kind.OTHER_COACH -> stringResource(Res.string.accept_other_coach, state.coachName)
-                    AcceptUi.Problem.Kind.YOUR_STUDENT -> stringResource(Res.string.accept_your_student, state.coachName)
                     else -> stringResource(Res.string.accept_not_link)
                 },
             )
@@ -168,6 +169,16 @@ private fun ConsentContent(
 ) {
     val coach = state.coachName
     Text(stringResource(Res.string.accept_heading, coach), style = MaterialTheme.typography.headlineSmall)
+    state.alsoStudent?.let { student ->
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 12.dp)) {
+            Text(
+                stringResource(Res.string.accept_also_student, student),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+    }
     state.replacesCoach?.let { old ->
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 12.dp)) {
             Text(

@@ -229,14 +229,27 @@ class DiaryService(
      * [replace]: what those days had goes first (kept in the result, for Undo); otherwise the entries are added to
      * it. One transaction. Null when there is nothing to write, or more than [MAX_DAYS] days.
      */
-    fun writeDays(entries: List<NewEntry>, dates: List<LocalDate>, replace: Boolean, batchUid: String = newUuid()): Written? {
-        val days = dates.distinct().sorted()
-        if (entries.isEmpty() || days.isEmpty() || days.size > MAX_DAYS) return null
+    fun writeDays(entries: List<NewEntry>, dates: List<LocalDate>, replace: Boolean, batchUid: String = newUuid()): Written? =
+        writeByDay(dates.associateWith { entries }, replace, batchUid)
+
+    /**
+     * [writeDays] with entries of its own for each day (S5-03 part 3: a week copied onto other weeks). A day
+     * without entries is left alone, also with [replace]. Null when no day gets anything, or more than [MAX_DAYS] do.
+     */
+    fun writeByDay(byDay: Map<LocalDate, List<NewEntry>>, replace: Boolean, batchUid: String = newUuid()): Written? {
+        val days = byDay.filterValues { it.isNotEmpty() }.keys.sorted()
+        if (days.isEmpty() || days.size > MAX_DAYS) return null
         return repository.transaction {
             val replaced = if (replace) days.flatMap { delete(repository.day(it).map(DiaryEntry::id)) } else emptyList()
             val batch = repository.nextBatchId()
-            for (date in days) for (entry in entries) repository.insert(date, batch, entry.copy(uid = null), batchUid)
-            Written(batchUid, days, days.size * entries.size, replaced)
+            var written = 0
+            for (date in days) {
+                for (entry in byDay.getValue(date)) {
+                    repository.insert(date, batch, entry.copy(uid = null), batchUid)
+                    written++
+                }
+            }
+            Written(batchUid, days, written, replaced)
         }
     }
 

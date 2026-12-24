@@ -5,6 +5,7 @@ import com.nutritrack.shared.diary.DiaryService
 import com.nutritrack.shared.net.AppHttp
 import com.nutritrack.shared.net.RemoteException
 import com.nutritrack.shared.p2.envelope.MessageType
+import com.nutritrack.shared.p2.envelope.ResyncRequestBody
 import com.nutritrack.shared.p2.identity.SeedVault
 import com.nutritrack.shared.p2.relay.RelayApi
 import com.nutritrack.shared.p2.relay.RelayRefused
@@ -32,6 +33,7 @@ class P2Service(
     val invites = P2Invites(db, identity, sync, clock)
     val sharing = P2Sharing(db, sync, clock)
     val days = P2Days(db, sync, diary, clock)
+    val copies = P2Copy(days, diary)
     val plans = P2Plans(db, sync, diary, clock)
     val devices = P2Devices(db, identity, sync, clock)
     val hasServer: Boolean = http != null
@@ -154,13 +156,13 @@ class P2Service(
         val coach = sharing.coach() ?: return TurnOffResult.DONE
         // A connection broken by a restore without the phrase: there is no identity and nobody to tell.
         if (identity.state() == null) {
-            q.deleteContact(coach.deviceId)
+            q.deleteContact(coach.deviceId, ContactRole.COACH.wire)
             return TurnOffResult.DONE
         }
         val coachMode = identity.state()?.coachMode == true
         if (!coachMode && !devices.linked()) return everythingOff()
         if (coach.reachable && movedAt() == null) sync.enqueue(coach, MessageType.LEAVE_COACH, JsonObject(emptyMap()))
-        q.deleteContact(coach.deviceId)
+        q.deleteContact(coach.deviceId, ContactRole.COACH.wire)
         if (!coachMode) identity.keepForSync()
         sync.poll()
         return TurnOffResult.DONE
@@ -288,6 +290,10 @@ class P2Service(
         q.clearAllDaysSent()
         for (student in sync.contacts().filter { it.role == ContactRole.STUDENT && it.state == ContactState.ACTIVE }) {
             sync.enqueue(student, MessageType.RESYNC_REQUEST, JsonObject(emptyMap()))
+        }
+        // What the coach shares of its own diary (S5-03) is not in a backup either: the coach is asked for it again.
+        for (coach in sync.contacts().filter { it.role == ContactRole.COACH && it.reachable }) {
+            sync.enqueue(coach, MessageType.RESYNC_REQUEST, ResyncRequestBody.serializer(), ResyncRequestBody(ContactRole.STUDENT.wire))
         }
         plans.askCoachesAgain()
         devices.askAgain()

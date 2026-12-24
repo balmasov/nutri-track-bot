@@ -8,6 +8,7 @@ import com.nutritrack.shared.p2.envelope.AccessLevel
 import com.nutritrack.shared.p2.envelope.InvitePayload
 import com.nutritrack.shared.p2.envelope.MessageType
 import com.nutritrack.shared.p2.envelope.PlanReceivedBody
+import com.nutritrack.shared.p2.envelope.PlanWithdrawBody
 import com.nutritrack.shared.p2.identity.KeyDerivation
 import com.nutritrack.shared.p2.identity.MemorySeedVault
 import com.nutritrack.shared.p2.invite.InviteToken
@@ -213,7 +214,7 @@ class P2SecurityTest {
         var handled = 0
         coach.p2.sync.register(MessageType.PLAN_RECEIVED) { handled++ }
         // On the coach's phone Anna left (as after her `leave_coach`); her old phone keeps sending.
-        coach.database.p2Queries.setContactState(ContactState.LEFT.wire, clock.now().toEpochMilliseconds(), 0, anna)
+        coach.database.p2Queries.setContactState(ContactState.LEFT.wire, clock.now().toEpochMilliseconds(), 0, anna, "student")
         student.diary.logQuickAdd(ParsedInput.QuickAdd(450.0, 20.0, 10.0, 30.0), Meal.LUNCH, today)
         student.confirm("p")
         student.p2.sync.poll()
@@ -228,7 +229,7 @@ class P2SecurityTest {
         val read = assertIs<P2Invites.Read.Ok>(student.p2.invites.read(invite.token.link))
         assertEquals(P2Invites.Accepted.Done, student.p2.invites.accept(read, "Anna", AccessLevel.TOTALS, recipes = false))
         coach.p2.sync.poll()
-        assertEquals(ContactState.ACTIVE, coach.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.ACTIVE, coach.p2.sync.connections(anna).singleOrNull()!!.state)
     }
 
     // 8: replay ----------------------------------------------------------------------------------------------------
@@ -237,15 +238,16 @@ class P2SecurityTest {
     fun aMessageOlderThanTheConnectionIsDropped() = runTest {
         val (coach, student, _) = connected()
         var handled = 0
-        student.p2.sync.register(MessageType.PLAN_RECEIVED) { handled++ }
+        // A type that a coach sends its student (one that only a student sends is dropped before the handler).
+        student.p2.sync.register(MessageType.PLAN_WITHDRAW) { handled++ }
         val anna = coach.p2.sync.contacts().single()
         // Stamped two hours before the student accepted (a replayed envelope of an earlier connection).
         clock.instant -= 2.hours
-        coach.p2.sync.enqueue(anna, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody("old", 1))
+        coach.p2.sync.enqueue(anna, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody("old", 1))
         clock.instant += 2.hours
         // Within the clock allowance: a phone whose clock is a few minutes behind.
         clock.instant -= 10.minutes
-        coach.p2.sync.enqueue(anna, MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody("skewed", 1))
+        coach.p2.sync.enqueue(anna, MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody("skewed", 1))
         clock.instant += 10.minutes
         coach.p2.sync.poll()
         val report = student.p2.sync.poll()

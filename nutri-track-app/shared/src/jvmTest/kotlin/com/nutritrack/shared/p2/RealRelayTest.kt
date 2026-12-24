@@ -10,6 +10,7 @@ import com.nutritrack.shared.p2.envelope.InviteAcceptBody
 import com.nutritrack.shared.p2.envelope.InvitePayload
 import com.nutritrack.shared.p2.envelope.MessageType
 import com.nutritrack.shared.p2.envelope.PlanReceivedBody
+import com.nutritrack.shared.p2.envelope.PlanWithdrawBody
 import com.nutritrack.shared.p2.identity.MemorySeedVault
 import com.nutritrack.shared.p2.identity.PublicKeys
 import com.nutritrack.shared.p2.invite.InviteToken
@@ -101,11 +102,11 @@ class RealRelayTest {
         coach.database.p2Queries.upsertContact(studentKeys.deviceId, "student", "Anna", studentKeys.signPublic,
             studentKeys.boxPublic, "totals", 0, "active", now, now, 0, null, null, token.inviteId)
         val got = mutableListOf<Incoming>()
-        student.p2.sync.register(MessageType.PLAN_RECEIVED) { got += it }
-        coach.p2.sync.enqueue(coach.p2.sync.contacts().single(), MessageType.PLAN_RECEIVED, PlanReceivedBody.serializer(), PlanReceivedBody("p1", 1))
+        student.p2.sync.register(MessageType.PLAN_WITHDRAW) { got += it }
+        coach.p2.sync.enqueue(coach.p2.sync.contacts().single(), MessageType.PLAN_WITHDRAW, PlanWithdrawBody.serializer(), PlanWithdrawBody("p1", 1))
         assertEquals(1, coach.p2.sync.poll().sent)
         assertEquals(1, student.p2.sync.poll().received)
-        assertEquals(PlanReceivedBody("p1", 1), got.single().body(PlanReceivedBody.serializer()))
+        assertEquals(PlanWithdrawBody("p1", 1), got.single().body(PlanWithdrawBody.serializer()))
         assertEquals(0, student.p2.sync.poll().received)
 
         // Turn off: the server forgets the coach; the student's next message finds no one and the contact is gone.

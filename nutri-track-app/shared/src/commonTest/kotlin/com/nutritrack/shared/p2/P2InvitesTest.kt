@@ -168,23 +168,23 @@ class P2InvitesTest {
         val (coach, student) = connected(AccessLevel.FULL)
         val anna = coach.p2.sync.contacts().single().deviceId
         val q = coach.database.p2Queries
-        q.upsertStudentDay(anna, "2026-12-15", 1500.0, 90.0, 50.0, 160.0, 0, 3, 1, 0, 0)
-        q.insertStudentItem(anna, "2026-12-15", 0, "breakfast", "Oatmeal", 60.0, 228.0, 8.0, 4.0, 40.0, 0)
+        q.upsertStudentDay(anna, "student", "2026-12-15", 1500.0, 90.0, 50.0, 160.0, 0, 3, 1, 0, 0)
+        q.insertStudentItem(anna, "student", "2026-12-15", 0, "breakfast", "Oatmeal", 60.0, 228.0, 8.0, 4.0, 40.0, 0)
 
         clock.advance(1.days)
         student.p2.sharing.changeAccess(AccessLevel.TOTALS, recipes = false)
         coach.p2.sync.poll()
-        assertEquals(AccessLevel.TOTALS, coach.p2.sync.contact(anna)!!.level)
-        assertTrue(q.studentItems(anna, "2026-12-15").executeAsList().isEmpty())
-        assertEquals(1, q.studentDays(anna).executeAsList().size)
+        assertEquals(AccessLevel.TOTALS, coach.p2.sync.connections(anna).singleOrNull()!!.level)
+        assertTrue(q.studentItems(anna, "student", "2026-12-15").executeAsList().isEmpty())
+        assertEquals(1, q.studentDays(anna, "student").executeAsList().size)
 
         clock.advance(1.days)
         student.p2.sharing.stopSharing()
         coach.p2.sync.poll()
-        val stopped = coach.p2.sync.contact(anna)!!
+        val stopped = coach.p2.sync.connections(anna).singleOrNull()!!
         assertEquals(ContactState.STOPPED, stopped.state)
         assertEquals(AccessLevel.PLANS_ONLY, stopped.level)
-        assertTrue(q.studentDays(anna).executeAsList().isEmpty())
+        assertTrue(q.studentDays(anna, "student").executeAsList().isEmpty())
         assertEquals(ContactState.STOPPED, student.p2.sharing.coach()!!.state)
     }
 
@@ -204,8 +204,8 @@ class P2InvitesTest {
         student.database.p2Queries.retryLater(0, null, stopId)
         student.p2.sync.poll()
         coach.p2.sync.poll()
-        assertEquals(AccessLevel.TOTALS, coach.p2.sync.contact(anna)!!.level)
-        assertEquals(ContactState.ACTIVE, coach.p2.sync.contact(anna)!!.state)
+        assertEquals(AccessLevel.TOTALS, coach.p2.sync.connections(anna).singleOrNull()!!.level)
+        assertEquals(ContactState.ACTIVE, coach.p2.sync.connections(anna).singleOrNull()!!.state)
     }
 
     @Test
@@ -217,7 +217,7 @@ class P2InvitesTest {
         assertTrue(student.p2.sync.contacts().isEmpty())
         assertTrue(anna !in relay.devices)
         coach.p2.sync.poll()
-        assertEquals(ContactState.LEFT, coach.p2.sync.contact(anna)!!.state)
+        assertEquals(ContactState.LEFT, coach.p2.sync.connections(anna).singleOrNull()!!.state)
     }
 
     @Test
@@ -239,7 +239,7 @@ class P2InvitesTest {
     fun inviteAgainReplacesTheOldRow() = runTest {
         val (coach, _) = connected()
         val old = coach.p2.sync.contacts().single().deviceId
-        coach.database.p2Queries.setContactState(ContactState.BROKEN.wire, 0, 0, old)
+        coach.database.p2Queries.setContactState(ContactState.BROKEN.wire, 0, 0, old, "student")
         val again = assertIs<P2Invites.Created.Done>(coach.p2.invites.create(replaces = old)).invite
         val newPhone = phone()
         val read = assertIs<P2Invites.Read.Ok>(newPhone.p2.invites.read(again.token.link))

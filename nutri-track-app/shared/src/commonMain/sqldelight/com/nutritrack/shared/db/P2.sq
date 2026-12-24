@@ -22,11 +22,16 @@ CREATE TABLE p2_identity (
 );
 
 -- Students (on a coach's phone) and the coach (on a student's phone), with their pinned public keys.
+-- One row per connection: since schema 20 (S5-03) the same phone can be this phone's coach and its student, which
+-- is two rows, each with its own level, state and invite.
 -- state: active · stopped (the student stopped sharing; plans still go) · left (the student left) · broken (keys
 -- lost on one side: Invite again) · gone (the other phone turned coach features off).
 -- state_sent: the `sent` time of the last state message applied (order of §2.2).
+-- coach_level: what the coach of this connection shares of the coach's own diary with the student (S5-03); off is
+-- 'plans_only'. On the coach's phone it is the coach's choice, on the student's phone what the coach said.
+-- coach_level_sent: the student's phone: the `sent` time of the last such message applied.
 CREATE TABLE p2_contact (
-    device_id        TEXT    PRIMARY KEY,
+    device_id        TEXT    NOT NULL,
     role             TEXT    NOT NULL CHECK (role IN ('student', 'coach')),
     name             TEXT    NOT NULL,
     sign_key         BLOB    NOT NULL,
@@ -39,7 +44,10 @@ CREATE TABLE p2_contact (
     state_sent       INTEGER NOT NULL DEFAULT 0,
     last_received_at INTEGER,
     last_sent_at     INTEGER,
-    invite_id        TEXT
+    invite_id        TEXT,
+    coach_level      TEXT    NOT NULL DEFAULT 'plans_only' CHECK (coach_level IN ('plans_only', 'totals', 'full')),
+    coach_level_sent INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (device_id, role)
 );
 
 -- The coach's invites. token: base32 of the invite token, shown again as QR and link while pending.
@@ -56,7 +64,8 @@ CREATE TABLE p2_invite (
     uploaded    INTEGER NOT NULL DEFAULT 0 CHECK (uploaded IN (0, 1))
 );
 
--- Encrypted envelopes waiting to be sent (§5).
+-- Encrypted envelopes waiting to be sent (§5). role: which connection with the recipient the message belongs to
+-- (the recipient's role on this phone); null for this person's own phones.
 CREATE TABLE p2_outbox (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     message_id      TEXT    NOT NULL UNIQUE,
@@ -66,7 +75,8 @@ CREATE TABLE p2_outbox (
     created_at      INTEGER NOT NULL,
     attempts        INTEGER NOT NULL DEFAULT 0,
     next_attempt_at INTEGER NOT NULL,
-    last_error      TEXT
+    last_error      TEXT,
+    role            TEXT
 );
 
 -- Message ids already processed (dedupe), pruned after 60 days. processed_at: the later of the processing time and
@@ -87,14 +97,19 @@ CREATE TABLE p2_failing (
 -- Coach: when this phone last answered a student's plans_request; a request within 6 hours of it waits (pending)
 -- and is answered when the 6 hours are over (§4).
 CREATE TABLE p2_plans_answer (
-    device_id   TEXT    PRIMARY KEY REFERENCES p2_contact (device_id) ON DELETE CASCADE,
+    device_id   TEXT    PRIMARY KEY,
     answered_at INTEGER NOT NULL,
-    pending     INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
+    pending     INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+    role        TEXT    NOT NULL DEFAULT 'student' CHECK (role = 'student'),
+    FOREIGN KEY (device_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
 );
 
--- Days received from students. Never mixed with the own diary; not in the backup.
+-- Days received from a contact: a student's diary on the coach's phone (role = student), and since schema 20 the
+-- coach's own diary on a student's phone (role = coach). role is the contact's. Never mixed with the own diary; not
+-- in the backup.
 CREATE TABLE p2_student_day (
-    device_id   TEXT    NOT NULL REFERENCES p2_contact (device_id) ON DELETE CASCADE,
+    device_id   TEXT    NOT NULL,
+    role        TEXT    NOT NULL,
     local_date  TEXT    NOT NULL,
     kcal        REAL,
     protein     REAL,
@@ -105,11 +120,13 @@ CREATE TABLE p2_student_day (
     has_items   INTEGER NOT NULL DEFAULT 0 CHECK (has_items IN (0, 1)),
     sent_at     INTEGER NOT NULL,
     received_at INTEGER NOT NULL,
-    PRIMARY KEY (device_id, local_date)
+    PRIMARY KEY (device_id, role, local_date),
+    FOREIGN KEY (device_id, role) REFERENCES p2_contact (device_id, role) ON DELETE CASCADE
 );
 
 CREATE TABLE p2_student_item (
     device_id  TEXT    NOT NULL,
+    role       TEXT    NOT NULL,
     local_date TEXT    NOT NULL,
     seq        INTEGER NOT NULL,
     meal       TEXT    NOT NULL,
@@ -120,18 +137,20 @@ CREATE TABLE p2_student_item (
     fat        REAL,
     carbs      REAL,
     logged_at  INTEGER,
-    PRIMARY KEY (device_id, local_date, seq),
-    FOREIGN KEY (device_id, local_date) REFERENCES p2_student_day (device_id, local_date) ON DELETE CASCADE
+    PRIMARY KEY (device_id, role, local_date, seq),
+    FOREIGN KEY (device_id, role, local_date) REFERENCES p2_student_day (device_id, role, local_date) ON DELETE CASCADE
 );
 
--- What this phone (a student's) last sent its coach for each day: a digest of the day as sent. A day goes again
--- when its digest changes; no rows for the coach means the next sync is a complete one. Not in the backup.
+-- What this phone last sent a contact for each day of its own diary: a digest of the day as sent. A day goes again
+-- when its digest changes; no rows for the contact means the next sync is a complete one. role is the contact's:
+-- coach for a student's days sent to its coach, student for a coach's days sent to a student. Not in the backup.
 CREATE TABLE p2_day_sent (
     device_id  TEXT    NOT NULL,
+    role       TEXT    NOT NULL,
     local_date TEXT    NOT NULL,
     digest     TEXT    NOT NULL,
     sent_at    INTEGER NOT NULL,
-    PRIMARY KEY (device_id, local_date)
+    PRIMARY KEY (device_id, role, local_date)
 );
 
 -- Plans. role = coach: made on this phone for contact_id (a student); role = student: received from contact_id.
@@ -249,7 +268,11 @@ contactsByRole:
 SELECT * FROM p2_contact WHERE role = ? ORDER BY name COLLATE NOCASE, device_id;
 
 contact:
-SELECT * FROM p2_contact WHERE device_id = ?;
+SELECT * FROM p2_contact WHERE device_id = ? AND role = ?;
+
+-- Every connection with one phone: at most its row as a student and its row as the coach.
+contactRows:
+SELECT * FROM p2_contact WHERE device_id = ? ORDER BY role;
 
 upsertContact:
 INSERT OR REPLACE INTO p2_contact (device_id, role, name, sign_key, box_key, level, recipes, state, since, state_at,
@@ -257,10 +280,17 @@ INSERT OR REPLACE INTO p2_contact (device_id, role, name, sign_key, box_key, lev
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 setContactLevel:
-UPDATE p2_contact SET level = ?, recipes = ?, state = ?, state_at = ?, state_sent = ? WHERE device_id = ?;
+UPDATE p2_contact SET level = ?, recipes = ?, state = ?, state_at = ?, state_sent = ? WHERE device_id = ? AND role = ?;
 
 setContactState:
-UPDATE p2_contact SET state = ?, state_at = ?, state_sent = max(state_sent, ?) WHERE device_id = ?;
+UPDATE p2_contact SET state = ?, state_at = ?, state_sent = max(state_sent, ?) WHERE device_id = ? AND role = ?;
+
+-- The other phone has no identity any more: every connection with it ended.
+setDeviceGone:
+UPDATE p2_contact SET state = 'gone', state_at = ? WHERE device_id = ?;
+
+setCoachLevel:
+UPDATE p2_contact SET coach_level = ?, coach_level_sent = ? WHERE device_id = ? AND role = ?;
 
 setContactName:
 UPDATE p2_contact SET name = ? WHERE device_id = ?;
@@ -275,7 +305,7 @@ markAllContactsBroken:
 UPDATE p2_contact SET state = 'broken', state_at = ? WHERE state != 'gone';
 
 deleteContact:
-DELETE FROM p2_contact WHERE device_id = ?;
+DELETE FROM p2_contact WHERE device_id = ? AND role = ?;
 
 deleteAllContacts:
 DELETE FROM p2_contact;
@@ -309,7 +339,7 @@ DELETE FROM p2_invite;
 -- outbox ---------------------------------------------------------------------------------------------------
 
 enqueue:
-INSERT INTO p2_outbox (message_id, recipient, type, wire, created_at, next_attempt_at) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO p2_outbox (message_id, recipient, type, wire, created_at, next_attempt_at, role) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 dueOutbox:
 SELECT * FROM p2_outbox WHERE next_attempt_at <= ? ORDER BY id LIMIT ?;
@@ -331,6 +361,10 @@ SELECT type FROM p2_outbox WHERE recipient = ? ORDER BY created_at;
 
 deleteOutboxFor:
 DELETE FROM p2_outbox WHERE recipient = ?;
+
+-- What waits for one connection with a phone; the other connection with it keeps its messages.
+deleteOutboxOfRole:
+DELETE FROM p2_outbox WHERE recipient = ? AND role = ?;
 
 waitingMessages:
 SELECT message_id FROM p2_outbox;
@@ -392,63 +426,69 @@ SELECT * FROM p2_plans_answer WHERE pending = 1 AND answered_at <= ?;
 -- students' days (coach) -----------------------------------------------------------------------------------
 
 studentDays:
-SELECT * FROM p2_student_day WHERE device_id = ? ORDER BY local_date DESC;
+SELECT * FROM p2_student_day WHERE device_id = ? AND role = ? ORDER BY local_date DESC;
 
 studentDay:
-SELECT * FROM p2_student_day WHERE device_id = ? AND local_date = ?;
+SELECT * FROM p2_student_day WHERE device_id = ? AND role = ? AND local_date = ?;
+
+-- The days of one week or any other range, oldest first.
+studentDaysBetween:
+SELECT * FROM p2_student_day WHERE device_id = ? AND role = ? AND local_date >= ? AND local_date <= ? ORDER BY local_date;
 
 upsertStudentDay:
-INSERT OR REPLACE INTO p2_student_day (device_id, local_date, kcal, protein, fat, carbs, incomplete, entries, has_items, sent_at,
-    received_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO p2_student_day (device_id, role, local_date, kcal, protein, fat, carbs, incomplete, entries, has_items,
+    sent_at, received_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 studentItems:
-SELECT * FROM p2_student_item WHERE device_id = ? AND local_date = ? ORDER BY seq;
+SELECT * FROM p2_student_item WHERE device_id = ? AND role = ? AND local_date = ? ORDER BY seq;
 
 insertStudentItem:
-INSERT INTO p2_student_item (device_id, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO p2_student_item (device_id, role, local_date, seq, meal, name, grams, kcal, protein, fat, carbs, logged_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteStudentItemsOfDay:
-DELETE FROM p2_student_item WHERE device_id = ? AND local_date = ?;
+DELETE FROM p2_student_item WHERE device_id = ? AND role = ? AND local_date = ?;
 
 deleteStudentItems:
-DELETE FROM p2_student_item WHERE device_id = ?;
+DELETE FROM p2_student_item WHERE device_id = ? AND role = ?;
 
 deleteStudentDays:
-DELETE FROM p2_student_day WHERE device_id = ?;
+DELETE FROM p2_student_day WHERE device_id = ? AND role = ?;
 
 clearStudentItemFlags:
-UPDATE p2_student_day SET has_items = 0 WHERE device_id = ?;
+UPDATE p2_student_day SET has_items = 0 WHERE device_id = ? AND role = ?;
 
 deleteStudentDay:
-DELETE FROM p2_student_day WHERE device_id = ? AND local_date = ?;
+DELETE FROM p2_student_day WHERE device_id = ? AND role = ? AND local_date = ?;
 
 lastStudentUpdate:
-SELECT max(received_at) AS last_update FROM p2_student_day WHERE device_id = ?;
+SELECT max(received_at) AS last_update FROM p2_student_day WHERE device_id = ? AND role = ?;
 
--- days sent to the coach (student) ----------------------------------------------------------------------------
+-- days sent to a contact ----------------------------------------------------------------------------------------
 
 daysSent:
-SELECT local_date, digest FROM p2_day_sent WHERE device_id = ?;
+SELECT local_date, digest FROM p2_day_sent WHERE device_id = ? AND role = ?;
 
 upsertDaySent:
-INSERT OR REPLACE INTO p2_day_sent (device_id, local_date, digest, sent_at) VALUES (?, ?, ?, ?);
+INSERT OR REPLACE INTO p2_day_sent (device_id, role, local_date, digest, sent_at) VALUES (?, ?, ?, ?, ?);
 
 pruneDaysSent:
-DELETE FROM p2_day_sent WHERE device_id = ? AND local_date < ?;
+DELETE FROM p2_day_sent WHERE device_id = ? AND role = ? AND local_date < ?;
 
 clearDaysSent:
-DELETE FROM p2_day_sent WHERE device_id = ?;
+DELETE FROM p2_day_sent WHERE device_id = ? AND role = ?;
 
-clearDaysSentExcept:
-DELETE FROM p2_day_sent WHERE device_id <> ?;
+-- What was sent over a connection that is no more.
+clearDaysSentOfNobody:
+DELETE FROM p2_day_sent
+WHERE NOT EXISTS (SELECT 1 FROM p2_contact c WHERE c.device_id = p2_day_sent.device_id AND c.role = p2_day_sent.role);
 
 clearAllDaysSent:
 DELETE FROM p2_day_sent;
 
 lastStudentDayWithEntries:
-SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND entries > 0;
+SELECT max(local_date) AS last_date FROM p2_student_day WHERE device_id = ? AND role = ? AND entries > 0;
 
 -- plans ------------------------------------------------------------------------------------------------------
 

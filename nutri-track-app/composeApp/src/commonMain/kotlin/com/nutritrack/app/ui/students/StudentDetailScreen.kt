@@ -1,5 +1,29 @@
 package com.nutritrack.app.ui.students
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.nutritrack.app.resources.accept_full
+import com.nutritrack.app.resources.accept_totals
+import com.nutritrack.app.resources.change_done
+import com.nutritrack.app.resources.change_save
+import com.nutritrack.app.resources.coach_change
+import com.nutritrack.app.resources.level_full
+import com.nutritrack.app.resources.level_totals
+import com.nutritrack.app.resources.share_mine_heading
+import com.nutritrack.app.resources.share_mine_hint
+import com.nutritrack.app.resources.share_mine_note
+import com.nutritrack.app.resources.share_mine_off
+import com.nutritrack.app.resources.share_mine_row
+import com.nutritrack.app.ui.coach.CopyDayButtons
+import com.nutritrack.app.ui.coach.SharedDayView
+import com.nutritrack.shared.p2.P2Copy
 import com.nutritrack.app.ui.more.UpdateRequiredBanner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,7 +85,6 @@ import com.nutritrack.app.resources.student_remove_text
 import com.nutritrack.app.resources.student_remove_title
 import com.nutritrack.app.resources.student_removed
 import com.nutritrack.app.ui.coach.OfflineBanner
-import com.nutritrack.app.ui.coach.SyncedDayView
 import com.nutritrack.app.ui.coach.dateOf
 import com.nutritrack.app.ui.components.DateNavigationTitle
 import com.nutritrack.app.ui.components.LocalSnackbarHostState
@@ -136,6 +159,8 @@ data class StudentDetailState(
     /** The plan's day on [date], if the current plan covers it. */
     val planDay: PlanDay? = null,
     val canSend: Boolean = false,
+    /** What this coach shares of its own diary with the student (S5-03); [AccessLevel.PLANS_ONLY]: nothing. */
+    val sharesMine: AccessLevel = AccessLevel.PLANS_ONLY,
 )
 
 /** What the Plan tab can do; the route opens the dialogs. */
@@ -154,6 +179,7 @@ fun StudentDetailRoute(
     onInviteAgain: (String) -> Unit,
     onFoodDatabases: () -> Unit,
     onOpenPlan: (planId: String) -> Unit = {},
+    onCopy: (P2Copy.What) -> Unit = {},
 ) {
     val app = LocalAppCore.current
     val host = LocalSnackbarHostState.current
@@ -206,6 +232,7 @@ fun StudentDetailRoute(
             // A withdrawn plan is not the student's plan from the day it was withdrawn on.
             planDay = plan?.takeUnless { p -> (p.status as? P2Plans.Status.Withdrawn)?.let { date >= it.on } == true }?.body?.dayOn(date),
             canSend = contact.reachable,
+            sharesMine = contact.coachLevel,
         ),
         planActions = PlanActions(
             onNew = { newPlan = true },
@@ -231,6 +258,14 @@ fun StudentDetailRoute(
         onFoodDatabases = onFoodDatabases,
         // The dialog shows the snackbar itself while it is open; the same one goes on here when it closes.
         showSnackbars = !newPlan,
+        onShareMine = { level ->
+            app.scope.launch {
+                val done = withContext(Dispatchers.Default) { app.core.p2.sharing.shareWithStudent(deviceId, level) }
+                app.changed()
+                if (done) host.showSnackbar(getString(Res.string.change_done))
+            }
+        },
+        onCopy = onCopy,
     )
     if (newPlan) {
         // A new plan starts the day after the current one ends, or today.
@@ -294,10 +329,13 @@ fun StudentDetailScreen(
     planActions: PlanActions = PlanActions(),
     banner: @Composable () -> Unit = {},
     showSnackbars: Boolean = true,
+    onShareMine: (AccessLevel) -> Unit = {},
+    onCopy: (P2Copy.What) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var calendar by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var sharing by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         topBar = { NutriTopAppBar(state.name, onBack = onBack) },
@@ -313,7 +351,7 @@ fun StudentDetailScreen(
                 banner()
                 if (state.offlineOnly) OfflineBanner(onFoodDatabases, Modifier.padding(16.dp))
                 when (tab) {
-                    0 -> DayPart(state, onDateChange, onOpenCalendar = { calendar = true })
+                    0 -> DayPart(state, onDateChange, onOpenCalendar = { calendar = true }, onCopy = onCopy)
                     1 -> PlanPart(
                         plan = state.plan,
                         studentName = state.name,
@@ -324,13 +362,19 @@ fun StudentDetailScreen(
                         onSaveTemplate = planActions.onSaveTemplate,
                         onWithdraw = planActions.onWithdraw,
                     )
-                    else -> AccessPart(state, onRemove = { confirmRemove = true }, onInviteAgain = onInviteAgain)
+                    else -> AccessPart(state, onRemove = { confirmRemove = true }, onInviteAgain = onInviteAgain, onShareMine = { sharing = true })
                 }
             }
         }
     }
     if (calendar) {
         DayPickerDialog(state.date, onPick = { onDateChange(minOf(it, state.today)); calendar = false }, onDismiss = { calendar = false })
+    }
+    if (sharing) {
+        ShareMineDialog(state.name, state.sharesMine, onDismiss = { sharing = false }) {
+            sharing = false
+            onShareMine(it)
+        }
     }
     if (confirmRemove) {
         AlertDialog(
@@ -349,8 +393,9 @@ fun StudentDetailScreen(
 }
 
 @Composable
-private fun DayPart(state: StudentDetailState, onDateChange: (LocalDate) -> Unit, onOpenCalendar: () -> Unit) {
+private fun DayPart(state: StudentDetailState, onDateChange: (LocalDate) -> Unit, onOpenCalendar: () -> Unit, onCopy: (P2Copy.What) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val dates = LocalFormatters.current.dates
     when (val day = state.day) {
         DayTab.PlansOnly -> {
             Body(stringResource(Res.string.detail_plans_only, state.name))
@@ -379,16 +424,25 @@ private fun DayPart(state: StudentDetailState, onDateChange: (LocalDate) -> Unit
             if (shown == null) {
                 Body(stringResource(Res.string.detail_nothing_day))
             } else {
-                SyncedDayView(shown, Modifier.padding(16.dp), showDate = false)
+                // With the full diary: by meal, and every entry and meal can be copied into the coach's own diary.
+                SharedDayView(shown, state.date, Modifier.padding(16.dp), onCopy = onCopy.takeIf { !day.totalsOnly })
             }
-            if (day.totalsOnly) Body(stringResource(Res.string.detail_totals_only, state.name))
+            if (day.totalsOnly) {
+                Body(stringResource(Res.string.detail_totals_only, state.name))
+            } else {
+                CopyDayButtons(
+                    onCopyDay = if (shown?.items.isNullOrEmpty()) null else ({ onCopy(P2Copy.What.Day(state.date)) }),
+                    onCopyWeek = { onCopy(P2Copy.What.Week(dates.weekContaining(state.date).first())) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             state.planDay?.let { PlanOfDay(it) }
         }
     }
 }
 
 @Composable
-private fun AccessPart(state: StudentDetailState, onRemove: () -> Unit, onInviteAgain: () -> Unit) {
+private fun AccessPart(state: StudentDetailState, onRemove: () -> Unit, onInviteAgain: () -> Unit, onShareMine: () -> Unit) {
     val active = state.status is StudentStatus.Active
     ListItem(
         headlineContent = { Text(stringResource(Res.string.detail_status)) },
@@ -405,12 +459,74 @@ private fun AccessPart(state: StudentDetailState, onRemove: () -> Unit, onInvite
         supportingContent = { Text(state.since) },
     )
     Body(stringResource(Res.string.detail_choice))
+    // The other direction (S5-03): what the student sees of this coach's own diary. The coach's choice, off at first.
+    if (state.canSend) {
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            stringResource(Res.string.share_mine_heading),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+        )
+        // The button is under the row, not at its end: with a long name or a large font the question keeps its width.
+        ListItem(
+            headlineContent = { Text(stringResource(Res.string.share_mine_row, state.name)) },
+            supportingContent = { Text(shareMineName(state.sharesMine)) },
+        )
+        TextButton(onClick = onShareMine, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(Res.string.coach_change)) }
+        Body(stringResource(Res.string.share_mine_hint, state.name))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    }
     // Also for a connection that looks fine here: the student may have a new phone (UX 6.5, "With backup, no phrase").
     if (state.status != StudentStatus.Broken) Body(stringResource(Res.string.student_invite_again_hint, state.name))
     OutlinedButton(onClick = onInviteAgain, modifier = Modifier.padding(horizontal = 16.dp)) {
         Text(stringResource(Res.string.student_invite_again))
     }
     OutlinedButton(onClick = onRemove, modifier = Modifier.padding(16.dp)) { Text(stringResource(Res.string.student_remove)) }
+}
+
+@Composable
+private fun shareMineName(level: AccessLevel): String = when (level) {
+    AccessLevel.PLANS_ONLY -> stringResource(Res.string.share_mine_off)
+    AccessLevel.TOTALS -> stringResource(Res.string.level_totals)
+    AccessLevel.FULL -> stringResource(Res.string.level_full)
+}
+
+/** What the student sees of the coach's own diary: the same three levels a student chooses from, one confirmation. */
+@Composable
+private fun ShareMineDialog(student: String, current: AccessLevel, onDismiss: () -> Unit, onSave: (AccessLevel) -> Unit) {
+    var level by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.share_mine_row, student)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.selectableGroup()) {
+                    for ((value, label) in listOf(
+                        AccessLevel.PLANS_ONLY to Res.string.share_mine_off,
+                        AccessLevel.TOTALS to Res.string.accept_totals,
+                        AccessLevel.FULL to Res.string.accept_full,
+                    )) {
+                        Row(
+                            Modifier.fillMaxWidth().selectable(level == value, role = Role.RadioButton) { level = value }
+                                .heightIn(min = 48.dp).padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = level == value, onClick = null)
+                            Text(stringResource(label), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+                Text(
+                    stringResource(Res.string.share_mine_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(level) }) { Text(stringResource(Res.string.change_save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.coach_cancel)) } },
+    )
 }
 
 @Composable

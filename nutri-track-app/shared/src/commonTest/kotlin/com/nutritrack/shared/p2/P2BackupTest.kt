@@ -37,8 +37,8 @@ class P2BackupTest {
         core.database.backupQueries.restoreP2Plan(com.nutritrack.shared.db.P2_plan("plan1", student.deviceId, "coach", "December", 1, null, null, null, null, now, now, now, "2026-12-22"))
         core.database.backupQueries.restoreP2PlanVersion(com.nutritrack.shared.db.P2_plan_version("plan1", 1, "2026-12-21", "{}", now))
         core.database.backupQueries.restoreP2Template(com.nutritrack.shared.db.P2_template("t1", "Base", "{}", now, now))
-        q.upsertStudentDay(student.deviceId, "2026-12-01", 1450.0, null, null, null, 0, 3, 0, 1, 1)
-        q.enqueue("m", "x", "t", byteArrayOf(0), 1, 1)
+        q.upsertStudentDay(student.deviceId, "student", "2026-12-01", 1450.0, null, null, null, 0, 3, 0, 1, 1)
+        q.enqueue("m", "x", "t", byteArrayOf(0), 1, 1, null)
 
         val json = core.backup.exportJson()
         assertTrue(json.contains("\"p2\""))
@@ -64,6 +64,70 @@ class P2BackupTest {
         assertEquals(0L, other.database.p2Queries.outboxCount().executeAsOne())
         assertTrue(BackupFormat.VERSION >= 3, "coach and student came with format 3")
     }
+
+    @Test
+    fun bothConnectionsWithOnePhoneAndWhatTheCoachSharesComeBack() = runTest {
+        val core = testCore(clock)
+        core.p2.identity.create("Maria", coachMode = true)
+        val q = core.database.p2Queries
+        val now = clock.now().toEpochMilliseconds()
+        val anna = KeyDerivationFixture.student()
+        // Anna is Maria's student and her coach (S5-03), and Maria shares her full diary with Anna.
+        q.upsertContact(anna.deviceId, "student", "Anna", anna.signPublic, anna.boxPublic, "full", 0, "active", now, now, 0, null, null, "i1")
+        q.upsertContact(anna.deviceId, "coach", "Anna", anna.signPublic, anna.boxPublic, "totals", 0, "stopped", now, now, 0, null, null, "i2")
+        q.setCoachLevel("full", 123, anna.deviceId, "student")
+        q.setCoachLevel("totals", 456, anna.deviceId, "coach")
+        // What Anna shared as a coach is not in the backup, like a student's days.
+        q.upsertStudentDay(anna.deviceId, "coach", "2026-12-01", 1450.0, null, null, null, 0, 3, 0, 1, 1)
+
+        val json = core.backup.exportJson()
+        assertEquals(5, BackupFormat.VERSION, "two rows for one phone: an older app must refuse the file")
+        assertTrue(!json.contains("1450.0"))
+
+        val other = testCore(MutableClock())
+        other.backup.restore(other.backup.read(json))
+        val rows = other.p2.sync.connections(anna.deviceId)
+        assertEquals(listOf(ContactRole.COACH, ContactRole.STUDENT), rows.map { it.role })
+        val asStudent = rows.single { it.role == ContactRole.STUDENT }
+        assertEquals(com.nutritrack.shared.p2.envelope.AccessLevel.FULL, asStudent.level)
+        assertEquals(com.nutritrack.shared.p2.envelope.AccessLevel.FULL, asStudent.coachLevel)
+        assertEquals("i1", asStudent.inviteId)
+        val asCoach = rows.single { it.role == ContactRole.COACH }
+        assertEquals(ContactState.STOPPED, asCoach.state)
+        assertEquals(com.nutritrack.shared.p2.envelope.AccessLevel.TOTALS, asCoach.coachLevel)
+        assertEquals(456, asCoach.coachLevelSent)
+        assertTrue(other.p2.days.days(anna.deviceId, ContactRole.COACH).isEmpty())
+        // A second backup of the restored phone is the same file.
+        assertEquals(contacts(json), contacts(other.backup.exportJson()))
+    }
+
+    @Test
+    fun aBackupOfBeforeRestoresWithNothingOfTheCoachsDiaryShared() = runTest {
+        val core = testCore(clock)
+        core.p2.identity.create("Maria", coachMode = true)
+        val now = clock.now().toEpochMilliseconds()
+        val anna = KeyDerivationFixture.student()
+        core.database.p2Queries.upsertContact(anna.deviceId, "student", "Anna", anna.signPublic, anna.boxPublic, "full", 0, "active", now, now, 0, null, null, null)
+        // As format 4 wrote it: no coach_level in a contact.
+        val old = core.backup.exportJson()
+            .replace("\"format_version\":5", "\"format_version\":4")
+            .replace(Regex(",\"coach_level\":\"[a-z_]+\",\"coach_level_sent\":\\d+"), "")
+        assertTrue(old.contains("\"format_version\":4") && !old.contains("coach_level"))
+
+        val other = testCore(MutableClock())
+        val file = other.backup.read(old)
+        assertEquals(4, file.preview.formatVersion)
+        other.backup.restore(file)
+        val restored = other.p2.sync.connections(anna.deviceId).single()
+        assertEquals(ContactRole.STUDENT, restored.role)
+        assertEquals(com.nutritrack.shared.p2.envelope.AccessLevel.PLANS_ONLY, restored.coachLevel)
+    }
+
+    private fun contacts(json: String): String =
+        kotlinx.serialization.json.Json.parseToJsonElement(json).let { root ->
+            (root as kotlinx.serialization.json.JsonObject).getValue("data").let { (it as kotlinx.serialization.json.JsonObject).getValue("p2") }
+                .let { (it as kotlinx.serialization.json.JsonObject).getValue("contacts").toString() }
+        }
 
     @Test
     fun aPhoneThatNeverUsedCoachFeaturesWritesNoP2Section() = runTest {

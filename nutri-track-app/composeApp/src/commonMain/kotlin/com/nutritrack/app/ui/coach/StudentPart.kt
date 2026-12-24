@@ -57,6 +57,11 @@ import com.nutritrack.app.resources.have_coach_text
 import com.nutritrack.app.resources.level_full
 import com.nutritrack.app.resources.level_totals
 import com.nutritrack.app.resources.more_food_databases
+import com.nutritrack.app.resources.coach_diary_off
+import com.nutritrack.app.resources.coach_diary_open
+import com.nutritrack.app.resources.coach_diary_row
+import com.nutritrack.app.resources.coach_diary_shared_full
+import com.nutritrack.app.resources.coach_diary_shared_totals
 import com.nutritrack.app.resources.scan_invite
 import com.nutritrack.app.resources.sharing_plan
 import com.nutritrack.app.resources.your_coach
@@ -81,6 +86,8 @@ data class StudentPartState(
     val busy: Boolean = false,
     /** "December · Dec 21 – Dec 27": the coach's plan that runs today or comes next. */
     val plan: String? = null,
+    /** What the coach shares of the coach's own diary (S5-03); [AccessLevel.PLANS_ONLY]: nothing. */
+    val coachShares: AccessLevel = AccessLevel.PLANS_ONLY,
 )
 
 @Composable
@@ -90,6 +97,7 @@ fun StudentPart(
     onStop: () -> Unit,
     onLeave: () -> Unit,
     onFoodDatabases: () -> Unit,
+    onOpenCoachDiary: () -> Unit = {},
 ) {
     var changing by rememberSaveable { mutableStateOf(false) }
     var confirmStop by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +143,28 @@ fun StudentPart(
                 supportingContent = { Text(state.lastSent ?: stringResource(Res.string.coach_never_sent)) },
             )
             state.plan?.let { ListItem(headlineContent = { Text(stringResource(Res.string.sharing_plan)) }, supportingContent = { Text(it) }) }
+            // The other direction: what the coach lets this phone see of the coach's own diary.
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.coach_diary_row)) },
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            when (state.coachShares) {
+                                AccessLevel.PLANS_ONLY -> Res.string.coach_diary_off
+                                AccessLevel.TOTALS -> Res.string.coach_diary_shared_totals
+                                AccessLevel.FULL -> Res.string.coach_diary_shared_full
+                            },
+                            coach,
+                        ),
+                    )
+                },
+            )
+            // Under the row, not at its end: the sentence keeps its width at a large font.
+            if (state.coachShares != AccessLevel.PLANS_ONLY) {
+                TextButton(onClick = onOpenCoachDiary, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(stringResource(Res.string.coach_diary_open))
+                }
+            }
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),

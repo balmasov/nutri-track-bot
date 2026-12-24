@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -41,7 +42,10 @@ enum class ContactState(val wire: String) {
     }
 }
 
-/** A student or the coach (a `p2_contact` row). */
+/**
+ * A student or the coach (a `p2_contact` row): one connection. The same phone can be both (S5-03), which is two of
+ * these with the same [deviceId].
+ */
 data class Contact(
     val deviceId: String,
     val role: ContactRole,
@@ -56,6 +60,10 @@ data class Contact(
     val lastReceivedAt: Long?,
     val lastSentAt: Long?,
     val inviteId: String?,
+    /** What the coach of this connection shares of the coach's own diary with the student; [AccessLevel.PLANS_ONLY]: nothing. */
+    val coachLevel: AccessLevel = AccessLevel.PLANS_ONLY,
+    /** On the student's phone: the `sent` time of the last message about [coachLevel] that was applied. */
+    val coachLevelSent: Long = 0,
 ) {
     /** Messages can go to this contact: connected and the other phone still has its identity. */
     val reachable: Boolean get() = state == ContactState.ACTIVE || state == ContactState.STOPPED
@@ -75,12 +83,17 @@ internal fun P2_contact.toContact() = Contact(
     lastReceivedAt = last_received_at,
     lastSentAt = last_sent_at,
     inviteId = invite_id,
+    coachLevel = AccessLevel.of(coach_level),
+    coachLevelSent = coach_level_sent,
 )
 
 /** A message that was opened and checked, for a [P2Handler]. */
 class Incoming(
     val plain: Plain,
-    /** The sender as a contact; null only for `invite_accept` from a device not yet in the contacts. */
+    /**
+     * The sender as a contact: the connection this message belongs to ([senderRole]) when the same phone is both
+     * this phone's coach and its student. Null only for `invite_accept` from a phone that is not yet a student here.
+     */
     val contact: Contact?,
     /** The sender as another phone of this person (§7); null for a coach, a student or an unknown sender. */
     val device: LinkedDevice?,
@@ -240,7 +253,11 @@ class P2Sync(
 
     fun contacts(): List<Contact> = q.contacts().executeAsList().map { it.toContact() }
 
-    fun contact(deviceId: String): Contact? = q.contact(deviceId).executeAsOneOrNull()?.toContact()
+    /** The connection with a phone in one role (it can have both). */
+    fun contact(deviceId: String, role: ContactRole): Contact? = q.contact(deviceId, role.wire).executeAsOneOrNull()?.toContact()
+
+    /** Every connection with a phone: none, one, or two when it is this phone's coach and its student. */
+    fun connections(deviceId: String): List<Contact> = q.contactRows(deviceId).executeAsList().map { it.toContact() }
 
     /**
      * Encrypts a message to [to] and queues it in the outbox; [poll] sends it. Returns the message id, or null when
@@ -267,14 +284,15 @@ class P2Sync(
     internal suspend fun keys(): P2Keys? = identity.keys()
 
     internal fun enqueue(keys: P2Keys, to: Contact, type: String, body: JsonObject): String =
-        enqueue(keys, to.deviceId, to.keys, type, body)
+        enqueue(keys, to.deviceId, to.keys, type, body, to.role)
 
-    internal fun enqueue(keys: P2Keys, to: String, toKeys: PublicKeys, type: String, body: JsonObject): String {
+    /** [role]: the connection the message belongs to (the recipient's role here); null for one of this person's phones. */
+    internal fun enqueue(keys: P2Keys, to: String, toKeys: PublicKeys, type: String, body: JsonObject, role: ContactRole? = null): String {
         val id = randomUuid()
         val now = clock.now().toEpochMilliseconds()
         val plain = Plain(type = type, from = keys.deviceId, to = to, id = id, sent = now, body = body)
         val wire = Envelopes.seal(plain, keys, toKeys)
-        q.enqueue(id, to, type, wire, now, now)
+        q.enqueue(id, to, type, wire, now, now, role?.wire)
         return id
     }
 
@@ -379,7 +397,7 @@ class P2Sync(
                     result?.error == "unknown_recipient" -> {
                         // The other phone turned coach features off: nothing will reach it again.
                         q.deleteOutboxFor(row.recipient)
-                        q.setContactState(ContactState.GONE.wire, now, 0, row.recipient)
+                        q.setDeviceGone(now, row.recipient)
                         db.devicesQueries.deviceState("gone", row.recipient)
                     }
                     result?.error == "too_large" -> q.deleteOutbox(row.id)
@@ -404,14 +422,23 @@ class P2Sync(
 
     private suspend fun process(keys: P2Keys, from: String, body: String): Outcome {
         val wire = runCatching { B64.decode(body) }.getOrNull() ?: return Outcome.DROPPED
-        val contact = q.contact(from).executeAsOneOrNull()?.toContact()
-        val device = if (contact == null) devices?.device(from) else null
-        val senderKeys = contact?.keys ?: device?.keys ?: unknownSenderKeys(keys, from) ?: return Outcome.DROPPED
+        // The sender's connections with this phone: one, or two when it is both the coach and a student here. The
+        // keys are the phone's, the same in both rows; which connection the message is for is known once it is open.
+        val connections = q.contactRows(from).executeAsList().map { it.toContact() }
+        val device = if (connections.isEmpty()) devices?.device(from) else null
+        val senderKeys = connections.firstOrNull()?.keys ?: device?.keys ?: unknownSenderKeys(keys, from) ?: return Outcome.DROPPED
         val plain = try {
             Envelopes.open(wire, from, senderKeys, keys)
         } catch (e: EnvelopeException) {
             return Outcome.DROPPED
         }
+        val contact = if (connections.isEmpty()) null else {
+            // A type that no connection sends (device sync) is refused by the gate below whatever the row.
+            val role = senderRole(plain)
+            if (role == null) connections.first() else connections.firstOrNull { it.role == role }
+        }
+        // A known phone, but not in the role this message needs: only an accept may start that connection.
+        if (connections.isNotEmpty() && contact == null && plain.type != MessageType.INVITE_ACCEPT) return Outcome.DROPPED
         if (!admitted(contact, device, plain)) return Outcome.DROPPED
         val handler = handlers[plain.type] ?: return Outcome.DROPPED
         val now = clock.now().toEpochMilliseconds()
@@ -422,7 +449,7 @@ class P2Sync(
                 if (q.isProcessed(plain.id).executeAsOne()) return@transactionWithResult Outcome.DROPPED
                 // Kept until PROCESSED_KEPT after the later of now and `sent`: as long as the message could be accepted.
                 q.markProcessed(plain.id, maxOf(now, plain.sent))
-                if (contact != null) q.contactReceived(now, from)
+                if (connections.isNotEmpty()) q.contactReceived(now, from)
                 if (device != null) db.devicesQueries.deviceReceived(now, from)
                 handler.handle(Incoming(plain, contact, device, senderKeys, keys))
                 Outcome.APPLIED
@@ -498,6 +525,33 @@ class P2Sync(
 
         /** The types a contact that is no longer reachable (left, gone, broken) may still send. */
         private val AFTER_END = setOf(MessageType.INVITE_ACCEPT)
+
+        /** What only a student sends its coach. */
+        private val FROM_STUDENT = setOf(
+            MessageType.INVITE_ACCEPT, MessageType.STOP_SHARING, MessageType.LEAVE_COACH, MessageType.PLANS_REQUEST,
+            MessageType.PLAN_RECEIVED,
+        )
+
+        /** What only a coach sends a student. */
+        private val FROM_COACH = setOf(MessageType.REMOVE_STUDENT, MessageType.PLAN, MessageType.PLAN_WITHDRAW)
+
+        /**
+         * The role the sender has on this phone for this message, which says which of the two connections with the
+         * same phone it belongs to (§4). Most types go one way only. `day_sync` and `access_change` came from the
+         * student and `resync_request` from the coach before S5-03; the other direction names itself in the body
+         * (`"role"`: the sender's role), so a message without it means what it always meant. Null: not a message
+         * between coach and student.
+         */
+        internal fun senderRole(plain: Plain): ContactRole? {
+            val named = (plain.body["role"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            return when (plain.type) {
+                in FROM_STUDENT -> ContactRole.STUDENT
+                in FROM_COACH -> ContactRole.COACH
+                MessageType.DAY_SYNC, MessageType.ACCESS_CHANGE -> if (named == ContactRole.COACH.wire) ContactRole.COACH else ContactRole.STUDENT
+                MessageType.RESYNC_REQUEST -> if (named == ContactRole.STUDENT.wire) ContactRole.STUDENT else ContactRole.COACH
+                else -> null
+            }
+        }
 
         /** An accept may arrive a little after the invite expired on this phone's clock. */
         val INVITE_GRACE = 1.days
