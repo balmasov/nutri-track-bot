@@ -271,6 +271,10 @@ test; backup format 5.
   `ContactRolesMigrationTest` (3, on the schema 19 snapshot with foreign keys on), `P2BackupTest` (+2: both
   connections come back; a backup from before restores with nothing shared). App tests: `DaysChoiceTest` (+2),
   `DaysPickerTest` (+2, Robolectric), `CoachDiaryScreensTest` (7, Robolectric).
+- Full local app CI at `24a7a70` (every step of `app-ci.yml`, in a separate checkout): **1186 tests, 0 failed,
+  0 skipped** (782 shared, 404 app); the migration check, lint, the debug and release builds passed.
+- Server `mvn clean verify` with this part's schema files (run from the server branch of PR #82, as before):
+  **433 unit and 138 integration tests, 0 failed, 0 skipped**.
 - Two emulators (Pixel 7 "Maria" and a second API 35 AVD "Anna") against the local server and its relay. Maria's
   install was updated in place (schema 19 → 20, 22 diary entries kept, `foreign_key_check` clean). Anna accepted
   Maria's invite with the full diary; Maria saw Anna's day by meal and copied: the breakfast to two days tapped in
