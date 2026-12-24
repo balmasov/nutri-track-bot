@@ -169,16 +169,16 @@ Each rule lists its tag, default severity and screen group, followed by the rule
 - **Pass:** One labelled FAB; scan icon in top bar; Add food full screen; amount editor is a bottom sheet that opens fully expanded.
 - **Sources:** [Layout and navigation patterns†](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns); UX-FOUNDATION §2.2; UX-FOUNDATION §4.5
 
-#### NAV-07 · Row swipe = delete with Undo; day change never on rows
+#### NAV-07 · A horizontal swipe changes the day and nothing else; delete is a button
 
-**PD (owner decision, S5-03)** · **Major** · Diary
+**PD (owner decision, 24 Dec 2026; replaces the S5-03 wording)** · **Major** · Diary
 
-**Rule.** Swiping a food row left deletes it with an Undo snackbar (and a TalkBack "Delete" action); day navigation is done from the date header (arrows, tap for a calendar, optionally a swipe on the header strip only), never by swiping over rows; no horizontal gesture starts inside sheets, summary bars or the system gesture insets.
+**Rule.** A horizontal swipe on the day content changes the day wherever it starts: on a food row, on the row's delete button, on a meal title, on the summary card, on the week strip or on empty space. No swipe deletes anything: there is no swipe-to-delete on any list of entries (the day, a day template, a student's day). An entry is deleted with the trash icon button at the end of its row (48 dp target, named "Delete <food name>" for TalkBack): one tap, deleted at once, an Undo snackbar, no confirmation. Several entries are deleted through multi-select: a long press on an entry or "Select" in the day's menu turns on selection mode (check boxes; the top bar reads "3 selected" and has "Delete", plus "Copy to…", "Move to…", "Save as meal" and "Save as template"); "Delete" removes all selected at once with one Undo for all; Back or ✕ leaves selection mode. No horizontal gesture starts inside sheets or the system gesture insets.
 
-- **Why:** The owner chose one-gesture removal from today (S5-03). One gesture must have one meaning, so day swipe moves off the rows; the screen edge belongs to system back.
-- **Check:** Swipe left on a food row, swipe on the summary, swipe on the date header, and start a swipe at the very screen edge (gesture nav).
-- **Pass:** Row swipe deletes and Undo restores it exactly; no row swipe changes the day; edge swipe triggers system back; summary bars move nothing.
-- **Sources:** S5-03 prompt (owner decision, supersedes UX-FOUNDATION §3.1 here); [Edge-to-edge design](https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge)
+- **Why:** One gesture has one meaning: the swipe belongs to the day, so a habitual or slightly diagonal swipe can never delete food. A visible button needs no discovery and works the same with TalkBack, Switch Access and a mouse. The screen edge belongs to system back.
+- **Check:** Swipe left and right starting on a food row, on its trash button, on a meal title and on empty space; start a swipe at the very screen edge (gesture nav). Tap a trash button, then Undo. Long-press an entry, tick two more, Delete, Undo. Day menu → Select, tick two, ✕; again, then Back. Repeat delete and multi-select with TalkBack only, and in Russian at 200 % font.
+- **Pass:** Every swipe on the day content changes the day by one and deletes nothing; the edge swipe triggers system back. The trash button is 48 dp, announces "Delete <food name>", deletes without a question, and Undo restores the entry exactly. Selection mode shows the count; Delete removes all selected and one Undo restores them all; Back and ✕ leave the mode and change nothing. All of it can be done with TalkBack alone.
+- **Sources:** Owner decision of 24 Dec 2026 (replaces the S5-03 decision; UX-FOUNDATION §3.1); [Edge-to-edge design](https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge)
 
 #### NAV-08 · Tap alternative to every swipe/long-press/drag
 
@@ -2349,7 +2349,7 @@ Each item names the tension, the decision this rulebook audits against, and who 
 
 | # | Conflict | What the sources say | Audit position | Rules |
 |---|---|---|---|---|
-| 1 | **Swipe-to-delete convention vs. swipe = change day** | Swipe-to-delete on rows is a common Android list convention; UXF gave horizontal swipe on the diary to day navigation. | **Resolved by the owner (S5-03):** row swipe deletes with Undo; day change moves to the date header. Audit against NAV-07 as amended; UX-FOUNDATION §3.1 needs the same update. | NAV-07, ACC-04, FBK-01 |
+| 1 | **Swipe-to-delete convention vs. swipe = change day** | Swipe-to-delete on rows is a common Android list convention; UXF gives horizontal swipe on the diary to day navigation. | **Resolved by the owner (24 Dec 2026):** no swipe-to-delete anywhere; the swipe only changes the day; delete is a trash button per row plus multi-select, with Undo. UX-FOUNDATION §3.1 is updated. | NAV-07, ACC-04, FBK-01 |
 | 2 | **Search autofocus vs. keyboard closed on open** | Search-first apps usually focus the field; UXF keeps the keyboard closed when Recent has items, because repeats are most entries. Neither choice has a published A/B test. | Audit against UXF and keep it on the UXF open-questions list. Revisit if usability tests show people tapping into the field first. | SRC-01 |
 | 3 | **"Calories left" vs. "eaten" framing** | No research settles which framing is safer or more useful. | User choice (ETH-12). The default is a product call. When values are unknown, show "up to N left". | ETH-12 |
 | 4 | **Rings (category convention) vs. bars** | Competitors use rings; perception research favours length and position (Cleveland & McGill; Skau & Kosara; Few's bullet graphs). | Bars with a goal mark. A ring finding is a Major deviation, not a matter of taste. | VIZ-01, VIZ-03 |
@@ -2459,7 +2459,7 @@ Every rule appears exactly once, under its primary screen. 'All screens' rules a
 |---|---|---|---|
 | NAV-05 | M | STD + PD | Short gap restores; after midnight opens today |
 | NAV-06 | M | PD | One 'Add food' FAB, scan in top bar, sheet over full-screen add |
-| NAV-07 | M | PD | Row swipe deletes with Undo; day change from the header only |
+| NAV-07 | M | PD | Swipe = change day only; delete by the row's trash button or multi-select, with Undo |
 | LAY-10 | M | PD | Trailing amount ≤⅓ row, wraps at 200 % |
 | LOG-03 | M | PD | Meal preselected by time |
 | LOG-08 | B | PD | Unknown = '–', totals 'at least' |
